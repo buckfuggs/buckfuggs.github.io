@@ -1,0 +1,94 @@
+'use strict';
+// Tiny Bug Hunter — one step of the game, and the loop that runs it. Loaded last.
+
+// ================= update =================
+function update(dt) {
+  if (state === 'play') { time += dt; updPlayer(dt); }
+  if (state !== 'title') {
+    for (const e of enemies) if (e.brain || Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) < 280) updEnemy(e, dt);
+    for (const e of enemies) if (e.dead) {
+      fire('died', e);
+      const md = MODELS[e.type];
+      if (md && md.corpse && !md.broken) {      // it lies there a while: off a wall or out of the air it drops to the floor first
+        if (e.up && e.up[1] < 0.9) { e.x += e.up[0] * (e.r + 0.5); e.y += e.up[1] * (e.r + 0.5); e.z += e.up[2] * (e.r + 0.5); }
+        e.up = e.fwd = undefined; e.corpse = 0; e.corpseT = md.corpse; e.vy = 0; corpses.push(e);
+      }
+    }
+    enemies = enemies.filter(e => !e.dead);
+    for (const c of corpses) {
+      c.corpse += dt;
+      if (!pointSolid(c.x, c.y - 0.3, c.z)) { c.vy -= GRAV * dt; const ny = c.y + c.vy * dt, b = pointSolid(c.x, ny, c.z); if (b) { c.y = b.y1; c.vy = 0; } else c.y = ny; if (c.y < KILLY) c.corpse = 1e9; }
+    }
+    if (corpses.length) corpses = corpses.filter(c => c.corpse < c.corpseT);
+    for (const s of shots) {
+      for (let i = 0; i < 3 && s.life > 0; i++) {
+        const h = dt / 3; s.vy -= s.g * h; s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h; s.life -= h;
+        let hit = !!pointSolid(s.x, s.y, s.z);
+        if (!hit) for (const e of enemies) { const m = mid(e); if (Math.abs(s.x - m[0]) < e.r + 0.8 && Math.abs(s.z - m[2]) < e.r + 0.8 && Math.abs(s.y - m[1]) < e.h / 2 + 0.8) { hit = true; if (s.dmg) dmgEnemy(e, s.dmg); break; } }
+        if (hit || s.life <= 0) { if (s.kind === 'plasma') explode(s.x, s.y, s.z); else if (hit && s.kind !== 'spray') puff(s.x, s.y, s.z, 4, (WEAPONS[s.kind] || WEAPONS.blaster).color, 15, 0.25, 0, 0.35); s.life = 0; }
+      }
+    }
+    shots = shots.filter(s => s.life > 0);
+    for (const s of spits) {
+      s.vy -= s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.life -= dt;
+      if (pointSolid(s.x, s.y, s.z)) { s.life = 0; puff(s.x, s.y, s.z, 5, [0.6, 0.8, 0.2], 15, 0.3); }
+      else if (Math.abs(s.x - p.x) < p.r + 1 && Math.abs(s.z - p.z) < p.r + 1 && s.y > p.y - 1 && s.y < p.y + p.h + 1) { s.life = 0; hurt(1, s.x, s.z); }
+    }
+    spits = spits.filter(s => s.life > 0);
+  }
+  for (const q of parts) { q.vy -= q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.life -= dt; }
+  parts = parts.filter(q => q.life > 0);
+  if (msg && (msg.t -= dt) <= 0) msg = null;
+  shake = Math.max(0, shake - dt);
+  if (state !== 'title') {
+    if (GAME.update) { try { GAME.update(dt); } catch (err) { oops('mode update', err); } }
+    fire('update', dt);
+  }
+  for (const k in J) J[k] = false;
+}
+
+// ================= main loop =================
+GAME = MODES[MODE] || MODES.campaign;
+// ?bugs=roach@300,0,195;spider@320,0,195@walk@up=1,0,0 stands bugs somewhere for a look. After the place come options:
+// walk (or walk=radius) walks a circle, up=x,y,z stands it on a wall or ceiling, yaw=degrees, speed=n, brain=name
+if (params.has('bugs')) on('reset', () => {
+  for (const item of params.get('bugs').split(';')) {
+    const [type, at, ...opts] = item.split('@');
+    if (!DEFS[type] || !at) continue;
+    const [x, y, z] = at.split(',').map(Number), o = { brain: 'pose' };
+    for (const k of opts) {
+      if (k === 'walk') o.walk = 12; else if (k.startsWith('walk=')) o.walk = +k.slice(5); else if (k.startsWith('up=')) o.up = k.slice(3).split(',').map(Number);
+      else if (k.startsWith('yaw=')) o.yaw = +k.slice(4) * Math.PI / 180; else if (k.startsWith('speed=')) o.speed = +k.slice(6); else if (k.startsWith('brain=')) o.brain = k.slice(6);
+    }
+    spawn(type, x, y, z, o);
+  }
+});
+reset();
+if (params.has('play')) state = 'play';
+// ?t=seconds runs the game that long before the first picture (for screenshots of something already going on)
+if (params.has('play') && params.has('t')) { const n = Math.round(Math.min(120, parseFloat(params.get('t')) || 0) * 60); for (let i = 0; i < n; i++) update(1 / 60); }
+// ?meshtest draws three test meshes in front of the start point: plain, shiny and see-through (a check of R.addMesh / R.mesh)
+if (params.has('meshtest')) {
+  const v = [], tri = (a, b, c) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); for (const q of [a, b, c]) v.push(q[0], q[1], q[2], nx / l, ny / l, nz / l, q[0], q[1]); };
+  const T = [0, 3, 0], A = [-2, 0, -2], B = [2, 0, -2], Cc = [2, 0, 2], Dd = [-2, 0, 2];
+  tri(A, T, B); tri(B, T, Cc); tri(Cc, T, Dd); tri(Dd, T, A);
+  const id = R.addMesh(v);
+  on('draw', () => {
+    R.mesh(id, M4.yaw(R.mat(), L.spawn.x - 8, 0, L.spawn.z - 20, time), { tex: 2, tint: [0.7, 0.4, 0.2], lit: R.lightAt(L.spawn.x - 8, 1, L.spawn.z - 20) });
+    R.mesh(id, M4.yaw(R.mat(), L.spawn.x, 0, L.spawn.z - 20, time, 1.5), { tex: 0, tint: [0.3, 0.1, 0.05], gloss: 1, lit: R.lightAt(L.spawn.x, 1, L.spawn.z - 20) });
+    R.mesh(id, M4.frame(R.mat(), L.spawn.x + 8, 3, L.spawn.z - 20, [0, 1, 0], [0, 0, 1]), { tint: [0.5, 0.8, 1], alpha: 0.45 });
+    R.viewMesh(id, M4.yaw(R.mat(), -0.8, -0.7, -2.2, time * 2, 0.1), { tint: [1, 0.9, 0.2], gloss: 0.6 });
+  });
+}
+window.G = { get p() { return p; }, get enemies() { return enemies; }, get state() { return state; }, update, K, J, S, ERRORS };
+let last = performance.now(), acc = 0;
+const STEP = 1 / 60;
+function frame(now) {
+  acc += Math.min(0.1, (now - last) / 1000); last = now;
+  const run = state === 'play' && (locked || params.has('play'));
+  while (acc >= STEP) { if (run) update(STEP); else for (const k in J) J[k] = false; acc -= STEP; }
+  updateMenu();
+  draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

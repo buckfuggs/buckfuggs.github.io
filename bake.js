@@ -3,16 +3,18 @@
 // every surface gets a small grid of light samples ("lumels"); each one adds up the lamps and sun it can see
 // (soft shadows), then two rounds of light bounced off the other surfaces.
 //
-//   node bake.js level-kitchen3d.js [lumel size, default 4] [bounce rays, default 32]
+//   node bake.js kitchen [lumel size, default 4] [bounce rays, default 32]
 //
-// Writes lightmap-<level>.js next to the level. Re-run it whenever the level's boxes or lights change.
+// Reads levels/<name>.js and writes lightmaps/<name>.js (and a .png to look at). Re-run it whenever the level's boxes or lights change.
 'use strict';
 const fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path');
-const levelFile = process.argv[2] || 'level-kitchen3d.js';
-const LM = Number(process.argv[3]) || 4, RAYS = Number(process.argv[4]) || 32;
-const ctx = { window: {} }; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(__dirname, levelFile), 'utf8'), ctx);
-const L = ctx.window.LEVEL, boxes = L.boxes;
+const levelName = (process.argv[2] || 'kitchen').replace(/^levels\//, '').replace(/\.js$/, ''), levelFile = 'levels/' + levelName + '.js';
+const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+const kit = path.join(__dirname, 'js/meshkit.js');          // levels may build their props with it
+if (fs.existsSync(kit)) vm.runInContext(fs.readFileSync(kit, 'utf8'), ctx, { filename: 'js/meshkit.js' });
+vm.runInContext(fs.readFileSync(path.join(__dirname, levelFile), 'utf8'), ctx, { filename: levelFile });
+const L = ctx.window.LEVELS[levelName], boxes = L.boxes;
+const LM = Number(process.argv[3]) || (L.bake && L.bake.lm) || 4, RAYS = Number(process.argv[4]) || (L.bake && L.bake.rays) || 32;
 const t0 = Date.now();
 
 // ---- solids as a flat array for fast ray tests ----
@@ -205,7 +207,8 @@ function chunk(type, data) { const len = Buffer.alloc(4); len.writeUInt32BE(data
 const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(SIZE, 0); ihdr.writeUInt32BE(SIZE, 4); ihdr[8] = 8; ihdr[9] = 2;
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(px, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 const rects = []; for (const ch of charts) rects.push(ch.x, ch.y, ch.nu, ch.nv);
-const outName = levelFile.replace(/^level-/, 'lightmap-');
-fs.writeFileSync(path.join(__dirname, outName), `// Baked by bake.js from ${levelFile}. Do not edit: re-run the baker.\nwindow.LIGHTMAP = { size: ${SIZE}, lm: ${LM}, boxes: ${boxes.length}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
+const outName = 'lightmaps/' + levelName + '.js';
+fs.mkdirSync(path.join(__dirname, 'lightmaps'), { recursive: true });
+fs.writeFileSync(path.join(__dirname, outName), `// Baked by bake.js from ${levelFile}. Do not edit: re-run the baker.\n(window.LIGHTMAPS = window.LIGHTMAPS || {}).${levelName} = { size: ${SIZE}, lm: ${LM}, boxes: ${boxes.length}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
 fs.writeFileSync(path.join(__dirname, outName.replace(/\.js$/, '.png')), png);
 console.log(`wrote ${outName} (${Math.round(png.length / 1024)} KB of PNG), ${((Date.now() - t0) / 1000).toFixed(1)} s in all`);

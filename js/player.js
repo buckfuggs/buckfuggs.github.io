@@ -1,0 +1,129 @@
+'use strict';
+// Tiny Bug Hunter — the player: moving, climbing, the hook and the jetpack, shooting, picking things up.
+
+// ================= player =================
+function gripTouch(c) { for (const b of nearQ(p.x - p.r - 1, p.y, p.z - p.r - 1, p.x + p.r + 1, p.y + p.h, p.z + p.r + 1)) if (b.mat === 'W' && overlap(p, b, -c.nx * 0.8, -c.nz * 0.8)) return true; return false; }
+function updPlayer(dt) {
+  p.yaw += ((K.lookR ? 1 : 0) - (K.lookL ? 1 : 0)) * 2.4 * dt;
+  p.pitch = clamp(p.pitch + ((K.lookU ? 1 : 0) - (K.lookD ? 1 : 0)) * 1.8 * dt, -1.5, 1.5);
+  const fw = (K.w ? 1 : 0) - (K.s ? 1 : 0), st = (K.d ? 1 : 0) - (K.a ? 1 : 0);
+  const Fx = Math.sin(p.yaw), Fz = -Math.cos(p.yaw), Rx = -Fz, Rz = Fx;
+  let wx = Fx * fw + Rx * st, wz = Fz * fw + Rz * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
+  p.clingCd -= dt; p.inv -= dt; p.fireCd -= dt; p.launchT -= dt; p.jetting = false;
+  const look = lookDir(), ex = p.x, ey = p.y + EYE, ez = p.z;
+  aimHit = raycast(ex, ey, ez, look[0], look[1], look[2], RANGE);
+
+  if (J.hook && p.grapple) {
+    if (S.hookToggle && p.hook) p.hook = null;
+    else if (aimHit && aimHit.b.mat === 'W') { p.hook = { x: ex + look[0] * aimHit.t, y: ey + look[1] * aimHit.t, z: ez + look[2] * aimHit.t }; p.cling = null; sfx(700, 0.07, 'square', 0.04, 300); }
+    else sfx(1400, 0.05, 'triangle', 0.03);
+  }
+  if (!S.hookToggle && !K.hook) p.hook = null;
+
+  if (p.cling) {
+    const c = p.cling; p.vx = p.vz = p.vy = 0; p.onGround = false;
+    if (J.jump) { p.cling = null; p.vx = c.nx * 45; p.vz = c.nz * 45; p.vy = 58; p.clingCd = 0.35; p.jetArmed = false; sfx(420, 0.06); }
+    else if (fw > 0 && -(Fx * c.nx + Fz * c.nz) < 0.15) { p.cling = null; p.clingCd = 0.25; }     // turned away and walked: let go
+    else {
+      let tx = -c.nz, tz = c.nx; if (tx * Rx + tz * Rz < 0) { tx = -tx; tz = -tz; }
+      const f = moveEnt(p, (tx * st * 22 - c.nx * 6) * dt, fw * 30 * dt, (tz * st * 22 - c.nz * 6) * dt);
+      if (f.by && f.sy < 0 && fw < 0) { p.cling = null; p.onGround = true; }
+      else if (!gripTouch(c)) { p.cling = null; if (fw > 0) { p.mvx = -c.nx * 32; p.mvz = -c.nz * 32; p.vy = 34; p.mantle = 0.22; } }
+      if (fw || st) p.bob += dt * 8;
+    }
+    p.fuel = Math.min(p.maxFuel, p.fuel + dt * 0.6);
+  } else {
+    if (p.onGround) { p.vx = approach(p.vx, wx * SPEED, 700 * dt); p.vz = approach(p.vz, wz * SPEED, 700 * dt); }
+    else {
+      const cur = p.vx * wx + p.vz * wz;
+      if (wl > 0 && cur < SPEED) { const add = Math.min(SPEED - cur, 260 * dt); p.vx += wx * add; p.vz += wz * add; }
+      const sp = Math.hypot(p.vx, p.vz); if (sp > SPEED && p.launchT <= 0) { const k = 1 - 0.7 * dt; p.vx *= k; p.vz *= k; }
+    }
+    if (p.mantle > 0) { p.mantle -= dt; p.vx = p.mvx; p.vz = p.mvz; }
+    p.vy = Math.max(p.vy - GRAV * dt * (p.hook ? 0.35 : 1), -230);
+    if (p.onGround) p.coyote = 0.1; else p.coyote -= dt;
+    if (J.jump && p.coyote > 0) { p.vy = JUMP; p.coyote = 0; p.jetArmed = false; sfx(380, 0.07, 'square', 0.03, 200); }
+    if (!p.onGround) {
+      if (!K.jump) p.jetArmed = true;
+      else if (p.jetArmed && p.jet && p.fuel > 0) {
+        p.vy = Math.min(p.vy + 460 * dt, 65); p.fuel -= dt; p.jetting = true;
+        if (Math.random() < 0.5) parts.push({ x: p.x - Fx * 1.5, y: p.y + 1, z: p.z - Fz * 1.5, vx: (Math.random() - 0.5) * 8, vy: -30, vz: (Math.random() - 0.5) * 8, life: 0.3, color: [1, 0.7, 0.2], size: 0.5, g: 0 });
+        if (Math.random() < 0.3) sfx(90 + Math.random() * 30, 0.05, 'sawtooth', 0.015);
+      }
+    }
+    if (p.hook) {
+      const dx = p.hook.x - p.x, dy = p.hook.y - (p.y + 3), dz = p.hook.z - p.z, d = Math.hypot(dx, dy, dz);
+      if (d > 3) { const a = 340 * dt / d; p.vx += dx * a; p.vy += dy * a; p.vz += dz * a; }
+      else { p.vx *= 0.8; p.vy *= 0.8; p.vz *= 0.8; }
+      const sp = Math.hypot(p.vx, p.vy, p.vz); if (sp > 150) { const k = 150 / sp; p.vx *= k; p.vy *= k; p.vz *= k; }
+    }
+    // sideways, with a small step-up for thin ledges
+    const ox = p.x, oy = p.y, oz = p.z, dx = p.vx * dt, dz = p.vz * dt;
+    let f = moveEnt(p, dx, 0, dz);
+    if ((f.bx || f.bz) && p.onGround) {
+      const bx = p.x, bz = p.z; p.x = ox; p.z = oz;
+      const fu = moveEnt(p, 0, 2.2, 0), f2 = fu.by ? null : moveEnt(p, dx, 0, dz);
+      if (f2 && !f2.bx && !f2.bz) { moveEnt(p, 0, -2.3, 0); f = f2; } else { p.x = bx; p.y = oy; p.z = bz; }
+    }
+    if (f.bx) p.vx = 0; if (f.bz) p.vz = 0;
+    const fy = moveEnt(p, 0, p.vy * dt, 0);
+    p.onGround = !!(fy.by && fy.sy < 0);
+    if (fy.by) p.vy = 0;
+    if (p.onGround) {
+      p.fuel = Math.min(p.maxFuel, p.fuel + dt * 1.5);
+      if (Math.hypot(p.vx, p.vz) > 5) p.bob += dt * 11;
+      if (fy.by.mat === 'H') { hurt(1, p.x - Fx, p.z - Fz); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
+      else if (fy.by.launch) {
+        const v = fy.by.launch; p.vx = v[0]; p.vy = v[1]; p.vz = v[2]; p.onGround = false; p.launchT = 1.6; p.jetArmed = false; p.coyote = 0;
+        puff(p.x, p.y, p.z, 14, [1, 0.8, 0.3], 25); sfx(300, 0.25, 'square', 0.06, 900);
+      }
+    }
+    if (p.gloves && p.clingCd <= 0 && fw > 0) {
+      let c = null;
+      if (f.bx && f.bx.mat === 'W' && wx * f.sx > 0.4) c = { nx: -f.sx, nz: 0 };
+      else if (f.bz && f.bz.mat === 'W' && wz * f.sz > 0.4) c = { nx: 0, nz: -f.sz };
+      if (c) { p.cling = c; p.hook = null; K.hook = false; sfx(500, 0.03, 'triangle'); }
+    }
+  }
+  if (p.y < KILLY) die();
+
+  // weapons
+  if (J.next) p.wi = (p.wi + 1) % p.weapons.length;
+  for (let i = 0; i < 6; i++) if (J['w' + (i + 1)] && p.weapons[i]) p.wi = i;
+  const wk = p.weapons[p.wi];
+  // a weapon with its own custom(dt, ctx) runs that every frame it is in hand (ctx: eye position, look direction, right vector, what is aimed at)
+  if (WEAPONS[wk].custom) { try { WEAPONS[wk].custom(dt, { ex, ey, ez, look, Rx, Rz, aimHit }); } catch (err) { oops('weapon ' + wk, err); } }
+  else if (K.fire && p.fireCd <= 0) {
+    p.fireCd = WEAPONS[wk].cd;
+    const mx = ex + look[0] * 2 + Rx * 0.8, my = ey + look[1] * 2 - 0.6, mz = ez + look[2] * 2 + Rz * 0.8;
+    // aim the shot at what the crosshair is on
+    const far = raycast(ex, ey, ez, look[0], look[1], look[2], 600), ft = far ? Math.max(far.t, 12) : 600;
+    let ax = ex + look[0] * ft - mx, ay = ey + look[1] * ft - my, az = ez + look[2] * ft - mz; const al = Math.hypot(ax, ay, az); ax /= al; ay /= al; az /= al;
+    const j = s => (Math.random() - 0.5) * s;
+    if (wk === 'blaster') { shots.push({ x: mx, y: my, z: mz, vx: ax * 320, vy: ay * 320, vz: az * 320, life: 1.2, dmg: 1, kind: wk, g: 0 }); sfx(900, 0.06, 'square', 0.025, -500); }
+    else if (wk === 'scatter') {
+      for (let i = 0; i < 8; i++) { const s = 240 + Math.random() * 60; shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.26)) * s, vy: (ay + j(0.26)) * s, vz: (az + j(0.26)) * s, life: 0.3, dmg: 1, kind: wk, g: 0 }); }
+      sfx(200, 0.12, 'sawtooth', 0.05, -120);
+    } else if (wk === 'spray') {
+      shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.3)) * 120, vy: (ay + j(0.3)) * 120, vz: (az + j(0.3)) * 120, life: 0.38, dmg: 0.5, kind: wk, g: 0 });
+      if (Math.random() < 0.35) sfx(2500 + Math.random() * 1500, 0.05, 'sawtooth', 0.008);
+    } else { shots.push({ x: mx, y: my, z: mz, vx: ax * 150, vy: ay * 150 + 12, vz: az * 150, life: 3, dmg: 0, kind: wk, g: 60 }); sfx(260, 0.15, 'triangle', 0.05, -150); }
+    fire('noise', ex, ey, ez, wk === 'spray' ? 0.25 : 0.6);
+  }
+
+  // pickups
+  for (const k of pickups) {
+    if (k.taken || Math.hypot(k.x - p.x, k.z - p.z) > 4.5 || Math.abs(k.y - (p.y + 3)) > 6) continue;
+    if (k.take) { let r; try { r = k.take(k); } catch (err) { oops('pickup ' + k.kind, err); } if (r !== false) k.taken = true; continue; }      // a pickup with its own take(k): return false to leave it lying
+    if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; p.hp = Math.min(p.maxhp, p.hp + 3); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400); continue; }
+    k.taken = true;
+    if (k.kind === 'crumb') { p.crumbs++; puff(k.x, k.y, k.z, 10, PICK_COLOR.crumb, 18, 0.5); sfx(1000, 0.08, 'triangle', 0.05, 600); continue; }
+    if (k.kind === 'gloves') p.gloves = true; else if (k.kind === 'grapple') p.grapple = true; else if (k.kind === 'jet') p.jet = true;
+    else if (!p.weapons.includes(k.kind)) { p.weapons.push(k.kind); p.wi = p.weapons.length - 1; }
+    p.hp = p.maxhp; p.cp = { x: p.x, y: p.y, z: p.z };
+    if (PICKUP_TEXT[k.kind]) say(...PICKUP_TEXT[k.kind]); puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
+    sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
+  }
+  hint = null;
+  for (const h of L.hints || []) if (!(h.need && p[h.need]) && p.x >= h.x0 && p.x < h.x1 && p.y >= h.y0 && p.y < h.y1 && p.z >= h.z0 && p.z < h.z1) hint = h.text;
+}

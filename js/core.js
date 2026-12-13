@@ -1,0 +1,363 @@
+'use strict';
+// Tiny Bug Hunter — core: settings, which mode and level, the world's boxes and what bumps into them,
+// the game's state, sound, input and the menu. DEV.md has the map of files and the names other files may use.
+
+const params = new URLSearchParams(location.search);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const approach = (v, t, d) => v < t ? Math.min(v + d, t) : Math.max(v - d, t);
+
+// anything that goes wrong inside a plug-in part (a hook, a model, a mode) is noted here instead of stopping the game
+const ERRORS = [], oopsSeen = {};
+function oops(where, e) {
+  if (ERRORS.length < 100) ERRORS.push(where + ': ' + (e && e.message ? e.message : e));
+  if (!oopsSeen[where]) { oopsSeen[where] = 1; console.error('[' + where + ']', e); }
+}
+
+// ================= settings =================
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign' };
+try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
+function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
+// php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
+const DIFF = {
+  easy: { php: 12, ehp: 0.7, espd: 0.8, aggro: 0.75, spit: 1.5, drop: 0.45, inv: 1.6, note: 'More hearts, slower and weaker bugs, every hit costs one heart, more hearts dropped.' },
+  normal: { php: 8, ehp: 1, espd: 1, aggro: 1, spit: 1, drop: 0.25, inv: 1, note: 'The way it was built.' },
+  hard: { php: 6, ehp: 1.5, espd: 1.25, aggro: 1.4, spit: 0.65, drop: 0.12, inv: 0.7, note: 'Fewer hearts, tougher and faster bugs that notice you from further off, few hearts dropped.' }
+};
+let D = DIFF[S.diff] || DIFF.normal;
+
+// ================= mode and level =================
+// A mode is a set of rules (MODES: campaign below, the sandbox ones in js/modes.js) played in a level (LEVELS: one file each in levels/).
+// ?mode=campaign|hunt|waves picks the mode, ?level=name forces a level (handy for trying a sandbox mode in the kitchen).
+const MODE_LEVEL = { campaign: 'kitchen', hunt: 'house', waves: 'house' };
+const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
+const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';
+const L = LEVELS[LEVELNAME];
+const GRAV = 160, JUMP = 67, SPEED = 55, RANGE = 120, EYE = 5.2;
+const KILLY = L.killY === undefined ? -50 : L.killY;      // fall below this and you are gone
+
+// plug-in points, filled by the other files
+const MODES = {};        // name -> rules of a mode
+const BRAINS = {};       // name -> function (bug, dt): thinking for bugs spawned with { brain: name }
+const MODELS = {};       // bug type -> { draw(bug) }: how a bug looks (without one it is drawn from boxes)
+const VIEWMODELS = {};   // weapon key -> { draw(ctx) }: the weapon in your hand
+const PICKMODELS = {};   // pickup kind -> { draw(pickup, y, spin) }
+const HOOKS = { reset: [], update: [], draw: [], hud: [], world: [], light: [], died: [], noise: [] };
+// on('update', dt => ...) and so on:
+//   reset   the level is starting over (before the mode puts its bugs and pickups in)
+//   update  once a frame while the game runs, after the player and the bugs have moved (dt in seconds)
+//   draw    once a frame, after the bugs are drawn: add your own R.box / R.mesh calls
+//   hud     (ctx2d, width, height) after the HUD is drawn
+//   world   (box [x0,y0,z0,x1,y1,z1]) the boxes inside this space changed (something was cut)
+//   light   the lightmap has arrived: R.lightAt gives real answers from now on
+//   died    (bug) a bug was killed and is about to leave the list
+//   noise   (x, y, z, loud 0..1) something made a noise there: a shot, a blast, the cutter
+function on(name, fn) { HOOKS[name].push(fn); }
+function fire(name, a, b, c, d) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
+// The optional parts. Each of these files adds to its own object here (Object.assign(Nav, {...})), so a part that is
+// missing or broken leaves the rest running: before calling into another part, check the function is there.
+const Rig = {};                  // js/rig.js: legs that step, body frames
+const Nav = {};                  // js/nav.js: where bugs can crawl and how to get to the player
+const AI = {};                   // js/ai.js: the sandbox bugs' thinking
+const Carve = {};                // js/carve.js: cutting holes in the world
+const Snd = {                    // js/audio.js: sound. These two do nothing until that file fills them in.
+  at(name, x, y, z, vol) {},     // a one-off sound at a place in the world
+  ui(name, vol) {}               // a one-off sound that is not in the world
+};
+
+// ================= the world's boxes =================
+// L.boxes is everything drawn; solids is everything you can bump into (all but material 'D').
+// A box: { x0,y0,z0, x1,y1,z1, mat, color: [r,g,b], pat, cut, launch, bi, src, seq }
+//   mat  'W' grippy (gloves and hook hold), 'S' slick, 'H' hot, 'D' looks only
+//   cut  what the cutter makes of it: 0 or missing nothing, 1 soft (drywall, cardboard), 2 hard and slow (wood)
+//   bi   its number in the level as baked: the lightmap is looked up by it (-1: never baked)
+//   src  on a piece left over after a cut: the whole baked box it came from
+// To change the world while the game runs use addBox / removeBox, then R.rebuildWorld() and fire('world', [..]).
+const solids = [], GC = 32, grid = new Map();
+const gkey = (ix, iy, iz) => (ix + 512) + (iy + 512) * 1024 + (iz + 512) * 1048576;
+function gridCells(b, fn) {
+  const x1 = Math.floor(b.x1 / GC), y1 = Math.floor(b.y1 / GC), z1 = Math.floor(b.z1 / GC);
+  for (let ix = Math.floor(b.x0 / GC); ix <= x1; ix++) for (let iy = Math.floor(b.y0 / GC); iy <= y1; iy++) for (let iz = Math.floor(b.z0 / GC); iz <= z1; iz++) fn(gkey(ix, iy, iz));
+}
+let seqN = 0;
+function addBox(b, listed) {
+  b.seq = seqN++; if (b.bi === undefined) b.bi = -1;
+  if (!listed) L.boxes.push(b);
+  if (b.mat !== 'D') { solids.push(b); gridCells(b, k => { let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(b); }); }
+  return b;
+}
+function removeBox(b) {
+  let i = L.boxes.indexOf(b); if (i >= 0) L.boxes.splice(i, 1);
+  i = solids.indexOf(b);
+  if (i >= 0) { solids.splice(i, 1); gridCells(b, k => { const a = grid.get(k), j = a ? a.indexOf(b) : -1; if (j >= 0) a.splice(j, 1); }); }
+}
+L.boxes.forEach((b, i) => { b.bi = i; addBox(b, true); });
+
+// boxes that may touch this space. nearQ hands back one shared list: finish with it before asking again. near() gives a copy.
+let qstamp = 0;
+const qout = [];
+function nearQ(x0, y0, z0, x1, y1, z1) {
+  qstamp++; qout.length = 0;
+  const ix1 = Math.floor(x1 / GC), iy1 = Math.floor(y1 / GC), iz1 = Math.floor(z1 / GC);
+  for (let ix = Math.floor(x0 / GC); ix <= ix1; ix++) for (let iy = Math.floor(y0 / GC); iy <= iy1; iy++) for (let iz = Math.floor(z0 / GC); iz <= iz1; iz++) {
+    const a = grid.get(gkey(ix, iy, iz));
+    if (a) for (let i = 0; i < a.length; i++) { const b = a[i]; if (b.q !== qstamp) { b.q = qstamp; qout.push(b); } }
+  }
+  return qout;
+}
+const near = (x0, y0, z0, x1, y1, z1) => nearQ(x0, y0, z0, x1, y1, z1).slice();
+
+function overlap(e, b, ox = 0, oz = 0) {
+  return e.x + ox - e.r < b.x1 && e.x + ox + e.r > b.x0 && e.y < b.y1 && e.y + e.h > b.y0 && e.z + oz - e.r < b.z1 && e.z + oz + e.r > b.z0;
+}
+const bySeq = (a, b) => a.seq - b.seq;
+function touching(e) { const q = nearQ(e.x - e.r, e.y, e.z - e.r, e.x + e.r, e.y + e.h, e.z + e.r); if (q.length > 1) q.sort(bySeq); return q; }
+// move an entity (x,z centre, y bottom, half-width r, height h) one axis at a time, stopping at boxes
+function moveEnt(e, dx, dy, dz) {
+  const f = { bx: null, sx: 0, bz: null, sz: 0, by: null, sy: 0 };
+  if (dx) { e.x += dx; for (const b of touching(e)) if (overlap(e, b)) { e.x = dx > 0 ? b.x0 - e.r : b.x1 + e.r; f.bx = b; f.sx = dx > 0 ? 1 : -1; } }
+  if (dz) { e.z += dz; for (const b of touching(e)) if (overlap(e, b)) { e.z = dz > 0 ? b.z0 - e.r : b.z1 + e.r; f.bz = b; f.sz = dz > 0 ? 1 : -1; } }
+  if (dy) { e.y += dy; for (const b of touching(e)) if (overlap(e, b)) { e.y = dy > 0 ? b.y0 - e.h : b.y1; f.by = b; f.sy = dy > 0 ? 1 : -1; } }
+  return f;
+}
+function pointSolid(x, y, z) {
+  const q = nearQ(x, y, z, x, y, z);
+  for (let i = 0; i < q.length; i++) { const b = q[i]; if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1) return b; }
+  return null;
+}
+// the first solid a ray meets within max: { t: distance, b: the box, ax: 0 x / 1 y / 2 z (-1 if it starts inside), s: which way that face points (+1 or -1) }
+function raycast(ox, oy, oz, dx, dy, dz, max) {
+  let best = max, hit = null, hax = -1;
+  const o = [ox, oy, oz], d = [dx, dy, dz];
+  qstamp++;
+  let ix = Math.floor(ox / GC), iy = Math.floor(oy / GC), iz = Math.floor(oz / GC);
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+  const tdx = dx ? Math.abs(GC / dx) : Infinity, tdy = dy ? Math.abs(GC / dy) : Infinity, tdz = dz ? Math.abs(GC / dz) : Infinity;
+  let tmx = dx > 0 ? ((ix + 1) * GC - ox) / dx : dx < 0 ? (ix * GC - ox) / dx : Infinity;
+  let tmy = dy > 0 ? ((iy + 1) * GC - oy) / dy : dy < 0 ? (iy * GC - oy) / dy : Infinity;
+  let tmz = dz > 0 ? ((iz + 1) * GC - oz) / dz : dz < 0 ? (iz * GC - oz) / dz : Infinity;
+  for (let guard = 0; guard < 600; guard++) {
+    const cell = grid.get(gkey(ix, iy, iz));
+    if (cell) for (let i = 0; i < cell.length; i++) {
+      const b = cell[i]; if (b.q === qstamp) continue; b.q = qstamp;
+      const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
+      let t0 = 0, t1 = best, ok = true, ax = -1;
+      for (let a = 0; a < 3 && ok; a++) {
+        if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) ok = false; }
+        else { let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; } if (ta > t0) { t0 = ta; ax = a; } if (tb < t1) t1 = tb; if (t0 > t1) ok = false; }
+      }
+      if (ok && (t0 < best || (t0 === best && hit && b.seq < hit.seq))) { best = t0; hit = b; hax = ax; }
+    }
+    const tn = Math.min(tmx, tmy, tmz);
+    if (tn > best || tn > max) break;
+    if (tmx <= tmy && tmx <= tmz) { ix += sx; tmx += tdx; } else if (tmy <= tmz) { iy += sy; tmy += tdy; } else { iz += sz; tmz += tdz; }
+  }
+  return hit ? { t: best, b: hit, ax: hax, s: hax < 0 ? 0 : d[hax] > 0 ? -1 : 1 } : null;
+}
+
+// ================= game state =================
+// a weapon may carry custom(dt, ctx): then it is run every frame while it is the one in hand, instead of the built-in shooting
+const WEAPONS = {
+  blaster: { name: 'Zapper', cd: 0.15, color: [0.3, 1, 1] },
+  scatter: { name: 'Salt Shaker', cd: 0.55, color: [1, 1, 1] },
+  plasma: { name: 'Hot Sauce Launcher', cd: 0.9, color: [1, 0.3, 0.1] },
+  spray: { name: 'Bug Spray', cd: 0.045, color: [0.7, 1, 0.6] }
+};
+// r: half width, h: height, hp, dmg: hearts a touch costs. Other files add their own kinds here.
+const DEFS = {
+  roach: { r: 5, h: 5, hp: 4, dmg: 1 }, brute: { r: 9, h: 10, hp: 16, dmg: 2 }, fly: { r: 2.5, h: 3, hp: 2, dmg: 1 },
+  spitter: { r: 4, h: 5, hp: 5, dmg: 1 }, larva: { r: 1.6, h: 1.8, hp: 1, dmg: 1 }, ant: { r: 1.8, h: 1.8, hp: 1, dmg: 1 },
+  spider: { r: 4.5, h: 5, hp: 7, dmg: 1 }, queen: { r: 14, h: 18, hp: 80, dmg: 2 },
+  // the sandbox's own kinds (no thinking of their own in js/bugs.js: js/ai.js runs them)
+  centipede: { r: 4, h: 3, hp: 6, dmg: 1 }, widow: { r: 6, h: 6, hp: 12, dmg: 2 }, silverfish: { r: 2.2, h: 1.6, hp: 2, dmg: 1 }, moth: { r: 3, h: 3, hp: 2, dmg: 1 },
+  nest: { r: 7, h: 9, hp: 24, dmg: 0 }       // an egg sac: it sits where it is put and things hatch from it
+};
+const BUGNAME = { roach: 'Roach', brute: 'Stag beetle', fly: 'Fly', spitter: 'Spitter beetle', larva: 'Grub', ant: 'Ant', spider: 'Wolf spider', queen: 'Roach queen',
+  centipede: 'House centipede', widow: 'Black widow', silverfish: 'Silverfish', moth: 'Moth', nest: 'Egg sac' };
+const PICKUP_TEXT = {
+  gloves: ['SUCTION GLOVES', 'Walk into wood and hold W to climb it. S climbs down, A/D shuffle sideways, SPACE jumps off. Turn away and walk to let go.'],
+  grapple: ['GRAPPLE HOOK', 'Right-click (or E) on wood to hook it and get pulled in. The ring on the crosshair shows what it can bite.'],
+  jet: ['JETPACK', 'Hold SPACE in the air to fly. It refuels when you land.'],
+  scatter: ['SALT SHAKER', 'Short range, wide spray. Q or 1-4 switches weapons.'],
+  plasma: ['HOT SAUCE LAUNCHER', 'Lobs a slow shot with a big splash.'],
+  spray: ['BUG SPRAY', 'Hold the trigger. Short reach, melts anything close.']
+};
+const PICK_COLOR = { gloves: [0.2, 0.85, 0.4], grapple: [0.9, 0.88, 0.75], jet: [0.95, 0.6, 0.1], scatter: [1, 1, 1], plasma: [1, 0.3, 0.1], spray: [0.7, 1, 0.6], health: [1, 0.25, 0.4], crumb: [1, 0.85, 0.35] };
+
+// state: 'title' (menu before the first play), 'play', 'win', 'over' (lost, in modes where you can lose)
+let p, enemies, shots, spits, parts, pickups, msg, hint, state = 'title', time = 0, queen = null, shake = 0, aimHit = null, locked = false, crumbTotal = 0;
+let corpses = [];      // bugs just killed, lying there a few seconds (only kinds whose model sets corpse: seconds)
+const K = {}, J = {};     // K: keys held now. J: keys that went down this frame.
+
+// A bug. x,y,z is where its feet are: for the old box bugs that is the bottom middle, always upright.
+// A bug that walks on walls and ceilings also carries up: [x,y,z], the way its back points (away from the surface),
+// and may carry fwd: [x,y,z], the way it faces. mid(bug) is the middle of its body either way.
+function spawn(type, x, y, z, o) {
+  const d = DEFS[type], hp = Math.ceil(d.hp * D.ehp);
+  const e = { type, r: d.r, h: d.h, hp, maxhp: hp, dmg: d.dmg, x, y, z, vx: 0, vy: 0, vz: 0, yaw: Math.random() * 6.28, t: Math.random() * 10, flash: 0, cd: 1 + Math.random() * 2, cd2: 4, turn: 0, leap: 0, lvx: 0, lvz: 0, hx: x, hy: y, hz: z };
+  if (o) Object.assign(e, o);
+  enemies.push(e);
+  return e;
+}
+const MID = [0, 0, 0];
+// the middle of a bug's body. One shared array comes back: use the numbers before calling again.
+function mid(e) {
+  const u = e.up, k = e.h / 2;
+  if (u) { MID[0] = e.x + u[0] * k; MID[1] = e.y + u[1] * k; MID[2] = e.z + u[2] * k; } else { MID[0] = e.x; MID[1] = e.y + k; MID[2] = e.z; }
+  return MID;
+}
+
+MODES.campaign = {
+  name: 'Campaign', level: 'kitchen',
+  setup() {
+    if (!params.has('noe')) for (const [t, x, y, z] of L.enemies || []) { const e = spawn(t, x, y, z); if (t === 'queen') queen = e; }
+    pickups = (L.pickups || []).map(k => ({ ...k, taken: false }));
+  },
+  onKill(e) { if (e.type === 'queen') { state = 'win'; shake = 0.8; if (document.exitPointerLock) document.exitPointerLock(); } },
+  // what the menu says: [text, the big button's label] for 'title', 'win', 'over' and 'pause'
+  text(kind) {
+    const tm = Math.floor(time / 60) + ':' + String(Math.floor(time % 60)).padStart(2, '0');
+    return kind === 'title' ? ['You are very small. The kitchen is very big. The bugs are bigger. Find the suction gloves, the grapple hook and the jetpack, then go and find what lives on top of the fridge.', 'Play']
+      : kind === 'win' ? ['QUEEN SQUASHED. Kitchen cleared in ' + tm + ' with ' + p.crumbs + ' of ' + crumbTotal + ' crumbs.', 'Play again']
+      : kind === 'over' ? ['Squished for good.', 'Try again'] : ['Paused.', 'Carry on'];
+  }
+};
+// The rules in force. A mode: { name, level, allTools, setup(), update(dt), onKill(bug), onDeath() -> true if it dealt with it, text(kind) }
+let GAME = MODES.campaign;
+
+function reset() {
+  const s = L.spawn;
+  p = { x: s.x, y: s.y, z: s.z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw: s.yaw, pitch: 0, hp: D.php, maxhp: D.php, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
+    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, crumbs: 0, gloves: false, grapple: false, jet: false, weapons: ['blaster'], wi: 0 };
+  if (params.has('all') || GAME.allTools) { p.gloves = p.grapple = p.jet = true; p.weapons = ['blaster', 'scatter', 'plasma', 'spray']; }
+  if (params.has('at')) { const a = params.get('at').split(',').map(Number); p.x = a[0]; p.y = a[1]; p.z = a[2]; }
+  if (params.has('look')) { const a = params.get('look').split(',').map(Number); p.yaw = a[0] * Math.PI / 180; p.pitch = (a[1] || 0) * Math.PI / 180; }
+  p.cp = { x: p.x, y: p.y, z: p.z };
+  enemies = []; shots = []; spits = []; parts = []; pickups = []; corpses = []; queen = null;
+  msg = null; hint = null; time = 0;
+  fire('reset');
+  try { GAME.setup(); } catch (e) { oops('mode setup', e); }
+  crumbTotal = pickups.filter(k => k.kind === 'crumb').length;
+}
+function setDifficulty(name) {
+  S.diff = name; D = DIFF[name]; saveSettings();
+  if (!p) return;
+  p.maxhp = D.php; p.hp = Math.min(p.hp, p.maxhp);
+  for (const e of enemies) { const d = DEFS[e.type]; if (!d) continue; const m = Math.ceil(d.hp * D.ehp); e.hp = Math.max(1, Math.ceil(e.hp / e.maxhp * m)); e.maxhp = m; }
+}
+
+// ================= sound =================
+let ac = null;       // the AudioContext, made on the first click (browsers want a click first)
+function sfx(f, d = 0.08, type = 'square', v = 0.04, slide = 0) {
+  if (!ac || S.vol <= 0) return;
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + d);
+  g.gain.setValueAtTime(v * S.vol * 1.4, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d);
+}
+
+// ================= input and menu =================
+const $ = id => document.getElementById(id);
+const glc = $('gl'), hud = $('hud'), hx = hud.getContext('2d'), menu = $('menu');
+// key code -> name in K and J. Other files may add their own keys here.
+const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'lookU', ArrowDown: 'lookD', ArrowLeft: 'lookL', ArrowRight: 'lookR', Space: 'jump', KeyE: 'hook', KeyF: 'fire',
+  KeyQ: 'next', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6', KeyR: 'restart' };
+function press(k) { if (!K[k]) J[k] = true; K[k] = true; }
+addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && locked) { e.preventDefault(); if (!e.repeat) press(k); } });
+addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) K[k] = false; });
+function lock() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) {} }
+  let r;
+  try { r = S.raw ? hud.requestPointerLock({ unadjustedMovement: true }) : hud.requestPointerLock(); } catch (err) { r = null; }
+  if (r && r.catch) r.catch(() => { try { const r2 = hud.requestPointerLock(); if (r2 && r2.catch) r2.catch(() => {}); } catch (err) {} });
+}
+hud.addEventListener('mousedown', e => { e.preventDefault(); if (locked) press(e.button === 2 ? 'hook' : 'fire'); });
+addEventListener('mouseup', e => { K[e.button === 2 ? 'hook' : 'fire'] = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === hud; if (!locked) for (const k in K) K[k] = false; });
+addEventListener('mousemove', e => { if (!locked) return; p.yaw += e.movementX * 0.0024 * S.sens; p.pitch = clamp(p.pitch - e.movementY * 0.0024 * S.sens * (S.invert ? -1 : 1), -1.5, 1.5); });
+addEventListener('blur', () => { for (const k in K) K[k] = false; });
+
+$('play').addEventListener('click', () => { if (state === 'win' || state === 'over') reset(); state = 'play'; lock(); });
+$('restart').addEventListener('click', () => { reset(); state = 'play'; lock(); });
+function bindRange(id, key, fmt) {
+  const el = $(id), out = $(id + 'v');
+  el.value = S[key]; out.textContent = fmt(S[key]);
+  el.addEventListener('input', () => { S[key] = Number(el.value); out.textContent = fmt(S[key]); saveSettings(); });
+}
+function bindCheck(id, key) { const el = $(id); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveSettings(); }); }
+bindRange('sens', 'sens', v => v.toFixed(2) + 'x'); bindRange('fov', 'fov', v => v + '°'); bindRange('vol', 'vol', v => Math.round(v * 100) + '%');
+bindCheck('invert', 'invert'); bindCheck('raw', 'raw'); bindCheck('toggle', 'hookToggle');
+for (const r of document.querySelectorAll('input[name=diff]')) {
+  r.checked = r.value === S.diff;
+  r.addEventListener('change', () => { if (r.checked) { setDifficulty(r.value); $('diffnote').textContent = D.note; } });
+}
+$('diffnote').textContent = D.note;
+// the mode: picking another one saves the choice and loads the page again, because the level may differ
+for (const r of document.querySelectorAll('input[name=mode]')) {
+  r.checked = r.value === MODE;
+  r.addEventListener('change', () => {
+    if (!r.checked) return;
+    S.mode = r.value; saveSettings();
+    const q = new URLSearchParams(location.search); q.delete('mode'); q.delete('level');
+    const qs = q.toString(); location.href = location.pathname + (qs ? '?' + qs : '');
+  });
+}
+let menuMode = null;
+function updateMenu() {
+  const mode = params.has('play') ? '' : state === 'title' ? 'title' : state === 'win' ? 'win' : state === 'over' ? 'over' : locked ? '' : 'pause';
+  if (mode === menuMode) return;
+  menuMode = mode; menu.style.display = mode ? 'block' : 'none';
+  if (!mode) return;
+  let t;
+  try { t = (GAME.text || MODES.campaign.text)(mode); } catch (e) { oops('mode text', e); t = MODES.campaign.text(mode); }
+  $('mtext').textContent = t[0]; $('play').textContent = t[1];
+  $('restart').style.display = mode === 'pause' ? '' : 'none';
+}
+
+// ================= helpers =================
+function puff(x, y, z, n, color, sp = 30, life = 0.5, g = 0, size = 0.5) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, b = Math.random() * 2 - 1, s = sp * (0.3 + Math.random() * 0.7), c = Math.sqrt(1 - b * b);
+    parts.push({ x, y, z, vx: Math.cos(a) * c * s, vy: b * s, vz: Math.sin(a) * c * s, life: life * (0.5 + Math.random() * 0.5), color, size, g });
+  }
+}
+function say(title, sub, t = 7) { msg = { title, sub, t }; }
+function lookDir() { const cp = Math.cos(p.pitch); return [Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp]; }
+// take d hearts off the player and knock them away from (fx, fz)
+function hurt(d, fx, fz) {
+  if (p.inv > 0 || state !== 'play' || params.has('god')) return;
+  p.hp -= S.diff === 'easy' ? 1 : d; p.inv = D.inv; p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
+  const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
+  p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
+  sfx(160, 0.2, 'sawtooth', 0.06, -100);
+  if (p.hp <= 0) die();
+}
+function die() {
+  if (GAME.onDeath && GAME.onDeath()) return;
+  p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null;
+  spits = []; say('SQUISHED', 'Back to the last thing you picked up.', 3);
+}
+function dmgEnemy(e, d) {
+  if (e.dead) return;
+  e.hp -= d; e.flash = 0.1;
+  if (e.hp > 0) { if (d >= 1) sfx(300, 0.04, 'square', 0.03); return; }
+  e.dead = true;
+  const big = e.type === 'queen', m = mid(e), mx = m[0], my = m[1], mz = m[2];
+  puff(mx, my, mz, big ? 150 : 16 + e.r * 2, [0.6, 0.8, 0.2], big ? 90 : 40, 0.8, 120, big ? 1.4 : 0.7);
+  puff(mx, my, mz, 10, [0.3, 0.18, 0.08], 30, 0.6, 120, 0.6);
+  sfx(120, 0.25, 'sawtooth', 0.06, -80);
+  if (GAME.onKill) { try { GAME.onKill(e); } catch (err) { oops('mode onKill', err); } }
+  if (!big && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false });
+}
+function explode(x, y, z) {
+  puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);
+  sfx(80, 0.3, 'sawtooth', 0.07, -40); shake = Math.max(shake, 0.15); fire('noise', x, y, z, 1);
+  for (const e of enemies) { const m = mid(e); if (Math.hypot(m[0] - x, m[1] - y, m[2] - z) < 16 + e.r) dmgEnemy(e, 6); }
+}
+// does this bug touch the player? Then it bites.
+function touch(e) {
+  if (p.inv > 0 || !e.dmg) return;
+  const m = mid(e), k = e.h / 2;
+  if (Math.abs(p.x - m[0]) < p.r + e.r - 0.3 && Math.abs(p.z - m[2]) < p.r + e.r - 0.3 && p.y < m[1] + k && p.y + p.h > m[1] - k) hurt(e.dmg, e.x, e.z);
+}

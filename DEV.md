@@ -1,0 +1,171 @@
+# Tiny Bug Hunter: how the code is laid out
+
+A first-person game in the browser: you are 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
+step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. The pictures, textures
+and sounds are all made by the code.
+
+Modes: **Campaign** (the kitchen, tools found one by one, a queen to beat) and two **Sandbox** modes in a whole
+house at night: **Hunt** (find and destroy the nests) and **Waves** (survive rounds). `?mode=campaign|hunt|waves`,
+or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
+`&level=kitchen` forces that.
+
+## Files
+
+Classic `<script>` files in one shared global scope, loaded in this order (ES modules do not load from `file://`).
+
+| file | what it holds | adds to |
+|---|---|---|
+| `js/meshkit.js` | building meshes from code (pure maths, no drawing; also loaded by `bake.js` in Node) | `window.MeshKit` |
+| `levels/<name>.js` | a level: boxes, lights, where things are | `LEVELS.<name>` |
+| `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
+| `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
+| `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
+| `js/rig.js` | legs that step, body frames, for the models | `Rig` |
+| `js/bugs.js` | the original bug thinking (campaign) and the original box look (fallback) | `BRAINS.pose` |
+| `js/models-insects.js` `js/models-crawlers.js` | how the bugs look | `MODELS` |
+| `js/models-gear.js` | the weapon in hand, the pickups | `VIEWMODELS`, `PICKMODELS` |
+| `js/nav.js` | where bugs can crawl (floors, walls, ceilings, cracks) and how to reach the player | `Nav` |
+| `js/audio.js` | sound placed in the world | `Snd` |
+| `js/ai.js` | the sandbox bugs' thinking | `AI`, `BRAINS` |
+| `js/carve.js` | cutting holes; the cutter tool | `Carve`, `WEAPONS.cutter` |
+| `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
+| `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
+| `js/hud.js` | hearts, weapon, messages | |
+| `js/main.js` | one step of the game, the loop, the address-bar options | |
+| `bake.js` | the lightmap baker (Node) | |
+| `tools/` | `harness.js` (tests without a browser), `test-*.js`, `shot.sh` (pictures with headless Chrome) | |
+| `versions/` | saved playable copies of earlier stages: leave alone | |
+
+### Rules for a part file
+
+* Wrap the whole file in `(function () { 'use strict'; ... })();`. Make **no top-level names**: add only to your own
+  object (`Object.assign(Nav, {...})`) and to the registries (`MODELS`, `BRAINS`, `WEAPONS`, `DEFS`, `MODES`, hooks).
+  A top-level `const`, `let`, `function` or `class` with a name another file also uses stops the later file loading.
+* The objects `Rig`, `Nav`, `AI`, `Carve`, `Snd` already exist (empty, in `core.js`), so a missing or broken part
+  never breaks another. Before calling into another part, check the function is there (`if (Nav.dist) ...`).
+  `Snd.at` and `Snd.ui` always exist (they do nothing until `audio.js` loads).
+* Plug-in code is called inside try/catch: a hook, brain, model or mode that throws is noted in `ERRORS` (and the
+  console, once) and the game carries on. Tests should end by checking `ERRORS` is empty.
+* Inside hot loops keep to local variables (copy globals into locals at the top of the function): under the test
+  harness global lookups are slow.
+* No network, no files to download, no libraries. Sounds and pictures are made in code.
+
+## The world
+
+Units are about a centimetre. `x` right, `y` up, `z` towards the viewer. Yaw 0 looks along `-z`; the look vector
+is `[sin(yaw)cos(pitch), sin(pitch), -cos(yaw)cos(pitch)]`.
+
+The player (`p`): a box `r` 1.5 (3 wide), `h` 6, eyes at `p.y + EYE` (5.2); `p.x, p.z` centre, `p.y` feet.
+`SPEED` 55 /s, `JUMP` 67, `GRAV` 160, hook `RANGE` 120, jetpack fuel 2.5 s. A gap must be at least 3.4 wide and
+6.4 high to walk through. Tools: `p.gloves` (climb material W), `p.grapple` (hook onto W), `p.jet`;
+`p.weapons` (keys in `WEAPONS`), `p.wi` the one in hand; `p.hp`, `p.maxhp`; `p.onGround`, `p.cling`.
+
+Everything solid is an axis-aligned box in `L.boxes` (`L` is the level in play):
+`{ x0,y0,z0, x1,y1,z1, mat, color: [r,g,b], pat, cut, launch }`
+
+* `mat`: `'W'` grippy (gloves and hook hold), `'S'` slick, `'H'` hot (burns), `'D'` looks only (not solid).
+* `pat`: texture. 0 plain, 1 floor tiles, 2 wood, 3 small wall tiles, 4 glowing (unlit, pulses), 5 glass, 6 metal,
+  7 plaster, 8 counter, 9 weave; 11 and up are the level's own (`L.textures[i]` is pattern `11 + i`).
+* `cut`: what the cutter makes of it. Missing or 0: cannot be cut. 1: soft, fast (drywall, cardboard, insulation).
+  2: hard, slow (wood).
+* `launch: [vx,vy,vz]`: stepping on it throws you.
+
+A level (`levels/<name>.js`, see `levels/kitchen.js`): `name`, `boxes`, `sky` (clear color), `spawn {x,y,z,yaw}`,
+`rooms` (boxes `[x0,y0,z0,x1,y1,z1]` covering every open space a player or bug can be in: the baker only lights
+surfaces inside them, and the cutter refuses to cut out of them), `lights`, `skylight`, `pickups`, `enemies`
+(campaign), `hints`, `textures`, `bake: { lm, rays }`, `killY`, and for the sandbox `nests` and `vents`
+(`{x,y,z,zone}`: where bugs breed, and other spots they can come out of) and `zones`
+(`{name, x0,y0,z0,x1,y1,z1}`: names of places, for the HUD). After changing boxes or lights: `node bake.js <name>`.
+
+### In `core.js` (all plain globals)
+
+* `params` (the address bar's options), `S` (settings), `D` (the difficulty's numbers: `ehp, espd, aggro, spit,
+  drop, inv, php`), `MODE`, `LEVELNAME`, `L`, `GAME` (the mode in force), `ERRORS`, `oops(where, err)`.
+* Boxes: `solids` (all but `'D'`), `addBox(b)`, `removeBox(b)` (then call `R.rebuildWorld()` and
+  `fire('world', [x0,y0,z0,x1,y1,z1])`), `nearQ(x0,y0,z0,x1,y1,z1)` (boxes that may touch that space: one shared
+  list, use it before asking again; `near()` gives a copy), `overlap(e, b)`, `moveEnt(e, dx, dy, dz)` (move a box
+  `{x,y,z,r,h}` and stop at solids; returns what it hit), `pointSolid(x,y,z)` (the box there, or null),
+  `raycast(ox,oy,oz, dx,dy,dz, max)` → `{ t, b, ax, s }` or null (direction must be a unit vector; `ax` 0/1/2 is
+  the axis of the face hit, `s` the way that face points).
+* State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
+  'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`.
+* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)`; `hurt(d, fromX, fromZ)` (the player);
+  `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
+  `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;
+  `spits.push({ x,y,z, vx,vy,vz, g, life })` (a bug's spit: hurts the player on touch);
+  `pickups.push({ kind, x, y, z, taken: false, take(k) })` (`take` optional: your own effect; return false to
+  leave it lying).
+* Tables to add to: `DEFS[type] = { r, h, hp, dmg }`, `BUGNAME`, `WEAPONS[key] = { name, cd, color, custom(dt, ctx) }`,
+  `PICKUP_TEXT`, `PICK_COLOR`, `KEYMAP`.
+* Hooks: `on(name, fn)`; `fire(name, ...)`.
+
+| hook | when |
+|---|---|
+| `reset` | the level starts over, before the mode puts bugs and pickups in |
+| `update` `(dt)` | each frame while playing, after the player and bugs moved |
+| `draw` | each frame after the bugs are drawn: add your own `R.box` / `R.mesh` |
+| `hud` `(ctx, w, h)` | after the HUD is drawn (a 2D canvas context, in CSS pixels) |
+| `world` `([x0,y0,z0,x1,y1,z1])` | the boxes inside that space changed (a cut) |
+| `light` | the lightmap has loaded: `R.lightAt` is real from now on |
+| `died` `(bug)` | a bug was killed |
+| `noise` `(x, y, z, loud)` | a noise there, `loud` 0..1 (shots, blasts, the cutter) |
+
+## Bugs
+
+A bug is a plain object in `enemies`:
+`{ type, x, y, z, r, h, hp, maxhp, dmg, yaw, t, flash, up, fwd, brain, moving, lit, ... }`
+
+* `(x, y, z)` is where its **feet** are. `r` half width, `h` height. `mid(bug)` gives the middle of its body
+  (shots, blasts and bites are tested against a box of half width `r`, height `h`, around that).
+* An upright bug (all the campaign ones) has no `up`: it stands on a floor and faces `yaw`.
+* A bug on a wall or ceiling carries `up: [x,y,z]` (unit: the way its back points, away from the surface) and
+  `fwd: [x,y,z]` (unit: the way it faces, along the surface). It should keep `yaw` roughly right too.
+* `t` seconds alive, `flash` > 0 just after being hit, `moving` true while it walks or flies, `lit` the light on
+  it (set by the renderer before it is drawn). The original thinking also keeps `ground` (on the floor), `leap`
+  (> 0 during a spider's jump), `awake` (the queen), `vx, vy, vz`.
+* `spawn(type, x, y, z, { brain: 'name', ... })`: each frame `BRAINS[name](bug, dt)` moves it, and nothing else
+  does (no gravity, no collision: the brain does all of it). After the brain, the bug bites the player if they
+  touch, unless `bug.noTouch` or its `dmg` is 0. No `brain`: the original thinking in `bugs.js` (it only runs
+  within 280 cm of the player; brains always run). To kill: `dmgEnemy(bug, d)`; to remove silently `bug.dead = true`.
+* Kinds (`DEFS`): roach, brute, fly, spitter, larva, ant, spider, queen (campaign and sandbox);
+  centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put).
+* Looks: `MODELS[type] = { draw(bug), corpse: seconds }`. Without one, a bug is drawn from boxes. With `corpse`
+  set, a killed bug is kept that many seconds in `corpses` and drawn with `bug.corpse` = seconds since death (it
+  drops to the floor by itself and has no `up`).
+
+## Drawing (`R`, `M4`)
+
+* `R.box(cx,cy,cz, hx,hy,hz, ax,az, color, pat, lit)`, `R.blob(...)`: a box or lump for this frame (centre, half
+  sizes, its right-hand side turned to `(ax,0,az)`; `pat` 4 glows).
+* `R.addTexture(paint, size)` → texture number. `paint(u, v, x, y)` returns a brightness or `[r,g,b]` (0..1);
+  the texture tiles. `R.h2`, `R.vnoise`, `R.fbm` are tiling noise for painting. Under the test harness textures
+  are 1 pixel.
+* `R.addMesh(verts)` → mesh number, once at load. 8 numbers a corner: position, normal, texture spot; three
+  corners a triangle, counter-clockwise seen from outside (both sides are drawn anyway).
+* `R.mesh(id, M, { tex, tint, lit, gloss, glow, alpha })`: draw it this frame at matrix `M` (16 numbers). `lit`
+  is the light on it (pass `bug.lit`), `gloss` 0..1 a wet shine, `glow` unlit, `alpha` < 1 see-through.
+  `R.viewMesh(...)`: the same in front of the camera (x right, y up, `-z` ahead) for the weapon in hand.
+* `R.mat()` a spare matrix for this frame. `M4.yaw(out, x,y,z, yaw, scale)`, `M4.frame(out, x,y,z, fwd, up, scale)`,
+  `M4.basis(out, x,y,z, X,Y,Z, scale)`, `M4.mul(out, a, b)`. A mesh model faces `-z` with `+y` up.
+* `R.lightAt(x,y,z)` → `[r,g,b]` light on the surface under a point (about 0.1 in the dark, 1 and up in bright
+  light; a constant 0.8 before the lightmap loads, with `?bright`, and under the test harness).
+* `R.visible(x,y,z, radius, maxDist)`: could it be on screen. `R.cam`: `E` eye, `F` ahead, `R` right, `U` up (only
+  right after a frame was drawn; game logic should work from `p` and `lookDir()` instead).
+* `R.rebuildWorld()` after boxes change. A piece left by a cut keeps `src` (the baked box it came from) so its
+  old faces keep their baked light.
+* The flashlight is always on: a cone along the view, strongest where the baked light is dim.
+
+## Checking your work
+
+* `node tools/test-campaign.js` must keep printing `all 25 passed`.
+* Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
+  Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
+  catches models that throw. Put `process.env.TBH_ONLY = '<your parts>'` first, so that a part somebody else is
+  writing cannot break your tests.
+* Pictures: `tools/shot.sh out.png '?play&all&at=300,0,215&look=-60,8' 800,450` (software rendering: up to a
+  minute each, so take few, small, at most two at a time; write them to your scratch folder, not the project).
+* Address options: `play` (no menu, runs without the mouse), `all` (every tool and weapon), `noe` (no campaign
+  bugs), `god` (cannot be hurt), `at=x,y,z`, `look=yawDeg,pitchDeg`, `mode=`, `level=`, `t=seconds` (run that
+  long before the first picture), `bright` (even light, no shadows), `bugs=type@x,y,z@opt...;...` (stand bugs
+  somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`; default brain
+  `pose` stands still or walks a circle), `meshtest`.
