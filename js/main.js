@@ -50,7 +50,7 @@ function update(dt) {
 // ================= main loop =================
 GAME = MODES[MODE] || MODES.campaign;
 // ?bugs=roach@300,0,195;spider@320,0,195@walk@up=1,0,0 stands bugs somewhere for a look. After the place come options:
-// walk (or walk=radius) walks a circle, up=x,y,z stands it on a wall or ceiling, yaw=degrees, speed=n, brain=name
+// walk (or walk=radius) walks a circle, up=x,y,z stands it on a wall or ceiling, yaw=degrees, speed=n, brain=name, dead (killed at once: shows its corpse)
 if (params.has('bugs')) on('reset', () => {
   for (const item of params.get('bugs').split(';')) {
     const [type, at, ...opts] = item.split('@');
@@ -58,9 +58,10 @@ if (params.has('bugs')) on('reset', () => {
     const [x, y, z] = at.split(',').map(Number), o = { brain: 'pose' };
     for (const k of opts) {
       if (k === 'walk') o.walk = 12; else if (k.startsWith('walk=')) o.walk = +k.slice(5); else if (k.startsWith('up=')) o.up = k.slice(3).split(',').map(Number);
-      else if (k.startsWith('yaw=')) o.yaw = +k.slice(4) * Math.PI / 180; else if (k.startsWith('speed=')) o.speed = +k.slice(6); else if (k.startsWith('brain=')) o.brain = k.slice(6);
+      else if (k.startsWith('yaw=')) o.yaw = +k.slice(4) * Math.PI / 180; else if (k.startsWith('speed=')) o.speed = +k.slice(6); else if (k.startsWith('brain=')) o.brain = k.slice(6); else if (k === 'dead') o.killme = true;
     }
-    spawn(type, x, y, z, o);
+    const e = spawn(type, x, y, z, o);
+    if (o.killme) dmgEnemy(e, 1e9);
   }
 });
 reset();

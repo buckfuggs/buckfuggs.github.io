@@ -169,7 +169,7 @@ const DEFS = {
   spider: { r: 4.5, h: 5, hp: 7, dmg: 1 }, queen: { r: 14, h: 18, hp: 80, dmg: 2 },
   // the sandbox's own kinds (no thinking of their own in js/bugs.js: js/ai.js runs them)
   centipede: { r: 4, h: 3, hp: 6, dmg: 1 }, widow: { r: 6, h: 6, hp: 12, dmg: 2 }, silverfish: { r: 2.2, h: 1.6, hp: 2, dmg: 1 }, moth: { r: 3, h: 3, hp: 2, dmg: 1 },
-  nest: { r: 7, h: 9, hp: 24, dmg: 0 }       // an egg sac: it sits where it is put and things hatch from it
+  nest: { r: 4.5, h: 8, hp: 24, dmg: 0 }     // an egg sac: it sits where it is put and things hatch from it (small enough for a wall cavity)
 };
 const BUGNAME = { roach: 'Roach', brute: 'Stag beetle', fly: 'Fly', spitter: 'Spitter beetle', larva: 'Grub', ant: 'Ant', spider: 'Wolf spider', queen: 'Roach queen',
   centipede: 'House centipede', widow: 'Black widow', silverfish: 'Silverfish', moth: 'Moth', nest: 'Egg sac' };

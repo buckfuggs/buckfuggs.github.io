@@ -167,5 +167,5 @@ A bug is a plain object in `enemies`:
 * Address options: `play` (no menu, runs without the mouse), `all` (every tool and weapon), `noe` (no campaign
   bugs), `god` (cannot be hurt), `at=x,y,z`, `look=yawDeg,pitchDeg`, `mode=`, `level=`, `t=seconds` (run that
   long before the first picture), `bright` (even light, no shadows), `bugs=type@x,y,z@opt...;...` (stand bugs
-  somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`; default brain
+  somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain
   `pose` stands still or walks a circle), `meshtest`.
