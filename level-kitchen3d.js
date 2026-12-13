@@ -2,7 +2,8 @@
 // x runs left to right along the back wall, y is up, z comes out from the back wall into the room.
 // Every solid thing is a box: B(x, y, z, width, height, depth, material, color, pattern)
 // Materials: 'W' grippy (gloves and hook hold), 'S' slick (nothing holds), 'H' hot (burns), 'D' looks only (not solid).
-// Patterns: 0 plain, 1 floor tiles, 2 wood grain, 3 small wall tiles, 4 glowing, 5 glass.
+// Patterns (textures): 0 plain, 1 floor tiles, 2 wood, 3 small wall tiles, 4 glowing, 5 glass, 6 metal, 7 plaster, 8 counter, 9 weave.
+// After changing the boxes or lights, re-bake the lighting:  node bake.js level-kitchen3d.js
 // A box can also carry .launch = [vx, vy, vz]: stepping on it throws you.
 // A new room is a new file like this one.
 (function () {
@@ -15,7 +16,9 @@
     apple: [0.80, 0.15, 0.12], cereal: [0.95, 0.75, 0.15], can: [0.75, 0.20, 0.20], spice: [0.75, 0.45, 0.15], toast: [1.0, 0.8, 0.3]
   };
   const boxes = [];
-  const B = (x, y, z, w, h, d, mat, color, pat = 0) => { const b = { x0: x, y0: y, z0: z, x1: x + w, y1: y + h, z1: z + d, mat, color: C[color], pat }; boxes.push(b); return b; };
+  // surfaces with no pattern given get one from their color
+  const AUTO = { steel: 6, steelDark: 6, fridge: 6, wall: 7, ceil: 7, plaster: 7, white: 7, counter: 8, rug: 9 };
+  const B = (x, y, z, w, h, d, mat, color, pat = 0) => { const b = { x0: x, y0: y, z0: z, x1: x + w, y1: y + h, z1: z + d, mat, color: C[color], pat: pat || AUTO[color] || 0 }; boxes.push(b); return b; };
 
   // ---- kitchen: 400 wide, 300 deep, 240 high ----
   B(-20, -10, -20, 440, 10, 340, 'S', 'floor', 1);
@@ -24,8 +27,11 @@
   B(-20, 0, 300, 440, 240, 20, 'S', 'wall');
   B(-20, 0, 0, 20, 240, 300, 'S', 'wall');
   B(90, 90, 0, 200, 50, 0.5, 'S', 'tile', 3);            // backsplash
-  B(152, 142, 0, 66, 70, 0.6, 'S', 'white');             // window
-  B(156, 146, 0.6, 58, 62, 0.3, 'S', 'sky', 4);
+  B(152, 142, 0, 66, 70, 0.6, 'D', 'white');             // window
+  B(156, 146, 0.6, 58, 62, 0.3, 'D', 'sky', 4);
+  B(170, 236, 120, 60, 4, 60, 'S', 'white', 4);          // ceiling light
+  B(322, 149.4, 18, 16, 0.6, 14, 'S', 'toast', 4);       // lamp under the hood
+  B(483, 234, 228, 4, 6, 4, 'S', 'toast', 4);            // bare bulb in the pantry
   B(120, 0, 120, 120, 0.3, 70, 'D', 'rug');             // rug: looks only
   B(20, 0, 230, 40, 60, 40, 'S', 'steelDark');           // bin
   B(18, 60, 228, 44, 3, 44, 'S', 'steel');
@@ -129,14 +135,16 @@
     boxes,
     sky: [0.86, 0.82, 0.70],
     spawn: { x: 300, y: 0, z: 215, yaw: 0 },
-    // boxes of space that are dark (your headlamp lights them): [x0, y0, z0, x1, y1, z1], six at most
-    dark: [
-      [91, 9, 0, 289, 87, 59],          // inside the lower cabinets
-      [221, 141, 0, 289, 199, 34],      // inside the wall cabinet
-      [401, 0, 0, 419, 240, 189],       // inside the wall
-      [419, 0, 169, 551, 240, 291],     // pantry
-      [10, 0, 0, 80, 8, 72]             // under the fridge
+    // where the playable space is, so the light baker skips surfaces nobody can see: [x0, y0, z0, x1, y1, z1]
+    rooms: [[0, 0, 0, 400, 240, 300], [400, 0, 0, 420, 240, 300], [420, 0, 170, 550, 240, 290]],
+    // lights for the baker. area: a glowing rectangle on the ceiling. sun: comes in through a window on the back wall. point: a bulb.
+    lights: [
+      { type: 'area', x0: 170, x1: 230, z0: 120, z1: 180, y: 235.8, color: [1, 0.93, 0.80], power: 50000 },
+      { type: 'sun', dir: [0.28, -0.62, 0.73], color: [1.6, 1.45, 1.15], window: [156, 146, 214, 208] },
+      { type: 'point', x: 330, y: 148.5, z: 25, color: [1, 0.85, 0.6], power: 2900 },
+      { type: 'point', x: 485, y: 232, z: 230, color: [1, 0.85, 0.65], power: 6500 }
     ],
+    skylight: { color: [0.75, 0.95, 1.35], window: [156, 146, 214, 208] },
     pickups: [
       { kind: 'gloves', x: 45, y: 3, z: 4 },
       { kind: 'grapple', x: 110, y: 51, z: 15 },
