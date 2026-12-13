@@ -1,2 +1,290 @@
-'use strict';
-// Tiny Bug Hunter — js/audio.js: not written yet (see DEV.md).
+// Tiny Bug Hunter — sound, all of it made here in code with Web Audio (no files).
+//   Snd.at(name, x, y, z, vol, pitch)   a sound at a place: panned by where it is, fainter with distance, dull behind anything solid
+//   Snd.ui(name, vol, pitch)            a sound in the player's head
+// vol 0..1 (1 if left out), pitch 0.5..2 (1 if left out). A name it does not know does nothing. The names:
+//   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
+//   and the night's own: creak drip clock heart hum
+// By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
+// sandbox modes also the night house (a hum, a clock, now and then a creak or a drip) and a heartbeat that comes up when
+// something is close and the player is not looking at it.
+// The page's AudioContext is `ac` in core.js. It is null until the first click, and while it is null nothing here does anything.
+(function () {
+  'use strict';
+
+  // Levels are low on purpose, and everything passes a limiter and then a ceiling: nothing here can blast.
+  const A = {
+    max: 24, spare: 8,                // sounds at once. Footsteps, buzz and the night's bed stop `spare` short of that, so a called sound finds room.
+    master: 0.35,                     // the way out: this times the volume setting, after the limiter and a ceiling of 0.84
+    ref: 30, far: 380, pan: 0.85,     // a sound at a place: full level within `ref` cm, gone at `far`; how far to one side it can sit
+    wall: [900, 0.75],                // with something solid in between: low-passed at this many Hz, at this much of its level
+    scan: 0.25,                       // how often the bugs are listened to
+    hear: 200, steps: 12, slow: 3,    // footsteps: of bugs within this many cm, the nearest dozen, faster than `slow` cm/s
+    stepLvl: 0.22, buzzLvl: 0.06, flyers: 2,      // their level; the buzz's level, for the nearest two flyers
+    campaign: 0.5,                    // footsteps and buzz in the Campaign: this much of their sandbox level
+    dread: [95, 25, 0.6],             // the heartbeat listens for bugs within 95 cm (full at 25) that are off to the side, behind (under this cosine from straight ahead) or hidden
+    heart: [0.7, 0.3, 1.15, 0.6],     // it comes up this fast and dies down this fast (per second); seconds between beats when faint, and when full
+    clock: 1.2, odd: [9, 28]          // the night: seconds between the clock's ticks, and between creaks and drips (from, to)
+  };
+
+  let ctx = null, bus = null, master = null, hissBuf = null, voices = [], seed = 20261213;
+  const rnd = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 4294967296;      // sound's own dice: the game's stay as they were
+  const N = {};                       // name -> { lvl, make(v, t, k), gap: least seconds between two of them, at: when the last one started }
+
+  // The AudioContext, wired on first use: every sound -> bus -> limiter -> ceiling -> volume -> out. Null while there is nothing to play through.
+  function audio() {
+    const c = ac;
+    if (!c || !(S.vol > 0) || c.state !== 'running') return null;
+    if (ctx !== c) {
+      ctx = c; voices = []; humAt = 0;
+      for (const k in N) N[k].at = -9;
+      const lim = c.createDynamicsCompressor(), top = c.createWaveShaper(), curve = new Float32Array(513);
+      lim.threshold.value = -12; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.2;
+      for (let i = 0; i < 513; i++) { const x = i / 256 - 1, a = Math.abs(x); curve[i] = a < 0.5 ? x : Math.sign(x) * (0.5 + 0.4 * Math.tanh((a - 0.5) / 0.4)); }      // straight up to a half, then bending over: never past 0.84
+      top.curve = curve;
+      bus = c.createGain(); master = c.createGain();
+      bus.connect(lim); lim.connect(top); top.connect(master); master.connect(c.destination);
+      const n = c.sampleRate * 2 | 0, d = (hissBuf = c.createBuffer(1, n, c.sampleRate)).getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = rnd() * 2 - 1;
+    }
+    master.gain.value = S.vol * A.master;
+    return c;
+  }
+
+  // ================= a voice: one sound playing =================
+  const tie = (v, from, to) => (from.connect(to), v.nodes.push(to), to);
+  // Room for one more sound? Then a voice: its makers plug into v.in and start at v.t. low: one of the sounds that give way first.
+  // pan and lp (a low-pass, Hz) place it; when: a start time other than now.
+  function voice(low, pan, lp, when) {
+    const c = audio(); if (!c) return null;
+    const now = c.currentTime;
+    for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end <= now) free(voices[i]);
+    if (voices.length >= A.max - (low ? A.spare : 0)) return null;
+    const v = { t: when || now + 0.004, end: now + 0.05, n: 0, nodes: [], in: c.createGain() };
+    let out = v.in; v.nodes.push(out);
+    if (lp) { out = tie(v, out, c.createBiquadFilter()); out.type = 'lowpass'; out.frequency.value = lp; out.Q.value = 0; }
+    if (pan && c.createStereoPanner) { out = tie(v, out, c.createStereoPanner()); out.pan.value = pan; }
+    out.connect(bus); voices.push(v);
+    return v;
+  }
+  // a voice is over: take it apart
+  function free(v) { const i = voices.indexOf(v); if (i >= 0) { voices.splice(i, 1); for (const n of v.nodes) n.disconnect(); } }
+  // start a source at t and stop it d seconds later. When the last source of a voice has ended the voice is taken apart.
+  function run(v, s, t, d, off) {
+    v.nodes.push(s); v.n++; v.end = Math.max(v.end, t + d + 0.03);
+    s.onended = () => { if (--v.n <= 0) free(v); };
+    if (off === undefined) s.start(t); else s.start(t, off);
+    s.stop(t + d);
+    return s;
+  }
+  // the things sounds are built from. Each makes its nodes for voice v and hands back the last one.
+  // a tone from t for d seconds, sliding to f1 if that is given
+  function osc(v, type, f, t, d, f1) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + d); return run(v, o, t, d); }
+  // a stretch of hiss
+  function noise(v, t, d) { const s = ctx.createBufferSource(); s.buffer = hissBuf; s.loop = true; return run(v, s, t, d, rnd() * 1.9); }
+  // a filter after `from`, its frequency sliding from f at t to f1 over d seconds if those are given (q: for a low-pass the height of its peak in dB)
+  function band(v, from, type, f, q, f1, t, d) {
+    const b = tie(v, from, ctx.createBiquadFilter()); b.type = type; b.Q.value = q; b.frequency.value = f;
+    if (f1) { b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(f1, t + d); }
+    return b;
+  }
+  // a gain after `from`, shut until told otherwise, feeding the voice: gives back its level, to be shaped
+  function amp(v, from) { const g = tie(v, from, ctx.createGain()); g.gain.value = 0; g.connect(v.in); return g.gain; }
+  // on such a level: jump to `peak` at t (or rise to it over `att` seconds), then die away with time constant tau
+  function hit(a, t, peak, tau, att) {
+    if (att) { a.setValueAtTime(0, t); a.linearRampToValueAtTime(peak, t + att); } else a.setValueAtTime(peak, t);
+    a.setTargetAtTime(0, t + (att || 0), tau);
+  }
+  // on such a level: straight lines through [seconds after t, level] points, flat until the first
+  function line(a, t, pts) { a.setValueAtTime(pts[0][1], t + pts[0][0]); for (let i = 1; i < pts.length; i++) a.linearRampToValueAtTime(pts[i][1], t + pts[i][0]); }
+  // a run of n dry ticks from t, about `gap` seconds apart (uneven by `wild`, 0..1): hiss through a band at f Hz, each tick dying over tau
+  function ticks(v, t, n, gap, f, q, tau, wild, fall) {
+    const a = amp(v, band(v, noise(v, t, n * gap * (1 + wild) + tau * 6), 'bandpass', f, q));
+    for (let i = 0; i < n; i++) { hit(a, t, (fall ? 1 - 0.7 * i / n : 1) * (0.55 + 0.45 * rnd()), tau); t += gap * (1 - wild + 2 * wild * rnd()); }
+  }
+
+  // ================= the sounds =================
+  // def(name, level, make(v, t, k)[, gap]): t is when it starts, k the pitch asked for
+  const def = (name, lvl, make, gap) => { N[name] = { lvl, make, gap: gap || 0.03, at: -9 }; };
+
+  def('skitter', 0.2, (v, t, k) => ticks(v, t, 7 + (rnd() * 4 | 0), 0.034, 4200 * k, 1.6, 0.007, 0.45));
+  def('scratch', 0.3, (v, t, k) => {          // claws in a wall: a few strokes, each a rasp of quick ticks that swells and dies, with uneven waits
+    const ev = []; let u = t;
+    for (let s = 3 + (rnd() * 3 | 0); s > 0; s--) {
+      const f = (1300 + 900 * rnd()) * k, m = 4 + (rnd() * 6 | 0);
+      for (let i = 0; i < m; i++) { ev.push([u, f, (0.4 + 0.6 * Math.sin(3.14 * (i + 0.5) / m)) * (0.6 + 0.4 * rnd())]); u += 0.009 + 0.008 * rnd(); }
+      u += 0.1 + 0.28 * rnd();
+    }
+    const b = band(v, noise(v, t, u - t), 'bandpass', 1700 * k, 2.4), a = amp(v, b);
+    for (const e of ev) { b.frequency.setValueAtTime(e[1], e[0]); hit(a, e[0], e[2], 0.011); }
+  });
+  def('hiss', 0.1, (v, t, k) => {
+    const d = 0.55 + 0.3 * rnd();
+    line(amp(v, band(v, band(v, noise(v, t, d), 'highpass', 2600 * k, 0), 'lowpass', 7500, 0)), t, [[0, 0], [0.05, 1], [d * 0.5, 0.55], [d, 0]]);
+  });
+  def('screech', 0.11, (v, t, k) => {         // a short shriek that falls, with a wobble on it
+    const d = 0.26, o = osc(v, 'sawtooth', 1500 * k, t, d, 780 * k), w = tie(v, osc(v, 'sine', 31, t, d), ctx.createGain());
+    w.gain.value = 90; w.connect(o.frequency);
+    hit(amp(v, band(v, o, 'bandpass', 1700 * k, 1.8, 1000 * k, t, d)), t, 1, 0.05, 0.012);
+    hit(amp(v, band(v, noise(v, t, d), 'bandpass', 3000, 1)), t, 0.5, 0.04, 0.01);
+  });
+  def('chitter', 0.5, (v, t, k) => { ticks(v, t, 6 + (rnd() * 4 | 0), 0.03, 2300 * k, 7, 0.006, 0.25); ticks(v, t + 0.012, 5, 0.041, 3100 * k, 9, 0.005, 0.3); });
+  def('thump', 0.45, (v, t, k) => {
+    hit(amp(v, osc(v, 'sine', 100 * k, t, 0.5, 40 * k)), t, 1, 0.09, 0.004);
+    hit(amp(v, band(v, noise(v, t, 0.2), 'lowpass', 350, 0)), t, 0.9, 0.035);
+  });
+  def('burst', 0.3, (v, t, k) => {            // wet: a splat that closes up, a low pop, and drips after
+    hit(amp(v, band(v, noise(v, t, 0.55), 'lowpass', 2200 * k, 3, 260, t, 0.3)), t, 1, 0.1, 0.004);
+    hit(amp(v, osc(v, 'sine', 170 * k, t, 0.26, 55)), t, 0.8, 0.05, 0.003);
+    for (let i = 0, u = t + 0.09; i < 3; i++, u += 0.05 + 0.09 * rnd()) { const f = 420 + 500 * rnd(); hit(amp(v, osc(v, 'sine', f, u, 0.1, f * 1.7)), u, 0.25, 0.018, 0.003); }
+  });
+  def('spit', 0.2, (v, t, k) => {
+    hit(amp(v, band(v, noise(v, t, 0.22), 'bandpass', 1100 * k, 1.4, 2900 * k, t, 0.1)), t, 1, 0.04, 0.004);
+    hit(amp(v, osc(v, 'sine', 620 * k, t, 0.16, 260 * k)), t, 0.35, 0.03, 0.003);
+  });
+  def('squelch', 0.26, (v, t, k) => {         // a bug dies: two soft wet pops and a low one under them
+    const b = band(v, noise(v, t, 0.4), 'lowpass', 1000 * k, 5), a = amp(v, b), f = b.frequency;
+    f.setValueAtTime(1000 * k, t); f.exponentialRampToValueAtTime(380 * k, t + 0.07); f.exponentialRampToValueAtTime(800 * k, t + 0.13); f.exponentialRampToValueAtTime(240 * k, t + 0.3);
+    hit(a, t, 1, 0.035, 0.004); hit(a, t + 0.11 + 0.04 * rnd(), 0.75, 0.05, 0.006);
+    hit(amp(v, osc(v, 'sine', 210 * k, t, 0.2, 85 * k)), t, 0.6, 0.04, 0.003);
+  });
+  def('cut', 0.09, (v, t, k) => {             // the cutter: a grain of sizzle over a low burr. Called again and again, the grains run together.
+    const d = 0.14;
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', (4200 + 2600 * rnd()) * k, 1.1)), t, [[0, 0], [0.012, 0.5 + 0.5 * rnd()], [0.08, 0.35 + 0.5 * rnd()], [d, 0]]);
+    line(amp(v, band(v, osc(v, 'sawtooth', 118 * k, t, d), 'lowpass', 900, 0)), t, [[0, 0], [0.015, 0.3], [d, 0]]);
+  }, 0.07);
+  def('cutdone', 0.3, (v, t, k) => { hit(amp(v, osc(v, 'sine', 120 * k, t, 0.32, 50 * k)), t, 1, 0.06, 0.004); ticks(v, t + 0.03, 6, 0.05, 1500 * k, 1.2, 0.02, 0.5, true); });
+  def('ping', 0.07, (v, t, k) => { hit(amp(v, osc(v, 'sine', 1180 * k, t, 0.09)), t, 1, 0.014, 0.002); hit(amp(v, osc(v, 'sine', 2360 * k, t, 0.05)), t, 0.2, 0.008, 0.002); }, 0.05);
+  def('wave', 0.2, (v, t) => {                // a round begins: three low saws a little out of tune, opening and closing, over a deep thud
+    const d = 2.6, mix = ctx.createGain(); v.nodes.push(mix);
+    for (const f of [55, 58.3, 82.4]) osc(v, 'sawtooth', f, t, d).connect(mix);
+    const lp = band(v, mix, 'lowpass', 180, 2, 520, t, 1); lp.frequency.exponentialRampToValueAtTime(140, t + d);
+    line(amp(v, lp), t, [[0, 0], [0.9, 0.33], [d, 0]]);
+    hit(amp(v, osc(v, 'sine', 62, t, 0.75, 34)), t, 0.8, 0.14, 0.006);
+  });
+  def('clear', 0.09, (v, t) => { [523, 784].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f, t + i * 0.13, 0.6)), t + i * 0.13, 1, 0.11, 0.008)); });
+  def('drop', 0.14, (v, t) => {               // supplies: a falling whistle, a thud, two bright notes
+    hit(amp(v, osc(v, 'triangle', 1300, t, 0.3, 420)), t, 0.5, 0.06, 0.01);
+    hit(amp(v, osc(v, 'sine', 110, t + 0.24, 0.28, 50)), t + 0.24, 1, 0.05, 0.004);
+    [880, 1320].forEach((f, i) => hit(amp(v, osc(v, 'sine', f, t + 0.34 + i * 0.1, 0.4)), t + 0.34 + i * 0.1, 0.4, 0.07, 0.005));
+  });
+  def('win', 0.1, (v, t) => { [523, 659, 784, 1047].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f, t + i * 0.13, i < 3 ? 0.5 : 1.6)), t + i * 0.13, 1, i < 3 ? 0.09 : 0.3, 0.008)); });
+  def('lose', 0.1, (v, t) => {
+    [392, 311, 233, 155].forEach((f, i) => hit(amp(v, band(v, osc(v, 'sawtooth', f, t + i * 0.24, i < 3 ? 0.55 : 1.8), 'lowpass', 900, 0)), t + i * 0.24, 1, i < 3 ? 0.1 : 0.35, 0.01));
+    hit(amp(v, osc(v, 'sine', 70, t + 0.72, 0.9, 36)), t + 0.72, 1, 0.16, 0.006);
+  });
+  // the night's own
+  def('creak', 0.14, (v, t, k) => {           // timber: a low saw through a narrow band that slides, swelling twice
+    const d = 0.7 + 0.8 * rnd(), f = (60 + 50 * rnd()) * k;
+    line(amp(v, band(v, osc(v, 'sawtooth', f, t, d, f * (0.75 + 0.6 * rnd())), 'bandpass', 380 + 300 * rnd(), 5, 600 + 300 * rnd(), t, d)), t, [[0, 0], [d * 0.3, 1], [d * 0.6, 0.4], [d * 0.75, 0.9], [d, 0]]);
+  });
+  def('drip', 0.07, (v, t, k) => {            // a drop, and its echo
+    const f = (900 + 500 * rnd()) * k;
+    hit(amp(v, osc(v, 'sine', f, t, 0.1, f * 1.9)), t, 1, 0.016, 0.002);
+    hit(amp(v, osc(v, 'sine', f * 0.8, t + 0.16, 0.1, f * 1.4)), t + 0.16, 0.3, 0.016, 0.002);
+  });
+  def('clock', 0.3, (v, t, k) => ticks(v, t, 1, 0.01, 1900 * k, 6, 0.011, 0));
+  def('heart', 0.3, (v, t, k) => {            // lub-dub: two low thumps, closer together the faster it goes, each with an octave over it for small speakers
+    [[0, 1, 66], [0.21 / k, 0.75, 58]].forEach(b => {
+      hit(amp(v, osc(v, 'sine', b[2], t + b[0], 0.3, b[2] * 0.6)), t + b[0], b[1], 0.05, 0.006);
+      hit(amp(v, osc(v, 'sine', b[2] * 2, t + b[0], 0.2, b[2] * 1.3)), t + b[0], b[1] * 0.3, 0.03, 0.006);
+    });
+  });
+  def('hum', 0.022, (v, t) => {               // mains hum: one stretch of it; the next starts as this one fades, in step with it
+    const mix = ctx.createGain(); v.nodes.push(mix);
+    [[60, 0.5], [120, 0.3], [180, 0.14]].forEach(h => { const g = tie(v, osc(v, 'sine', h[0], t, 4.2), ctx.createGain()); g.gain.value = h[1]; g.connect(mix); });
+    line(amp(v, mix), t, [[0, 0], [0.6, 1], [3.6, 1], [4.2, 0]]);
+  });
+
+  // play a named sound at a level and a pitch. pan and lp place it; low and when as for voice().
+  function play(name, lvl, k, pan, lp, low, when) {
+    const m = N[name], c = m && lvl > 0.003 && audio();
+    if (!c || c.currentTime - m.at < m.gap) return;
+    const v = voice(low, pan, lp, when); if (!v) return;
+    m.at = c.currentTime; v.in.gain.value = Math.min(lvl, 1) * m.lvl;
+    try { m.make(v, v.t, clamp(k || 1, 0.5, 2)); } catch (e) { free(v); oops('sound ' + name, e); }
+  }
+  // how a sound at (x, y, z) reaches the player's head: [level, pan, low-pass in Hz or 0], or null when it is too far off to hear
+  function hear(x, y, z) {
+    const ex = p.x, ey = p.y + EYE, ez = p.z, dx = x - ex, dy = y - ey, dz = z - ez, d = Math.hypot(dx, dy, dz);
+    if (!(d < A.far)) return null;
+    const wall = d > 4 && raycast(ex, ey, ez, dx / d, dy / d, dz / d, d - 2);
+    return [Math.min(1, A.ref / d) * (1 - d * d / (A.far * A.far)) * (wall ? A.wall[1] : 1), d < 1 ? 0 : A.pan * (dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw)) / Math.max(d, 12), wall ? A.wall[0] : 0];
+  }
+
+  // ================= what plays by itself =================
+  const mem = new WeakMap();          // bug -> where it was at the last listen, how fast it goes, when its next footfall is due, its own pitch
+  let scanT = 0, dread = 0, fear = 0, beatT = 0, clockT = 0, tock = false, oddT = 12, humAt = 0;
+
+  // the footfalls of one bug over the next stretch: ticks of hiss, as fast as it walks; lower, longer and louder the bigger it is
+  function steps(c, e, s, h, lvl) {
+    const now = c.currentTime, r = e.r, gap = clamp(Math.max(2.5, r * 1.1) / s.v, 0.045, 0.5), tau = 0.004 + r * 0.0022, d = A.scan - 0.05;
+    if (s.next < now - gap) s.next = now + gap * rnd();          // it was standing: fall into step
+    if (s.next >= now + d - tau * 4) return;
+    const v = voice(true, h[1], h[2]); if (!v) return;
+    const a = amp(v, band(v, noise(v, v.t, d), r < 6 ? 'bandpass' : 'lowpass', clamp(9000 / r, 500, 5500) * s.k, 1.3));
+    v.in.gain.value = h[0] * lvl * A.stepLvl * clamp(0.25 + r * 0.08, 0.3, 1);
+    for (; s.next < now + d - tau * 4; s.next += gap * (0.7 + 0.6 * rnd())) hit(a, Math.max(s.next, v.t), 0.6 + 0.4 * rnd(), tau);
+  }
+  // a stretch of a flyer's noise: a fly's saw-edged whine, or a moth's soft flutter. Each stretch laps over the next.
+  function buzz(e, s, h, lvl) {
+    const v = voice(true, h[1], h[2]); if (!v) return;
+    const t = v.t, d = A.scan + 0.07;
+    v.in.gain.value = h[0] * lvl * A.buzzLvl;
+    if (e.type === 'moth') { const a = amp(v, band(v, noise(v, t, d), 'lowpass', 1100, 0)); for (let u = t; u < t + d - 0.04; u += 0.03 + 0.012 * rnd()) hit(a, u, 0.5 + 0.5 * rnd(), 0.009, 0.008); }
+    else { const f = 205 * s.k; line(amp(v, band(v, osc(v, 'sawtooth', f * (0.95 + 0.1 * rnd()), t, d, f * (0.95 + 0.1 * rnd())), 'lowpass', 1600, 0)), t, [[0, 0], [0.06, 1], [d - 0.06, 1], [d, 0]]); }
+  }
+  // What the bugs near the player are doing: footsteps for the nearest that walk, a buzz for the nearest that fly, and (for the
+  // heartbeat) how close the closest one is that the player is not looking at. quiet: the Campaign, where only steps and buzz play, low.
+  function listen(c, quiet) {
+    const es = enemies, px = p.x, py = p.y + EYE, pz = p.z, look = lookDir(), nearby = [], dr = A.dread;
+    dread = 0;
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i]; if (e.dead) continue;
+      const m = mid(e), x = m[0], y = m[1], z = m[2], dx = x - px, dy = y - py, dz = z - pz, d = Math.hypot(dx, dy, dz);
+      let s = mem.get(e);
+      if (!s) { mem.set(e, s = { x, y, z, v: 0, d, next: 0, k: 0.85 + 0.3 * rnd() }); continue; }
+      s.v = Math.hypot(x - s.x, y - s.y, z - s.z) / A.scan; s.x = x; s.y = y; s.z = z; s.d = d;
+      if (d < A.hear && s.v > A.slow && e.moving !== false) nearby.push(e);
+      if (quiet || !e.dmg || d >= dr[0]) continue;
+      const t = clamp((dr[0] - d) / (dr[0] - dr[1]), 0, 1);
+      if (t > dread && (d < 2 || (dx * look[0] + dy * look[1] + dz * look[2]) / d < dr[2] || raycast(px, py, pz, dx / d, dy / d, dz / d, d - 2))) dread = t;
+    }
+    nearby.sort((a, b) => mem.get(a).d - mem.get(b).d);
+    let walk = 0, fly = 0;
+    for (const e of nearby) {
+      const air = e.type === 'fly' || e.type === 'moth';
+      if (air ? fly++ >= A.flyers : walk++ >= A.steps) continue;
+      const s = mem.get(e), h = hear(s.x, s.y, s.z); if (!h) continue;
+      if (air) buzz(e, s, h, quiet ? A.campaign : 1); else steps(c, e, s, h, quiet ? A.campaign : 1);
+    }
+  }
+  // the night house, and the player's own heart
+  function night(c, dt) {
+    const now = c.currentTime, H = A.heart;
+    fear += clamp(dread - fear, -H[1] * dt, H[0] * dt);
+    if ((beatT -= dt) <= 0 && fear > 0.06) { beatT = H[2] + (H[3] - H[2]) * fear; play('heart', fear, 1 + 0.5 * fear); }
+    if ((clockT -= dt) <= 0) { clockT = A.clock; tock = !tock; play('clock', 1, tock ? 0.76 : 1, -0.3, 0, true); }
+    if ((oddT -= dt) <= 0) { oddT = A.odd[0] + (A.odd[1] - A.odd[0]) * rnd(); play(rnd() < 0.5 ? 'creak' : 'drip', 0.5 + 0.5 * rnd(), 0.8 + 0.4 * rnd(), rnd() * 1.6 - 0.8, 1400, true); }
+    if (now > humAt - 0.3) { if (now > humAt) humAt = now + 0.05; play('hum', 1, 1, 0, 0, true, humAt); humAt += 3.6; }
+  }
+  on('update', dt => {
+    if (state !== 'play') return;
+    const c = audio(); if (!c) return;
+    const quiet = GAME === MODES.campaign;
+    if ((scanT -= dt) <= 0) { scanT = A.scan; listen(c, quiet); }
+    if (!quiet) night(c, dt);
+  });
+  // a squelch where a bug is killed (one taken away alive, hp still above 0, goes without a sound)
+  on('died', e => { if (!(e.hp > 0)) { const m = mid(e); Snd.at('squelch', m[0], m[1], m[2], clamp(0.3 + e.r * 0.08, 0.4, 1), clamp(1.7 - e.r * 0.12, 0.6, 1.5)); } });
+
+  Object.assign(Snd, {
+    at(name, x, y, z, vol, pitch) { if (!N[name] || !audio()) return; const h = hear(x, y, z); if (h) play(name, h[0] * (vol === undefined ? 1 : vol), pitch, h[1], h[2]); },
+    ui(name, vol, pitch) { play(name, vol === undefined ? 1 : vol, pitch); },
+    // how many sounds are playing now, and the most there can be
+    playing() { const c = audio(); if (c) for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end <= c.currentTime) free(voices[i]); return voices.length; },
+    max: A.max,
+    names: Object.keys(N),
+    fear: () => fear,           // how far the heartbeat has come up, 0..1
+    tune: A
+  });
+})();

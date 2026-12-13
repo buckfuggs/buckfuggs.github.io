@@ -1,2 +1,418 @@
-'use strict';
-// Tiny Bug Hunter — js/models-gear.js: not written yet (see DEV.md).
+// Tiny Bug Hunter — the things in the player's hand and the pickups: meshes built with MeshKit, drawn with R.viewMesh and R.mesh.
+// The player is a 6 cm space-age exterminator, so the gear is ray-gun styling mixed with household things at giant scale.
+//
+//   VIEWMODELS[key]  = { draw(ctx) }               the weapon in hand, with the gloved hand and forearm that hold it
+//   PICKMODELS[kind] = { draw(pickup, y, spin) }   a pickup floating in the room, in front of a soft halo of its PICK_COLOR
+//
+// HOW IT IS PUT TOGETHER
+//  * ONE texture for everything (an atlas): four painted reflections along the top (chrome, brass, red enamel, black: see
+//    `shiny`), the bottle's and the can's labels under them, then glove, sleeve, toast and heart, then small squares of plain materials.
+//  * GUN SPACE. Every weapon is built round the same grip, about eight times life size: the grip stands through the origin,
+//    leaning forward, the barrel runs along -z a couple of units above it, x is the gun's right side. The right hand (HAND, ARM) is
+//    built round that grip once and fits them all. GUNS[key] = { pose, mid, size, shake, draw(M) }: draw(M) puts the weapon's
+//    meshes at the matrix M of gun space, reading G (firing, how much of the reload is left, the time) for its moving parts;
+//    pose is where gun space sits in front of the camera; mid and size are its middle and scale as a floating pickup.
+//  * In hand and as a pickup a weapon is drawn by the same draw(M): `put` sends each mesh to R.viewMesh or R.mesh.
+//  * A new weapon: add GUNS[key] with pose: POSE and its barrel 2.5 to 3.2 above the grip: the shots, which player.js starts
+//    lower right of the middle of the view, then come out from behind its muzzle. The file's last lines give it a view model
+//    and a pickup model. A new pickup: pickup(kind, halo size, own light, (x, y, z, spin) => { ...put(mesh, at(...)) }).
+//  * Test aid: ?wi=2 or ?wi=plasma in the address puts that weapon in hand at the start.
+(function () {
+  'use strict';
+  const K = MeshKit, sin = Math.sin, cos = Math.cos, abs = Math.abs, max = Math.max, hypot = Math.hypot, floor = Math.floor, pow = Math.pow, PI = Math.PI, TAU = PI * 2;
+  const fr = v => v - floor(v), sat = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  const step = (a, b, v) => { const t = sat((v - a) / (b - a)); return t * t * (3 - 2 * t); };       // 0 at a, 1 at b, eased
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+  // ================= the texture =================
+  // letters for the labels: 5 dots wide and 7 high, one number a row
+  const FONT = { A: [14, 17, 17, 31, 17, 17, 17], C: [14, 17, 16, 16, 16, 17, 14], E: [31, 16, 16, 30, 16, 16, 31], H: [17, 17, 17, 31, 17, 17, 17], L: [16, 16, 16, 16, 16, 16, 31], N: [17, 25, 21, 19, 17, 17, 17],
+    O: [14, 17, 17, 17, 17, 17, 14], P: [30, 17, 17, 30, 16, 16, 16], S: [15, 16, 16, 14, 1, 1, 30], T: [31, 4, 4, 4, 4, 4, 4], U: [17, 17, 17, 17, 17, 17, 14], X: [17, 17, 10, 4, 10, 17, 17], '!': [4, 4, 4, 4, 4, 0, 4] };
+  const dot = (s, c, r) => { const g = FONT[s[floor(c / 6)]]; return g && c >= 0 && c % 6 < 5 && r >= 0 && r < 7 ? g[r] >> (4 - c % 6) & 1 : 0; };
+  // how much ink the words leave at (x, y), each 0..1 across and down them: the dots run together into strokes with soft edges
+  function ink(s, x, y) {
+    const fx = x * (s.length * 6 - 1) - 0.5, fy = y * 7 - 0.5, c = floor(fx), r = floor(fy), ax = fx - c, ay = fy - r;
+    const a = dot(s, c, r), b = dot(s, c + 1, r), d = dot(s, c, r + 1), e = dot(s, c + 1, r + 1);
+    return step(0.36, 0.5, a + (b - a) * ax + (d - a) * ay + (a - b - d + e) * ax * ay);
+  }
+  // The painted reflections: sky overhead, sky at the horizon, the horizon line, the floor far off, the floor at your feet.
+  // An airbrushed sky over a dark horizon over a warm floor is what makes chrome read as chrome.
+  const SHINE = [
+    [[0.30, 0.50, 0.95], [1, 1, 1], [0.08, 0.07, 0.09], [0.45, 0.36, 0.28], [0.92, 0.86, 0.74]],            // chrome
+    [[0.80, 0.50, 0.12], [1, 0.95, 0.62], [0.22, 0.09, 0.02], [0.60, 0.32, 0.06], [1, 0.78, 0.30]],         // brass
+    [[0.93, 0.20, 0.13], [1, 0.38, 0.30], [0.85, 0.09, 0.06], [0.85, 0.10, 0.07], [0.95, 0.18, 0.10]],      // red enamel
+    [[0.20, 0.21, 0.25], [0.62, 0.64, 0.70], [0.02, 0.02, 0.03], [0.07, 0.07, 0.08], [0.20, 0.20, 0.23]]];  // black
+  const WHITE = [1, 1, 1], YEL = [1, 0.8, 0.1], RED = [0.8, 0.06, 0.03], INK = [0.09, 0.03, 0.02], LIME = [0.42, 0.78, 0.12], BLACK = [0.07, 0.07, 0.07];
+  function paint(u, v, px, py) {
+    const gx = u * 4, gy = v * 4, qx = floor(gx), qy = floor(gy), x = gx - qx, y = gy - qy, grain = R.h2(px, py, 5) - 0.5;
+    if (qy === 0) {                                              // the reflections: x across, y from straight up (0) to straight down (1)
+      const c = SHINE[qx], hz = 0.5 + 0.03 * sin(x * 11 + qx * 2), d = (y - hz) / (y < hz ? hz : 1 - hz);
+      const col = d < 0 ? mix(c[1], c[0], pow(-d, 0.75)) : mix(c[2], mix(c[3], c[4], d), step(0.03, 0.22, d));
+      return mix(col, WHITE, 0.7 * step(0.1, 0.03, hypot(x - 0.4, y - 0.17)));
+    }
+    if (qy === 1 && qx < 2) {                                    // the hot sauce's label: the words read against x (see the bottle), y runs from the neck to the base
+      const a = fr(2 - gx + 0.76), f = 0.93 - 0.2 * (1 - abs(fr(a * 6) * 2 - 1)) * (0.6 + 0.4 * R.vnoise(a, 0, 12, 1, 3));
+      if (y < 0.08 || y > 0.93) return RED;
+      if (y > f) return mix([1, 0.6, 0.05], RED, (y - f) / (0.93 - f));         // flames along the bottom
+      if (a < 0.015 || a > 0.985) return INK;
+      const tx = (a - 0.16) / 0.68, ty = (y - 0.15) / 0.45;
+      let c = mix(YEL, [1, 0.9, 0.35], grain + 0.5);
+      c = mix(c, INK, ink('OUCH!', tx - 0.018, ty - 0.06));
+      c = mix(c, RED, ink('OUCH!', tx, ty));
+      return mix(c, INK, ink('XXX HOT', (a - 0.26) / 0.48, (y - 0.63) / 0.09));
+    }
+    if (qy === 1) {                                              // the bug spray's label: the words read along x, y runs from the can's foot to its top
+      const s = gx / 2 - 1, t = 1 - y, a = fr(s * 2 + 0.8), X = (a - 0.5) * 3.6, Y = (t - 0.37) * 4.4, r = hypot(X, Y);
+      if (t < 0.07 || t > 0.93) return fr(s * 16 + t * 3) < 0.5 ? YEL : BLACK;
+      if (t > 0.66 && t < 0.9) return mix(RED, WHITE, ink('NOPE!', (a - 0.27) / 0.46, (t - 0.7) / 0.16));
+      if (r > 1.3) return mix(LIME, [0.3, 0.62, 0.08], grain + 0.5);
+      if (r > 1.02 || abs(X - Y) < 0.18) return RED;             // no bugs: a red ring, struck through
+      const leg = abs(X) > 0.22 && abs(X) < 0.72 && (abs(Y + 0.2 + (abs(X) - 0.22) * 0.5) < 0.06 || abs(Y - 0.08) < 0.06 || abs(Y - 0.36 - (abs(X) - 0.22) * 0.5) < 0.06);
+      return leg || pow(X / 0.3, 2) + pow((Y - 0.1) / 0.5, 2) < 1 || hypot(X, Y + 0.5) < 0.2 ? BLACK : WHITE;
+    }
+    if (qy === 2) {
+      if (qx === 0) { const b = (0.92 + grain * 0.06 + 0.08 * R.fbm(x, y, 6, 6, 13)) * (abs(fr(y * 3 + 0.5) - 0.5) < 0.03 ? 0.74 : 1); return [b, b, b]; }      // glove: light cloth (the tint colors it), creased at the knuckles
+      if (qx === 1) {                                            // the suit's sleeve: ribbed, an orange band next to the cuff
+        // (the sleeve is the same all the way across, so it only needs the left of its square: the right is the salt
+        // shaker's paper label, the word running down the square with the tops of the letters to the right)
+        if (x > 0.44) return mix([0.97, 0.94, 0.82], [0.08, 0.14, 0.42], ink('SALT', (y - 0.03) / 0.94 * 1.3 - 0.15, (0.98 - x) / 0.52 * 1.6 - 0.3));
+        if (y > 0.04 && y < 0.11) return [1, 0.42 + grain * 0.05, 0.06];
+        const b = 0.8 + 0.12 * sin(y * TAU * 9) + grain * 0.05;
+        return [b, b, b * 1.03];
+      }
+      if (qx === 2) {                                            // toast: pale and full of holes, one end toasted
+        const n = R.fbm(x, y, 5, 5, 61), crust = step(0.36, 0.22, y), c = mix(mix([0.98, 0.84, 0.52], [0.84, 0.6, 0.28], n), [0.4, 0.22, 0.07], step(0.62, 0.8, R.vnoise(x, y, 13, 13, 67)) * (1 - crust));
+        return mix(c, mix([0.62, 0.34, 0.09], [0.4, 0.2, 0.05], n), crust);
+      }
+      const dx = abs(x - 0.5), dy = abs(y - 0.6);                // the heart, seen from the front: red, a white cross
+      if ((dx < 0.07 && dy < 0.2) || (dy < 0.07 && dx < 0.2)) return WHITE;
+      if ((dx < 0.09 && dy < 0.22) || (dy < 0.09 && dx < 0.22)) return [0.55, 0.02, 0.06];
+      return mix([0.95, 0.07, 0.13], [1, 0.5, 0.52], 0.75 * step(0.3, 0.05, hypot(x - 0.28, y - 0.8)));
+    }
+    const n = floor(gx * 2) + (floor(gy * 2) - 6) * 8, sx = fr(gx * 2), sy = fr(gy * 2), sp = R.h2(px, py, 9);       // the small squares
+    switch (n) {
+      case 1: return sp > 0.95 ? [0.62, 0.62, 0.66] : [0.84 + sp * 0.16, 0.84 + sp * 0.16, 0.88 + sp * 0.12];                                    // salt
+      case 2: return mix([0.6, 0.84, 0.9], WHITE, step(0.1, 0.02, abs(fr((sx * 64 - 4) / 7 + 0.5) - 0.5)));                                      // cut glass: a bright line down every edge between two facets
+      case 3: return sp > 0.96 ? [0.95, 0.72, 0.3] : mix([0.95, 0.13, 0.03], [0.62, 0.03, 0.01], R.fbm(sx, sy, 4, 4, 15));                       // hot sauce, with seeds
+      case 4: return mix([0.5, 0.4, 0.24], [0.93, 0.87, 0.68], sin(fr(sx * 2 + sy * 5) * PI));                                                   // rope: twisted strands
+      case 5: return sy < 0.6 ? mix([1, 0.25, 0.03], [1, 0.75, 0.15], sy / 0.6) : mix([1, 0.75, 0.15], [1, 1, 0.9], (sy - 0.6) / 0.4);           // flame, from its tip to its root
+      case 6: return [0.4, 0.95, 1];                                                                                                             // the zapper's light
+      case 7: { const b = fr(sy * 7) < 0.5 ? 0.14 : 0.07; return [b, b, b * 1.1]; }                                                              // ribbed rubber
+      case 8: return [0.96, 0.4 + grain * 0.04, 0.06];                                                                                           // orange plastic
+      case 9: { const b = fr(sy * 9) < 0.3 ? 0.5 : 1; return [0.34 * b, 0.07 * b, 0.04 * b]; }                                                   // a grooved bakelite grip
+      case 10: { const b = 0.8 + 0.4 * R.fbm(sx, sy, 6, 6, 19); return abs(abs(sy - 0.5) - 0.4) < 0.03 && fr(sx * 12) < 0.55 ? [0.92, 0.84, 0.6] : [0.42 * b, 0.25 * b, 0.1 * b]; }      // leather, stitched along both edges
+      case 11: {                                                                                                                                 // a pressure dial
+        const dx = sx - 0.5, dy = sy - 0.5, r = hypot(dx, dy);
+        if (r > 0.42 || r < 0.06) return BLACK;
+        if (abs(dx * 0.6 + dy * 0.8) < 0.03 && dx * 0.8 - dy * 0.6 > 0 && r < 0.36) return RED;
+        return r > 0.3 && fr(Math.atan2(dy, dx) / TAU * 12 + 0.1) < 0.2 ? BLACK : [0.95, 0.93, 0.85];
+      }
+      case 12: return fr((sx + sy) * 3) < 0.5 ? YEL : BLACK;                                                                                     // warning stripes
+      case 13: { const r = hypot(sx - 0.5, sy - 0.5); return r > 0.34 && r < 0.44 ? [0.75, 0.8, 0.75] : r < 0.1 ? [0.4, 0.45, 0.4] : [0.1, 0.13, 0.11]; }      // a suction cup, seen from its open side
+      case 14: return [0.03, 0.03, 0.03];                                                                                                        // a hole
+    }
+    return WHITE;
+  }
+  const TEX = R.addTexture((u, v, px, py) => { const c = paint(u, v, px, py); return [sat(c[0]), sat(c[1]), sat(c[2])]; }, 512);
+  // sending a mesh to its part of the texture: a big square of the third row (the sleeve and the shaker's label share one), or
+  // small square n (a mesh of one plain color keeps well clear of the square's edges)
+  const big = col => m => K.cell(m, col, 2, 4, 0.03), sq = (n, pad) => m => K.cell(m, n % 8, 6 + (n >> 3), 8, pad === undefined ? 0.3 : pad);
+  const gloveC = big(0), sleeveC = m => K.uv(m, 0.2575, 0.5075, 0.35, 0.7425), tagC = m => K.uv(m, 0.365, 0.5075, 0.495, 0.7425), toastC = big(2), heartC = big(3);
+  const whiteC = sq(0), saltC = sq(1, 0.05), glassC = sq(2, 0.0625), sauceC = sq(3, 0.05), ropeC = sq(4, 0.04), flameC = sq(5, 0.08), cyanC = sq(6), rubberC = sq(7, 0.05);
+  const orangeC = sq(8), gripC = sq(9, 0.05), leatherC = sq(10, 0.05), dialC = sq(11, 0.03), hazardC = sq(12, 0.04), cupC = sq(13, 0.04), holeC = sq(14);
+  // Chrome, brass and enamel are painted, not mirrored: each corner finds its color in one of the four reflections by the way
+  // it faces in gun space (up: the sky, level: the horizon, down: the floor; a face turned to the player catches bright sky).
+  const shiny = k => m => { const o = new Float32Array(m); for (let i = 0; i < o.length; i += 8) { o[i + 6] = (k + 0.5 + 0.42 * o[i + 3] + 0.05 * o[i + 5]) / 4; o[i + 7] = (0.5 - 0.36 * o[i + 4] - 0.1 * o[i + 5]) / 4; } return o; };
+  const chrome = shiny(0), brass = shiny(1), enamel = shiny(2), black = shiny(3);
+
+  // ================= placing and drawing =================
+  // out = the matrix of something at (x, y, z) in the space of matrix P (none: straight in front of the camera, or in the world),
+  // turned by yaw (nose to the right), pitch (nose up) and roll (right side down) as MeshKit.turn does, and scaled by s
+  function at(out, P, x, y, z, yaw, pitch, roll, s) {
+    const cy = cos(yaw), sy = sin(yaw), cp = cos(pitch), sp = sin(pitch), cr = cos(roll), sr = sin(roll);
+    const a0 = (cy * cr + sy * sr * sp) * s, a1 = -sr * cp * s, a2 = (sy * cr - cy * sr * sp) * s, b0 = (cy * sr - sy * cr * sp) * s, b1 = cr * cp * s, b2 = (sy * sr + cy * cr * sp) * s, c0 = -sy * cp * s, c1 = -sp * s, c2 = cy * cp * s;
+    if (!P) { out[0] = a0; out[1] = a1; out[2] = a2; out[4] = b0; out[5] = b1; out[6] = b2; out[8] = c0; out[9] = c1; out[10] = c2; out[12] = x; out[13] = y; out[14] = z; }
+    else for (let r = 0; r < 3; r++) {
+      const p0 = P[r], p1 = P[4 + r], p2 = P[8 + r];
+      out[r] = p0 * a0 + p1 * a1 + p2 * a2; out[4 + r] = p0 * b0 + p1 * b1 + p2 * b2; out[8 + r] = p0 * c0 + p1 * c1 + p2 * c2; out[12 + r] = p0 * x + p1 * y + p2 * z + P[12 + r];
+    }
+    out[3] = out[7] = out[11] = 0; out[15] = 1;
+    return out;
+  }
+  // a matrix's mesh made wider, taller and longer (flames)
+  const stretch = (M, x, y, z) => { for (let r = 0; r < 3; r++) { M[r] *= x; M[4 + r] *= y; M[8 + r] *= z; } return M; };
+  // The one bag of options handed to the renderer (it reads them at once), and put: draw a mesh at M, in front of the camera
+  // while `view` is set (the weapon in hand), otherwise in the world (a pickup). gloss 0..1, tint, glow: unlit, alpha < 1: see-through.
+  const O = { tex: TEX, tint: WHITE, lit: null, gloss: 0, glow: false, alpha: 1 }, TN = [0, 0, 0];
+  let view = false;
+  function put(id, M, gloss, tint, glow, alpha) {
+    O.gloss = gloss || 0; O.tint = tint || WHITE; O.glow = !!glow; O.alpha = alpha === undefined ? 1 : alpha;
+    if (view) R.viewMesh(id, M, O); else R.mesh(id, M, O);
+  }
+  const shade = (c, b) => { TN[0] = c[0] * b; TN[1] = c[1] * b; TN[2] = c[2] * b; return TN; };      // a color made brighter or dimmer (kept until the next call)
+  const BALL = R.addMesh(whiteC(K.ellipsoid(1, 1, 1, { around: 10, along: 6 })));                   // a ball of light, for glows
+
+  // ================= the hands =================
+  const SL = 0.26, lean = m => K.turn(m, 0, -SL, 0);          // the grip leans: its top is further forward
+  const SUIT = [0.93, 0.95, 1], GREEN = [0.24, 0.86, 0.42];
+  // The right hand, closed round the grip (built round an upright grip, then leaned with it): three fingers round the front,
+  // the thumb over the back and along the left side, the first finger on the trigger. The wrist is at WR, the forearm runs
+  // from there down and back to the right, out of the picture.
+  const finger = (y, r) => K.tube([[0.98, y + 0.05, 0.55], [0.96, y, -0.5], [0.6, y - 0.02, -1.25], [-0.25, y - 0.05, -1.38], [-0.85, y - 0.09, -0.95], [-0.97, y - 0.12, -0.2]], [r * 1.08, r * 1.05, r, r * 0.97, r * 0.92, r * 0.85], { sides: 7, sub: 3 });
+  const WR = [0.5, -0.86, 1.63], DIR = [0.42, -0.52, 0.74], arm = t => [WR[0] + DIR[0] * t, WR[1] + DIR[1] * t, WR[2] + DIR[2] * t];
+  const HAND = R.addMesh(gloveC(K.join(
+    lean(K.join(finger(0.5, 0.37), finger(-0.25, 0.36), finger(-1.0, 0.31),
+      K.tube([[0.75, 0.4, 0.95], [0.3, 1.05, 1.15], [-0.5, 1.25, 0.7], [-0.92, 1.3, -0.2], [-0.9, 1.28, -1.0]], [0.52, 0.47, 0.42, 0.38, 0.33], { sides: 7, sub: 3 }),
+      K.move(K.ellipsoid(0.5, 1.75, 0.95, { around: 10, along: 6 }), 1.05, 0.15, 0.45),              // the back of the hand
+      K.move(K.ellipsoid(0.9, 1.55, 0.62, { around: 10, along: 6 }), 0.35, -0.1, 1.05))),            // its heel, behind the grip
+    K.tube([[0.98, 1.39, 0.15], [0.95, 1.4, -0.9], [0.6, 1.38, -1.7], [0.12, 1.3, -2.0]], [0.4, 0.38, 0.35, 0.3], { sides: 7, sub: 3 }),
+    K.tube([arm(-0.6), arm(1.0)], [0.7, 0.88], { sides: 10, caps: 0 }))));                             // the glove's cuff
+  const ARM = R.addMesh(K.join(sleeveC(K.tube([arm(1.3), arm(10)], [0.84, 1.3], { sides: 10, caps: 0 })),
+    chrome(K.aim(K.lathe([[0.88, -0.3], [1.02, -0.2], [1.02, 0.2], [0.88, 0.3]], { axis: 'z', sides: 12, cap: false }), arm(1.15), arm(0)))));
+  // An open LEFT hand: wrist at the origin, fingers up, palm ahead (-z) with a suction cup on it and on every finger tip.
+  // It reaches up the wall when climbing, and two of them make the gloves pickup.
+  const FING = [[-0.92, 1.45, 0.26, -0.22], [-0.33, 1.95, 0.3, -0.08], [0.28, 2.15, 0.31, 0.03], [0.88, 1.9, 0.3, 0.2]];      // where each finger starts, its length, thickness, lean
+  const cup = (x, y, z, r) => cupC(K.uvFlat(K.move(K.lathe([[r, -0.14], [r * 0.4, 0.04]], { axis: 'z', sides: 8 }), x, y, z), 'z'));
+  const openHand = K.join(gloveC(K.join(
+      K.move(K.ellipsoid(1.22, 1.3, 0.46, { around: 10, along: 6 }), 0, 1.2, 0),
+      FING.map(f => K.tube([[f[0], 2.15, 0], [f[0] + f[3] * 0.5, 2.15 + f[1] * 0.55, -0.06], [f[0] + f[3], 2.15 + f[1], -0.32]], [f[2], f[2] * 0.96, f[2] * 0.82], { sides: 6, sub: 2 })),
+      K.tube([[0.9, 0.7, 0.05], [1.7, 1.3, -0.1], [2.1, 2.05, -0.28]], [0.44, 0.37, 0.28], { sides: 6, sub: 2 }),
+      K.tube([[0, 0.5, 0], [0, -0.5, 0], [0, -1.5, 0]], [0.78, 0.74, 0.86], { sides: 10, caps: 0 }))),
+    FING.map(f => cup(f[0] + f[3], 1.95 + f[1], -0.32 - f[2], 0.3)), cup(2.1, 1.9, -0.6, 0.3), cup(-0.5, 1.55, -0.5, 0.36), cup(0.5, 1.55, -0.5, 0.36), cup(0, 0.75, -0.5, 0.36));
+  const OPEN = R.addMesh(openHand);
+  const ARM2 = R.addMesh(K.join(sleeveC(K.tube([[0, -1.9, 0], [-1.2, -9, 4]], [0.84, 1.3], { sides: 10, caps: 0 })), chrome(K.lathe([[0.9, -1.95], [1.04, -1.85], [1.04, -1.5], [0.9, -1.4]], { sides: 12, cap: false }))));
+
+  // ================= the weapons =================
+  const GUNS = {}, G = { k: 0, fire: false, t: 0 };            // G: how much of the reload is left (1 just fired .. 0 ready), fire held, seconds
+  const up = (m, y) => K.move(m, 0, y, 0);
+  const gripOf = cell => cell(lean(K.scale(K.lathe([[0.5, -1.95], [0.66, -1.8], [0.6, -1.4], [0.57, 1.7]], { sides: 10 }), 1, 1, 1.5)));
+  const guard = () => K.tube([[0, 1.7, -3.1], [0, 0.8, -2.95], [0, 0.45, -2.2], [0, 0.6, -1.3]], 0.1, { sides: 5, sub: 3 });
+  const trigger = () => K.tube([[0, 1.75, -1.85], [0, 1.3, -2.05], [0, 1.0, -1.95]], [0.12, 0.1, 0.07], { sides: 5, sub: 2 });
+  // Where gun space sits in front of the camera: x, y, z of the grip, yaw, pitch, roll, scale. Turned a little inwards and
+  // leaning to the left, as a pistol sits in one hand. The same for every weapon, so the hand stays put when they are swapped.
+  const POSE = [0.89, -0.81, -1.57, -0.2, 0.04, -0.2, 0.12];
+  // the same turn, moved so that the point `tip` of gun space lands on the spot `to` in front of the camera
+  function poseFor(tip, to, yaw, pitch, roll) {
+    const M = at(new Float32Array(16), null, 0, 0, 0, yaw, pitch, roll, POSE[6]);
+    return [to[0] - (M[0] * tip[0] + M[4] * tip[1] + M[8] * tip[2]), to[1] - (M[1] * tip[0] + M[5] * tip[1] + M[9] * tip[2]), to[2] - (M[2] * tip[0] + M[6] * tip[1] + M[10] * tip[2]), yaw, pitch, roll, POSE[6]];
+  }
+
+  {   // ---- blaster, the Zapper: a finned ray pistol. Chrome hull, red fins, a brass barrel with a coil of light round it.
+    const AX = 2.55, CYAN = [0.45, 0.95, 1], helix = [];
+    // A fin, standing on the hull: swept back, thin, lens-shaped across. Its two faces are shaded as if they leaned outwards
+    // (every normal tipped towards the fin's edge): a flat upright face would be in the dark all the time, the light being overhead.
+    const fin = K.loft([[-0.95, 0, 0, 0, 0.72], [0.4, 0.13, 0.46, 0.46, 1.06], [1.7, 0.14, 0.9, 0.9, 1.4], [2.25, 0.12, 0.96, 0.96, 1.41], [2.5, 0.1, 0.4, 0.4, 2.0], [2.95, 0, 0, 0, 2.43]], { around: 8, sub: 1 });
+    for (let i = 0; i < fin.length; i += 8) { const y = fin[i + 4] + 0.9, l = hypot(fin[i + 3], y, fin[i + 5]); fin[i + 3] /= l; fin[i + 4] = y / l; fin[i + 5] /= l; }
+    const side = K.turn(K.scale(fin, 0.8), 0, 0, PI / 2 - 0.25);
+    for (let i = 0; i <= 40; i++) helix.push([cos(i / 10 * TAU) * 0.58, sin(i / 10 * TAU) * 0.58, -5.45 + i / 40 * 2.03]);
+    const METAL = R.addMesh(K.join(
+      chrome(up(K.lathe([[0.4, -3.0], [0.62, -2.6], [0.95, -1.6], [1.12, -0.4], [1.1, 0.6], [0.9, 1.5], [0.55, 2.15], [0.3, 2.35]], { axis: 'z', sides: 16, sub: 2 }), AX)),
+      brass(K.join(up(K.lathe([[0.2, -6.95], [0.3, -6.85], [0.3, -5.75], [0.72, -5.7], [0.72, -5.58], [0.3, -5.53], [0.3, -3.3], [0.95, -3.25], [0.95, -3.1], [0.4, -3.05]], { axis: 'z', sides: 14 }), AX), guard())),
+      enamel(up(K.join(fin, side, K.mirror(side)), AX)),
+      black(trigger()), gripOf(gripC)));
+    const LIGHT = R.addMesh(cyanC(up(K.join(K.tube(helix, 0.11, { sides: 5 }), K.move(K.ellipsoid(0.32, 0.32, 0.32, { around: 8, along: 5 }), 0, 0, -7.15), K.spike([0, 0, -7.3], [0, 0, -8.2], 0.1, 5),
+      K.move(K.ellipsoid(0.36, 0.36, 0.24, { around: 12, along: 4 }), 0, 0, 2.42)), AX)));
+    GUNS.blaster = { pose: POSE, mid: [0, 1.6, -2.4], size: 0.3, draw(M) {
+      const f = max(G.fire ? 0.7 : 0, G.k), b = 0.8 + 0.7 * f + (G.fire ? 0.12 * sin(G.t * 55) : 0.06 * sin(G.t * 3));
+      put(METAL, M, 0.9);
+      put(LIGHT, M, 0, shade(WHITE, b), true);
+      if (f > 0.2) {                                             // firing: the coil and the tip swell with light
+        put(BALL, stretch(at(R.mat(), M, 0, AX, -4.43, 0, 0, 0, 1), 0.95, 0.95, 1.5), 0, CYAN, true, 0.3 * f);
+        put(BALL, at(R.mat(), M, 0, AX, -7.2, 0, 0, 0, 0.75), 0, CYAN, true, 0.35 * f);
+      }
+    } };
+  }
+
+  {   // ---- scatter, the Salt Shaker: a cut-glass shaker with a chrome cap, strapped to a slide on a grip. It is pumped back and forth after every shot.
+    const AX = 3.2, GLASSY = [0.85, 0.96, 1], flat8 = m => K.flat(K.turn(m, 0, 0, PI / 8)), tag = [];
+    const strap = (z0, z1, r) => leatherC(up(K.turn(K.lathe([[r, z0], [r, z1]], { axis: 'z', sides: 8, cap: false }), 0, 0, PI / 8), AX));
+    const hole = (x, y, z) => K.move(K.ellipsoid(0.085, 0.085, 0.03, { lo: true }), x, y, z);
+    // the paper label, a rounded slip lying on the facet the player looks down on (the upper left one), between the straps
+    for (let i = 0; i < 20; i++) { const c = cos(i / 20 * TAU), s = sin(i / 20 * TAU); tag.push([0.37 * Math.sign(c) * pow(abs(c), 0.4), 0.95 * Math.sign(s) * pow(abs(s), 0.4)]); }
+    const FRAME = R.addMesh(K.join(black(K.join(K.move(K.box(0.56, 0.34, 5.6, 0.08), 0, 1.53, -0.3), trigger())), brass(guard()), gripOf(gripC)));
+    const CAP = R.addMesh(K.join(
+      chrome(up(K.lathe([[0, -3.8], [0.45, -3.72], [0.8, -3.45], [0.9, -3.05], [0.9, -2.5], [0.97, -2.45], [0.97, -2.25], [0.8, -2.2]], { axis: 'z', sides: 14, crease: 0.9 }), AX)),
+      holeC(up(K.join([0, 1, 2, 3, 4, 5].map(i => hole(cos(i * TAU / 6) * 0.42, sin(i * TAU / 6) * 0.42, -3.745)), hole(0, 0, -3.82)), AX)),
+      strap(-1.5, -1.1, 1.2), strap(1.25, 1.65, 1.36),
+      // (under it a blank slip, which is what shows through the glass from the other side: the word would read backwards)
+      up(K.turn(K.move(K.turn(K.join(tagC(K.panel(tag)), K.uv(K.panel(tag, { y: -0.015 }), 0.4925, 0.55, 0.4945, 0.7)), 0, -0.044, 0), 0, 1.165, 0.1), 0, 0, -PI / 4), AX),
+      brass(K.join(K.move(K.box(0.5, 0.14, 0.52, 0.04), 0, AX + 1.16, -1.3), K.move(K.box(0.5, 0.14, 0.52, 0.04), 0, AX + 1.3, 1.45))),      // buckles
+      black(K.move(K.box(0.9, 0.26, 3.6, 0.08), 0, AX - 1.33, 0.1))));                                                                   // the slide
+    const SALT = R.addMesh(saltC(up(K.loft([[-1.7, 0.6, 0.1, 0.6], [-0.9, 0.98, 0.16, 0.98], [1.5, 1.1, 0.2, 1.1], [2.3, 1.13, 0.16, 1.13]], { around: 12 }), AX - 0.02)));
+    const GLASS = R.addMesh(glassC(up(flat8(K.lathe([[0.8, -2.45], [1.0, -1.95], [1.18, -0.9], [1.3, 1.6], [1.32, 2.35], [1.15, 2.5]], { axis: 'z', sides: 8 })), AX)));
+    GUNS.scatter = { pose: POSE, mid: [0, 2.2, -0.6], size: 0.36, draw(M) {
+      const s = sin(G.k * PI) * 0.8, M2 = at(R.mat(), M, 0, 0, s, 0, 0, 0, 1);
+      put(FRAME, M, 0.7);
+      put(CAP, M2, 0.95);
+      put(SALT, at(R.mat(), M2, 0, 0, -s * 0.35, 0, 0, 0, 1), 0);       // the salt is thrown forward as the shaker comes back
+      put(GLASS, M2, 1, GLASSY, false, 0.3);
+    } };
+  }
+
+  {   // ---- plasma, the Hot Sauce Launcher: a bottle of sauce on its side in a cradle, a brass nozzle on its mouth. The sauce sloshes.
+    const AX = 3.2, BOTTLE = [0.86, 1, 0.93], HOT = [1, 0.5, 0.12];
+    const band = z => chrome(up(K.lathe([[1.4, z], [1.44, z + 0.04], [1.44, z + 0.26], [1.4, z + 0.3]], { axis: 'z', sides: 16, cap: false }), AX));
+    const FRAME = R.addMesh(K.join(
+      // The label goes round the bottle: u runs from underneath up the right side and over, so the words are painted against u,
+      // and the part in sight in the hand (the top and the left side) is round u = 0.63.
+      K.uv(up(K.lathe([[1.375, -0.75], [1.375, 2.35]], { axis: 'z', sides: 16, cap: false }), AX), 0.004, 0.254, 0.496, 0.496),
+      band(-1.08), band(2.4),
+      brass(K.join(up(K.lathe([[0.5, -6.5], [0.82, -6.5], [0.86, -6.3], [0.55, -5.6], [0.66, -5.55], [0.66, -4.75], [0.5, -4.7]], { axis: 'z', sides: 14 }), AX), guard())),
+      black(K.join(K.move(K.box(0.6, 0.36, 4.7, 0.1), 0, 1.6, 0.75), K.tube([[0, 1.6, -1.5], [0, 2.2, -3.0], [0, AX - 0.6, -3.7]], 0.13, { sides: 5, sub: 2 }),
+        up(K.lathe([[0.58, -3.85], [0.58, -3.55]], { axis: 'z', sides: 12, cap: false }), AX), trigger())),
+      gripOf(rubberC)));
+    const SAUCE = R.addMesh(sauceC(K.loft([[-4.85, 0.38, 0.38, 0.38], [-2.9, 0.38, 0.38, 0.38], [-2.4, 0.5, 0.42, 0.5], [-1.6, 0.98, 0.46, 0.98], [-1.0, 1.22, 0.5, 1.22], [2.85, 1.22, 0.5, 1.22], [2.98, 1.1, 0.44, 1.1]], { around: 14, sub: 1 })));
+    const GLASS = R.addMesh(whiteC(up(K.lathe([[0.5, -5.0], [0.56, -4.95], [0.56, -4.7], [0.47, -4.65], [0.47, -2.9], [0.62, -2.45], [1.1, -1.65], [1.35, -1.05], [1.35, 2.9], [1.22, 3.08]], { axis: 'z', sides: 16, crease: 0.8 }), AX)));
+    GUNS.plasma = { pose: POSE, mid: [0, 2.4, -1.6], size: 0.34, draw(M) {
+      put(FRAME, M, 0.7);
+      // the sauce rolls about the bottle's own line, so its flat top tips from side to side: gently all the time, wildly after a shot
+      put(SAUCE, at(R.mat(), M, 0, AX, 0, 0, 0, 0.12 * sin(G.t * 2.3) + 0.6 * G.k * sin(G.t * 17), 1), 0.5);
+      put(BALL, stretch(at(R.mat(), M, 0, AX, -6.4, 0, 0, 0, 1), 0.48, 0.48, 0.1), 0, shade(HOT, 0.45 + 0.55 * G.k), true);      // the pilot light in the nozzle
+      put(GLASS, M, 1, BOTTLE, false, 0.25);
+    } };
+  }
+
+  {   // ---- spray, the Bug Spray: an aerosol can in a clip-on handle. A lever from the trigger presses the button.
+    const ZC = -3.0, can = m => K.move(m, 0, 0, ZC);
+    const CAN = R.addMesh(can(K.join(
+      // The label goes round the can: u runs from the back (the side the player sees) round by the right, so the words are
+      // painted along u, twice round; the part in sight, left of the fingers, is round u = 0.85.
+      K.uv(K.lathe([[1.15, -2.7], [1.15, 1.7]], { sides: 18, cap: false }), 0.504, 0.254, 0.996, 0.496),
+      chrome(K.join(K.lathe([[0, -2.76], [1.0, -2.8], [1.17, -2.76], [1.17, -2.68]], { sides: 18 }), K.lathe([[1.17, 1.68], [1.17, 1.78], [1.05, 1.92], [0.7, 2.2], [0.52, 2.26], [0.52, 2.4], [0.3, 2.42]], { sides: 18, crease: 0.9 }))))));
+    const PLASTIC = R.addMesh(K.join(
+      orangeC(K.join(can(K.lathe([[0.6, 2.14], [0.7, 2.2], [0.7, 2.42], [0.6, 2.46]], { sides: 12, cap: false })),                      // the collar clipped on the can's rim
+        K.tube([[0, 2.32, ZC + 0.66], [0, 2.5, -1.3], [0, 1.85, -0.35]], [0.26, 0.3, 0.38], { sides: 6, oval: 0.7, sub: 2 }),          // its arm back to the grip
+        K.tube([[0, 2.7, -1.25], [0, 3.14, ZC + 0.5], [0, 3.06, ZC - 0.25]], [0.2, 0.18, 0.15], { sides: 6, oval: 0.5, sub: 2 }),      // the lever over the button
+        K.tube([[0, 2.0, -1.2], [0, 1.2, -1.6], [0, 0.45, -1.5]], [0.17, 0.15, 0.1], { sides: 5, oval: 0.6, sub: 2 }))),               // the trigger
+      gripOf(orangeC),
+      whiteC(can(K.lathe([[0.3, 2.4], [0.3, 2.86], [0.24, 2.93]], { sides: 10 }))),
+      holeC(can(K.move(K.ellipsoid(0.09, 0.09, 0.05, { lo: true }), 0, 2.68, -0.3)))));
+    // a can is held up nearer the eye than a pistol, and it is short: otherwise little of it would show
+    GUNS.spray = { pose: [0.83, -0.73, -1.5, -0.2, 0.04, -0.2, POSE[6]], mid: [0, 0.3, -2.2], size: 0.4, shake: 1, draw(M) {
+      put(CAN, M, 0.6);
+      put(PLASTIC, M, 0.3);
+    } };
+  }
+
+  {   // ---- cutter, the Plasma Cutter: a gas torch. A striped tank on its back, two brass pipes to a nozzle, a flame that flares while it cuts.
+    const AX = 2.3, TIP = -8.6, TY = AX + 1.3, CORE = [1, 0.97, 0.8], FLARE = [1, 0.6, 0.2];
+    const BODY = R.addMesh(K.join(
+      black(K.join(up(K.loft([[-2.6, 0.5, 0.45, 0.5], [-1.5, 0.62, 0.55, 0.6], [1.2, 0.62, 0.55, 0.6], [1.9, 0.4, 0.4, 0.45]], { around: 10, square: 3 }), AX), trigger(),
+        K.tube([[0, TY, -0.9], [0, TY - 0.3, -1.7], [0, AX + 0.3, -2.3]], 0.16, { sides: 5, sub: 3 }))),                                // the hose from the tank
+      brass(K.join(K.tube([[0, AX + 0.27, -2.4], [0, AX + 0.27, -7.3]], 0.14, { sides: 6 }), K.tube([[0, AX - 0.27, -2.4], [0, AX - 0.27, -7.3]], 0.14, { sides: 6 }),
+        up(K.lathe([[0.2, TIP], [0.28, TIP + 0.05], [0.46, -7.75], [0.62, -7.7], [0.62, -7.2], [0.3, -7.1]], { axis: 'z', sides: 10 }), AX))),
+      chrome(K.join(up(K.lathe([[0, -0.7], [0.55, -0.6], [0.78, -0.3], [0.78, -0.2]], { axis: 'z', sides: 12, crease: 0.9, cap: false }), TY),
+        up(K.lathe([[0.78, 2.0], [0.78, 2.1], [0.6, 2.3]], { axis: 'z', sides: 12, cap: false }), TY))),                                // the tank's two ends
+      hazardC(up(K.lathe([[0.76, -0.2], [0.76, 2.0]], { axis: 'z', sides: 12, cap: false }), TY)),
+      dialC(K.uvFlat(K.move(K.ellipsoid(0.55, 0.55, 0.06, { around: 12, along: 2 }), 0, TY, 2.32), 'z')),
+      gripOf(rubberC)));
+    const FLAME = R.addMesh(flameC(K.cone(0.2, 1, { sides: 8 })));
+    // the cutter's own code (js/carve.js) draws its beam from 0.75, -0.58, -2.6 in front of the camera: the nozzle ends just short of that
+    GUNS.cutter = { pose: poseFor([0, AX, TIP - 0.4], [0.75, -0.58, -2.6], -0.1, 0.02, -0.2), mid: [0, 2.2, -3.4], size: 0.3, draw(M) {
+      const f = G.fire ? 1 : 0, fl = 0.8 + 0.2 * sin(G.t * 47) * sin(G.t * 31 + 1), w = f ? 2.2 : 1.4;
+      put(BODY, M, 0.8);
+      // the flame, its white-hot root and the glow round them: small while it idles, roaring while it cuts
+      put(FLAME, stretch(at(R.mat(), M, 0, AX, TIP + 0.1, 0, 0, G.t * 7, 1), w, w, (f ? 3 : 1.8) * fl), 0, WHITE, true);
+      put(BALL, at(R.mat(), M, 0, AX, TIP - 0.2, 0, 0, 0, (f ? 0.7 : 0.4) * fl), 0, CORE, true);
+      put(BALL, at(R.mat(), M, 0, AX, TIP - 0.3, 0, 0, 0, (f ? 1.7 : 0.85) * fl), 0, FLARE, true, f ? 0.45 : 0.3);
+    } };
+  }
+
+  // ================= in the hand =================
+  let aid = params.get('wi');          // the test aid: null once it has been used
+  function inHand(ctx) {
+    if (aid !== null) { const i = p.weapons.indexOf(aid) < 0 ? +aid : p.weapons.indexOf(aid); if (p.weapons[i]) p.wi = i; aid = null; }
+    const g = GUNS[ctx.key], q = g.pose, t = ctx.t, sw = ctx.sway, kick = ctx.kick, sh = g.shake && ctx.firing ? 1 : 0;
+    view = true; O.lit = ctx.lit;
+    G.k = sat(kick / (ctx.weapon.cd < 0.1 ? 0.05 : 0.25)); G.fire = ctx.firing; G.t = t;
+    // it sways with the steps and with breathing, jumps back and up when it fires, and (the spray can) rattles while it sprays
+    const M = at(R.mat(), null, q[0] + sw + 0.006 * sin(t * 1.3) + sh * 0.004 * sin(t * 71), q[1] + abs(sw) + 0.008 * sin(t * 1.9 + 1) + kick * 0.12 + sh * 0.004 * sin(t * 93 + 2), q[2] + kick,
+      q[3] + sw * 0.6, q[4] + kick * 0.45 + 0.008 * sin(t * 1.1), q[5] + sw * 1.2 + sh * 0.015 * sin(t * 57), q[6]);
+    g.draw(M);
+    put(HAND, M, 0.25, ctx.gloves ? GREEN : SUIT);
+    put(ARM, M, 0.35);
+    if (ctx.cling) {                                             // climbing: the other hand reaches up the wall, moving with the climb
+      const M2 = at(R.mat(), null, -0.74, -0.7 + 0.14 * sin(p.bob), -1.38, 0.25, -0.3, 0.15, POSE[6]);
+      put(OPEN, M2, 0.25, ctx.gloves ? GREEN : SUIT);
+      put(ARM2, M2, 0.35);
+    }
+  }
+  for (const key in GUNS) VIEWMODELS[key] = { draw: inHand };
+
+  // ================= pickups =================
+  // The halo: twenty discs of light one inside the other, each nearly clear, so that they add up to a soft glow that is
+  // brightest in the middle (the renderer has one alpha for a whole mesh, so the fading has to be built), and four thin rays.
+  const HALO = (() => {
+    const v = [], pt = (x, y) => v.push(x, y, 0, 0, 0, 1, 0.0625, 0.8125);
+    for (let k = 1; k <= 20; k++) for (let i = 0; i < 24; i++) { const r = pow(k / 20, 1.5), a = (i + k / 2) / 24 * TAU, b = (i + 1 + k / 2) / 24 * TAU; pt(0, 0); pt(cos(a) * r, sin(a) * r); pt(cos(b) * r, sin(b) * r); }
+    for (const [l, w] of [[1.6, 0.04], [1.0, 0.08]]) { pt(-l, 0); pt(0, -w); pt(l, 0); pt(-l, 0); pt(l, 0); pt(0, w); pt(0, -l); pt(w, 0); pt(0, l); pt(0, -l); pt(0, l); pt(-w, 0); }
+    return R.addMesh(v);
+  })();
+  const LT = [0, 0, 0];
+  // pickup(kind, size, own, draw): size is the halo's radius in cm, own the light the thing gives itself (0: only the room's
+  // light and the flashlight show it), draw(x, y, z, spin) puts its meshes. Off screen nothing is drawn; far away only the halo.
+  function pickup(kind, size, own, draw) {
+    PICKMODELS[kind] = { draw(k, y, spin) {
+      const x = k.x, z = k.z, cam = R.cam, E = cam.E, dx = x - E[0], dy = y - E[1], dz = z - E[2], d = hypot(dx, dy, dz) || 1, b = 2.2 / d;
+      // the halo faces the camera from just behind the thing, and grows with distance so that it shows across a dark room
+      const halo = size * (1 + d / 250);
+      if (!R.visible(x, y, z, halo * 1.7)) return;
+      const l = R.lightAt(x, y, z);
+      view = false; O.lit = LT;
+      for (let i = 0; i < 3; i++) LT[i] = max(l[i] * 0.8 + 0.12, own);
+      put(HALO, M4.basis(R.mat(), x + dx * b, y + dy * b, z + dz * b, cam.R, cam.U, cam.F, halo * (1 + 0.06 * sin(spin * 1.6))), 0, PICK_COLOR[kind] || WHITE, true, 0.035);
+      if (d < 300) draw(x, y, z, spin);
+    } };
+  }
+  // a weapon lying about: the same meshes as in the hand, smaller, nose up, turning
+  for (const key in GUNS) {
+    const g = GUNS[key], c = g.mid;
+    pickup(key, 4.5, 0, (x, y, z, spin) => {
+      G.k = 0; G.fire = false; G.t = spin;
+      g.draw(at(R.mat(), at(R.mat(), null, x, y, z, spin, 0.35, 0, g.size), -c[0], -c[1], -c[2], 0, 0, 0, 1));
+    });
+  }
+  {   // ---- gloves: a pair of suction gloves, palms and cups to the front
+    const PAIR = R.addMesh(K.join(K.move(K.turn(openHand, -0.6, 0, -0.2), -1.3, -1.6, 0), K.move(K.turn(K.mirror(openHand), 0.6, 0, 0.2), 1.3, -1.6, 0)));
+    pickup('gloves', 4.5, 0, (x, y, z, spin) => put(PAIR, at(R.mat(), null, x, y, z, spin, 0.1, 0, 0.55), 0.3, GREEN));
+  }
+  {   // ---- grapple: a three-pronged hook standing in a coil of line
+    const prong = K.tube([[0, 1.45, 0], [0.5, 1.9, 0], [1.1, 1.65, 0], [1.35, 0.95, 0]], [0.15, 0.14, 0.12, 0], { sides: 6, sub: 3, caps: [2, 0] }), eye = [], line = [];
+    for (let i = 0; i <= 12; i++) eye.push([cos(i / 12 * TAU) * 0.24, -0.95 + sin(i / 12 * TAU) * 0.24, 0]);
+    for (let i = 0; i < 12; i++) {                               // the coil: four turns, in short pieces so that the strands of the rope repeat
+      const pts = [];
+      for (let j = 0; j <= 6; j++) { const a = (i + j / 6) / 3 * TAU, r = 1.3 + 0.07 * sin(a * 2.3); pts.push([cos(a) * r, -1.25 + (i + j / 6) / 16 + 0.05 * sin(a * 1.7), sin(a) * r]); }
+      line.push(K.tube(pts, 0.14, { sides: 5, caps: 0 }));
+    }
+    const HOOK = R.addMesh(chrome(K.join(K.tube([[0, -0.7, 0], [0, 1.5, 0]], 0.15, { sides: 8 }), [0, 1, 2].map(i => K.turn(prong, i * TAU / 3, 0, 0)), K.tube(eye, 0.07, { sides: 5 }))));
+    const LINE = R.addMesh(ropeC(K.join(line, K.tube([[1.3, -0.5, 0], [0.7, -0.75, 0.25], [0, -1.15, 0]], 0.13, { sides: 5 }))));
+    pickup('grapple', 4.5, 0, (x, y, z, spin) => { const M = at(R.mat(), null, x, y - 0.2, z, spin, 0.3, 0.2, 0.85); put(HOOK, M, 0.9); put(LINE, M, 0.1); });
+  }
+  {   // ---- jet: a jetpack. Two red tanks with brass bells under them, pilot flames burning.
+    const tank = K.lathe([[0.3, -1.55], [0.62, -1.4], [0.72, -1.0], [0.72, 1.15], [0.58, 1.6], [0.3, 1.88], [0, 1.95]], { sides: 12, crease: 0.9 });
+    const PACK = R.addMesh(K.join(
+      enamel(K.both(K.move(tank, 0.85, 0, 0))), brass(K.both(K.move(K.lathe([[0.52, -2.35], [0.26, -1.5]], { sides: 10, cap: false }), 0.85, 0, 0))),
+      chrome(K.both(K.move(K.ellipsoid(0.2, 0.2, 0.2, { lo: true }), 0.85, 2.0, 0))),
+      black(K.move(K.box(1.0, 2.3, 0.7, 0.15), 0, 0.1, 0.1)),
+      dialC(K.uvFlat(K.move(K.ellipsoid(0.34, 0.34, 0.05, { around: 12, along: 2 }), 0, 0.6, 0.47), 'z')),
+      leatherC(K.both(K.tube([[0.55, 1.2, -0.3], [0.75, 0.2, -1.05], [0.55, -0.9, -0.3]], 0.1, { sides: 5, sub: 3 })))));
+    const FIRE = R.addMesh(flameC(K.both(K.move(K.turn(K.cone(0.36, 1.3, { sides: 8 }), 0, -PI / 2, 0), 0.85, 0, 0))));
+    pickup('jet', 4.5, 0, (x, y, z, spin) => {
+      const M = at(R.mat(), null, x, y + 0.3, z, spin, 0, 0, 0.72);
+      put(PACK, M, 0.9);
+      put(FIRE, stretch(at(R.mat(), M, 0, -2.2, 0, 0, 0, 0, 1), 1, 0.8 + 0.25 * sin(spin * 9) * sin(spin * 5.3), 1), 0, WHITE, true);
+    });
+  }
+  {   // ---- health: a red heart with a white cross, beating, bright in any light
+    const HEART = R.addMesh(heartC(K.uvFlat(K.warp(K.ellipsoid(1, 1, 1, { around: 24, along: 10 }), q => {
+      const w = hypot(q[0], q[1]), a = Math.atan2(q[0], q[1]);
+      q[0] = pow(sin(a), 3) * w; q[1] = ((13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) / 16 + 0.15) * w; q[2] *= 0.55;
+    }, 1), 'z')));
+    pickup('health', 3.6, 0.75, (x, y, z, spin) => put(HEART, at(R.mat(), null, x, y, z, spin, 0, 0, 1.3 * (1 + 0.1 * pow(max(0, sin(spin * 2.2)), 6))), 1));
+  }
+  {   // ---- crumb: a torn-off bit of toast, lumpy, full of holes
+    const lump = (x, y, z) => sin(x * 2.3 + 1) * sin(y * 2.9 + 2) * sin(z * 2.6 + 0.5) + 0.5 * sin(x * 5.3 + y * 4.1) * sin(z * 5.7 + x * 3.3 + 1);
+    const CRUMB = R.addMesh(toastC(K.warp(K.ellipsoid(0.85, 0.65, 0.75, { around: 10, along: 7 }), q => { const s = 1 + 0.3 * lump(q[0], q[1], q[2]); q[0] *= s; q[1] *= s; q[2] *= s; }, 0.5)));
+    pickup('crumb', 2.4, 0.3, (x, y, z, spin) => put(CRUMB, at(R.mat(), null, x, y, z, spin, 0.4, spin * 0.37, 1), 0.1));
+  }
+})();

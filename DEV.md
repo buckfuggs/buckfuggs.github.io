@@ -155,8 +155,34 @@ A bug is a plain object in `enemies`:
   old faces keep their baked light.
 * The flashlight is always on: a cone along the view, strongest where the baked light is dim.
 
+## The sandbox parts
+
+Each part documents its own names in the comment at the top of its file; read that before using it. What is not
+obvious from there:
+
+* **Baker** (`bake.js`, header lists every field): `node bake.js <name> [lumel] [rays] [--quick] [--threads=N]`.
+  A level may set `bake: { lm, rays, ambient, tight }` (`tight: true` stops light leaking through seams: the house
+  uses it, the kitchen does not) and `parts: ['house-attic', ...]` (further `levels/<part>.js` files, run in that
+  order; the page must load them in the same order). Level files run bare in the baker: no game globals.
+* **Cutter** (`js/carve.js`): only what lies inside `L.rooms` and has `cut` 1 or 2 can be cut, and a hole may touch
+  the edge of the rooms only where something solid stands behind it. So `rooms` must cover every wall and floor
+  meant to be cut. `Carve.cut(hole, { force, quiet })`, `Carve.holeAt(...)`, `Carve.restore()`, `Carve.ring`.
+  Anything else that changes boxes must `fire('world', box)`.
+* **House** (`levels/house.js`, header has the plan and the recipe for a furniture part file): `L.B` (add a box),
+  `L.C` colours, `L.T` patterns, `L.AUTO`, `L.CUT`, `L.plan.rooms.<room>`, `L.keep` (55 boxes that must stay
+  empty: doorways, mouse holes, hatches, registers), `L.parts`, `L.shell`. The gloves catch the edge of a hole in
+  a wooden floor: line such a hole with `'S'` boxes. Furniture changes the box count, so re-bake after adding any.
+* **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `GAME.game` holds the running numbers, `GAME.tracker`
+  the motion tracker, `GAME.zone()` the name of the place the player is in.
+* **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`.
+  The map is built only when somebody asks, so the Campaign never pays for it.
+* **Models** (`js/rig.js` header, and the roach in `js/models-insects.js` as the worked example). Keep paint
+  values inside 0..1.
+
 ## Checking your work
 
+* `tools/test-all.sh` runs every `tools/test-*.js` (about five minutes). A few tests time themselves, so run it
+  with nothing else heavy going on: a busy machine can fail one of them.
 * `node tools/test-campaign.js` must keep printing `all 25 passed`.
 * Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
   Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
@@ -168,4 +194,5 @@ A bug is a plain object in `enemies`:
   bugs), `god` (cannot be hurt), `at=x,y,z`, `look=yawDeg,pitchDeg`, `mode=`, `level=`, `t=seconds` (run that
   long before the first picture), `bright` (even light, no shadows), `bugs=type@x,y,z@opt...;...` (stand bugs
   somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain
-  `pose` stands still or walks a circle), `meshtest`.
+  `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
+  `wi=cutter` (or a number: that weapon in hand at the start).

@@ -1,214 +1,454 @@
 #!/usr/bin/env node
 // Bakes the lighting for a level into a lightmap, the way the old Quake / Half-Life map compilers did:
-// every surface gets a small grid of light samples ("lumels"); each one adds up the lamps and sun it can see
-// (soft shadows), then two rounds of light bounced off the other surfaces.
+// every surface gets a small grid of light samples ("lumels"); each one adds up the lamps and the sun or moon it can
+// see (soft shadows), then two rounds of light bounced off the other surfaces. Every core works on it at once.
 //
-//   node bake.js kitchen [lumel size, default 4] [bounce rays, default 32]
+//   node bake.js <name> [lumel size] [bounce rays] [--quick] [--threads=N]
 //
-// Reads levels/<name>.js and writes lightmaps/<name>.js (and a .png to look at). Re-run it whenever the level's boxes or lights change.
+//   node bake.js kitchen           reads levels/kitchen.js, writes lightmaps/kitchen.js (and a .png to look at)
+//   node bake.js house --quick     a rough preview while a level is being built: twice the level's lumel size, half its rays, one bounce
+//   node bake.js house 8 16        lumel size 8 and 16 bounce rays: numbers given here are used as they are
+//   node bake.js house --threads=4 leave some cores free (it takes all of them otherwise)
+//   node bake.js some/dir/test.js  a level file anywhere: its lightmap goes beside it as test.lightmap.js (.png),
+//                                  or into ../lightmaps/ if the file sits in a folder called levels
+// Re-run it whenever the level's boxes or lights change. The same level and settings always give the same file,
+// whatever the number of threads. Memory: 70 MB, 13 MB a thread and 70 bytes a lumel (a million lumels on 8 threads:
+// 210 MB). tools/test-bake.js tests it.
+//
+// LIGHT is a number for each of red, green and blue. A surface shows the square root of its light: 1 is full
+// brightness, 0.25 half, 0.012 (what every surface gets anyway) nearly black; over 1 glares, 4 is the most.
+//
+// What it reads from the level, LEVELS.<name> (DEV.md has the rest of a level):
+//   boxes     { x0,y0,z0, x1,y1,z1, mat, color }. Every box gets light; all but mat 'D' cast shadows and bounce light
+//             (in their color); mat 'H' (hot) glows orange. Functions and other fields in the level are left alone.
+//   rooms     [[x0,y0,z0, x1,y1,z1], ...]: only surfaces inside these are lit. Missing: every surface not inside a solid.
+//   lights    a list of:
+//     { type: 'point', x, y, z, color, power, r }   a bulb. The light it gives at a distance d is
+//               color * power * cos / (d * d + 60), cos: how squarely the surface faces it. At night a ceiling bulb is
+//               about 6000, a table lamp 3000, a night-light 300. r (1.5 if not given): the bulb is a flat level
+//               square 2r across; a bigger one gives softer shadow edges (over 2 it costs four times the rays), 0 hard ones.
+//     { type: 'area', x0, x1, z0, z1, y, color, power }   a glowing rectangle that shines downwards (a ceiling panel):
+//               color * power * cos at the surface * cos at the panel / (d * d). The kitchen's is 50000, 236 up.
+//     { type: 'sun', dir, color, window | windows }   sun or moon. dir: the way the light travels; color: the light
+//               on a surface that faces it (the kitchen's sun [1.6, 1.45, 1.15]; a moon about [0.16, 0.22, 0.34]).
+//               It comes in through the windows only (see below); with neither window nor windows it shines
+//               wherever nothing is in the way up to the edge of the level (real holes).
+//   skylight  { color, window | windows }: the glow of the sky, seen through the windows (or, with none given,
+//             wherever a surface looks out of the level through a real hole). A surface gets color * the share of
+//             its view that is sky (the kitchen's day [0.75, 0.95, 1.35]; a night sky about [0.06, 0.09, 0.16]).
+//             A window is a flat rectangle [x0,y0,z0, x1,y1,z1], thin along one axis: put it on the room side of
+//             the wall, or in the opening. What is behind it does not matter: wall or hole, light comes through.
+//             The short form [x0,y0, x1,y1] lies on the back wall, z = 0. window: one of them; windows: a list.
+//   bake      { lm, rays, ambient, tight }: this level's lumel size (4 if not given: smaller is finer and slower),
+//             bounce rays for each lumel (32; rounded to a square number, so 36), the light every surface gets
+//             anyway (0.012), and tight: true for a new level. Without it a lumel that lies exactly on another
+//             box's surface (the floor where a wall stands on it) looks through that box when it gathers bounced
+//             light and sky: that is how the first baker worked and the kitchen's look is built on it, but along
+//             such a seam light can leak from a lit room into a dark one.
+//   parts     ['house-attic', ...]: after levels/<name>.js, levels/<part>.js for each one is run too, in this order
+//             (they add to LEVELS.<name>).
+// A level may use js/meshkit.js: it is loaded first.
+//
+// The lightmap file (js/render.js reads it): LIGHTMAPS.<name> = { size, lm, boxes, rects, png }. rects holds x, y,
+// width, height in the atlas for every face, in the order box * 6 + face (faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z);
+// png is the atlas, a square that grows by itself up to 4096 (past that the baker stops and says which lumel size
+// fits), light stored as sqrt(light / 4) in 8 bits, dithered.
 'use strict';
-const fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path');
-const levelName = (process.argv[2] || 'kitchen').replace(/^levels\//, '').replace(/\.js$/, ''), levelFile = 'levels/' + levelName + '.js';
-const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
-const kit = path.join(__dirname, 'js/meshkit.js');          // levels may build their props with it
-if (fs.existsSync(kit)) vm.runInContext(fs.readFileSync(kit, 'utf8'), ctx, { filename: 'js/meshkit.js' });
-vm.runInContext(fs.readFileSync(path.join(__dirname, levelFile), 'utf8'), ctx, { filename: levelFile });
-const L = ctx.window.LEVELS[levelName], boxes = L.boxes;
-const LM = Number(process.argv[3]) || (L.bake && L.bake.lm) || 4, RAYS = Number(process.argv[4]) || (L.bake && L.bake.rays) || 32;
-const t0 = Date.now();
+const fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path'), os = require('os');
+const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
+const CHUNK = 2048;                      // lumels a thread takes at a time
+const shared = (T, n) => new T(new SharedArrayBuffer(n * T.BYTES_PER_ELEMENT));
+function fail(msg) { console.error('bake.js: ' + msg); process.exit(1); }
 
-// ---- solids as a flat array for fast ray tests ----
-const solidIdx = []; boxes.forEach((b, i) => { if (b.mat !== 'D') solidIdx.push(i); });
-const NS = solidIdx.length, SB = new Float64Array(NS * 6);
-solidIdx.forEach((bi, k) => { const b = boxes[bi]; SB.set([b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], k * 6); });
-function occluded(ox, oy, oz, dx, dy, dz, maxT) {
-  const hiT = maxT - 1e-3;
-  for (let k = 0, o = 0; k < NS; k++, o += 6) {
-    let a = 1e-3, b = hiT, t1, t2;
-    if (dx > 1e-9 || dx < -1e-9) { t1 = (SB[o] - ox) / dx; t2 = (SB[o + 3] - ox) / dx; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > a) a = t1; if (t2 < b) b = t2; if (a > b) continue; } else if (ox <= SB[o] || ox >= SB[o + 3]) continue;
-    if (dy > 1e-9 || dy < -1e-9) { t1 = (SB[o + 1] - oy) / dy; t2 = (SB[o + 4] - oy) / dy; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > a) a = t1; if (t2 < b) b = t2; if (a > b) continue; } else if (oy <= SB[o + 1] || oy >= SB[o + 4]) continue;
-    if (dz > 1e-9 || dz < -1e-9) { t1 = (SB[o + 2] - oz) / dz; t2 = (SB[o + 5] - oz) / dz; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > a) a = t1; if (t2 < b) b = t2; if (a > b) continue; } else if (oz <= SB[o + 2] || oz >= SB[o + 5]) continue;
-    return true;
+// ================= the scene as flat arrays: the same memory in the main thread and in every worker =================
+// SB: the solids, 6 numbers each. SBOX: which box a solid is. BX: all boxes. ALB: what a box reflects. HOT: it glows.
+// CELL, ITEM: a grid of cubes CS wide over the level; cell c holds the solids ITEM[CELL[c]] .. ITEM[CELL[c + 1] - 1].
+// OFF, NU, NV: for face n = box * 6 + face, its first lumel and its lumel grid. VALID: 1 if anybody can see the lumel.
+let SB, SBOX, BX, ALB, HOT, GX, GY, GZ, CS, ICS, GNX, GNY, GNZ, CELL, ITEM, OFF, NU, NV, VALID, MAIL, TIGHT, stamp = 0, nRays = 0;
+function useScene(d) {
+  SB = d.sb; SBOX = d.sbox; BX = d.bx; ALB = d.alb; HOT = d.hot; [GX, GY, GZ, CS, GNX, GNY, GNZ] = d.grid; ICS = 1 / CS; TIGHT = d.tight;
+  CELL = d.cell; ITEM = d.item; OFF = d.off; NU = d.nu; NV = d.nv; VALID = d.valid;
+  MAIL = new Int32Array(SB.length / 6);      // which ray last tested a solid, so a ray tests it once however many cells it spans
+}
+// The solids along a ray, found by walking the grid's cells along it (the game's raycast does the same).
+//   any true: is anything in the way before maxT?
+//   any false: the nearest hit. Sets hitT, hitK (the solid) and hitAxis (0 x, 1 y, 2 z). Of two faces at the same distance the later box wins.
+let hitT = 0, hitK = -1, hitAxis = 0;
+function cast(ox, oy, oz, dx, dy, dz, maxT, any) {
+  const ux = dx > 1e-9 || dx < -1e-9, uy = dy > 1e-9 || dy < -1e-9, uz = dz > 1e-9 || dz < -1e-9, kx = 1 / dx, ky = 1 / dy, kz = 1 / dz;
+  const x0 = dx > 0 ? 0 : 3, x1 = 3 - x0, y0 = dy > 0 ? 1 : 4, y1 = 5 - y0, z0 = dz > 0 ? 2 : 5, z1 = 7 - z0;      // a box's near and far side along each axis
+  let ix = Math.floor((ox - GX) * ICS), iy = Math.floor((oy - GY) * ICS), iz = Math.floor((oz - GZ) * ICS);
+  ix = ix < 0 ? 0 : ix >= GNX ? GNX - 1 : ix; iy = iy < 0 ? 0 : iy >= GNY ? GNY - 1 : iy; iz = iz < 0 ? 0 : iz >= GNZ ? GNZ - 1 : iz;
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, tdx = Math.abs(CS * kx), tdy = Math.abs(CS * ky), tdz = Math.abs(CS * kz);
+  let tmx = dx > 0 ? (GX + (ix + 1) * CS - ox) * kx : dx < 0 ? (GX + ix * CS - ox) * kx : Infinity;
+  let tmy = dy > 0 ? (GY + (iy + 1) * CS - oy) * ky : dy < 0 ? (GY + iy * CS - oy) * ky : Infinity;
+  let tmz = dz > 0 ? (GZ + (iz + 1) * CS - oz) * kz : dz < 0 ? (GZ + iz * CS - oz) * kz : Infinity;
+  let lim = maxT - 1e-3;
+  hitK = -1; nRays++;
+  if (++stamp > 2e9) { MAIL.fill(0); stamp = 1; }
+  for (;;) {
+    const c = ix + GNX * (iy + GNY * iz);
+    for (let q = CELL[c], e = CELL[c + 1]; q < e; q++) {
+      const k = ITEM[q]; if (MAIL[k] === stamp) continue; MAIL[k] = stamp;
+      const o = k * 6; let a = 1e-3, b = lim, ax = -1, t;
+      // a ray dead level with an axis (from a lumel to a lamp at its own height) that runs exactly where two boxes meet counts as inside the upper one: or it would slip through between them
+      if (ux) { t = (SB[o + x0] - ox) * kx; if (t > a) { a = t; ax = 0; } t = (SB[o + x1] - ox) * kx; if (t < b) b = t; if (a > b) continue; } else if (ox < SB[o] || ox >= SB[o + 3]) continue;
+      if (uy) { t = (SB[o + y0] - oy) * ky; if (t > a) { a = t; ax = 1; } t = (SB[o + y1] - oy) * ky; if (t < b) b = t; if (a > b) continue; } else if (oy < SB[o + 1] || oy >= SB[o + 4]) continue;
+      if (uz) { t = (SB[o + z0] - oz) * kz; if (t > a) { a = t; ax = 2; } t = (SB[o + z1] - oz) * kz; if (t < b) b = t; if (a > b) continue; } else if (oz < SB[o + 2] || oz >= SB[o + 5]) continue;
+      if (any) return true;
+      if (ax < 0) {                        // the ray starts on this solid's surface and heads into it
+        if (!TIGHT) continue;              // the first baker let it through, and the kitchen's look is built on that
+        let last = -Infinity;              // tight: it stops at once, on the side it starts on (the one it came level with last)
+        if (ux) { last = (SB[o + x0] - ox) * kx; ax = 0; }
+        if (uy) { t = (SB[o + y0] - oy) * ky; if (t > last) { last = t; ax = 1; } }
+        if (uz) { t = (SB[o + z0] - oz) * kz; if (t > last) ax = 2; }
+      }
+      if (a < lim || k > hitK) { lim = a; hitK = k; hitAxis = ax; }
+    }
+    // on to the next cell, unless the ray ends (or has already hit something) before it gets there
+    if (tmx <= tmy && tmx <= tmz) { if (tmx > lim) break; ix += sx; if (ix < 0 || ix >= GNX) break; tmx += tdx; }
+    else if (tmy <= tmz) { if (tmy > lim) break; iy += sy; if (iy < 0 || iy >= GNY) break; tmy += tdy; }
+    else { if (tmz > lim) break; iz += sz; if (iz < 0 || iz >= GNZ) break; tmz += tdz; }
+  }
+  hitT = lim;
+  return hitK >= 0;
+}
+function inSolid(x, y, z) {
+  const ix = Math.floor((x - GX) * ICS), iy = Math.floor((y - GY) * ICS), iz = Math.floor((z - GZ) * ICS);
+  if (ix < 0 || iy < 0 || iz < 0 || ix >= GNX || iy >= GNY || iz >= GNZ) return false;
+  const c = ix + GNX * (iy + GNY * iz);
+  for (let q = CELL[c], e = CELL[c + 1]; q < e; q++) { const o = ITEM[q] * 6; if (x > SB[o] && x < SB[o + 3] && y > SB[o + 1] && y < SB[o + 4] && z > SB[o + 2] && z < SB[o + 5]) return true; }
+  return false;
+}
+
+// ---- one chart (a grid of lumels) per box face, in the same face order and axes the game's box builder uses ----
+// faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z.  A box's own axes: 0 = +x, 1 = +y, 2 = -z (SG).
+// openChart(n) sets up face n; lumelPos(q) then puts lumel q of it in PX, PY, PZ. N*: its normal, U*, V*: along its lumel grid.
+const SG = [1, 1, -1], cC = [0, 0, 0], cH = [0, 0, 0], cP = [0, 0, 0];
+let cOff = 0, cNu = 0, cNv = 0, cUa = 0, cVa = 0, cMu = 0, cMv = 0, PX = 0, PY = 0, PZ = 0, NX = 0, NY = 0, NZ = 0, UX = 0, UY = 0, UZ = 0, VX = 0, VY = 0, VZ = 0;
+function openChart(n) {
+  const bi = (n / 6) | 0, f = n - bi * 6, o = bi * 6, i = f >> 1, s = f & 1 ? -1 : 1;
+  for (let a = 0; a < 3; a++) { cC[a] = (BX[o + a] + BX[o + a + 3]) / 2; cH[a] = (BX[o + a + 3] - BX[o + a]) / 2; }
+  cUa = (i + 1) % 3; cVa = (i + 2) % 3; cOff = OFF[n]; cNu = NU[n]; cNv = NV[n];
+  cMu = cH[cUa] > 0.15 ? 1 - 0.15 / cH[cUa] : 0; cMv = cH[cVa] > 0.15 ? 1 - 0.15 / cH[cVa] : 0;      // keep samples just inside the edges
+  cP[i] = cC[i] + SG[i] * (cH[i] + 0.1) * s;                                                          // and a little off the surface
+  NX = i === 0 ? s : 0; NY = i === 1 ? s : 0; NZ = i === 2 ? -s : 0;
+  UX = cUa === 0 ? 1 : 0; UY = cUa === 1 ? 1 : 0; UZ = cUa === 2 ? -1 : 0; VX = cVa === 0 ? 1 : 0; VY = cVa === 1 ? 1 : 0; VZ = cVa === 2 ? -1 : 0;
+}
+function lumelPos(q) {
+  const iv = (q / cNu) | 0, tu = (q - iv * cNu) / (cNu - 1) * 2 - 1, tv = iv / (cNv - 1) * 2 - 1;
+  cP[cUa] = cC[cUa] + SG[cUa] * cH[cUa] * (tu < -cMu ? -cMu : tu > cMu ? cMu : tu); cP[cVa] = cC[cVa] + SG[cVa] * cH[cVa] * (tv < -cMv ? -cMv : tv > cMv ? cMv : tv);
+  PX = cP[0]; PY = cP[1]; PZ = cP[2];
+}
+// the lumel on box bi where a ray travelling along `axis` (dir: its sign that way) hit it at (hx, hy, hz)
+function lumelAt(bi, axis, dir, hx, hy, hz) {
+  const n = bi * 6 + (axis === 2 ? (dir > 0 ? 4 : 5) : axis * 2 + (dir > 0 ? 1 : 0)), o = bi * 6, ua = (axis + 1) % 3, va = (axis + 2) % 3, nu = NU[n], nv = NV[n];
+  const hu = (BX[o + ua + 3] - BX[o + ua]) / 2, hv = (BX[o + va + 3] - BX[o + va]) / 2;
+  const cu = hu > 0 ? ((ua === 0 ? hx : ua === 1 ? hy : hz) - BX[o + ua] - hu) * SG[ua] / hu : 0, cv = hv > 0 ? ((va === 0 ? hx : va === 1 ? hy : hz) - BX[o + va] - hv) * SG[va] / hv : 0;
+  const iu = Math.round((cu + 1) / 2 * (nu - 1)), iv = Math.round((cv + 1) / 2 * (nv - 1));
+  return OFF[n] + (iv < 0 ? 0 : iv > nv - 1 ? nv - 1 : iv) * nu + (iu < 0 ? 0 : iu > nu - 1 ? nu - 1 : iu);
+}
+
+// ================= a worker: one pass over the lumels, in chunks handed out by a shared counter =================
+// Every lumel draws its random numbers from its own seed, so the answer does not depend on which thread did it, or when.
+let LIGHTS, SKY, G, DIRECT, LIT, nSky = 0, seed = 0;
+// the turn of a bounce ray about its surface: 2048 of them from a table. Half a step off the axes, so that no ray runs exactly along the crack between two boxes
+const TURN = 2048, COS = Float64Array.from({ length: TURN }, (_, i) => Math.cos((i + 0.5) * 2 * Math.PI / TURN)), SIN = COS.map((_, i) => Math.sin((i + 0.5) * 2 * Math.PI / TURN));
+function rnd() { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+// Does a ray from the lumel leave through one of these windows? Six numbers a window: the axis it is thin along, where on that axis, then its two ranges on the other axes.
+// near: how close to the window's wall the lumel may be. clear: how far the ray is known to be free, or -1: test it.
+const cD = [0, 0, 0];
+function outWindow(wins, dx, dy, dz, near, clear) {
+  cD[0] = dx; cD[1] = dy; cD[2] = dz;
+  for (let o = 0; o < wins.length; o += 6) {
+    const a = wins[o], da = cD[a], gap = wins[o + 1] - cP[a];
+    if (da * gap <= 0) continue;                                         // not heading for its wall
+    const ad = Math.abs(da), ag = Math.abs(gap);
+    if (ad < 1e-6 || ag <= near || (clear >= 0 && ag - 0.05 > clear * ad)) continue;
+    const t = (ag - 0.05) / ad, b = a === 2 ? 0 : a + 1, c = a === 0 ? 2 : a - 1, pb = cP[b] + cD[b] * t, pc = cP[c] + cD[c] * t;      // where it gets there, stopping just short of the wall
+    if (pb < wins[o + 2] || pb > wins[o + 3] || pc < wins[o + 4] || pc > wins[o + 5]) continue;
+    if (clear >= 0 || !cast(PX, PY, PZ, dx, dy, dz, t, true)) return true;
   }
   return false;
 }
-// nearest hit: sets hitT, hitK (solid number), hitAxis (0 x, 1 y, 2 z)
-let hitT = 0, hitK = -1, hitAxis = 0;
-function trace(ox, oy, oz, dx, dy, dz) {
-  hitT = 1e9; hitK = -1;
-  for (let k = 0, o = 0; k < NS; k++, o += 6) {
-    let a = 1e-3, b = hitT, ax = -1, t1, t2;
-    if (dx > 1e-9 || dx < -1e-9) { t1 = (SB[o] - ox) / dx; t2 = (SB[o + 3] - ox) / dx; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > a) { a = t1; ax = 0; } if (t2 < b) b = t2; if (a > b) continue; } else if (ox <= SB[o] || ox >= SB[o + 3]) continue;
-    if (dy > 1e-9 || dy < -1e-9) { t1 = (SB[o + 1] - oy) / dy; t2 = (SB[o + 4] - oy) / dy; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > a) { a = t1; ax = 1; } if (t2 < b) b = t2; if (a > b) continue; } else if (oy <= SB[o + 1] || oy >= SB[o + 4]) continue;
-    if (dz > 1e-9 || dz < -1e-9) { t1 = (SB[o + 2] - oz) / dz; t2 = (SB[o + 5] - oz) / dz; if (t1 > t2) { const s = t1; t1 = t2; t2 = s; } if (t1 > a) { a = t1; ax = 2; } if (t2 < b) b = t2; if (a > b) continue; } else if (oz <= SB[o + 2] || oz >= SB[o + 5]) continue;
-    if (ax >= 0) { hitT = a; hitK = k; hitAxis = ax; }
-  }
-  return hitK >= 0;
-}
-function inSolid(x, y, z) { for (let o = 0; o < NS * 6; o += 6) if (x > SB[o] && x < SB[o + 3] && y > SB[o + 1] && y < SB[o + 4] && z > SB[o + 2] && z < SB[o + 5]) return true; return false; }
-function inRooms(x, y, z) { for (const r of L.rooms) if (x >= r[0] && x <= r[3] && y >= r[1] && y <= r[4] && z >= r[2] && z <= r[5]) return true; return false; }
-
-// ---- one chart (grid of lumels) per box face, in the same face order and axes the game's box builder uses ----
-// faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z.  Box axes: 0 = +x, 1 = +y, 2 = -z.
-const E = [[1, 0, 0], [0, 1, 0], [0, 0, -1]];
-const charts = [];
-boxes.forEach((b, bi) => {
-  const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
-  for (let f = 0; f < 6; f++) {
-    const i = f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
-    charts.push({ bi, f, i, s: f & 1 ? -1 : 1, ua, va, c, h, nu: Math.max(2, Math.ceil(2 * h[ua] / LM) + 1), nv: Math.max(2, Math.ceil(2 * h[va] / LM) + 1), x: 0, y: 0, off: 0 });
-  }
-});
-let SIZE = 512, total = 0;
-for (const ch of charts) total += ch.nu * ch.nv;
-const order = charts.slice().sort((a, b) => b.nv - a.nv);
-for (;;) {
-  let x = 0, y = 0, rowH = 0, ok = true;
-  for (const ch of order) {
-    if (ch.nu > SIZE) { ok = false; break; }
-    if (x + ch.nu > SIZE) { x = 0; y += rowH; rowH = 0; }
-    if (y + ch.nv > SIZE) { ok = false; break; }
-    ch.x = x; ch.y = y; x += ch.nu; if (ch.nv > rowH) rowH = ch.nv;
-  }
-  if (ok) break;
-  SIZE *= 2;
-}
-let off = 0; for (const ch of charts) { ch.off = off; off += ch.nu * ch.nv; }
-const N = off, POS = new Float32Array(N * 3), valid = new Uint8Array(N);
-for (const ch of charts) {
-  const { c, h, i, s, ua, va, nu, nv } = ch;
-  for (let iv = 0; iv < nv; iv++) for (let iu = 0; iu < nu; iu++) {
-    let tu = iu / (nu - 1) * 2 - 1, tv = iv / (nv - 1) * 2 - 1;
-    const mu = h[ua] > 0.15 ? 1 - 0.15 / h[ua] : 0, mv = h[va] > 0.15 ? 1 - 0.15 / h[va] : 0;   // keep samples just inside the edges
-    tu = Math.max(-mu, Math.min(mu, tu)); tv = Math.max(-mv, Math.min(mv, tv));
-    const k = ch.off + iv * nu + iu, p = [0, 0, 0];
-    for (let a = 0; a < 3; a++) p[a] = c[a] + E[i][a] * (h[i] * s + 0.1 * s) + E[ua][a] * h[ua] * tu + E[va][a] * h[va] * tv;
-    POS[k * 3] = p[0]; POS[k * 3 + 1] = p[1]; POS[k * 3 + 2] = p[2];
-    valid[k] = inRooms(p[0], p[1], p[2]) && !inSolid(p[0], p[1], p[2]) ? 1 : 0;
-  }
-}
-let nValid = 0; for (let k = 0; k < N; k++) nValid += valid[k];
-console.log(`${boxes.length} boxes, ${charts.length} faces, ${N} lumels (${nValid} can be seen), atlas ${SIZE}x${SIZE}, lumel ${LM}`);
-
-let seed = 12345;
-const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-
-// ---- pass 1: light straight from the lamps and the sun ----
-const direct = new Float32Array(N * 3);
-function addDirect(k, nx, ny, nz) {
-  const px = POS[k * 3], py = POS[k * 3 + 1], pz = POS[k * 3 + 2];
+// pass 0: light straight from the lamps and the sun
+function directAt(k) {
   let r = 0, g = 0, b = 0;
-  for (const Lt of L.lights) {
-    if (Lt.type === 'area') {
-      const G = 4; let sum = 0;
-      for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
-        const sx = Lt.x0 + (i + rnd()) / G * (Lt.x1 - Lt.x0), sz = Lt.z0 + (j + rnd()) / G * (Lt.z1 - Lt.z0);
-        const dx = sx - px, dy = Lt.y - py, dz = sz - pz, d = Math.hypot(dx, dy, dz), ndl = (nx * dx + ny * dy + nz * dz) / d, cl = dy / d;
-        if (ndl <= 0 || cl <= 0) continue;
-        if (!occluded(px, py, pz, dx / d, dy / d, dz / d, d)) sum += ndl * cl / (d * d);
+  for (let li = 0; li < LIGHTS.length; li++) {
+    const t = LIGHTS[li]; let sum = 0, e = 0;
+    if (t.type === 0) {                    // area
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        const dx = t.x0 + (i + rnd()) / 4 * (t.x1 - t.x0) - PX, dy = t.y - PY, dz = t.z0 + (j + rnd()) / 4 * (t.z1 - t.z0) - PZ, d = Math.sqrt(dx * dx + dy * dy + dz * dz), ndl = (NX * dx + NY * dy + NZ * dz) / d, cl = dy / d;
+        if (ndl > 0 && cl > 0 && !cast(PX, PY, PZ, dx / d, dy / d, dz / d, d, true)) sum += ndl * cl / (d * d);
       }
-      const e = Lt.power * sum / (G * G); r += Lt.color[0] * e; g += Lt.color[1] * e; b += Lt.color[2] * e;
-    } else if (Lt.type === 'point') {
-      const S = 4; let sum = 0;
-      for (let i = 0; i < S; i++) {
-        const dx = Lt.x + (rnd() - 0.5) * 3 - px, dy = Lt.y - py, dz = Lt.z + (rnd() - 0.5) * 3 - pz, d = Math.hypot(dx, dy, dz), ndl = (nx * dx + ny * dy + nz * dz) / d;
-        if (ndl <= 0) continue;
-        if (!occluded(px, py, pz, dx / d, dy / d, dz / d, d)) sum += ndl / (d * d + 60);
+      e = t.power * sum / 16;
+    } else if (t.type === 1) {             // point
+      const S = t.r > 2 ? 4 : t.r > 0 ? 2 : 1;
+      for (let i = 0; i < S; i++) for (let j = 0; j < S; j++) {
+        const dx = t.x + ((i + rnd()) / S - 0.5) * 2 * t.r - PX, dy = t.y - PY, dz = t.z + ((j + rnd()) / S - 0.5) * 2 * t.r - PZ, d = Math.sqrt(dx * dx + dy * dy + dz * dz), ndl = (NX * dx + NY * dy + NZ * dz) / d;
+        if (ndl > 0 && !cast(PX, PY, PZ, dx / d, dy / d, dz / d, d, true)) sum += ndl / (d * d + 60);
       }
-      const e = Lt.power * sum / S; r += Lt.color[0] * e; g += Lt.color[1] * e; b += Lt.color[2] * e;
-    } else if (Lt.type === 'sun') {
-      const S = 6, w = Lt.window; let sum = 0;
-      for (let i = 0; i < S; i++) {
-        let dx = -Lt.dir[0] + (rnd() - 0.5) * 0.03, dy = -Lt.dir[1] + (rnd() - 0.5) * 0.03, dz = -Lt.dir[2] + (rnd() - 0.5) * 0.03; const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
-        const ndl = nx * dx + ny * dy + nz * dz;
-        if (ndl <= 0 || dz >= -1e-6 || pz <= 0.2) continue;
-        const t = (pz - 0.05) / -dz, wx = px + dx * t, wy = py + dy * t;
-        if (wx < w[0] || wx > w[2] || wy < w[1] || wy > w[3]) continue;
-        if (!occluded(px, py, pz, dx, dy, dz, t)) sum += ndl;
+      e = t.power * sum / (S * S);
+    } else {                               // sun: six rays a little apart, for a soft shadow edge
+      for (let i = 0; i < 6; i++) {
+        let dx = ((i % 3 + rnd()) / 3 - 0.5) * 0.03 - t.dx, dy = (((i / 3 | 0) + rnd()) / 2 - 0.5) * 0.03 - t.dy, dz = (rnd() - 0.5) * 0.03 - t.dz; const dl = Math.sqrt(dx * dx + dy * dy + dz * dz); dx /= dl; dy /= dl; dz /= dl;
+        const ndl = NX * dx + NY * dy + NZ * dz;
+        if (ndl > 0 && (t.wins ? outWindow(t.wins, dx, dy, dz, 0.2, -1) : !cast(PX, PY, PZ, dx, dy, dz, Infinity, true))) sum += ndl;
       }
-      const e = sum / S; r += Lt.color[0] * e; g += Lt.color[1] * e; b += Lt.color[2] * e;
+      e = sum / 6;
+    }
+    if (e > 0) { LIT[li]++; r += t.cr * e; g += t.cg * e; b += t.cb * e; }
+  }
+  DIRECT[k * 3] = r; DIRECT[k * 3 + 1] = g; DIRECT[k * 3 + 2] = b;
+}
+// passes 1 and 2: light bounced off other surfaces; on the first of them also the sky through the windows and the glow of hot things
+function gatherAt(k, src, out, first) {
+  let r = 0, g = 0, b = 0;
+  for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
+    const u1 = (i + rnd()) / G, ph = ((j + rnd()) / G * TURN) | 0, rr = Math.sqrt(u1), lz = Math.sqrt(1 - u1), lx = rr * COS[ph], ly = rr * SIN[ph];
+    const dx = NX * lz + UX * lx + VX * ly, dy = NY * lz + UY * lx + VY * ly, dz = NZ * lz + UZ * lx + VZ * ly;
+    const hit = cast(PX, PY, PZ, dx, dy, dz, Infinity, false), t = hitT, ax = hitAxis, bi = hit ? SBOX[hitK] : -1;
+    if (first && SKY && (SKY.wins ? outWindow(SKY.wins, dx, dy, dz, 0.05, t) : !hit)) { r += SKY.cr; g += SKY.cg; b += SKY.cb; nSky++; continue; }
+    if (!hit) continue;
+    if (first && HOT[bi]) { r += 3; g += 0.9; b += 0.25; continue; }
+    const m = lumelAt(bi, ax, ax === 0 ? dx : ax === 1 ? dy : dz, PX + dx * t, PY + dy * t, PZ + dz * t) * 3;
+    r += src[m] * ALB[bi * 3]; g += src[m + 1] * ALB[bi * 3 + 1]; b += src[m + 2] * ALB[bi * 3 + 2];
+  }
+  out[k * 3] = r / (G * G); out[k * 3 + 1] = g / (G * G); out[k * 3 + 2] = b / (G * G);
+}
+function work() {
+  const d = workerData, N = d.valid.length, NC = d.nu.length;
+  useScene(d); LIGHTS = d.lights; SKY = d.sky; G = d.G; DIRECT = d.direct; LIT = new Float64Array(LIGHTS.length);
+  parentPort.on('message', pass => {
+    const src = pass === 2 ? d.b1 : d.direct, out = pass === 2 ? d.b2 : d.b1;
+    LIT.fill(0); nSky = 0; nRays = 0;
+    for (;;) {
+      let k = Atomics.add(d.next, 0, 1) * CHUNK; if (k >= N) break;
+      const k1 = Math.min(N, k + CHUNK);
+      let n = 0, hi = NC; while (hi - n > 1) { const m = (n + hi) >> 1; if (OFF[m] <= k) n = m; else hi = m; }      // the face lumel k is on
+      for (; k < k1; n++) {
+        openChart(n);
+        for (const end = Math.min(k1, OFF[n + 1]); k < end; k++) if (VALID[k]) {
+          lumelPos(k - cOff);
+          seed = Math.imul(k + 1, 0x9E3779B1) ^ Math.imul(pass + 1, 0x85EBCA6B); seed = Math.imul(seed ^ (seed >>> 15), 0x2C1B3C6D); seed ^= seed >>> 13;
+          if (pass) gatherAt(k, src, out, pass === 1); else directAt(k);
+        }
+      }
+    }
+    parentPort.postMessage({ rays: nRays, lit: LIT, sky: nSky });
+  });
+}
+
+// ================= the main thread =================
+// A 64 x 64 tile of thresholds between 0 and 1, laid out so that neighbours differ as much as they can ("blue noise", made by
+// void and cluster). 8 bits cannot hold a slow gradient in a dark room: rounded off, it shows as contour lines. Adding a lumel's
+// threshold before rounding down turns the lines into a fine, even grain. A value that is exactly on a step stays there.
+function blueNoise(n) {
+  const N = n * n, on = new Uint8Array(N), e = new Float64Array(N), th = new Float64Array(N), R = 4, K = [];
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) K.push(Math.round(1e6 * Math.exp(-(dx * dx + dy * dy) / 4.5)));      // whole numbers: the same tile on every machine
+  const set = (p, s) => {                // put a point at p (s = 1) or take it away (-1); e: how crowded each place is
+    let q = 0; on[p] = s > 0 ? 1 : 0;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) e[((((p / n) | 0) + dy + n) % n) * n + (p % n + dx + n) % n] += s * K[q++];
+  };
+  const most = want => { let b = -1; for (let i = 0; i < N; i++) if (on[i] === want && (b < 0 || (want ? e[i] > e[b] : e[i] < e[b]))) b = i; return b; };      // the most crowded point (1) or the emptiest gap (0)
+  seed = 1; for (let i = 0; i < N / 10;) { const p = (rnd() * N) | 0; if (!on[p]) { set(p, 1); i++; } }      // a tenth of the places, at random...
+  for (;;) { const c = most(1); set(c, -1); const v = most(0); set(v, 1); if (v === c) break; }                // ...moved about until they are spread evenly
+  const first = on.slice(), e0 = e.slice(); let r = first.reduce((a, b) => a + b, 0);
+  for (let i = r - 1; i >= 0; i--) { const c = most(1); set(c, -1); th[c] = (i + 0.5) / N; }                   // number them, the most crowded last
+  on.set(first); e.set(e0);
+  for (; r < N; r++) { const v = most(0); set(v, 1); th[v] = (r + 0.5) / N; }                                 // then every other place, the emptiest first
+  return th;
+}
+async function main() {
+  const t0 = Date.now(), secs = t => ((Date.now() - t) / 1000).toFixed(1) + ' s';
+  const args = process.argv.slice(2), plain = args.filter(a => !a.startsWith('--')), flags = args.filter(a => a.startsWith('--'));
+  const bad = flags.find(f => f !== '--quick' && !/^--threads=[1-9]\d*$/.test(f)), QUICK = flags.includes('--quick');
+  if (bad || !plain.length) fail((bad ? 'unknown switch ' + bad + '\n' : '') + 'usage: node bake.js <level name or file> [lumel size] [bounce rays] [--quick] [--threads=N]');
+  const threads = Number((flags.find(f => f.startsWith('--threads=')) || '').slice(10)) || os.availableParallelism();
+
+  // ---- the level: run its file (and its parts) the way the page would ----
+  const isFile = /[\\/]|\.js$/.test(plain[0]);
+  let file = isFile ? path.resolve(plain[0]) : path.join(__dirname, 'levels', plain[0] + '.js');
+  if (isFile && !fs.existsSync(file)) file = path.resolve(__dirname, plain[0]);
+  if (!fs.existsSync(file)) fail('there is no level file ' + file);
+  const name = path.basename(file, '.js'), dir = path.dirname(file), inLevels = path.basename(dir) === 'levels', rel = f => path.relative(inLevels ? path.dirname(dir) : dir, f);
+  const ctx = { console }; ctx.window = ctx; vm.createContext(ctx);
+  const run = f => vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f });
+  const kit = path.join(__dirname, 'js/meshkit.js');          // levels may build their props with it
+  if (fs.existsSync(kit)) try { run(kit); } catch (e) { console.warn('js/meshkit.js did not load (' + e.message + '): carrying on without it'); }
+  const level = () => (ctx.LEVELS || {})[name] || fail(`${rel(file)} did not make LEVELS.${name}`);
+  run(file);
+  for (const part of level().parts || []) { const f = path.join(dir, part + '.js'); if (!fs.existsSync(f)) fail(`${name}: its part ${rel(f)} is missing`); run(f); }
+  const L = level(), boxes = L.boxes, bake = L.bake || {};
+  if (!Array.isArray(boxes) || !boxes.length) fail(`${name} has no boxes`);
+  const LM = Number(plain[1]) || (bake.lm || 4) * (QUICK ? 2 : 1), RAYS = Number(plain[2]) || (bake.rays || 32) / (QUICK ? 2 : 1), GR = Math.max(2, Math.round(Math.sqrt(RAYS)));
+  if (!(LM >= 0.05)) fail('the lumel size must be 0.05 or more');
+  // the light every surface gets anyway, moved to the nearest step of the 8 bits it is stored in, so that an unlit wall comes out perfectly even
+  const AMB = 4 * (Math.round(Math.sqrt((bake.ambient === undefined ? 0.012 : bake.ambient) / 4) * 255) / 255) ** 2;
+
+  // ---- boxes and solids as flat arrays ----
+  const NB = boxes.length, NC = NB * 6, bx = shared(Float64Array, NB * 6), alb = shared(Float64Array, NB * 3), hot = shared(Uint8Array, NB), solid = [];
+  boxes.forEach((b, i) => {
+    const v = [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1];
+    if (!v.every(Number.isFinite) || v[3] < v[0] || v[4] < v[1] || v[5] < v[2] || !b.color || ![0, 1, 2].every(c => Number.isFinite(b.color[c]))) fail(`box ${i} is not right: ${JSON.stringify(b)}`);
+    bx.set(v, i * 6); for (let c = 0; c < 3; c++) alb[i * 3 + c] = Math.min(0.9, b.color[c]) * 0.85;
+    hot[i] = b.mat === 'H' ? 1 : 0; if (b.mat !== 'D') solid.push(i);
+  });
+  const NS = solid.length, sb = shared(Float64Array, NS * 6), sbox = shared(Int32Array, NS);
+  solid.forEach((bi, k) => { sbox[k] = bi; sb.set(bx.subarray(bi * 6, bi * 6 + 6), k * 6); });
+
+  // ---- lights, checked and made plain ----
+  const num = (o, keys, what) => { for (const k of keys) if (!Number.isFinite(o[k])) fail(`${what}: ${k} is missing or not a number`); };
+  const vec = (v, what) => { if (!v || ![0, 1, 2].every(c => Number.isFinite(v[c]))) fail(`${what} is missing or not three numbers`); return v; };
+  const wins = (o, what) => {
+    const ws = o.windows || (o.window ? [o.window] : null);
+    return ws && Float64Array.from(ws.flatMap(w => {
+      if (w.length === 4) w = [w[0], w[1], 0, w[2], w[3], 0];
+      if (w.length !== 6 || !Array.prototype.every.call(w, Number.isFinite)) fail(`${what}: a window must be [x0,y0,z0, x1,y1,z1] or [x0,y0, x1,y1]`);
+      const ext = [0, 1, 2].map(a => Math.abs(w[a + 3] - w[a])), a = ext.indexOf(Math.min(...ext)), b = (a + 1) % 3, c = (a + 2) % 3;
+      return [a, (w[a] + w[a + 3]) / 2, Math.min(w[b], w[b + 3]), Math.max(w[b], w[b + 3]), Math.min(w[c], w[c + 3]), Math.max(w[c], w[c + 3])];
+    }));
+  };
+  const lights = (L.lights || []).map((t, i) => {
+    const what = `light ${i} (${t.type})`, type = ['area', 'point', 'sun'].indexOf(t.type), c = vec(t.color, what + ': color');
+    const o = { type, cr: c[0], cg: c[1], cb: c[2], power: 0, x: 0, y: 0, z: 0, r: 0, x0: 0, x1: 0, z0: 0, z1: 0, dx: 0, dy: 0, dz: 0, wins: null };
+    if (type === 0) { num(t, ['x0', 'x1', 'z0', 'z1', 'y', 'power'], what); Object.assign(o, { x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, y: t.y, power: t.power }); }
+    else if (type === 1) { num(t, ['x', 'y', 'z', 'power'], what); Object.assign(o, { x: t.x, y: t.y, z: t.z, power: t.power, r: t.r === undefined ? 1.5 : t.r }); num(o, ['r'], what); }
+    else if (type === 2) { const d = vec(t.dir, what + ': dir'), dl = Math.hypot(d[0], d[1], d[2]) || fail(what + ': dir is zero'); Object.assign(o, { dx: d[0] / dl, dy: d[1] / dl, dz: d[2] / dl, wins: wins(t, what) }); }
+    else fail(`${what}: the types are area, point and sun`);
+    return o;
+  });
+  const sky = L.skylight ? { cr: vec(L.skylight.color, 'skylight: color')[0], cg: L.skylight.color[1], cb: L.skylight.color[2], wins: wins(L.skylight, 'skylight') } : null;
+  const rooms = L.rooms && L.rooms.length ? L.rooms.map((r, i) => (r.length === 6 && Array.prototype.every.call(r, Number.isFinite)) ? r : fail(`room ${i} must be [x0,y0,z0, x1,y1,z1]`)) : null;
+
+  // ---- one chart per box face; the atlas grows by itself until they fit ----
+  const nu = shared(Int32Array, NC), nv = shared(Int32Array, NC), off = shared(Int32Array, NC + 1), AX = new Int32Array(NC), AY = new Int32Array(NC), order = Array.from(nu, (_, n) => n);
+  const pack = size => {                    // rows of charts, tallest first
+    let x = 0, y = 0, rowH = 0;
+    for (const n of order) {
+      if (nu[n] > size) return false;
+      if (x + nu[n] > size) { x = 0; y += rowH; rowH = 0; }
+      if (y + nv[n] > size) return false;
+      AX[n] = x; AY[n] = y; x += nu[n]; if (nv[n] > rowH) rowH = nv[n];
+    }
+    return true;
+  };
+  const fit = lm => {                       // lay the charts out at this lumel size: [how many lumels, atlas size (over 4096: they do not fit)]
+    let total = 0, size = 64;
+    for (let n = 0; n < NC; n++) {
+      const o = ((n / 6) | 0) * 6, i = (n % 6) >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
+      nu[n] = Math.max(2, Math.ceil((bx[o + ua + 3] - bx[o + ua]) / lm) + 1); nv[n] = Math.max(2, Math.ceil((bx[o + va + 3] - bx[o + va]) / lm) + 1); total += nu[n] * nv[n];
+    }
+    order.sort((a, b) => nv[b] - nv[a] || a - b);
+    while (size * size < total) size *= 2;
+    while (size <= 4096 && !pack(size)) size *= 2;
+    return [total, size];
+  };
+  let [N, SIZE] = fit(LM), hint = '';
+  const coarser = size => { let t = LM; do t = Math.ceil(t * 10.5) / 10; while (t < 1e6 && fit(t)[1] > size); return t < 1e6 ? t : 0; };      // the next lumel size, in steps of 5%, that fits this atlas (0: none does)
+  if (SIZE > 4096) {
+    const t = coarser(4096);
+    fail(`${name}: ${N} lumels at lumel size ${LM} do not fit a 4096 x 4096 atlas. ` + (t ? `Lumel size ${t} would:  node bake.js ${plain[0]} ${t}` : 'No lumel size would: there are too many boxes.'));
+  }
+  if (SIZE > 64 && N < 0.3 * SIZE * SIZE) { const t = coarser(SIZE / 2); if (t) hint = ` (lumel size ${t} would fit ${SIZE / 2}x${SIZE / 2})`; [N, SIZE] = fit(LM); }
+  for (let n = 0; n < NC; n++) off[n + 1] = off[n] + nu[n] * nv[n];
+
+  // ---- the grid for the rays: cubes over everything, each with the list of solids that reach into it ----
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < NB * 6; i++) { const a = i % 3; if (bx[i] < lo[a]) lo[a] = bx[i]; if (bx[i] > hi[a]) hi[a] = bx[i]; }
+  for (let a = 0; a < 3; a++) { lo[a] -= 1; hi[a] += 1; }
+  const cs = Math.max(2, Math.cbrt((hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]) / (8 * Math.max(NS, 1))));      // about 8 cells for every solid: timed, the best lies near there and is flat
+  const gn = [0, 1, 2].map(a => Math.max(1, Math.ceil((hi[a] - lo[a]) / cs))), cell = shared(Int32Array, gn[0] * gn[1] * gn[2] + 1);
+  const cells = (k, fn) => {
+    const r = [0, 1, 2].map(a => [Math.min(gn[a] - 1, Math.floor((sb[k * 6 + a] - lo[a]) * (1 / cs))), Math.min(gn[a] - 1, Math.floor((sb[k * 6 + a + 3] - lo[a]) * (1 / cs)))]);
+    for (let iz = r[2][0]; iz <= r[2][1]; iz++) for (let iy = r[1][0]; iy <= r[1][1]; iy++) for (let ix = r[0][0]; ix <= r[0][1]; ix++) fn(ix + gn[0] * (iy + gn[1] * iz));
+  };
+  for (let k = 0; k < NS; k++) cells(k, c => { cell[c + 1]++; });
+  for (let c = 0; c < cell.length - 1; c++) cell[c + 1] += cell[c];
+  const item = shared(Int32Array, Math.max(1, cell[cell.length - 1])), at = cell.slice();
+  for (let k = 0; k < NS; k++) cells(k, c => { item[at[c]++] = k; });
+
+  const scene = { sb, sbox, bx, alb, hot, grid: [lo[0], lo[1], lo[2], cs, gn[0], gn[1], gn[2]], tight: !!bake.tight, cell, item, off, nu, nv, valid: shared(Uint8Array, N),
+    direct: shared(Float32Array, N * 3), b1: shared(Float32Array, N * 3), b2: shared(Float32Array, N * 3), next: shared(Int32Array, 1), lights, sky, G: GR };
+  useScene(scene);
+  const workers = Array.from({ length: Math.min(threads, Math.ceil(N / CHUNK)) }, () => { const w = new Worker(__filename, { workerData: scene }); w.on('error', e => fail(e.stack || e)); return w; });
+
+  // ---- which lumels anybody can see: inside a room (if the level lists its rooms) and not inside a solid ----
+  let nValid = 0;
+  for (let n = 0; n < NC; n++) {
+    openChart(n);
+    for (let q = 0, e = cNu * cNv; q < e; q++) {
+      lumelPos(q);
+      let ok = !rooms; if (rooms) for (const r of rooms) if (PX >= r[0] && PX <= r[3] && PY >= r[1] && PY <= r[4] && PZ >= r[2] && PZ <= r[5]) { ok = true; break; }
+      if (ok && !inSolid(PX, PY, PZ)) { VALID[cOff + q] = 1; nValid++; }
     }
   }
-  direct[k * 3] = r; direct[k * 3 + 1] = g; direct[k * 3 + 2] = b;
-}
-for (const ch of charts) { const n = E[ch.i].map(v => v * ch.s); for (let q = 0; q < ch.nu * ch.nv; q++) if (valid[ch.off + q]) addDirect(ch.off + q, n[0], n[1], n[2]); }
-console.log(`direct light done, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${name}: ${NB} boxes (${NS} solid), ${NC} faces, ${N} lumels (${nValid} can be seen), lumel ${LM}, ${GR * GR} rays${scene.tight ? ', tight' : ''}${QUICK ? ', quick' : ''}`);
+  console.log(`atlas ${SIZE}x${SIZE}, ${Math.round(100 * N / (SIZE * SIZE))}% full${hint}; grid ${gn.join('x')} cells of ${+cs.toFixed(1)}, ${(item.length / Math.max(NS, 1)).toFixed(1)} cells a solid; ${workers.length} threads; ready in ${secs(t0)}`);
 
-// ---- passes 2 and 3: light bounced off other surfaces, plus the sky through the window and the glow of hot things ----
-const chartOf = new Int32Array(boxes.length * 6); charts.forEach((ch, n) => { chartOf[ch.bi * 6 + ch.f] = n; });
-function lumelAt(k, axis, dir, hx, hy, hz) {       // the lumel on solid k where a ray along `axis` hit it
-  const bi = solidIdx[k], out = dir > 0 ? -1 : 1, f = axis === 2 ? (out < 0 ? 4 : 5) : axis * 2 + (out > 0 ? 0 : 1);
-  const ch = charts[chartOf[bi * 6 + f]], rel = [hx - ch.c[0], hy - ch.c[1], hz - ch.c[2]];
-  const cu = rel[ch.ua] * (ch.ua === 2 ? -1 : 1) / ch.h[ch.ua], cv = rel[ch.va] * (ch.va === 2 ? -1 : 1) / ch.h[ch.va];
-  const iu = Math.max(0, Math.min(ch.nu - 1, Math.round((cu + 1) / 2 * (ch.nu - 1)))), iv = Math.max(0, Math.min(ch.nv - 1, Math.round((cv + 1) / 2 * (ch.nv - 1))));
-  return ch.off + iv * ch.nu + iu;
-}
-const SKY = L.skylight;
-function gather(src, withSky) {
-  const out = new Float32Array(N * 3), G = Math.max(2, Math.round(Math.sqrt(RAYS)));
-  for (const ch of charts) {
-    const n = E[ch.i].map(v => v * ch.s), tu = E[ch.ua], tv = E[ch.va];
-    for (let q = 0; q < ch.nu * ch.nv; q++) {
-      const k = ch.off + q; if (!valid[k]) continue;
-      const px = POS[k * 3], py = POS[k * 3 + 1], pz = POS[k * 3 + 2];
-      let r = 0, g = 0, b = 0;
-      for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
-        const u1 = (i + rnd()) / G, ph = (j + rnd()) / G * 6.2831853, rr = Math.sqrt(u1), lz = Math.sqrt(1 - u1), lx = rr * Math.cos(ph), ly = rr * Math.sin(ph);
-        const dx = n[0] * lz + tu[0] * lx + tv[0] * ly, dy = n[1] * lz + tu[1] * lx + tv[1] * ly, dz = n[2] * lz + tu[2] * lx + tv[2] * ly;
-        if (!trace(px, py, pz, dx, dy, dz)) continue;
-        const hx = px + dx * hitT, hy = py + dy * hitT, hz = pz + dz * hitT, bx = boxes[solidIdx[hitK]];
-        if (withSky && SKY && hitAxis === 2 && hz < 0.01 && hx > SKY.window[0] && hx < SKY.window[2] && hy > SKY.window[1] && hy < SKY.window[3]) { r += SKY.color[0]; g += SKY.color[1]; b += SKY.color[2]; continue; }
-        if (withSky && bx.mat === 'H') { r += 3; g += 0.9; b += 0.25; continue; }
-        const m = lumelAt(hitK, hitAxis, hitAxis === 0 ? dx : hitAxis === 1 ? dy : dz, hx, hy, hz) * 3, al = 0.85;
-        r += src[m] * Math.min(0.9, bx.color[0]) * al; g += src[m + 1] * Math.min(0.9, bx.color[1]) * al; b += src[m + 2] * Math.min(0.9, bx.color[2]) * al;
-      }
-      out[k * 3] = r / (G * G); out[k * 3 + 1] = g / (G * G); out[k * 3 + 2] = b / (G * G);
+  // ---- the passes ----
+  const lit = new Float64Array(lights.length); let skyRays = 0;
+  const pass = (n, label) => new Promise(done => {
+    const t = Date.now(), tick = setInterval(() => console.log(`  ${label}: ${Math.min(99, Math.round(100 * Atomics.load(scene.next, 0) * CHUNK / N))}%`), 5000);
+    let left = workers.length, rays = 0;
+    Atomics.store(scene.next, 0, 0);
+    for (const w of workers) {
+      w.once('message', m => {
+        rays += m.rays; skyRays += m.sky; m.lit.forEach((v, i) => { lit[i] += v; });
+        if (--left) return;
+        clearInterval(tick); console.log(`${label}: ${secs(t)}, ${(rays / 1e6).toFixed(1)} million rays`); done();
+      });
+      w.postMessage(n);
     }
-  }
-  return out;
-}
-const b1 = gather(direct, true); console.log(`first bounce done, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-const b2 = gather(b1, false); console.log(`second bounce done, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  });
+  await pass(0, 'direct light');
+  lights.forEach((t, i) => { if (!lit[i]) console.warn(`  light ${i} (${L.lights[i].type}) reaches nothing: ${t.type < 2 ? 'is it inside a box?' : t.wins ? 'is its window in the wrong place, or dir the wrong way round?' : 'is there a hole for it to shine through?'}`); });
+  await pass(1, 'first bounce');
+  if (sky && !skyRays) console.warn('  the skylight reaches nothing: is its window in the wrong place?');
+  if (!QUICK) await pass(2, 'second bounce');
+  for (const w of workers) w.terminate();
 
-// smooth the bounced light a little inside each chart (takes the speckle out), then add everything up
-const ind = new Float32Array(N * 3);
-for (const ch of charts) for (let iv = 0; iv < ch.nv; iv++) for (let iu = 0; iu < ch.nu; iu++) {
-  const k = ch.off + iv * ch.nu + iu; if (!valid[k]) continue;
-  let r = 0, g = 0, b = 0, w = 0;
-  for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
-    const u = iu + du, v = iv + dv; if (u < 0 || v < 0 || u >= ch.nu || v >= ch.nv) continue;
-    const m = ch.off + v * ch.nu + u; if (!valid[m]) continue;
-    const ww = du === 0 && dv === 0 ? 2 : 1; r += (b1[m * 3] + b2[m * 3]) * ww; g += (b1[m * 3 + 1] + b2[m * 3 + 1]) * ww; b += (b1[m * 3 + 2] + b2[m * 3 + 2]) * ww; w += ww;
+  // ---- smooth the bounced light a little inside each chart (takes the speckle out), then add everything up ----
+  const { direct, b1, b2 } = scene, tot = new Float32Array(N * 3).fill(AMB);
+  for (let n = 0; n < NC; n++) for (let iv = 0, w = nu[n], h = nv[n]; iv < h; iv++) for (let iu = 0; iu < w; iu++) {
+    const k = off[n] + iv * w + iu; if (!VALID[k]) continue;
+    let r = 0, g = 0, b = 0, ws = 0;
+    for (let dv = -1; dv <= 1; dv++) for (let du = -1; du <= 1; du++) {
+      const u = iu + du, v = iv + dv; if (u < 0 || v < 0 || u >= w || v >= h) continue;
+      const m = (off[n] + v * w + u) * 3; if (!VALID[m / 3]) continue;
+      const ww = du === 0 && dv === 0 ? 2 : 1; r += (b1[m] + b2[m]) * ww; g += (b1[m + 1] + b2[m + 1]) * ww; b += (b1[m + 2] + b2[m + 2]) * ww; ws += ww;
+    }
+    tot[k * 3] += direct[k * 3] + r / ws; tot[k * 3 + 1] += direct[k * 3 + 1] + g / ws; tot[k * 3 + 2] += direct[k * 3 + 2] + b / ws;
   }
-  ind[k * 3] = r / w; ind[k * 3 + 1] = g / w; ind[k * 3 + 2] = b / w;
-}
-const tot = new Float32Array(N * 3);
-for (let k = 0; k < N * 3; k++) tot[k] = direct[k] + ind[k] + 0.012;
-// lumels nobody can see borrow from their neighbours, so no dark fringe leaks in at the edges
-for (let pass = 0; pass < 4; pass++) {
-  const grow = [];
-  for (const ch of charts) for (let iv = 0; iv < ch.nv; iv++) for (let iu = 0; iu < ch.nu; iu++) {
-    const k = ch.off + iv * ch.nu + iu; if (valid[k]) continue;
-    let r = 0, g = 0, b = 0, w = 0;
-    for (const [du, dv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = iu + du, v = iv + dv; if (u < 0 || v < 0 || u >= ch.nu || v >= ch.nv) continue; const m = ch.off + v * ch.nu + u; if (valid[m]) { r += tot[m * 3]; g += tot[m * 3 + 1]; b += tot[m * 3 + 2]; w++; } }
-    if (w) grow.push([k, r / w, g / w, b / w]);
+  // lumels nobody can see borrow from their neighbours, so no dark fringe leaks in at the edges
+  for (let round = 0; round < 4; round++) {
+    const gk = [], gv = [];
+    for (let n = 0; n < NC; n++) for (let iv = 0, w = nu[n], h = nv[n]; iv < h; iv++) for (let iu = 0; iu < w; iu++) {
+      const k = off[n] + iv * w + iu; if (VALID[k]) continue;
+      let r = 0, g = 0, b = 0, ws = 0;
+      for (let s = 0; s < 4; s++) {
+        const u = iu + (s === 0) - (s === 1), v = iv + (s === 2) - (s === 3); if (u < 0 || v < 0 || u >= w || v >= h) continue;
+        const m = off[n] + v * w + u; if (VALID[m]) { r += tot[m * 3]; g += tot[m * 3 + 1]; b += tot[m * 3 + 2]; ws++; }
+      }
+      if (ws) { gk.push(k); gv.push(r / ws, g / ws, b / ws); }
+    }
+    gk.forEach((k, i) => { tot[k * 3] = gv[i * 3]; tot[k * 3 + 1] = gv[i * 3 + 1]; tot[k * 3 + 2] = gv[i * 3 + 2]; VALID[k] = 2; });
   }
-  for (const [k, r, g, b] of grow) { tot[k * 3] = r; tot[k * 3 + 1] = g; tot[k * 3 + 2] = b; valid[k] = 2; }
-}
 
-// ---- write the atlas as a PNG inside a .js file (so the game can load it straight from disk) ----
-const px = Buffer.alloc(SIZE * (SIZE * 3 + 1));
-const enc = v => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.min(v, 4) / 4) * 255)));   // stored as sqrt(light / 4)
-for (const ch of charts) for (let iv = 0; iv < ch.nv; iv++) for (let iu = 0; iu < ch.nu; iu++) {
-  const k = (ch.off + iv * ch.nu + iu) * 3, o = (ch.y + iv) * (SIZE * 3 + 1) + 1 + (ch.x + iu) * 3;
-  px[o] = enc(tot[k]); px[o + 1] = enc(tot[k + 1]); px[o + 2] = enc(tot[k + 2]);
+  // ---- write the atlas as a PNG inside a .js file (so the game can load it straight from disk) ----
+  const row = SIZE * 3 + 1, px = Buffer.alloc(SIZE * row), noise = blueNoise(64);
+  for (let n = 0; n < NC; n++) for (let iv = 0, w = nu[n], h = nv[n]; iv < h; iv++) for (let iu = 0; iu < w; iu++) {
+    const k = (off[n] + iv * w + iu) * 3, x = AX[n] + iu, y = AY[n] + iv, o = y * row + 1 + x * 3, th = noise[(y & 63) * 64 + (x & 63)];
+    for (let c = 0; c < 3; c++) px[o + c] = Math.floor(Math.sqrt(Math.min(tot[k + c], 4) / 4) * 255 + th);      // stored as sqrt(light / 4), see blueNoise
+  }
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0); return Buffer.concat([len, td, crc]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(SIZE, 0); ihdr.writeUInt32BE(SIZE, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(px, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+  const rects = []; for (let n = 0; n < NC; n++) rects.push(AX[n], AY[n], nu[n], nv[n]);
+  const out = inLevels ? path.join(dir, '..', 'lightmaps', name + '.js') : path.join(dir, name + '.lightmap.js');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, `// Baked by bake.js from ${rel(file)}${QUICK ? ' (a quick preview)' : ''}. Do not edit: re-run the baker.\n(window.LIGHTMAPS = window.LIGHTMAPS || {})[${JSON.stringify(name)}] = { size: ${SIZE}, lm: ${LM}, boxes: ${NB}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
+  fs.writeFileSync(out.replace(/\.js$/, '.png'), png);
+  console.log(`wrote ${rel(out)} (${Math.round(png.length / 1024)} KB of PNG), ${secs(t0)} in all`);
 }
-function chunk(type, data) { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0); return Buffer.concat([len, td, crc]); }
-const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(SIZE, 0); ihdr.writeUInt32BE(SIZE, 4); ihdr[8] = 8; ihdr[9] = 2;
-const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(px, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
-const rects = []; for (const ch of charts) rects.push(ch.x, ch.y, ch.nu, ch.nv);
-const outName = 'lightmaps/' + levelName + '.js';
-fs.mkdirSync(path.join(__dirname, 'lightmaps'), { recursive: true });
-fs.writeFileSync(path.join(__dirname, outName), `// Baked by bake.js from ${levelFile}. Do not edit: re-run the baker.\n(window.LIGHTMAPS = window.LIGHTMAPS || {}).${levelName} = { size: ${SIZE}, lm: ${LM}, boxes: ${boxes.length}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
-fs.writeFileSync(path.join(__dirname, outName.replace(/\.js$/, '.png')), png);
-console.log(`wrote ${outName} (${Math.round(png.length / 1024)} KB of PNG), ${((Date.now() - t0) / 1000).toFixed(1)} s in all`);
+if (isMainThread) main().catch(e => fail(e.stack || e)); else work();

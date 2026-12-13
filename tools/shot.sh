@@ -7,5 +7,5 @@ dir="$(cd "$(dirname "$0")/.." && pwd)"
 prof="$(mktemp -d)"
 timeout 150 google-chrome --headless=new --no-sandbox --enable-unsafe-swiftshader --hide-scrollbars --user-data-dir="$prof" \
   --window-size="$size" --virtual-time-budget="${SHOT_MS:-3000}" --screenshot="$out" "file://$dir/$page$q" >/dev/null 2>&1
-mv "$prof" "$prof.done" 2>/dev/null
+case "$prof" in /tmp/tmp.*) rm -rf "$prof" ;; esac      # the throwaway Chrome profile (about 3 MB a picture)
 ls -la "$out" 2>/dev/null | awk '{print $5, $9}'

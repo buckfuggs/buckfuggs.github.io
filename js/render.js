@@ -101,11 +101,11 @@ const REP = [16, 60, 48, 32, 16, 40, 32, 64, 24, 8];     // how many cm one copy
 const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
 // paint(u, v, x, y) gives a brightness or [r, g, b], each 0..1, for u and v across the texture (which tiles) and pixel x, y
 function makeTex(paint, size = 256) {
-  const N = HEADLESS ? 1 : size, d = new Uint8Array(N * N * 4);
+  const N = HEADLESS ? 1 : size, d = new Uint8Array(N * N * 4), dc = new Uint8ClampedArray(d.buffer);     // written through dc, so a paint value over 1 stays white instead of wrapping round to black
   for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) {
     const c = paint(x / N, y / N, x, y);
-    if (typeof c === 'number') d[o] = d[o + 1] = d[o + 2] = c * 255; else { d[o] = c[0] * 255; d[o + 1] = c[1] * 255; d[o + 2] = c[2] * 255; }
-    d[o + 3] = 255;
+    if (typeof c === 'number') dc[o] = dc[o + 1] = dc[o + 2] = c * 255; else { dc[o] = c[0] * 255; dc[o + 1] = c[1] * 255; dc[o + 2] = c[2] * 255; }
+    dc[o + 3] = 255;
   }
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D);

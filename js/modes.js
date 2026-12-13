@@ -1,2 +1,433 @@
-'use strict';
-// Tiny Bug Hunter — js/modes.js: not written yet (see DEV.md).
+// Tiny Bug Hunter — the two sandbox modes, what they add to the HUD, and the motion tracker.
+//   MODES.hunt    nests are hidden about the house: find them and destroy them all. Being squished sends you back to the start.
+//   MODES.waves   rounds of bugs come out of the vents, each round worse than the last. One life; the best round and score are kept.
+// Other parts are used when they are there (AI.spawn, AI.emerge, Nav.dist, WEAPONS.cutter, Carve.holes). Without them the bugs get
+// the original thinking and are simply there, at the vents.
+// Both modes also carry, for other parts and for tests: tune (the table below), tracker ({ list: the bugs showing on it now,
+// near: cm to the nearest one moving }), inView(x, y, z), zone() and game (this game's own numbers).
+(function () {
+  'use strict';
+
+  // ================= tuning =================
+  // Every number of the sandbox modes. A [a, b, c] triple is easy / normal / hard. Distances are cm, times seconds.
+  const T = {
+    // what a kind is worth: its bite out of a round's budget in Waves, and (times waves.kill) the points for killing it
+    cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40 },
+    // kind: [how often it is drawn, the level it first shows up at]. In Waves the level is the round; in Hunt see hunt.roam and hunt.guard
+    mix: { roach: [3, 1], ant: [4, 1], larva: [2, 2], silverfish: [2, 2], fly: [2, 3], spider: [2, 3], moth: [1, 4], spitter: [2, 4], centipede: [2, 6], widow: [1, 8], brute: [1, 11] },
+    small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
+    view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
+    litter: 60,                                   // hearts lying about before the taken ones, then the oldest, are cleared away
+    hunt: {
+      nests: [4, 5, 6], apart: 150,               // nests in a game, and how far apart they are kept while the level has room
+      guards: [2, 2, 3], guardRad: 30,            // bugs standing by each nest, within this of it (twice this, the far side of a wall, where it is walled in tight)
+      guard: [2, 2],                              // their level: [at the nest nearest the start, more for each nest further off]. The first guard of a nest is the nastiest kind of its level that has room there.
+      roamers: [5, 7, 9], roamRad: 45,            // bugs loose in the house at the start, within roamRad of a vent or an unused nest site
+      clear: 240,                                 // times D.aggro: a game starts quietly. No loose bug is nearer the player than this, and no nest while the level has sites enough further off.
+      roam: 2, heat: 2,                           // level of the loose bugs and of those that come later, plus `heat` for each nest destroyed
+      low: [4, 6, 8], fill: [9, 12, 16],          // while a nest lives: fewer bugs than `low` and more come out, until there are `fill`
+      every: [4, 3, 2],                           // seconds between those arrivals
+      cap: 40,                                    // never more bugs alive than this
+      ventMin: 60, ventPick: 3                    // they come out of one of the `ventPick` nearest vents that are out of sight and at least ventMin from the player
+    },
+    waves: {
+      first: 6, rest: 10,                         // seconds before round 1, and of quiet between rounds
+      budget: [[6, 3], [8, 4], [11, 5.5]],        // a round's budget: [in round 1, more each round]
+      boss: 5, bossBudget: 0.5, pack: [2, 3, 4],  // every fifth round: this much of the budget, and a pack of brutes (one more each second time) or, every tenth, the queen
+      cap: [[6, 2, 40], [8, 3, 50], [10, 4, 60]], // bugs alive at once: [base, more each round, at most]
+      burst: [2, 3, 5],                           // they come out [this many at a time, one more every so many rounds, at most]
+      gap: [3.5, 0.2, 1.5],                       // seconds between those groups: [in round 1, less each round, at least]
+      ventMin: 45, ventPick: 4, patience: 3,      // each group out of one of the nearest vents out of sight, not the same one twice running; after `patience` seconds with none out of sight, the farthest vent will do
+      settle: 4,                                  // with nothing left to come, a round ends when every bug sent is accounted for, or the house has been empty this long
+      skip: ['silverfish'],                       // kinds no round sends: a silverfish keeps out of the way (with js/ai.js it never bites), and the round would wait on it
+      stall: 30, gain: 30, stray: 150,            // `stall` seconds without a kill or a new bug: the bugs out of the player's sight that have not come `gain` nearer meanwhile go back into the walls, and come out again within `stray` of the player, behind their back
+      kill: 10, round: 100,                       // points: per unit of a kind's cost, and per round number for clearing it
+      hearts: [3, 2, 1], drop: 170,               // the supply drop between rounds: heart pickups in it (each mends 3 hearts), and how far from the player it lands at most (it needs a clear line)
+      fall: 2                                     // hearts lost by falling out of the world (which is not the end)
+    },
+    tracker: {
+      range: 160, high: 40, nest: 60,             // how far it sees; further above or below than `high` shows hollow; nests show within `nest`
+      scan: 0.2, speed: 5, fade: 1.2,             // it looks this often; slower than `speed` cm/s counts as holding still; a blip not seen moving fades in this long
+      tick: [0.14, 1]                             // seconds between ticks: the nearest mover on top of you, or at the edge of its range
+    }
+  };
+
+  let H = null, W = null;                         // the game in play: hunt's own numbers or waves' own, made new by setup()
+  const TR = { list: [], near: Infinity, t: 0, tick: 0, pulse: 1 }, trail = new WeakMap();
+  const wasOff = new WeakMap();                   // waves: how far each bug of a round had to go to the player when that was last asked
+  const pick3 = a => a[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1];
+  const rnd = n => Math.random() * n | 0;
+  const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const far = a => Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z);
+  // the crawl from a place to the player, where js/nav.js is there to tell it: cm, or Infinity when it knows no way
+  const crawl = a => { if (Nav.dist) try { const c = Nav.dist(a.x, a.y, a.z); return c >= 0 && c < Infinity ? c : Infinity; } catch (e) { oops('Nav.dist', e); } };
+  const way = a => { const c = crawl(a); return c < Infinity ? c : far(a); };      // how far a bug has to go: the crawl, else the straight line
+  const cuts = () => Array.isArray(Carve.holes) ? Carve.holes.length : 0;
+  const best = () => (S.wavesBest && S.wavesBest[S.diff]) || { round: 0, score: 0 };
+  const noBugs = params.has('noe');               // the address option: an empty house to look round in
+  // back to where the player came in, the way core's die() does it
+  function respawn(title, sub) {
+    p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; spits = [];
+    say(title, sub, 3);
+  }
+  function nestsLeft() { const es = enemies; let n = 0; for (let i = 0; i < es.length; i++) if (es[i].type === 'nest' && !es[i].dead) n++; return n; }
+  // the name of the place the player is in: the first of the level's zones that holds them
+  function zone() {
+    const x = p.x, y = p.y + 3, z = p.z;
+    for (const q of L.zones || []) if (x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1 && z >= q.z0 && z < q.z1) return q.name;
+    return 'Off the map';
+  }
+  // could the player be looking at this spot: is it inside the screen's cone (and a little more) with nothing solid in between
+  function inView(x, y, z) {
+    const ex = p.x, ey = p.y + EYE, ez = p.z, dx = x - ex, dy = y - ey, dz = z - ez, d = Math.hypot(dx, dy, dz), l = lookDir();
+    if (d < 2) return true;
+    const half = Math.atan(Math.tan(S.fov * Math.PI / 360) * Math.hypot(1, innerWidth / innerHeight || 1.78)) + T.view * Math.PI / 180;
+    return (dx * l[0] + dy * l[1] + dz * l[2]) / d > Math.cos(half) && !raycast(ex, ey, ez, dx / d, dy / d, dz / d, d - 1);
+  }
+
+  // ================= putting bugs in the house =================
+  // a kind for a level (1 at least): any kind already let in, by its share of the mix. With a budget: only what it can still pay for
+  // (nothing: undefined). skip: kinds that are not wanted.
+  function pick(level, budget, skip) {
+    const ok = []; let sum = 0;
+    for (const k in T.mix) if (T.mix[k][1] <= Math.max(1, level) && DEFS[k] && !(T.cost[k] > budget) && !(skip && skip.includes(k))) { ok.push(k); sum += T.mix[k][0]; }
+    let r = Math.random() * sum;
+    for (const k of ok) if ((r -= T.mix[k][0]) < 0) return k;
+    return ok[ok.length - 1];
+  }
+  // the kinds a level lets in, the nastiest first (of two as nasty, the one that came in later)
+  const worst = level => Object.keys(T.mix).filter(k => T.mix[k][1] <= level && DEFS[k]).sort((a, b) => T.cost[b] - T.cost[a] || T.mix[b][1] - T.mix[a][1]);
+  // has a bug of this kind room with its feet at (x, y, z)
+  function fits(type, x, y, z) {
+    const d = DEFS[type], e = { x, y, z, r: d.r, h: d.h }, q = nearQ(x - d.r, y, z - d.r, x + d.r, y + d.h, z + d.r);
+    for (let i = 0; i < q.length; i++) if (overlap(e, q[i])) return false;
+    return true;
+  }
+  // is this point in one of the level's rooms (the open spaces a bug can be in). A level that lists none: anywhere is.
+  const inRoom = (x, y, z) => !L.rooms || L.rooms.some(r => x > r[0] && y > r[1] && z > r[2] && x < r[3] && y < r[4] && z < r[5]);
+  // a spot within rad of a place c where this kind has room, a floor under it (flyers need none) and a clear line back to c: [x, y, z], or null.
+  // hid: and where the player cannot see it. apart: no clear line is asked for (the far side of a wall will do), only that it is in a room.
+  function spot(type, c, rad, hid, apart) {
+    const air = type === 'fly' || type === 'moth', half = DEFS[type].h / 2;
+    for (let i = 0; i < 14; i++) {                // square to the axes first (the way out of a narrow gap), then anywhere
+      const a = i < 4 ? i * Math.PI / 2 : Math.random() * 6.283, d = rad * (0.35 + 0.65 * Math.random()), x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d;
+      const f = raycast(x, c.y + 3, z, 0, -1, 0, 43), y = f ? c.y + 3 - f.t : air ? c.y : NaN, l = Math.hypot(x - c.x, y - c.y, z - c.z);
+      if (y === y && fits(type, x, y, z) && (apart ? inRoom(x, y + half, z) : !(l > 1 && raycast(c.x, c.y + 2, c.z, (x - c.x) / l, (y - c.y) / l, (z - c.z) / l, l))) && !(hid && inView(x, y + half, z)))
+        return [x, y + (air && fits(type, x, y + 12, z) ? 12 : 0), z];
+    }
+    return null;
+  }
+  // a bug of the sandbox: js/ai.js brings its thinking. Without it (or where it made nothing) the original thinking does, and a nest just sits there.
+  function put(type, x, y, z) {
+    const n = enemies.length;
+    if (AI.spawn) try { const e = AI.spawn(type, x, y, z); if (enemies.length > n) return e; } catch (e) { oops('AI.spawn', e); }
+    return spawn(type, x, y, z, type === 'nest' ? { brain: 'nest' } : undefined);
+  }
+  if (!BRAINS.nest) BRAINS.nest = () => {};
+  // Stand a bug by a place: the first of these kinds that has room within rad of it, in plain view of it. wide: where none of them
+  // has (a nest walled in tight), the first with room anywhere within twice that. False: no room for any of them.
+  function stand(kinds, c, rad, wide) {
+    for (const apart of wide ? [false, true] : [false]) for (const k of kinds) { const q = spot(k, c, apart ? rad * 2 : rad, false, apart); if (q) { put(k, q[0], q[1], q[2]); return true; } }
+    return false;
+  }
+  const orSmall = type => [type].concat(T.small);
+  // Out of a vent it comes. With js/ai.js the bug makes an entrance of it (AI.emerge); without, it is simply there, with a rustle.
+  // hid: the vent was picked as out of the player's sight, so the bug must be too.
+  // back: it was out before and did not come to the fight (no way from that vent for its kind, or none it would take). This
+  // time it comes up on the player's own floor, within waves.stray of them and behind their back, where there is room for that.
+  // Gives back the bug, true when the other part keeps the bug to itself for now, or null when there was no room for it.
+  function emerge(type, v, hid, back) {
+    const b = back && spot(type, p, T.waves.stray, true);
+    if (AI.emerge) try { return (b ? AI.emerge(type, b[0], b[1], b[2]) : AI.emerge(type, v.x, v.y, v.z)) || true; } catch (e) { oops('AI.emerge', e); }
+    const q = b || spot(type, v, 14, hid) || (fits(type, v.x, v.y, v.z) ? [v.x, v.y, v.z] : spot(type, v, 30, hid));
+    if (!q) return null;
+    Snd.at('skitter', q[0], q[1], q[2], 0.8);
+    return spawn(type, q[0], q[1], q[2]);
+  }
+  // Where bugs can come out now: the vents at least `min` from the player, nearest first (by crawl distance when js/nav.js can
+  // tell it; vents with no way to the player only when there are no others), each marked as in the player's view or not.
+  function vents(min) {
+    const all = L.vents && L.vents.length ? L.vents : L.nests && L.nests.length ? L.nests : [L.spawn], out = [];
+    for (const v of all) {
+      const d = far(v);
+      if (d < min) continue;
+      const c = crawl(v);
+      out.push({ v, d: c < Infinity ? c : d, cut: c === Infinity, seen: inView(v.x, v.y + 1, v.z) || inView(v.x, v.y + 5, v.z) });
+    }
+    const open = out.filter(c => !c.cut);
+    return (open.length ? open : out).sort((a, b) => a.d - b.d);
+  }
+  function giveCutter() { if (WEAPONS.cutter && !p.weapons.includes('cutter')) p.weapons.push('cutter'); }
+  // hearts dropped by dead bugs pile up over a long game: past `litter` the taken ones go, then the oldest
+  function tidy() { if (pickups.length > T.litter) { pickups = pickups.filter(k => !k.taken); pickups.splice(0, pickups.length - T.litter); } }
+
+  // ================= hunt =================
+  // n of the level's nest sites, different each game, kept apart while the level has room, the ones close to where the player
+  // starts taken last; the one nearest the player first
+  function nestSites(n) {
+    const pool = (L.nests || []).slice(), out = [], close = T.hunt.clear * D.aggro;
+    for (let i = pool.length - 1; i > 0; i--) { const j = rnd(i + 1), s = pool[i]; pool[i] = pool[j]; pool[j] = s; }
+    pool.sort((a, b) => (far(a) < close) - (far(b) < close));
+    for (let apart = T.hunt.apart; out.length < n && pool.length; apart *= 0.7)
+      for (let i = 0; i < pool.length && out.length < n; i++)
+        if (apart < 1 || out.every(o => Math.hypot(o.x - pool[i].x, o.y - pool[i].y, o.z - pool[i].z) >= apart)) out.push(pool.splice(i--, 1)[0]);
+    return out.sort((a, b) => far(a) - far(b));
+  }
+  function won() {
+    if (state !== 'play') return;
+    state = 'win'; shake = 0.8; Snd.ui('win');
+    if (document.exitPointerLock) document.exitPointerLock();
+  }
+  const shared = { level: 'house', allTools: true, tune: T, tracker: TR, inView, zone };
+
+  MODES.hunt = {
+    ...shared, name: 'Sandbox: hunt',
+    get game() { return H; },
+    setup() {
+      const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
+      giveCutter();
+      H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0 };
+      pickups = (L.pickups || []).filter(k => k.kind === 'health').map(k => ({ ...k, taken: false }));
+      if (!n) return;
+      sites.forEach((s, i) => {
+        put('nest', s.x, s.y, s.z);
+        const level = t.guard[0] + t.guard[1] * i;
+        for (let g = 0; g < pick3(t.guards); g++) stand(g ? orSmall(pick(level)) : worst(level), s, t.guardRad, true);
+      });
+      // the loose ones: by the vents and the unused nest sites far enough from the player (where none is, by the farthest)
+      const by = (L.vents || []).concat((L.nests || []).filter(s => !sites.includes(s))).sort((a, b) => far(b) - far(a)).filter((a, i) => !i || far(a) >= t.clear * D.aggro + t.roamRad);
+      for (let i = pick3(t.roamers), tries = i * 4; i > 0 && tries > 0 && by.length; tries--) if (stand(orSmall(pick(t.roam)), by[rnd(by.length)], t.roamRad)) i--;
+      const key = p.weapons.indexOf('cutter') + 1;
+      say('THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.', 9);
+    },
+    update(dt) {
+      if (state !== 'play' || !H) return;
+      const t = T.hunt, es = enemies; let bugs = 0, nests = 0;
+      for (let i = 0; i < es.length; i++) if (!es[i].dead) { if (es[i].type === 'nest') nests++; else bugs++; }
+      H.left = nests;
+      track(dt); tidy();
+      if (!nests) { if (H.total) won(); return; }
+      // while a nest lives the house never empties
+      if (bugs < pick3(t.low)) H.more = true; else if (bugs >= pick3(t.fill)) H.more = false;
+      if ((H.cd -= dt) > 0 || !H.more || bugs >= t.cap) return;
+      H.cd = pick3(t.every);
+      const v = vents(t.ventMin).filter(c => !c.seen).slice(0, t.ventPick);
+      if (v.length) emerge(pick(t.roam + t.heat * (H.total - nests)), v[rnd(v.length)].v, true);
+    },
+    onKill(e) {
+      if (e.type !== 'nest') { H.kills[e.type] = (H.kills[e.type] || 0) + 1; return; }
+      const m = mid(e), left = H.left = nestsLeft();
+      Snd.at('burst', m[0], m[1], m[2]); puff(m[0], m[1], m[2], 30, [0.85, 0.8, 0.55], 50, 0.9, 120, 0.8);
+      if (!left) won(); else say(left === 1 ? 'ONE NEST LEFT' : left + ' NESTS LEFT', 'The house heard that. What comes out of the walls now will be worse.', 4);
+    },
+    // squished: the usual way back with full hearts, said in this mode's words. The nests and the cuts stay as they are.
+    onDeath() { H.deaths++; p.hp = p.maxhp; respawn('SQUISHED', 'Back to where you came in. The nests are still out there.'); return true; },
+    text(kind) {
+      const n = H ? H.total : 0;
+      if (kind === 'win' && H) {
+        const ks = Object.keys(H.kills).sort((a, b) => H.kills[b] - H.kills[a]), all = ks.reduce((s, k) => s + H.kills[k], 0);
+        return ['THE HOUSE IS QUIET. All ' + n + ' nests destroyed in ' + clock(time) + '. Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
+          + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : ''), 'Hunt again'];
+      }
+      return kind === 'title' ? ['The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. You have every tool'
+        + (WEAPONS.cutter ? ', and a cutter to make your own way through the walls' : '') + '. Find the nests and destroy them all.', 'Hunt']
+        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.', 'Carry on'] : ['Squished.', 'Try again'];
+    }
+  };
+
+  // ================= waves =================
+  const OPENERS = ['Listen. Something is in the walls.', 'More of them. They have your scent.', 'They know where you stand.', 'The walls are full of them.'];
+  // the kinds a round sends, in the order they come: the budget spent on what the round lets in, then on a boss round the pack or the queen
+  function plan(round) {
+    const t = T.waves, boss = round % t.boss === 0, nth = round / t.boss, b = pick3(t.budget), q = [];
+    let left = Math.round((b[0] + b[1] * (round - 1)) * (boss ? t.bossBudget : 1));
+    for (let k; (k = pick(round, left, t.skip)); left -= T.cost[k]) q.push(k);
+    if (boss && nth % 2 === 0 && (AI.emerge || L.boss)) q.push('queen');
+    else if (boss) for (let i = pick3(t.pack) + (nth >> 1); i > 0; i--) q.push('brute');
+    return q;
+  }
+  function nextRound() {
+    const r = ++W.round, q = W.queue = plan(r), boss = r % T.waves.boss === 0;
+    W.size = q.length; W.gone = 0; W.cd = 1; W.held = W.calm = W.quiet = W.back = 0;
+    say('ROUND ' + r, !boss ? OPENERS[(r - 1) % OPENERS.length] : q[q.length - 1] === 'queen' ? 'She has come down herself.' : 'Something heavy is moving in the walls.', 3);
+    Snd.ui('wave');
+  }
+  // one of the round's bugs leaves its vent. The original queen (no js/ai.js) keeps to her perch instead.
+  function send(type, v, hid, back) {
+    const B = L.boss, e = type === 'queen' && B && !AI.emerge ? spawn('queen', (B.minX + B.maxX) / 2, B.y, B.z) : emerge(type, v, hid, back);
+    if (type === 'queen' && e && e !== true) { e.awake = true; queen = e; }
+    if (e && e !== true) wasOff.set(e, way(e));
+    return e;
+  }
+  // hearts, set down some way off along a clear line from the player, on something to stand on
+  function supplies() {
+    const t = T.waves, ey = p.y + EYE; let s = null, reach = 0;
+    for (let i = 0; i < 16 && reach < t.drop; i++) {
+      const a = Math.random() * 6.283, dx = Math.cos(a), dz = Math.sin(a), h = raycast(p.x, ey, p.z, dx, 0, dz, t.drop + 6), d = (h ? h.t : t.drop + 6) - 6;
+      if (d <= reach) continue;
+      const x = p.x + dx * d, z = p.z + dz * d, f = raycast(x, ey, z, 0, -1, 0, 400);
+      if (f && f.b.mat !== 'H' && !f.b.launch) { s = { x, y: ey - f.t, z }; reach = d; }
+    }
+    if (!s) s = { x: p.x, y: p.y, z: p.z };
+    pickups = pickups.filter(k => !k.drop);
+    for (let i = 0, n = pick3(t.hearts); i < n; i++) {
+      const a = i * 6.283 / n, x = s.x + Math.cos(a) * 5, z = s.z + Math.sin(a) * 5, ok = n > 1 && !pointSolid(x, s.y + 2, z);
+      pickups.push({ kind: 'health', x: ok ? x : s.x, y: s.y + 2, z: ok ? z : s.z, taken: false, drop: true });
+    }
+    W.drop = s; Snd.at('drop', s.x, s.y + 2, s.z); puff(s.x, s.y + 3, s.z, 24, PICK_COLOR.health, 25, 0.8);
+  }
+  function endRound() {
+    const t = T.waves;
+    W.score += t.round * W.round; W.rest = t.rest; saveBest(); supplies();
+    say('ROUND ' + W.round + ' CLEARED', 'Supplies have dropped: follow the pink arrow. Next round in ' + t.rest + ' seconds.', 4);
+    Snd.ui('clear');
+  }
+  function saveBest() {
+    const b = best();
+    (S.wavesBest || (S.wavesBest = {}))[S.diff] = { round: Math.max(b.round, W.round), score: Math.max(b.score, W.score) };
+    saveSettings();
+  }
+
+  MODES.waves = {
+    ...shared, name: 'Sandbox: waves', plan,
+    get game() { return W; },
+    setup() {
+      giveCutter();
+      W = { round: 0, rest: noBugs ? Infinity : T.waves.first, queue: [], size: 0, gone: 0, back: 0, left: 0, cd: 0, held: 0, calm: 0, quiet: 0, last: null, drop: null, score: 0, old: best() };
+      if (!noBugs) say('THE HOUSE AT NIGHT', 'They come out of the walls in waves, each worse than the last. You have one life.', T.waves.first);
+    },
+    update(dt) {
+      if (state !== 'play' || !W) return;
+      const t = T.waves, es = enemies, r = W.round; let bugs = 0;
+      for (let i = 0; i < es.length; i++) if (!es[i].dead && es[i].type !== 'nest') bugs++;
+      W.left = Math.max(bugs + W.queue.length, W.rest > 0 ? 0 : W.size - W.gone);
+      if (W.drop && !pickups.some(k => k.drop && !k.taken)) W.drop = null;
+      track(dt); tidy();
+      if (W.rest > 0) { if ((W.rest -= dt) <= 0) { W.rest = 0; nextRound(); } return; }
+      // out they come, a few at a time, each group from another vent
+      const c3 = pick3(t.cap), cap = Math.min(c3[2], c3[0] + c3[1] * r);
+      if (W.queue.length && (W.cd -= dt) <= 0 && bugs < cap) {
+        const all = vents(t.ventMin), hid = all.filter(c => !c.seen).slice(0, t.ventPick);
+        let from = hid.length > 1 ? hid.filter(c => c.v !== W.last) : hid;
+        if (!from.length && (W.held += dt) >= t.patience) from = (all.length ? all : vents(0)).slice(-1);
+        if (from.length) {
+          const c = from[rnd(from.length)], ways = [c].concat(hid.filter(o => o !== c));      // a bug with no room at this vent tries the others
+          W.last = c.v;
+          for (let n = Math.min(t.burst[0] + ((r - 1) / t.burst[1] | 0), t.burst[2], W.queue.length, cap - bugs); n > 0; n--) {
+            const type = W.queue.shift(), back = W.queue.length < W.back;      // the fetched ones wait at the end of the queue
+            if (back) W.back--;
+            if (!ways.some(o => send(type, o.v, !o.seen, back))) W.size--;
+          }
+          W.cd = Math.max(t.gap[2], t.gap[0] - t.gap[1] * (r - 1)); W.held = W.quiet = 0;
+        }
+      }
+      // The fight has stalled. The bugs still on their way (nearer than when last asked) are let be; the others the player
+      // cannot see are fetched back into the walls, to come out again close by (see emerge).
+      if ((W.quiet += dt) >= t.stall) {
+        W.quiet = 0;
+        for (let i = 0; i < es.length; i++) {
+          const e = es[i]; if (e.dead || e.type === 'nest' || e.type === 'queen') continue;
+          const d = way(e), was = wasOff.get(e), m = mid(e);
+          wasOff.set(e, d);
+          if (was - d < t.gain && !inView(m[0], m[1], m[2])) { e.dead = true; e.y = KILLY - 10; W.queue.push(e.type); W.size++; W.back++; }      // gone below the world: no body is left lying
+        }
+      }
+      if (W.queue.length || bugs) W.calm = 0; else if (W.size <= W.gone || (W.calm += dt) >= t.settle) endRound();
+    },
+    onKill(e) { W.score += (T.cost[e.type] || 2) * T.waves.kill; W.quiet = 0; },
+    onDeath() {
+      // fell out of the world with hearts to spare: that costs some, and is not the end
+      const cost = params.has('god') ? 0 : T.waves.fall;
+      if (p.hp > 0 && (p.hp -= cost) > 0) { respawn('FELL OUT OF THE HOUSE', cost ? 'That cost ' + cost + ' hearts.' : 'Back to where you came in.'); return true; }
+      state = 'over'; shake = 0.5; saveBest(); Snd.ui('lose');
+      if (document.exitPointerLock) document.exitPointerLock();
+      return true;
+    },
+    text(kind) {
+      const b = best(), was = b.round ? ' Best on ' + S.diff + ': round ' + b.round + ', ' + b.score + ' points.' : '';
+      if (!W) kind = 'title';
+      return kind === 'title' ? ['The house at night, and they know you are here. They come out of the walls in waves, each worse than the last. You have every tool and one life.' + was, 'Play']
+        : kind === 'over' ? ['OVERRUN in round ' + W.round + ' with ' + W.score + ' points.' + (W.score > W.old.score || W.round > W.old.round ? ' A new best!' : '') + was, 'Try again']
+        : kind === 'pause' ? ['Paused in round ' + W.round + ', ' + W.score + ' points.', 'Carry on'] : ['The house is quiet.', 'Play again'];
+    }
+  };
+  on('died', e => { if (W && GAME === MODES.waves && e.type !== 'nest') W.gone++; });
+  on('reset', () => { H = W = null; TR.list = []; TR.near = Infinity; TR.t = TR.tick = 0; TR.pulse = 1; });
+
+  // ================= the motion tracker =================
+  // Every `scan` seconds it compares where each bug is with where it was. What moved goes on the list; what holds still fades
+  // off it, which is the point. While something moves in range a tick sounds, faster the nearer the nearest mover.
+  function track(dt) {
+    const t = T.tracker;
+    TR.pulse = Math.min(1, TR.pulse + dt * 2.2); TR.tick -= dt;
+    if ((TR.t += dt) >= t.scan) {
+      const es = enemies, px = p.x, py = p.y + 3, pz = p.z, list = TR.list = [], step = t.speed * TR.t, dim = TR.t / t.fade; let nearest = Infinity;
+      for (let i = 0; i < es.length; i++) {
+        const e = es[i]; if (e.dead || e.type === 'nest') continue;
+        const m = mid(e), x = m[0], y = m[1], z = m[2]; let s = trail.get(e);
+        if (!s) trail.set(e, s = { x, y, z, a: 0 });
+        else { s.a = Math.hypot(x - s.x, y - s.y, z - s.z) >= step ? 1 : s.a - dim; s.x = x; s.y = y; s.z = z; }
+        const d = Math.hypot(x - px, z - pz);
+        if (s.a <= 0 || d > t.range || Math.abs(y - py) > t.range) continue;
+        list.push(e); if (s.a === 1 && d < nearest) nearest = d;
+      }
+      TR.near = nearest; TR.t = 0;
+    }
+    if (TR.near < Infinity && TR.tick <= 0) { const f = TR.near / t.range; TR.tick = t.tick[0] + (t.tick[1] - t.tick[0]) * f; TR.pulse = 0; Snd.ui('ping', 1 - 0.5 * f, 1.25 - 0.4 * f); }
+  }
+
+  // ================= HUD =================
+  function plate(c, x, y, w, h) { c.fillStyle = 'rgba(10,10,14,0.78)'; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
+  // the tracker: a round screen at the bottom right (above the message bar where the window is too narrow to sit beside it).
+  // Ahead is up. Dots are bugs seen moving, rings the ones well above or below; amber diamonds are nests close by; the pink cross is the supply drop.
+  function radar(c, w, h, drop) {
+    const t = T.tracker, R = clamp(Math.round(h * 0.075), 44, 84), cx = w - R - 14, cy = w - 2 * R - 28 >= w / 2 + 476 ? h - R - 14 : h - 132 - R;
+    const sy = Math.sin(p.yaw), cw = Math.cos(p.yaw), k = R / t.range, es = enemies, py = p.y + 3, edge = R - 5;
+    // where a spot in the world lands on the screen of the tracker, kept inside its rim
+    const at = (x, z) => { const dx = x - p.x, dz = z - p.z, a = (dx * cw + dz * sy) * k, b = (dz * cw - dx * sy) * k, l = Math.hypot(a, b), f = l > edge ? edge / l : 1; return [cx + a * f, cy + b * f]; };
+    c.beginPath(); c.arc(cx, cy, R, 0, 6.283); c.fillStyle = 'rgba(6,16,10,0.8)'; c.fill(); c.lineWidth = 1.5; c.strokeStyle = 'rgba(120,255,160,0.6)'; c.stroke();
+    c.beginPath(); c.arc(cx, cy, R / 3, 0, 6.283); c.moveTo(cx + R * 2 / 3, cy); c.arc(cx, cy, R * 2 / 3, 0, 6.283); c.moveTo(cx, cy - R); c.lineTo(cx, cy + R); c.moveTo(cx - R, cy); c.lineTo(cx + R, cy);
+    c.lineWidth = 1; c.strokeStyle = 'rgba(120,255,160,0.18)'; c.stroke();
+    if (TR.pulse < 1) { c.beginPath(); c.arc(cx, cy, R * TR.pulse, 0, 6.283); c.strokeStyle = 'rgba(120,255,160,' + (0.5 * (1 - TR.pulse)).toFixed(2) + ')'; c.stroke(); }
+    c.fillStyle = '#ffb84a';
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i]; if (e.type !== 'nest' || e.dead || far(e) > t.nest) continue;
+      const q = at(e.x, e.z); c.beginPath(); c.moveTo(q[0], q[1] - 5); c.lineTo(q[0] + 4, q[1]); c.lineTo(q[0], q[1] + 5); c.lineTo(q[0] - 4, q[1]); c.fill();
+    }
+    c.fillStyle = c.strokeStyle = '#9f9'; c.lineWidth = 1.5;
+    for (const e of TR.list) {
+      if (e.dead) continue;
+      const m = mid(e), y = m[1], q = at(m[0], m[2]);
+      c.globalAlpha = clamp(trail.get(e).a - TR.t / t.fade, 0, 1);
+      c.beginPath(); c.arc(q[0], q[1], 3, 0, 6.283); if (Math.abs(y - py) > t.high) c.stroke(); else c.fill();
+    }
+    c.globalAlpha = 1;
+    if (drop) { const q = at(drop.x, drop.z); c.fillStyle = '#ff7aa2'; c.fillRect(q[0] - 4, q[1] - 1, 8, 2); c.fillRect(q[0] - 1, q[1] - 4, 2, 8); }
+    c.fillStyle = '#fff'; c.beginPath(); c.moveTo(cx, cy - 4); c.lineTo(cx + 3, cy + 3); c.lineTo(cx - 3, cy + 3); c.fill();
+    c.font = '10px monospace'; c.textAlign = 'center'; c.fillStyle = 'rgba(160,255,190,0.9)'; c.fillText(TR.near < Infinity ? Math.round(TR.near) + ' cm' : '- -', cx, cy + R - 7);
+  }
+  on('hud', (c, w, h) => {
+    const hunt = GAME === MODES.hunt && H, waves = GAME === MODES.waves && W, x = w - 260;
+    if (!hunt && !waves) return;
+    const drop = waves && W.drop;
+    plate(c, x, 10, 250, drop ? 68 : 50);
+    c.textAlign = 'left'; c.font = 'bold 14px monospace'; c.fillStyle = '#ffd95a';
+    if (hunt) {
+      c.fillText('NESTS LEFT ' + H.left + ' of ' + H.total, x + 12, 31);
+      c.font = '13px monospace'; c.fillStyle = '#cde'; c.fillText(zone().slice(0, 28), x + 12, 50);
+    } else {
+      c.fillText('ROUND ' + W.round, x + 12, 31);
+      c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText('SCORE ' + W.score, x + 238, 31);
+      c.textAlign = 'left'; c.font = '13px monospace';
+      if (W.rest > 0) { c.fillStyle = '#ffd95a'; c.fillText(W.rest === Infinity ? 'NO BUGS' : (W.round ? 'NEXT' : 'FIRST') + ' ROUND IN ' + Math.ceil(W.rest), x + 12, 50); }
+      else { c.fillStyle = '#cde'; c.fillText('BUGS LEFT ' + W.left, x + 12, 50); }
+    }
+    if (drop) {                                   // where the supplies are: how far, and an arrowhead on a ring round the crosshair
+      const dx = drop.x - p.x, dz = drop.z - p.z, dy = drop.y - p.y, sy = Math.sin(p.yaw), cw = Math.cos(p.yaw), a = Math.atan2(dx * cw + dz * sy, dx * sy - dz * cw);
+      c.fillStyle = '#ff7aa2'; c.fillText('SUPPLIES ' + Math.round(Math.hypot(dx, dz)) + ' cm' + (dy > 12 ? ', up' : dy < -12 ? ', down' : ''), x + 12, 68);
+      c.save(); c.translate(w / 2 + Math.sin(a) * 54, h / 2 - Math.cos(a) * 54); c.rotate(a);
+      c.beginPath(); c.moveTo(0, -9); c.lineTo(7, 6); c.lineTo(0, 2); c.lineTo(-7, 6); c.fill(); c.restore();
+    }
+    radar(c, w, h, drop);
+  });
+})();
