@@ -455,6 +455,19 @@ test('sound: a sound at a place is panned to its side, fainter further off, dull
   v => clean(v) && v.near.lvl > 0.44 && v.near.pan === 0 && !v.near.wall && v.mid.lvl < v.near.lvl * 0.4 && v.mid.lvl > 0.1 && Math.abs(v.half.lvl - v.near.lvl / 2) < 0.002 && v.right.pan === 0.85 && v.left.pan === -0.85 && v.behind.pan === 0
     && v.wall.wall && !v.open.wall && v.wall.pan > 0.5 && v.wall.lvl < 0.07 && v.gone === null && v.turned.pan === 0);
 
+test('sound: a piano note, lowest key to highest: it starts, ends and is taken apart, at a fair level, placed like any other sound', HUNT + '&god&noe', sound(`
+  const F = fakeAudio(); put(300, 0, 215, 0); st(1);
+  const out = { hz: [], long: 0 };
+  for (const hz of [27.5, 261.6, 4186]) {
+    const i = F.nodes.length, s = F.started, t = F.t; Snd.note(300, EYE, 195, hz, 1); const ns = F.nodes.slice(i);
+    out.hz.push([F.started - s, +ns[0].gain.value.toFixed(3), Math.max(...ns.filter(n => n.kind === 'osc').map(n => n.frequency.first))]);
+    F.step(0.01); while (F.live.length && F.t < t + 12) F.step(0.05); out.long = Math.max(out.long, +(F.t - t).toFixed(1));
+  }
+  const i = F.nodes.length; Snd.note(340, EYE, 215, 440); out.pan = +F.nodes.slice(i).find(n => n.kind === 'pan').pan.value.toFixed(2);
+  const m = F.made; Snd.note(300 - 390, EYE, 215, 440); out.far = F.made - m;
+  F.step(9); out.live = F.live.length; out.left = F.made - F.cut; out.err = ERRORS; return out;`),
+  v => clean(v) && v.hz.every(h => h[0] >= 3 && h[1] > 0.15 && h[1] <= 0.22) && v.hz[2][2] < 9000 && v.long <= 8 && v.pan === 0.85 && v.far === 0 && v.live === 0);
+
 test('sound: a busy minute: never more than 24 sounds at once, every source started is stopped, all of it taken apart after', HUNT + '&god', sound(`
   const F = fakeAudio(); F.keep = false;
   let beeps = 0; const sfx0 = sfx; sfx = (...a) => { const m = F.made; sfx0(...a); beeps += F.made - m; };          // core's own beeps are not this part's: they go straight out, and nobody takes them apart

@@ -413,7 +413,7 @@
       { kind: 'health', x: 385, y: 3, z: 8 }, { kind: 'health', x: 380, y: 245, z: 300 }, { kind: 'health', x: 640, y: 4, z: 10 }, { kind: 'health', x: -7, y: 4, z: 100 },
       { kind: 'health', x: 955, y: 3, z: 5 }, { kind: 'health', x: 955, y: 3, z: 635 }
     ],
-    // where bugs breed: the first twelve can be reached without cutting, the last five are walled in
+    // where bugs breed: the first twelve can be reached without cutting, the next five are walled in; the furniture parts add theirs after
     nests: [
       { x: 140, y: 1, z: 220, zone: 'Inside the hall wall' }, { x: 400, y: 1, z: 220, zone: 'Inside the hall wall' }, { x: 640, y: 1, z: 60, zone: 'Plumbing chase' },
       { x: 480, y: 1, z: 340, zone: 'Inside the living room wall' }, { x: 900, y: 250, z: 600, zone: 'Attic' }, { x: 380, y: 242, z: 372, zone: 'Under the attic boards' },
@@ -439,6 +439,6 @@
     ],
     // for the part files
     B, C, T, AUTO, CUT, plan, keep,
-    parts: []                     // the part files' names, in the order the page loads them: the baker runs them after this file
+    parts: ['house-living']        // the part files' names, in the order the page loads them: the baker runs them after this file
   };
 })();

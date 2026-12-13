@@ -17,6 +17,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 |---|---|---|
 | `js/meshkit.js` | building meshes from code (pure maths, no drawing; also loaded by `bake.js` in Node) | `window.MeshKit` |
 | `levels/<name>.js` | a level: boxes, lights, where things are | `LEVELS.<name>` |
+| `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano) | `LEVELS.house` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
 | `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
@@ -26,6 +27,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/models-gear.js` | the weapon in hand, the pickups | `VIEWMODELS`, `PICKMODELS` |
 | `js/nav.js` | where bugs can crawl (floors, walls, ceilings, cracks) and how to reach the player | `Nav` |
 | `js/audio.js` | sound placed in the world | `Snd` |
+| `js/piano.js` | a level's piano: a key walked on plays its note | |
 | `js/ai.js` | the sandbox bugs' thinking | `AI`, `BRAINS` |
 | `js/carve.js` | cutting holes; the cutter tool | `Carve`, `WEAPONS.cutter` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
@@ -172,6 +174,10 @@ obvious from there:
   `L.C` colours, `L.T` patterns, `L.AUTO`, `L.CUT`, `L.plan.rooms.<room>`, `L.keep` (55 boxes that must stay
   empty: doorways, mouse holes, hatches, registers), `L.parts`, `L.shell`. The gloves catch the edge of a hole in
   a wooden floor: line such a hole with `'S'` boxes. Furniture changes the box count, so re-bake after adding any.
+  Furnished so far: the living room (`levels/house-living.js`). Its piano is a place to get into as much as furniture (its
+  header lists the ways in) and its keys play (`L.piano`, read by `js/piano.js`). A furniture part adds its own colors, its own
+  textures (pushed onto `L.textures`: pattern `11 +` the place), zones (put first with `unshift`: the more particular ones win),
+  nests, vents, hearts and keep boxes. `tools/test-house.js` judges the furnished house; `tools/test-piano.js` the piano.
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`.

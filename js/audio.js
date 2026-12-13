@@ -1,6 +1,7 @@
 // Tiny Bug Hunter — sound, all of it made here in code with Web Audio (no files).
 //   Snd.at(name, x, y, z, vol, pitch)   a sound at a place: panned by where it is, fainter with distance, dull behind anything solid
 //   Snd.ui(name, vol, pitch)            a sound in the player's head
+//   Snd.note(x, y, z, hz, vol)          a piano note at a place, any pitch (js/piano.js)
 // vol 0..1 (1 if left out), pitch 0.5..2 (1 if left out). A name it does not know does nothing. The names:
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
 //   and the night's own: creak drip clock heart hum
@@ -195,6 +196,16 @@
     line(amp(v, mix), t, [[0, 0], [0.6, 1], [3.6, 1], [4.2, 0]]);
   });
 
+  // a piano string struck at f Hz: a few partials, each dying away (the low notes ring longest), and the felt thump of the hammer
+  function struck(v, t, f) {
+    const ring = clamp(0.5 + 200 / f, 0.6, 3.5);
+    [[1, 1, 1], [2, 0.5, 0.7], [3, 0.25, 0.5], [4, 0.12, 0.35], [5, 0.06, 0.3]].forEach(h => {
+      const hf = f * h[0] * Math.sqrt(1 + 0.0002 * h[0] * h[0]);         // a stiff string's overtones sit a little sharp
+      if (hf < 9000) hit(amp(v, osc(v, 'sine', hf, t, ring * h[2] * 2.2)), t, h[1], ring * h[2] * 0.55, 0.003);
+    });
+    hit(amp(v, band(v, noise(v, t, 0.08), 'bandpass', clamp(f * 3, 300, 5000), 1.2)), t, 0.18, 0.015);
+  }
+
   // play a named sound at a level and a pitch. pan and lp place it; low and when as for voice().
   function play(name, lvl, k, pan, lp, low, when) {
     const m = N[name], c = m && lvl > 0.003 && audio();
@@ -280,6 +291,13 @@
   Object.assign(Snd, {
     at(name, x, y, z, vol, pitch) { if (!N[name] || !audio()) return; const h = hear(x, y, z); if (h) play(name, h[0] * (vol === undefined ? 1 : vol), pitch, h[1], h[2]); },
     ui(name, vol, pitch) { play(name, vol === undefined ? 1 : vol, pitch); },
+    // a piano note struck at a place (js/piano.js): hz any pitch, vol 0..1
+    note(x, y, z, hz, vol) {
+      if (!audio()) return; const h = hear(x, y, z); if (!h) return;
+      const v = voice(true, h[1], h[2]); if (!v) return;          // low: a run of notes gives way to the game's own sounds
+      v.in.gain.value = Math.min(1, h[0] * (vol === undefined ? 1 : vol)) * 0.22;
+      try { struck(v, v.t, hz); } catch (e) { free(v); oops('sound note', e); }
+    },
     // how many sounds are playing now, and the most there can be
     playing() { const c = audio(); if (c) for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end <= c.currentTime) free(voices[i]); return voices.length; },
     max: A.max,
