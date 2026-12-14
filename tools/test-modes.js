@@ -202,14 +202,24 @@ test('hunt: the last nest wins, and the end screen has the time, the kills by ki
   squash(nests()[0]); const end = { state, text: GAME.text('win'), hud: hudText()[0] }; st(5);
   return { start, kinds, one, end, later: state, err: ERRORS };`),
   v => clean(v) && v.start.weapons === 'hands,blaster,scatter,plasma,spray,cutter' && v.start.says.includes('Cut your way in (key 6)') && v.one.state === 'play' && v.one.left === 1 && v.one.says === 'ONE NEST LEFT'
-    && v.end.state === 'win' && v.later === 'win' && v.end.text[1] === 'Hunt again' && v.end.hud === 'NESTS LEFT 0 of 4' && /^THE HOUSE IS QUIET\. All 4 nests destroyed in 1:05\. Bugs killed: 5 \((.+)\)\. Cuts made: 3\.$/.test(v.end.text[0])
+    && v.end.state === 'win' && v.later === 'win' && v.end.text[1] === 'Hunt again' && v.end.hud === 'NESTS LEFT 0 of 4' && /^THE HOUSE IS QUIET\. All 4 nests destroyed in 1:05\. Bugs killed: 5 \((.+)\)\. Cuts made: 3\. \d+ points, 4175 of them for being quick\. (A new best on normal!|Best on normal: \d+\.)$/.test(v.end.text[0])
     && Object.keys(v.kinds).every(k => v.end.text[0].includes(k + ' ' + v.kinds[k])));
 
 test('hunt: squished is not the end: back to the start with full hearts, the nests as they were', HUNT, page(`
   st(30); put(350, 0, 250); st(5); p.inv = 0; p.hp = 1; hurt(5, p.x + 1, p.z);
   const a = { state, hp: p.hp, max: p.maxhp, back: dist(p, p.cp), deaths: G().deaths, nests: nests().length, says: msg.title }; st(60);
   return { ...a, later: state, text: GAME.text('pause')[0], err: ERRORS };`),
-  v => clean(v) && v.state === 'play' && v.later === 'play' && v.hp === v.max && v.back === 0 && v.deaths === 1 && v.nests === 4 && v.says === 'SQUISHED' && v.text === 'Paused. Nests left: 4 of 4.');
+  v => clean(v) && v.state === 'play' && v.later === 'play' && v.hp === v.max && v.back === 0 && v.deaths === 1 && v.nests === 4 && v.says === 'SQUISHED' && v.text === 'Paused. Nests left: 4 of 4. 0 points so far.');
+
+test('hunt: points for the bugs by their size (none for maggots), the nests, the secrets and a quick finish, less for being squished; the best is kept', HUNT + '&god', page(`
+  S.huntBest = {}; reset(); st(30); const P = TUNE.hunt.points, b = bugs()[0], worth = TUNE.cost[b.type] * P.kill;
+  squash(b); const a = G().pts; const m = spawn('larva', p.x + 30, p.y, p.z); m.maggot = true; squash(m); const am = G().pts;
+  squash(nests()[0]); const n = G().pts;
+  window.Secrets = { found: ['x'], total: 3 }; st(2); const s = G().pts; delete window.Secrets;
+  GAME.onDeath(); const d = G().pts; time = 100; for (const e of nests()) squash(e);
+  return { worth, a, am, n, s, d, end: G().pts, quick: G().quick, state, best: S.huntBest.normal, hud: hudText()[2], title: GAME.text('title')[0], err: ERRORS };`),
+  v => clean(v) && v.a === v.worth && v.am === v.a && v.n === v.a + 500 && v.s === v.n + 300 && v.d === v.s - 150 && v.quick === 4000 && v.state === 'win'
+    && v.end === v.d + 3 * 500 + 4000 && v.best === v.end && v.hud === String(v.end) && v.title.endsWith('Best on normal: ' + v.end + ' points.'));
 
 test('hunt: while a nest lives more bugs come, up to the fill mark, and never where the player could see', HUNT + '&god', page(`
   AI.brood = 0;           // (js/ai.js, when it is loaded: nothing hatches at the nests, so every bug that comes was sent by the house)
@@ -442,7 +452,7 @@ test('sound: every name makes its sound, and each one ends and is taken apart; o
   Snd.ui('nothing'); Snd.at('nothing', p.x, p.y, p.z); Snd.at('ping'); Snd.ui(); Snd.at('thump', NaN, 0, 0); Snd.ui('ping', NaN); Snd.ui('ping', 0); Snd.ui('ping', -1); Snd.at('thump', p.x - 390, 5, p.z);
   const stray = F.made - m, i = F.nodes.length; F.t += 1; Snd.ui('thump', 50, 99); const loud = F.nodes[i].gain.value;         // asked for fifty times the level: it gets its own, no more
   return { names: Snd.names.length, sources: Object.values(made).join(' '), silent, longest: Math.max(...Object.values(long)), live: F.live.length - 2, left, stray, loud, started: F.started, stopped: F.stopped, err: ERRORS };`),
-  v => clean(v) && v.names === 41 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
+  v => clean(v) && v.names === 46 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
 
 test('sound: a sound at a place is panned to its side, fainter further off, dull and fainter behind a wall, gone past 380 cm', HUNT + '&god&noe', sound(`
   const F = fakeAudio(); put(300, 0, 215, 0); st(1);
@@ -495,6 +505,18 @@ test('sound: by itself in the sandbox: footsteps of what walks near, a flyer\'s 
   m = saws(); spawn('fly', 300, 8, 185, { brain: 'pose', walk: 8, speed: 25 }); F.run(60 * 5);
   return { hum, clock, standing, walking, buzz: saws() - m, most: Snd.playing(), err: ERRORS };`),
   v => clean(v) && v.hum === 3 && v.clock >= 8 && v.clock <= 9 && v.standing <= 5 && v.walking >= v.standing + 15 && v.walking <= v.standing + 21 && v.buzz >= 15 && v.buzz <= 21 && v.most < 12);
+
+test('sound: a level\'s own sounds play from their places, each in its own time, with what follows them; starting over clears what was to come', HUNT + '&god&noe', sound(`
+  const F = fakeAudio(), heard = [], at = Snd.at; Snd.at = (name, x, y, z, vol, pitch) => { heard.push([name, Math.round(x - p.x), Math.round(time * 10) / 10]); return at(name, x, y, z, vol, pitch); };
+  L.sounds = [{ name: 'pipes', at: [p.x + 60, p.y + 5, p.z], first: 0.5, every: [3, 3], then: { name: 'duct', at: [p.x - 60, p.y + 5, p.z], n: [3, 3], over: 2 } },
+    { name: 'moan', along: [[p.x - 50, 5, p.z], [p.x + 50, 5, p.z]], first: 1, every: [100, 200] }];
+  F.run(60 * 4); const own = heard.filter(h => h[0] !== 'creak' && h[0] !== 'drip');
+  L.sounds = [{ name: 'shift', at: [p.x, 5, p.z], first: 0.2, every: [0.5, 0.5], then: { name: 'duct', at: [p.x, 5, p.z], n: [4, 4], over: 30 } }];
+  F.run(30); const n = heard.length; delete L.sounds; reset(); st(2); F.run(60 * 2); const after = heard.slice(n).filter(h => h[0] === 'duct').length;
+  Snd.at = at;
+  return { own: own.map(h => h.join(':')).join(' '), after, err: ERRORS };`),
+  v => clean(v) && /^pipes:60:0\.5 (duct:-60:[\d.]+ ){0,3}moan:-?\d+:1/.test(v.own) && v.own.split(' ').filter(h => h.startsWith('pipes')).length === 2 && v.own.split(' ').filter(h => h.startsWith('duct')).length >= 3
+    && v.own.split(' ').filter(h => h.startsWith('moan')).length === 1 && v.after === 0);
 
 test('sound: the heartbeat comes up for a bug close behind, and dies down when the player faces it or it is harmless', HUNT + '&god&noe', sound(`
   const F = fakeAudio(), e = spawn('roach', 300, 0, 245, { brain: 'pose' }), beats = () => F.nodes.filter(n => n.kind === 'osc' && n.frequency.first === 66).length;

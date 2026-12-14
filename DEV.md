@@ -202,6 +202,12 @@ obvious from there:
   and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
+  The Hunt keeps points (`tune.hunt.points`: kills by `tune.cost`, nests, secrets found, a quick finish, less for being squished),
+  shown by the nests on the HUD with what was just earned under them; the best for each difficulty is kept in `S.huntBest`.
+* **The night's sounds** (`js/audio.js`): the hum, the clock, creaks and drips in the floor and ceiling round the player, the heartbeat;
+  and a level's own `sounds` (in `levels/house.js`), each from its place: `{ name, at or along, every, first, vol, pitch, then }`
+  (`then`: a few more after it about the place, as the ducts tick after the furnace). All of them go through `Snd.at`: heard only
+  within `Snd.tune.far`, dull through walls.
 * **Jumping courses** (`levels/house-courses.js`): slick things hung high in a room (the gloves get no grip, the hook no hold), a
   find at the end (tier 3, `course` set). `L.courses` lists each one's standing places in order and where its start is climbed
   from; tools/test-courses.js has a bot climb there and make every hop, walking at the next place and jumping at the edge.

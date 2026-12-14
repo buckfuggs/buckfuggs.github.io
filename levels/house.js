@@ -356,7 +356,7 @@
 
   // a few more spots bugs can come out of: the registers, the pipe holes, the hatches, the chimney, the far corners
   for (const [x, y, z, key] of [[140, 0, 174, 'bedroom'], [140, 0, 346, 'living'], [540, 0, 174, 'bathroom'], [540, 0, 346, 'workshop'], [284, 0, 250, 'hall'], [740, 0, 150, 'utility'],
-    [602, 0, 181, 'bathroom'], [602, 0, 38, 'bathroom'], [360, 0, 25, 'closet'], [380, 254, 236, 'attic'], [240, 4, 634, 'living'], [240, 252, 622, 'attic'], [20, 250, 320, 'attic'],
+    [602, 0, 181, 'bathroom'], [602, 0, 38, 'bathroom'], [360, 0, 25, 'closet'], [380, 254, 236, 'attic'], [240, 4, 634, 'living'], [240, 252, 622, 'attic'], [20, 250, 200, 'attic'],
     [940, 250, 330, 'attic'], [620, 250, 140, 'attic'], [964, -68, 162, 'crawl'], [692, -68, -4, 'crawl'], [100, -68, 250, 'crawl'], [637, -68, 136, 'crawl'], [900, -68, 600, 'crawl']]) vent(x, y, z, key);
 
   const Z = (name, x0, y0, z0, x1, y1, z1) => ({ name, x0, y0, z0, x1, y1, z1 });
@@ -408,6 +408,15 @@
       { name: 'bath', type: 'area', x0: 508, x1: 528, z0: 96, z1: 116, y: 236.8, color: [0.95, 0.97, 1], power: 16000 }
     ],
     skylight: { color: [0.09, 0.13, 0.22], windows: sky },
+    // the house's own sounds, from their places (js/audio.js): the furnace lighting now and then, and its ducts ticking for a while
+    // after; wind moaning in the gable vent; water hammer in the drain and the chase; the bathroom tap; something shifting in the attic
+    sounds: [
+      { name: 'furnace', at: [740, 50, 171], first: 25, every: [70, 150], then: { name: 'duct', along: [[130, -20, 250], [760, -20, 250]], n: [5, 9], over: 30 } },
+      { name: 'moan', at: [966, 318, 320], every: [14, 40], pitch: [0.85, 1.15] },
+      { name: 'pipes', along: [[639, -37, 10], [639, -37, 170]], every: [50, 130] }, { name: 'pipes', along: [[639, 0, 153], [639, 230, 153]], every: [60, 150] },
+      { name: 'drip', at: [612, 86, 181], every: [1.6, 4], vol: 0.7 },
+      { name: 'shift', along: [[100, 256, 312], [860, 256, 312]], every: [45, 110] }
+    ],
     bake: { lm: 6, rays: 32, tight: true },
     pickups: [
       { kind: 'health', x: 210, y: 103, z: 618 }, { kind: 'health', x: -5, y: 93, z: 80 }, { kind: 'health', x: 320, y: 215, z: 220 }, { kind: 'health', x: 160, y: 332, z: 250 },
@@ -448,6 +457,6 @@
     ],
     // for the part files
     B, C, T, AUTO, CUT, plan, keep,
-    parts: ['house-living', 'house-workshop', 'house-courses', 'house-secrets']      // the part files' names, in the order the page loads them: the baker runs them after this file
+    parts: ['house-living', 'house-workshop', 'house-courses', 'house-secrets', 'house-bedroom', 'house-bathroom', 'house-utility', 'house-attic', 'house-crawl']      // the part files' names, in the order the page loads them: the baker runs them after this file
   };
 })();

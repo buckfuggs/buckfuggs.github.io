@@ -8,10 +8,12 @@
 //   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
 //   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)
-//   and the night's own: creak drip clock heart hum
+//   and the night's own: creak drip clock heart hum, and the house's: furnace duct moan pipes shift
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
-// sandbox modes also the night house (a hum, a clock, now and then a creak or a drip) and a heartbeat that comes up when
-// something is close and the player is not looking at it.
+// sandbox modes also the night house (a hum, a clock, now and then a creak or a drip in the floor or the ceiling round the player)
+// and a heartbeat that comes up when something is close and the player is not looking at it. A level's `sounds` are its own,
+// played from their places in it (the house: the furnace lighting and the ducts ticking after, wind at the gable vent, knocking
+// pipes, the bathroom tap, something heavy shifting in the attic), heard only near, and dull through walls and floors like any other.
 // The page's AudioContext is `ac` in core.js. It is null until the first click, and while it is null nothing here does anything.
 (function () {
   'use strict';
@@ -28,7 +30,8 @@
     campaign: 0.5,                    // footsteps and buzz in the Campaign: this much of their sandbox level
     dread: [95, 25, 0.6],             // the heartbeat listens for bugs within 95 cm (full at 25) that are off to the side, behind (under this cosine from straight ahead) or hidden
     heart: [0.7, 0.3, 1.15, 0.6],     // it comes up this fast and dies down this fast (per second); seconds between beats when faint, and when full
-    clock: 1.2, odd: [9, 28]          // the night: seconds between the clock's ticks, and between creaks and drips (from, to)
+    clock: 1.2, odd: [9, 28],         // the night: seconds between the clock's ticks, and between creaks and drips (from, to)
+    odds: [60, 220, 0.6]              // where those come from: this far off (from, to) across, in the ceiling over the player this often, else under the floor
   };
 
   let ctx = null, bus = null, master = null, hissBuf = null, voices = [], seed = 20261213;
@@ -277,6 +280,33 @@
     hit(amp(v, osc(v, 'sine', f * 0.8, t + 0.16, 0.1, f * 1.4)), t + 0.16, 0.3, 0.016, 0.002);
   });
   def('clock', 0.3, (v, t, k) => ticks(v, t, 1, 0.01, 1900 * k, 6, 0.011, 0));
+  // the house's own (a level's `sounds`)
+  def('furnace', 0.3, (v, t, k) => {         // the furnace lighting: a soft whump as the gas catches, then its roar and the blower's air, steady a while, dying away
+    const d = 4.3;
+    hit(amp(v, osc(v, 'sine', 55 * k, t, 0.6, 34 * k)), t, 1, 0.12, 0.01);
+    line(amp(v, band(v, noise(v, t, d), 'lowpass', 160 * k, 3)), t, [[0, 0], [0.4, 0.9], [1.4, 0.7], [d - 1.2, 0.7], [d, 0]]);
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', 900 * k, 1.5)), t, [[0, 0], [0.5, 0.12], [d - 1.2, 0.1], [d, 0]]);
+  });
+  def('duct', 0.25, (v, t, k) => {            // sheet metal warming or cooling: a few sharp ticks that ring a little, unevenly apart
+    for (let i = 0, n = 2 + (rnd() * 4 | 0), u = t; i < n; i++, u += 0.08 + 0.5 * rnd()) hit(amp(v, band(v, noise(v, u, 0.12), 'bandpass', (2200 + 1400 * rnd()) * k, 25)), u, 1, 0.025, 0.001);
+  });
+  def('moan', 0.12, (v, t, k) => {            // wind in the slats of the gable vent: a breathy hollow note that swells, bends and sinks away
+    const d = 2.8 + 1.4 * rnd(), f = (260 + 120 * rnd()) * k, b = tie(v, noise(v, t, d), ctx.createBiquadFilter());
+    b.type = 'bandpass'; b.Q.value = 14; b.frequency.setValueAtTime(f, t); b.frequency.linearRampToValueAtTime(f * 1.35, t + d * 0.4); b.frequency.linearRampToValueAtTime(f * 0.8, t + d);
+    line(amp(v, b), t, [[0, 0], [d * 0.35, 1], [d * 0.55, 0.6], [d * 0.7, 0.85], [d, 0]]);
+    line(amp(v, band(v, noise(v, t, d), 'lowpass', 300, 0)), t, [[0, 0], [d * 0.4, 0.25], [d, 0]]);
+  });
+  def('pipes', 0.3, (v, t, k) => {            // water hammer: a few dull knocks in the pipes, each ringing low, the later ones softer
+    for (let i = 0, n = 2 + (rnd() * 3 | 0), u = t; i < n; i++, u += 0.16 + 0.35 * rnd()) {
+      const f = (150 + 60 * rnd()) * k, s = 1 - 0.5 * i / n;
+      hit(amp(v, osc(v, 'triangle', f, u, 0.5, f * 0.9)), u, s, 0.09, 0.002); hit(amp(v, band(v, noise(v, u, 0.06), 'bandpass', 700 * k, 2)), u, s * 0.6, 0.012);
+    }
+  });
+  def('shift', 0.3, (v, t, k) => {            // something heavy shifting up there: a soft low thud, a slide, and a second thud
+    const thud = (u, s) => { hit(amp(v, osc(v, 'sine', 48 * k, u, 0.5, 30 * k)), u, s, 0.1, 0.008); hit(amp(v, band(v, noise(v, u, 0.15), 'lowpass', 300, 0)), u, s * 0.5, 0.04); };
+    const d = 0.5 + 0.4 * rnd();
+    thud(t, 1); line(amp(v, band(v, noise(v, t + 0.12, d), 'bandpass', 500 * k, 2)), t + 0.12, [[0, 0], [0.1, 0.25], [d - 0.1, 0.2], [d, 0]]); thud(t + 0.15 + d, 0.6);
+  });
   def('heart', 0.3, (v, t, k) => {            // lub-dub: two low thumps, closer together the faster it goes, each with an octave over it for small speakers
     [[0, 1, 66], [0.21 / k, 0.75, 58]].forEach(b => {
       hit(amp(v, osc(v, 'sine', b[2], t + b[0], 0.3, b[2] * 0.6)), t + b[0], b[1], 0.05, 0.006);
@@ -368,9 +398,33 @@
     fear += clamp(dread - fear, -H[1] * dt, H[0] * dt);
     if ((beatT -= dt) <= 0 && fear > 0.06) { beatT = H[2] + (H[3] - H[2]) * fear; play('heart', fear, 1 + 0.5 * fear); }
     if ((clockT -= dt) <= 0) { clockT = A.clock; tock = !tock; play('clock', 1, tock ? 0.76 : 1, -0.3, 0, true); }
-    if ((oddT -= dt) <= 0) { oddT = A.odd[0] + (A.odd[1] - A.odd[0]) * rnd(); play(rnd() < 0.5 ? 'creak' : 'drip', 0.5 + 0.5 * rnd(), 0.8 + 0.4 * rnd(), rnd() * 1.6 - 0.8, 1400, true); }
+    if ((oddT -= dt) <= 0) {                   // a creak or a drip somewhere in the ceiling or under the floor round about
+      const o = A.odds, a = rnd() * 6.283, r = o[0] + (o[1] - o[0]) * rnd();
+      oddT = A.odd[0] + (A.odd[1] - A.odd[0]) * rnd();
+      Snd.at(rnd() < 0.5 ? 'creak' : 'drip', p.x + Math.cos(a) * r, p.y + (rnd() < o[2] ? 150 + 90 * rnd() : -12), p.z + Math.sin(a) * r, 1 + rnd(), 0.8 + 0.4 * rnd());
+    }
+    placed(dt);
     if (now > humAt - 0.3) { if (now > humAt) humAt = now + 0.05; play('hum', 1, 1, 0, 0, true, humAt); humAt += 3.6; }
   }
+  // the level's own sounds: { name, at: [x, y, z] or along: [[x, y, z], [x, y, z]] (somewhere on that line each time), every: [from, to] seconds,
+  // first: seconds to the first (else as every), vol, pitch: [from, to], then: { name, along or at, n: [from, to], over: seconds, vol } (a few more
+  // after it, about the place: the ducts ticking after the furnace) }
+  const due = new Map(), later = [];          // source -> seconds to its next; [game time, name, x, y, z, vol] of the follow-ups to come
+  const between = r => r[0] + (r[1] - r[0]) * rnd();
+  const where = s => { if (s.at) return s.at; const a = s.along[0], b = s.along[1], u = rnd(); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; };
+  function placed(dt) {
+    for (const s of L.sounds || []) {
+      let t = due.has(s) ? due.get(s) : s.first !== undefined ? s.first : between(s.every);
+      if ((t -= dt) <= 0) {
+        t = between(s.every);
+        const q = where(s), th = s.then; Snd.at(s.name, q[0], q[1], q[2], s.vol || 1, s.pitch ? between(s.pitch) : 1);
+        if (th) for (let i = 0, n = Math.round(between(th.n)); i < n; i++) { const w = where(th); later.push([time + rnd() * th.over, th.name, w[0], w[1], w[2], th.vol || 1]); }
+      }
+      due.set(s, t);
+    }
+    for (let i = later.length - 1; i >= 0; i--) if (later[i][0] <= time) { const w = later.splice(i, 1)[0]; Snd.at(w[1], w[2], w[3], w[4], w[5]); }
+  }
+  on('reset', () => { due.clear(); later.length = 0; });
   on('update', dt => {
     if (state !== 'play') return;
     const c = audio(); if (!c) return;

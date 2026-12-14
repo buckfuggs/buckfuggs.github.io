@@ -1,5 +1,6 @@
 // Tiny Bug Hunter — the two sandbox modes, what they add to the HUD, and the motion tracker.
 //   MODES.hunt    nests are hidden about the house: find them and destroy them all. Being squished sends you back to the start.
+//                 Points for the bugs killed, the nests, the secrets found and a quick finish; the best is kept.
 //   MODES.waves   rounds of bugs come out of the vents, each round worse than the last. One life; the best round and score are kept.
 // Other parts are used when they are there (AI.spawn, AI.emerge, Nav.dist, WEAPONS.cutter, Carve.holes). Without them the bugs get
 // the original thinking and are simply there, at the vents.
@@ -37,7 +38,10 @@
       low: [4, 6, 8], fill: [9, 12, 16],          // while a nest lives: fewer bugs than `low` and more come out, until there are `fill`
       every: [4, 3, 2],                           // seconds between those arrivals
       cap: 40,                                    // never more bugs alive than this
-      ventMin: 60, ventPick: 3                    // they come out of one of the `ventPick` nearest vents that are out of sight and at least ventMin from the player
+      ventMin: 60, ventPick: 3,                   // they come out of one of the `ventPick` nearest vents that are out of sight and at least ventMin from the player
+      // points: per unit of a kind's cost (maggots none), a nest, a secret found, being squished; when the house is quiet, quick[1]
+      // for every second under quick[0]. The best is kept for each difficulty.
+      points: { kill: 10, nest: 500, secret: 300, squished: -150, quick: [900, 5] }
     },
     waves: {
       first: 6, rest: 10,                         // seconds before round 1, and of quiet between rounds
@@ -74,6 +78,7 @@
   const way = a => { const c = crawl(a); return c < Infinity ? c : far(a); };      // how far a bug has to go: the crawl, else the straight line
   const cuts = () => Array.isArray(Carve.holes) ? Carve.holes.length : 0;
   const best = () => (S.wavesBest && S.wavesBest[S.diff]) || { round: 0, score: 0 };
+  const huntBest = () => (S.huntBest && S.huntBest[S.diff]) || 0;
   const noBugs = params.has('noe');               // the address option: an empty house to look round in
   // back to where the player came in, the way core's die() does it
   function respawn(title, sub) {
@@ -243,8 +248,15 @@
         if (apart < 1 || out.every(o => Math.hypot(o.x - pool[i].x, o.y - pool[i].y, o.z - pool[i].z) >= apart)) out.push(pool.splice(i--, 1)[0]);
     return out.sort((a, b) => far(a) - far(b));
   }
+  // the Hunt's points: what was earned, and a line of it by the score for a moment
+  function gain(n, why) { if (!H || !n) return; H.pts += n; H.pop.push({ n, why, t: 2.2 }); }
+  const score = () => Math.max(0, H.pts);
   function won() {
     if (state !== 'play') return;
+    if (H && GAME === MODES.hunt) {
+      const q = T.hunt.points.quick; H.quick = Math.max(0, Math.round((q[0] - time) * q[1])); gain(H.quick, 'quick');
+      if (score() > huntBest()) { (S.huntBest || (S.huntBest = {}))[S.diff] = score(); saveSettings(); }
+    }
     state = 'win'; shake = 0.8; Snd.ui('win');
     if (document.exitPointerLock) document.exitPointerLock();
   }
@@ -258,7 +270,7 @@
     get game() { return H; },
     setup() {
       const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
-      H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0 };
+      H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0, pts: 0, pop: [], found: 0, quick: 0, old: huntBest() };
       pickups = (L.pickups || []).filter(k => k.kind === 'health').map(k => ({ ...k, taken: false }));
       arm();
       if (!n) return;
@@ -278,6 +290,10 @@
       const t = T.hunt, es = enemies; let bugs = 0, nests = 0;
       for (let i = 0; i < es.length; i++) if (!es[i].dead && !es[i].maggot) { if (es[i].type === 'nest') nests++; else bugs++; }      // (js/signs.js's maggots are scenery)
       H.left = nests;
+      for (const g of H.pop) g.t -= dt;
+      H.pop = H.pop.filter(g => g.t > 0);
+      const f = window.Secrets ? Secrets.found.length : 0;
+      for (; H.found < f; H.found++) gain(T.hunt.points.secret, 'secret');
       track(dt); tidy();
       if (!nests) { if (H.total) won(); return; }
       // while a nest lives the house never empties
@@ -288,22 +304,25 @@
       if (v.length) emerge(pick(t.roam + t.heat * (H.total - nests)), v[rnd(v.length)].v, true);
     },
     onKill(e) {
-      if (e.type !== 'nest') { H.kills[e.type] = (H.kills[e.type] || 0) + 1; return; }
+      if (e.type !== 'nest') { H.kills[e.type] = (H.kills[e.type] || 0) + 1; if (!e.maggot) gain((T.cost[e.type] || 2) * T.hunt.points.kill); return; }
+      gain(T.hunt.points.nest, 'nest');
       const m = mid(e), left = H.left = nestsLeft();
       Snd.at('burst', m[0], m[1], m[2]); puff(m[0], m[1], m[2], 30, [0.85, 0.8, 0.55], 50, 0.9, 120, 0.8);
       if (!left) won(); else say(left === 1 ? 'ONE NEST LEFT' : left + ' NESTS LEFT', 'The house heard that. What comes out of the walls now will be worse.', 4);
     },
     // squished: the usual way back with full hearts, said in this mode's words. The nests and the cuts stay as they are.
-    onDeath() { H.deaths++; p.hp = p.maxhp; respawn('SQUISHED', 'Back to where you came in. The nests are still out there.'); return true; },
+    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; respawn('SQUISHED', 'Back to where you came in. The nests are still out there.'); return true; },
     text(kind) {
       const n = H ? H.total : 0;
       if (kind === 'win' && H) {
         const ks = Object.keys(H.kills).sort((a, b) => H.kills[b] - H.kills[a]), all = ks.reduce((s, k) => s + H.kills[k], 0);
         return ['THE HOUSE IS QUIET. All ' + n + ' nests destroyed in ' + clock(time) + '. Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
-          + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : '') + secrets(), 'Hunt again'];
+          + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : '') + secrets()
+          + ' ' + score() + ' points' + (H.quick ? ', ' + H.quick + ' of them for being quick' : '') + '.' + (score() > H.old ? ' A new best on ' + S.diff + '!' : ' Best on ' + S.diff + ': ' + H.old + '.'), 'Hunt again'];
       }
-      return kind === 'title' ? ['The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.', 'Hunt']
-        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + secrets(), 'Carry on'] : ['Squished.', 'Try again'];
+      const b = huntBest(), was = b ? ' Best on ' + S.diff + ': ' + b + ' points.' : '';
+      return kind === 'title' ? ['The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + was, 'Hunt']
+        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
     }
   };
 
@@ -500,6 +519,11 @@
     if (hunt) {
       c.fillText('NESTS LEFT ' + H.left + ' of ' + H.total, x + 12, 31);
       c.font = '13px monospace'; c.fillStyle = '#cde'; c.fillText(zone().slice(0, 28), x + 12, 50);
+      c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = 'bold 14px monospace'; c.fillText(String(score()), x + 238, 31); c.textAlign = 'left';
+      H.pop.forEach((g, i) => {                  // what was just earned, under the panel, fading
+        c.globalAlpha = Math.min(1, g.t / 0.6); c.textAlign = 'right'; c.font = 'bold 13px monospace'; c.fillStyle = g.n < 0 ? '#ff8a7a' : '#ffd95a';
+        c.fillText((g.n > 0 ? '+' : '') + g.n + (g.why ? ' ' + g.why : ''), x + 238, 78 + 16 * (H.pop.length - 1 - i)); c.globalAlpha = 1; c.textAlign = 'left';
+      });
     } else {
       c.fillText('ROUND ' + W.round, x + 12, 31);
       c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText('SCORE ' + W.score, x + 238, 31);
