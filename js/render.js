@@ -348,17 +348,18 @@ const world = { a: null, n: 0 }, batches = [], worldBuf = gl.createBuffer(), ct 
 // box.trim; a piece left by a cut uses its src's), for its
 // four upright faces: 0 nothing, else (10000 grime, or 30000 grime and a baseboard) less the floor's height, to which a corner adds its
 // own y (the shader reads it from the third light number, which a baked face does not use). A face gets grime when its box stands on a
-// floor (a solid at least 30 by 30 under its middle) and reaches 12 over it; a baseboard too when it is plaster, reaches 40 over the floor
+// floor (a solid at least 30 by 30 under its middle, flatter than it is wide) and reaches 12 over it (worked out again if the box has
+// moved up or down: the movers in js/secrets.js); a baseboard too when it is plaster, reaches 40 over the floor
 // and has room in front of it (a wall's skin seen from inside its cavity has none).
 const FACEN = [[1, 0], [-1, 0], null, null, [0, -1], [0, 1]];
 function trimOf(s) {
-  const t = s.trim = [0, 0, 0, 0, 0, 0];
+  const t = s.trim = [0, 0, 0, 0, 0, 0]; s.trimY = s.y0;
   if (s.pat === 4 || s.pat === 5) return t;
   const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, q = nearQ(cx, s.y0 - 40, cz, cx, s.y0 + 1.5, cz);
   let fy = -1e9;
   for (let k = 0; k < q.length; k++) {
     const o = q[k];
-    if (o !== s && o.y1 <= s.y0 + 1.5 && o.y1 > fy && o.x1 - o.x0 >= 30 && o.z1 - o.z0 >= 30 && cx >= o.x0 && cx <= o.x1 && cz >= o.z0 && cz <= o.z1) fy = o.y1;
+    if (o !== s && o.y1 <= s.y0 + 1.5 && o.y1 > fy && o.x1 - o.x0 >= 30 && o.z1 - o.z0 >= 30 && o.y1 - o.y0 < Math.min(o.x1 - o.x0, o.z1 - o.z0) && cx >= o.x0 && cx <= o.x1 && cz >= o.z0 && cz <= o.z1) fy = o.y1;
   }
   if (fy < -1e8 || s.y1 - fy < 12) return t;
   for (const f of [0, 1, 4, 5]) {
@@ -385,7 +386,7 @@ function buildWorld() {
     const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
     const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1];
     let unbaked = null;
-    const trim = glow ? null : s.trim || tOf(s);
+    const trim = glow ? null : s.trim && s.trimY === s.y0 ? s.trim : tOf(s);
     for (let f = 0; f < 6; f++) {
       const i = f >> 1, sg = f & 1 ? -1 : 1, ua = (i + 1) % 3, va = (i + 2) % 3;
       const high = i === 2 ? sg < 0 : sg > 0;                                            // the face on the high side of world axis i (the box's third axis is -z)
