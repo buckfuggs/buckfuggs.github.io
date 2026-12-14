@@ -142,4 +142,10 @@ test('the texture is paint from 0 to 1 everywhere, every mesh is whole', '?play&
   return sum({ size, off, colors: colors.size, meshes: meshes.length, tris, most, nan, normal, uv });`),
   v => fine(v) && v.size === 512 && v.off === 0 && v.colors > 60 && v.meshes >= 25 && v.nan === 0 && v.normal === 0 && v.uv === 0 && v.most < 4000);
 
+test('the hand is drawn at its own field of view: the player\'s setting widens the room, not the hand', '?play&noe', run(`
+  const at = fov => { S.fov = fov; draw(); return { room: +R.cam.tanY.toFixed(3), hand: +R.cam.handTan.toFixed(3) }; };
+  const a = at(55), b = at(75), c = at(110); S.fov = 75;
+  return sum({ a, b, c });`),
+  v => fine(v) && v.a.room < v.b.room && v.b.room < v.c.room && v.a.hand === 0.7 && v.b.hand === 0.7 && v.c.hand === 0.7);
+
 done();

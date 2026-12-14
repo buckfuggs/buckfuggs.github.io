@@ -380,7 +380,7 @@ const R = {
   lightAt,
   rebuildWorld: buildWorld,
   // the camera this frame: where the eye is, and unit vectors ahead (F), right (R) and up (U)
-  cam: { E: [0, 0, 0], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0], tanX: 1, tanY: 1 },
+  cam: { E: [0, 0, 0], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0], tanX: 1, tanY: 1, handTan: 1 },
   // could a ball of this radius at this spot be on screen, and nearer than maxDist? (it may still be behind a wall)
   visible(x, y, z, rad, maxDist = 1200) {
     const c = R.cam, dx = x - c.E[0], dy = y - c.E[1], dz = z - c.E[2], f = dx * c.F[0] + dy * c.F[1] + dz * c.F[2];
@@ -403,6 +403,9 @@ function drawBug(e) {
   drawEnemy(e);
 }
 const VIEW_EYE = [0, 0, 0], VIEW_LOOK = [0, 0, -1];
+// The hand and what it holds are drawn at their own field of view (degrees, up and down), whatever the player has set: a wide
+// view would otherwise stretch them toward the edges and pull the sleeves into sight. (R.cam.handTan: tan of half of it.)
+const HAND_FOV = 70;
 function draw() {
   resize();
   gl.viewport(0, 0, glc.width, glc.height);
@@ -415,6 +418,8 @@ function draw() {
   const view = [Rt[0], U[0], -F[0], 0, Rt[1], U[1], -F[1], 0, Rt[2], U[2], -F[2], 0, -dot(Rt, E), -dot(U, E), dot(F, E), 1];
   const asp = glc.width / glc.height || 16 / 9, fovy = 2 * Math.atan(Math.tan(S.fov * Math.PI / 360) / (p.zoom || 1)), proj = new Float32Array(persp(fovy, asp, 0.25, 1600)), vp = new Float32Array(mul(proj, view));
   const cam = R.cam; cam.E = E; cam.F = F; cam.R = Rt; cam.U = U; cam.tanY = Math.tan(fovy / 2); cam.tanX = cam.tanY * asp;
+  cam.handTan = Math.tan(HAND_FOV * Math.PI / 360); const hproj = new Float32Array(persp(HAND_FOV * Math.PI / 180, asp, 0.25, 1600));
+  const hk = cam.tanY / cam.handTan;      // a point beside the hand, put in the world, sits this much further out to look the same
   matN = 0;
   gl.useProgram(prog);
   gl.uniformMatrix4fv(loc.VP, false, vp);
@@ -440,7 +445,7 @@ function draw() {
   for (const s of spits) emitBox(dyn, s.x, s.y, s.z, 0.8, 0.8, 0.8, 1, 0, [0.6, 0.85, 0.2], 4);
   for (const q of parts) emitBox(dyn, q.x, q.y, q.z, q.size / 2, q.size / 2, q.size / 2, 1, 0, q.color, 4);
   if (p.hook) {
-    const gx = E[0] + Rt[0] * 0.9 + F[0] * 1.5, gy = E[1] - 0.8 + F[1] * 1.5, gz = E[2] + Rt[2] * 0.9 + F[2] * 1.5;
+    const gx = E[0] + Rt[0] * 0.9 * hk + F[0] * 1.5, gy = E[1] - 0.8 * hk + F[1] * 1.5, gz = E[2] + Rt[2] * 0.9 * hk + F[2] * 1.5;      // (the rope leaves the hand)
     for (let i = 1; i <= 24; i++) { const t = i / 24; emitBox(dyn, gx + (p.hook.x - gx) * t, gy + (p.hook.y - gy) * t, gz + (p.hook.z - gz) * t, 0.12, 0.12, 0.12, 1, 0, [0.9, 0.88, 0.75], 4); }
     emitBox(dyn, p.hook.x, p.hook.y, p.hook.z, 0.5, 0.5, 0.5, 1, 0, [1, 1, 1], 4);
   }
@@ -461,8 +466,8 @@ function draw() {
     emitBox(dyn, 0.75 + sway, -0.85 + Math.abs(sway), -1.6 + kick, 0.13, 0.2, 0.14, 1, 0, p.gloves ? [0.2, 0.85, 0.4] : [0.9, 0.92, 0.96], 0, wl);
     if (p.cling) emitBox(dyn, -0.7, -0.5 + Math.sin(p.bob) * 0.15, -1.3, 0.14, 0.2, 0.14, 1, 0, [0.2, 0.85, 0.4], 0, wl);
   }
-  gl.uniformMatrix4fv(loc.VP, false, proj); gl.uniform1f(loc.Flat, 1);
+  gl.uniformMatrix4fv(loc.VP, false, hproj); gl.uniform1f(loc.Flat, 1);
   drawDyn();
-  flushMeshes(vq, proj, VIEW_EYE, VIEW_LOOK, 0);
+  flushMeshes(vq, hproj, VIEW_EYE, VIEW_LOOK, 0);
   drawHud();
 }
