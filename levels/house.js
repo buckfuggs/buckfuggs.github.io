@@ -441,6 +441,10 @@
       { x: 60, y: 1, z: 300, zone: 'Inside the hall wall' }, { x: 967, y: 1, z: 100, zone: 'Inside the east wall' }
     ],
     vents,
+    // old food lying about (furnished by the clutter parts), where the small bugs gather to feed: { x, y, z, zone, what, kinds }. y is the
+    // surface the food lies on; what names it ('crust', 'apple core'...); kinds, if given, the bugs it draws (else roach, ant and fly).
+    // Each Hunt game puts feeding bugs at a share of them (js/modes.js).
+    food: [],
     // names of places, the more particular ones first
     zones: [
       Z('Fireplace', 196, -1, 604, 284, 56, 652), Z('Chimney', 202, 56, 624, 278, 400, 652),
@@ -457,6 +461,7 @@
     ],
     // for the part files
     B, C, T, AUTO, CUT, plan, keep,
-    parts: ['house-living', 'house-workshop', 'house-courses', 'house-secrets', 'house-bedroom', 'house-bathroom', 'house-utility', 'house-attic', 'house-crawl', 'house-wiring']      // the part files' names, in the order the page loads them: the baker runs them after this file
+    parts: ['house-living', 'house-workshop', 'house-courses', 'house-secrets', 'house-bedroom', 'house-bathroom', 'house-utility', 'house-attic', 'house-crawl', 'house-wiring',
+      'house-clutter-living', 'house-clutter-workshop', 'house-clutter-bedroom', 'house-clutter-bathroom', 'house-clutter-utility', 'house-clutter-attic']      // the part files' names, in the order the page loads them: the baker runs them after this file
   };
 })();
