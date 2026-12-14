@@ -42,6 +42,18 @@ test('with ?all, or a level with no place reached on foot, the hook and the jetp
   return { all, none, err: ERRORS };`),
   v => clean(v) && v.all === 'true,true,0,0' && v.none === 'true,true,0,0');
 
+test('every nest site in the house has room round it for its signs, the cramped ones too (a ledge in a wall, a duct, under the sofa)', HUNT + '&noe', run(`
+  const short = [];
+  for (const s of L.nests) {
+    enemies.forEach(e => e.dead = true); st(1); Signs.groups.length = 0;
+    const n = spawn('nest', s.x, s.y, s.z, { brain: 'nest' }); st(2);
+    const g = Signs.groups.find(g => g.nest === n), m = g ? g.maggots.length : 0, b = g ? g.bits.length : 0, k = g ? g.bits.filter(q => q.kind === 'skin').length : 0;
+    if (m < 4 || b < 30 || k < 3) short.push(s.zone + ' ' + [s.x, s.y, s.z].map(Math.round).join(',') + ': ' + [m, b, k].join('/'));
+    n.dead = true;
+  }
+  return { sites: L.nests.length, short, err: ERRORS };`),
+  v => clean(v) && v.sites >= 20 && !v.short.length);
+
 test('round every nest: a few maggots, many droppings and a few shed skins, thicker near it, all on something with room over them', HUNT, run(`
   st(2); const T = Signs.tune, gs = groups(), nests = enemies.filter(e => e.type === 'nest').length;
   let inner = 0, outer = 0, buried = 0, off = 0;
@@ -54,6 +66,14 @@ test('round every nest: a few maggots, many droppings and a few shed skins, thic
   v => clean(v) && v.groups === v.nests && v.nests >= 4 && v.maggots.split(',').every(n => +n >= 4) && v.bits.every(n => n >= 30) && v.skins.every(n => n >= 3)
     && v.inner > v.outer && v.buried === 0 && v.off === 0);
 
+test('a maggot cornered against a joist, facing it, the player on its open side, squirms off along the joist', HUNT + '&noe', run(`
+  enemies.forEach(e => e.dead = true); st(1);
+  const n = { x: 380, y: 242, z: 372 }, m = spawn('larva', 484.5, 242, 347, { brain: 'maggot', yaw: -Math.PI / 2 }); m.maggot = true; m.noTouch = true; m.nest = n; m.turnT = 5;
+  p.x = 490; p.y = 242; p.z = 347; p.vx = p.vy = p.vz = 0; const d0 = Math.hypot(m.x - p.x, m.z - p.z);
+  for (let i = 0; i < 120; i++) { p.x = 490; p.z = 347; st(1); }
+  return { away: +(Math.hypot(m.x - p.x, m.z - p.z) - d0).toFixed(1), alive: !m.dead, err: ERRORS };`),
+  v => clean(v) && v.alive && v.away > 4);
+
 test('maggots crawl about near their nest, never bite, squirm off from the player, and never show on the tracker', '?mode=hunt', run(`
   st(2); enemies.filter(e => !e.maggot && e.type !== 'nest').forEach(e => e.dead = true); st(1);
   const ms = maggots(), from = ms.map(e => [e.x, e.z]); let far = 0, onTracker = 0;
@@ -62,7 +82,7 @@ test('maggots crawl about near their nest, never bite, squirm off from the playe
   // stand right by one: no bite, and it goes
   const m = ms[0], hp = p.hp; p.inv = 0; p.x = m.x + 6; p.y = m.y; p.z = m.z; p.vx = p.vy = p.vz = 0; const d0 = Math.hypot(m.x - p.x, m.z - p.z);
   for (let i = 0; i < 120; i++) { st(1); if (i % 30 === 29) onTracker += GAME.tracker.list.filter(e => e.maggot).length; }
-  return { n: ms.length, moved, far: Math.round(far), onTracker, hp: p.hp === hp, away: +(Math.hypot(m.x - p.x, m.z - p.z) - d0).toFixed(1), err: ERRORS };`),
+  return { n: ms.length, moved, far: Math.round(far), onTracker, hp: p.hp === hp, away: +(Math.hypot(m.x - p.x, m.z - p.z) - d0).toFixed(1), at: [m.x, m.y, m.z].map(Math.round).join(), err: ERRORS };`),
   v => clean(v) && v.n >= 20 && v.moved >= v.n * 0.7 && v.far <= 125 && v.onTracker === 0 && v.hp && v.away > 4);
 
 test('maggots do not count as the house filling up: with only them left, bugs keep coming out while a nest lives', '?mode=hunt&god', run(`
