@@ -79,11 +79,13 @@ function updPlayer(dt) {
     const wasGround = p.onGround;
     let fy = moveEnt(p, 0, p.vy * dt, 0);
     p.onGround = !!(fy.by && fy.sy < 0);
-    // walking down a slope: keep the feet on it (or every step down it would be a little fall)
+    // walking down a slope: keep the feet on it (or every step down it would be a little fall). Only from a slope, or onto one that
+    // starts right at the edge walked off (the top of the plank at the bench's edge)
     if (!p.onGround && wasGround && p.vy <= 0 && !p.hook && !(p.launchT > 0)) {
-      const y0 = p.y, g = moveEnt(p, 0, -2.5, 0);
-      if (g.by && g.sy < 0 && g.by.planes) { fy = g; p.onGround = true; } else p.y = y0;
+      const y0 = p.y, was = p.ground, g = moveEnt(p, 0, -2.5, 0);
+      if (g.by && g.sy < 0 && g.by.planes && (was && was.planes || y0 - p.y < 0.6)) { fy = g; p.onGround = true; } else p.y = y0;
     }
+    p.ground = p.onGround ? fy.by : null;
     if (p.onGround || p.cling) p.leap = false;
     if (fy.by) p.vy = 0;
     if (p.onGround) {

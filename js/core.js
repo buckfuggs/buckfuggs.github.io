@@ -127,7 +127,8 @@ function spaceIn(b, x0, y0, z0, x1, y1, z1) {
   return true;
 }
 function inPlanes(b, x, y, z) { const P = b.planes; if (P) for (let i = 0; i < P.length; i++) { const n = P[i]; if (n[0] * x + n[1] * y + n[2] * z >= n[3]) return false; } return true; }
-// the height of b's top over (x, z): its box's top, or lower where a plane slopes across it
+// the height of b's top over (x, z): its box's top, or lower where a plane facing up slopes across it (a plane facing down, as a
+// wall's top cut off under the roof, is not counted: there it gives the box's top)
 function topAt(b, x, z) {
   let y = b.y1; const P = b.planes;
   if (P) for (let i = 0; i < P.length; i++) { const n = P[i]; if (n[1] > 0.05) y = Math.min(y, (n[3] - n[0] * x - n[2] * z) / n[1]); }

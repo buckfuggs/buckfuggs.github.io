@@ -40,6 +40,17 @@ test('the bugs\' map: a spot to stand on halfway up the plank and on the roof\'s
   ({ plank: pl && [+pl.y.toFixed(1), +dot(pl.up, n1).toFixed(2)], roof: ro && [+ro.y.toFixed(1), +dot(ro.up, n2).toFixed(2)] })`,
   v => v.plank && v.plank[1] > 0.5 && Math.abs(v.plank[0] - 38) < 4 && v.roof && v.roof[1] > 0.3 && Math.abs(v.roof[0] - 304.4) < 4);
 
+test('the bugs\' map: under the yardstick there is no wall, only the stick itself (a small bug walks under it)',
+  H + '&at=650,0,500', `const s = Nav.nearest(230, 0, 467.75, 3, 1), over = Nav.nearest(230, 18, 467.75, 4, 1);
+  ({ floor: s && [+s.y.toFixed(1), s.up[1]], over: over && +over.y.toFixed(1) })`,
+  v => v.floor && v.floor[0] < 1 && v.floor[1] > 0.9);
+test('the cutter: a hole in the hidden room\'s sloped wall leaves pieces that keep its slope',
+  H + '&at=132,254,320', `const w = L.boxes.find(b => b.planes && b.x0 === 120 && b.z0 === 308), n0 = L.boxes.length;
+  Carve.cut([119, 340, 312, 123, 350, 318], { force: true, quiet: true });
+  const ps = L.boxes.filter(b => b.src === w);
+  ({ pieces: ps.length, all: ps.every(b => b.planes === w.planes), poke: ps.some(b => pointSolid(121, b.y1 - 0.2, b.z0 + 0.1) === b && b.y1 > L.roofUnder(b.z0) + 0.5) })`,
+  v => v.pieces > 0 && v.all && !v.poke);
+
 // ---- light ----
 test('light: the house\'s lightmap was baked with these slopes, and the plank and the roof take light from their own charts',
   H + '&at=650,0,500', `const n = L.boxes.reduce((k, b) => k + (b.planes ? b.planes.length : 0), 0);

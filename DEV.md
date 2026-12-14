@@ -87,8 +87,9 @@ Everything solid is an axis-aligned box in `L.boxes` (`L` is the level in play):
   the solid is only the part of the box where `n.p <= d` for every one, and it is that shape to everything: walking (`moveEnt`
   pushes back off the plane, so the player's step-up climbs it and a snap keeps his feet on it going down), `pointSolid`,
   `raycast`, the bugs' map (js/nav.js: its cells, and the exact measures), the baker (each plane gets its own chart of light, after
-  the faces') and the drawing. `MeshKit.slope(a, u0, y0, u1, y1, below)` makes one (js/meshkit.js says how). A slope cannot be
-  cut (no `cut`). Helpers: `topAt(b, x, z)` (its top's height there), `rayBox(b, ...)`, `spaceIn(b, ...)`, `inPlanes(b, x, y, z)`.
+  the faces') and the drawing. `MeshKit.slope(a, u0, y0, u1, y1, below)` makes one (js/meshkit.js says how). A slope can be
+  cut if its box can (`cut`): its pieces keep its planes. Never put planes on a box that moves (js/secrets.js moves only
+  the box's corners, and a plane's d would stay behind). Helpers: `topAt(b, x, z)` (its top's height there), `rayBox(b, ...)`, `spaceIn(b, ...)`, `inPlanes(b, x, y, z)`.
   The house has its roof (two slopes from 268 at the eaves to 375.9 at the ridge: `L.roofUnder(z)`; `L.underRoof` are the planes
   that keep a thing under it, as the hidden room's walls), a plank up the workshop's repair bench and a yardstick up the coffee
   table. `tools/test-slopes.js` tests them.

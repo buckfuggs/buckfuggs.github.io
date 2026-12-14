@@ -106,6 +106,13 @@
         if (!pass && b.planes) {       // a slope: the cells it reaches into near their middles (a cube 2.4 across: a board at a slant leaves no gaps)
           const cy = oy + (y + 0.5) * CS, cz = oz + (z + 0.5) * CS;
           for (let x = RG[0]; x <= RG[3]; x++) { const cx = ox + (x + 0.5) * CS; if (spaceIn(b, cx - 1.2, cy - 1.2, cz - 1.2, cx + 1.2, cy + 1.2, cz + 1.2)) C[q + x] = SOLID | hot; }
+        } else if (b.planes) {         // a thin slope (a yardstick): only the cells it reaches into stand in for it
+          const cy = oy + (y + 0.5) * CS, cz = oz + (z + 0.5) * CS, lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
+          for (let x = RG[0]; x <= RG[3]; x++) {
+            const cx = ox + (x + 0.5) * CS, c = q + x;      // the cell's cube, cut to the box on the axis it is too thin for: does its slab reach into the slope?
+            const a0 = Math.max(lo[0], cx - 2), a1 = Math.min(hi[0], cx + 2), b0 = Math.max(lo[1], cy - 2), b1 = Math.min(hi[1], cy + 2), c0 = Math.max(lo[2], cz - 2), c1 = Math.min(hi[2], cz + 2);
+            if (a0 < a1 && b0 < b1 && c0 < c1 && spaceIn(b, a0, b0, c0, a1, b1, c1)) C[c] = C[c] & SOLID ? C[c] | hot : SOLID | THIN | hot;
+          }
         } else if (!pass) C.fill(SOLID | hot, q + RG[0], q + RG[3] + 1);
         else for (let c = q + RG[0]; c <= q + RG[3]; c++) C[c] = C[c] & SOLID ? C[c] | hot : SOLID | THIN | hot;
       }

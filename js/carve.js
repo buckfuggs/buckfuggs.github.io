@@ -97,6 +97,7 @@
   function piece(b, q) {
     const n = { x0: q[0], y0: q[1], z0: q[2], x1: q[3], y1: q[4], z1: q[5], mat: b.mat, color: b.color, pat: b.pat, cut: b.cut, src: b.src || b };
     if (b.launch) n.launch = b.launch;
+    if (b.planes) n.planes = b.planes;          // a piece of a slope is that slope cut down (planes lie where they are, so it keeps them as they are)
     pieces.add(addBox(n));
     return n;
   }
