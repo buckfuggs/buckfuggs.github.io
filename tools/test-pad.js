@@ -102,10 +102,32 @@ padTest('the pad going away in play pauses the game and lets go of everything', 
   v => String(v) === 'false,,pause,0,false,');
 
 // ---- not the standard layout, and the sound ----
-padTest('a pad not in the standard layout still plays with the same numbers, and the line says to use Start+X', C,
+padTest('a pad in a layout the game does not know still plays with the same numbers, and the line says some may be wrong', C,
   `pad.mapping = ''; pad.id = 'Generic USB Joystick (Vendor: 0079 Product: 0011)'; state = 'title'; go(3); var line = Pad.line;
-   tap(9); btn(7, 1); go(3); return [line, state, Pad.standard, shots.length > 0];`,
-  v => /^Controller: Generic USB Joystick\. .*not in the standard layout.*Start\+X.*Press Start to play\./.test(v[0]) && v[1] === 'play' && v[2] === false && v[3]);
+   tap(9); btn(7, 1); go(3); return [line, state, Pad.standard, Pad.known, shots.length > 0];`,
+  v => /^Controller: Generic USB Joystick\. .*a layout this game does not know.*Press Start to play\./.test(v[0]) && v[1] === 'play' && v[2] === false && v[3] === false && v[4]);
+
+// Greg's SN30 Pro paired over Bluetooth, as Chrome gives it on Linux (2026-12-14): its own order, 16 buttons, 8 axes, the triggers'
+// axes resting at -1, the d-pad a hat on axes 6 and 7. Every button of the menu's layout must land where the menu says.
+var SN30BT = `pad.mapping = ''; pad.id = '8Bitdo SN30 Pro (Vendor: 2dc8 Product: 6101)'; pad.axes = [0, 0, 0, 0, -1, -1, 0, 0]; pad.buttons.length = 16;`;
+padTest('the SN30 Pro over Bluetooth: Start (its 11) plays, and the line names it without a warning', C, SN30BT + `
+  state = 'title'; go(3); var line = Pad.line; tap(9); var a = state; tap(11); return [line, a, state, Pad.inUse, Pad.known];`,
+  v => /^Controller: 8Bitdo SN30 Pro\. Press Start to play\.$/.test(v[0]) && v[1] === 'title' && v[2] === 'play' && v[3] === true && v[4] === true);
+padTest('the SN30 Pro over Bluetooth: every button does what the menu says', C, SN30BT + `
+  btn(11, 1); go(1); btn(11, 0); go(2);
+  var watch = ['jump', 'trap', 'use', 'map', 'prev', 'next', 'hook', 'fire'], out = {};
+  var hit = (what) => { for (const k of watch) if (K[k]) out[what] = (out[what] ? out[what] + '+' : '') + k; };
+  // its own numbers: 1 bottom, 0 right, 4 left, 3 top, 6 L1, 7 R1, 8 L2, 9 R2, 10 Select, 13 left stick's click
+  for (const [raw, what] of [[1, 'bottom'], [0, 'right'], [4, 'left'], [3, 'top'], [6, 'L1'], [7, 'R1'], [8, 'L2'], [9, 'R2'], [10, 'select'], [13, 'L3']]) { btn(raw, 1); go(1); hit(what); btn(raw, 0); go(2); }
+  for (const [axis, v, what] of [[7, -1, 'up'], [7, 1, 'down'], [6, -1, 'left pad'], [6, 1, 'right pad']]) { pad.axes[axis] = v; go(1); hit(what); pad.axes[axis] = 0; go(2); }
+  pad.axes[0] = 1; go(1); var mv = [K.moveR, K.moveF]; pad.axes[0] = 0; pad.axes[2] = 1; go(1); var tn = K.turnX; pad.axes[2] = 0; go(1);
+  return [out, mv, tn > 0, state];`,
+  v => JSON.stringify(v[0]) === JSON.stringify({ bottom: 'jump', right: 'trap', left: 'use', top: 'map', L1: 'prev', R1: 'next', L2: 'hook', R2: 'fire', select: 'map', L3: 'use', up: 'map', down: 'trap', 'left pad': 'prev', 'right pad': 'next' })
+    && v[1][0] > 0.9 && v[1][1] === 0 && v[2] && v[3] === 'play');
+padTest('in the menu, the line names the button pressed and what it does', C, SN30BT + `
+  state = 'title'; go(2); btn(1, 1); go(1); btn(1, 0); go(1); var a = Pad.line; pad.axes[6] = 1; go(1); pad.axes[6] = 0; go(1); var b = Pad.line;
+  btn(2, 1); go(1); btn(2, 0); go(1); return [a, b, Pad.line, state];`,
+  v => /You pressed B \(bottom\): jump \(held in the air: the jetpack\)\.$/.test(v[0]) && /You pressed d-pad right: next weapon\.$/.test(v[1]) && /You pressed Home: nothing\.$/.test(v[2]) && v[3] === 'title');
 padTest('Start makes the sound, or wakes it; until a click the line says the browser keeps it quiet', C,
   `var made = 0, woke = 0, allow = false;
    window.AudioContext = function () { made++; this.state = 'suspended'; this.resume = () => { woke++; if (allow) this.state = 'running'; return { catch() {} }; }; };

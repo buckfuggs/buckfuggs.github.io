@@ -1,6 +1,7 @@
 // Tiny Bug Hunter — js/pad.js: playing with a game controller (the browser's Gamepad API).
-// Made for an 8BitDo SN30 Pro in its X-input mode (hold Start+X while turning it on): the browser then sees a pad in the standard
-// layout (mapping 'standard'), its buttons numbered by where they sit. Any other pad in the standard layout plays the same.
+// Made for an 8BitDo SN30 Pro. Paired over Bluetooth on Linux it comes in its own order, which LAYOUTS below puts right; in its
+// X-input mode (hold Start+X while turning it on) the browser may see it in the standard layout (mapping 'standard'), its buttons
+// numbered by where they sit. Any other pad in the standard layout plays the same.
 //
 //   R2 (7)   fire                                L2 (6)   grapple hook; with the Pin Rifle in hand its scope (as right-click)
 //   R1 (5)   next weapon                         L1 (4)   previous weapon          (d-pad right / left, 15 / 14, the same)
@@ -19,8 +20,11 @@
 // Start sets. The mouse is then free (hidden over the game). A key, a mouse button, or the mouse moved more than a little sets
 // it false again: the game pauses and the menu is back, so the mouse and keys work as they always did. Leaving the window, or
 // the pad going away, pauses too.
-// A pad whose mapping is not 'standard' is read with the same numbers, as best it can be, and the menu's line says how to
-// put the SN30 Pro in its X-input mode. The line (made here, under the menu's buttons) names the pad and says which button plays.
+// A pad whose mapping is not 'standard' sends its buttons in its own order. Those listed in LAYOUTS (by vendor and product) are put
+// right: Greg's SN30 Pro over Bluetooth on Linux is one (2dc8:6101: Chrome knows other 8BitDo pads, not that one). Any other is read
+// with the same numbers, as best it can be, and the menu's line says some buttons may be in the wrong places. The line (made here,
+// under the menu's buttons) names the pad and says which button plays; in a menu it also names the last button pressed and what
+// it does, so a layout can be checked by pressing round the pad.
 // Sound: a browser plays sound only after a click or a key press, and Chrome does not count a controller's button as one. Start
 // makes the AudioContext or wakes it, but before any click it stays asleep: the line says so, and the first click or key wakes it.
 //
@@ -42,10 +46,23 @@
   // what each button does, by its number in the standard layout
   const ACT = { jump: [0], trap: [1, 13], use: [2, 10], map: [3, 8, 12], prev: [4, 14], next: [5, 15], hook: [6], fire: [7] };
   const START = 9;
-  Object.assign(Pad, { tune: T, poll, other, inUse: false, name: '', standard: true, line: '' });
+  // Pads in their own order: for each standard number, the pad's own button, or ['hat', axis, -1 or 1] for a d-pad sent as a hat
+  // (two axes, -1, 0 or 1). The sticks are the pad's axes 0 to 3, as in the standard layout.
+  const LAYOUTS = {
+    // the 8BitDo SN30 Pro over Bluetooth in its own (D-input) mode, as Linux gives it: 16 buttons, 8 axes (the triggers' two
+    // unused, the d-pad a hat on 6 and 7). From SDL's controller database (05000000c82d00000161000000010000, Linux), and the
+    // device's own list of buttons and axes on Greg's laptop (2026-12-14).
+    '2dc8:6101': { 0: 1, 1: 0, 2: 4, 3: 3, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 13, 11: 14, 12: ['hat', 7, -1], 13: ['hat', 7, 1], 14: ['hat', 6, -1], 15: ['hat', 6, 1], 16: 2 }
+  };
+  // what the menu's line calls each standard button, and each action
+  const NAMES = ['B (bottom)', 'A (right)', 'Y (left)', 'X (top)', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'the left stick\'s click', 'the right stick\'s click',
+    'd-pad up', 'd-pad down', 'd-pad left', 'd-pad right', 'Home'];
+  const DOES = { jump: 'jump (held in the air: the jetpack)', trap: 'lay a glue board', use: 'use', map: 'the blueprint', prev: 'previous weapon', next: 'next weapon',
+    hook: 'grapple hook (with the rifle: its scope)', fire: 'fire' };
+  Object.assign(Pad, { tune: T, poll, other, inUse: false, name: '', standard: true, known: true, line: '', layouts: LAYOUTS });
 
   let cur = -1, had = false, held = {}, startHeld = false, moved = 0, hidden = false;
-  let line = null, shown = null, labelFor, label = '';
+  let line = null, shown = null, labelFor, label = '', lastPressed = -1, wasDown = [];
 
   // the line in the menu, under its buttons
   try {
@@ -80,6 +97,19 @@
     cur = s ? s[0] : -1;
     return s ? s[1] : null;
   }
+  // the pad's own layout, when it is not in the standard one and is listed in LAYOUTS (else null)
+  function layoutOf(g) {
+    if (g.mapping === 'standard') return null;
+    const id = String(g.id || ''), m = id.match(/Vendor:\s*([0-9a-f]{4})\s+Product:\s*([0-9a-f]{4})/i) || id.match(/^([0-9a-f]{4})-([0-9a-f]{4})-/i);
+    return m && LAYOUTS[(m[1] + ':' + m[2]).toLowerCase()] || null;
+  }
+  // is the button at standard number i down, on this pad with this layout
+  function on(g, lay, i) {
+    const r = lay ? lay[i] : i;
+    if (r === undefined) return false;
+    if (Array.isArray(r)) return (+(g.axes || [])[r[1]] || 0) * r[2] > 0.5;
+    return down(g, r);
+  }
   // a stick pushed past its dead zone: [x, y] of the way it points, and how far, 0..1 (1 from `full` out). null inside the dead zone.
   function stick(x, y, dead, full) {
     x = +x || 0; y = +y || 0;
@@ -100,16 +130,18 @@
       if (had) { had = false; letGo(); Pad.name = ''; Pad.inUse = false; }      // it went away: the game pauses, as for Esc
     } else {
       had = true;
-      Pad.name = nameOf(g); Pad.standard = g.mapping === 'standard';
+      const lay = layoutOf(g);
+      Pad.name = nameOf(g); Pad.standard = g.mapping === 'standard'; Pad.known = Pad.standard || !!lay;
+      for (let i = 0; i < NAMES.length; i++) { const d = on(g, lay, i); if (d && !wasDown[i]) lastPressed = i; wasDown[i] = d; }
       let busy = false;
       for (const a in ACT) {
         const ids = ACT[a]; let d = false;
-        for (let i = 0; i < ids.length; i++) if (down(g, ids[i])) d = true;
+        for (let i = 0; i < ids.length; i++) if (on(g, lay, ids[i])) d = true;
         if (d) busy = true;
         if (d && !held[a]) press(a); else if (d) K[a] = true; else if (held[a]) K[a] = false;      // (held: kept down every frame, though a mouse button let go or the lock changing cleared it)
         held[a] = d;
       }
-      const s = down(g, START);
+      const s = on(g, lay, START);
       if (s && !startHeld) start();
       startHeld = s;
       const ax = g.axes || [], mv = stick(ax[0], ax[1], T.dead, T.full), lk = stick(ax[2], ax[3], T.lookDead, T.lookFull);
@@ -173,8 +205,9 @@
       try { label = menuMode ? (GAME.text || MODES.campaign.text)(menuMode)[1] : ''; } catch (e) { label = 'Play'; }
     }
     let t = 'Controller: ' + Pad.name + '.';
-    if (!Pad.standard) t += ' Its buttons are not in the standard layout, so some may be in the wrong places: turn the 8BitDo SN30 Pro on holding Start+X (its X-input mode).';
+    if (!Pad.known) t += ' Its buttons are in a layout this game does not know, so some may be in the wrong places.';
     if (label) t += ' Press Start to ' + String(label).toLowerCase() + '.';
+    if (label && lastPressed >= 0) t += ' You pressed ' + NAMES[lastPressed] + ': ' + (lastPressed === START ? 'play and pause' : DOES[Object.keys(ACT).find(a => ACT[a].includes(lastPressed))] || 'nothing') + '.';
     if (quiet()) t += ' The sound starts after a click or a key press (the browser wants one first).';
     return t;
   }

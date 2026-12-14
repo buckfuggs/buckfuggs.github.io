@@ -44,7 +44,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/hud.js` | hearts, weapon, messages | |
-| `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
+| `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
 | `js/main.js` | one step of the game, the loop, the address-bar options | |
 | `bake.js` | the lightmap baker (Node) | |
 | `tools/` | `harness.js` (tests without a browser), `test-*.js`, `shot.sh` (pictures with headless Chrome) | |
