@@ -177,6 +177,12 @@ A bug is a plain object in `enemies`:
 * `R.rebuildWorld()` after boxes change. A piece left by a cut keeps `src` (the baked box it came from) so its
   old faces keep their baked light.
 * The flashlight is always on: a cone along the view, strongest where the baked light is dim.
+* The look (after the old Half-Life engine, Greg's ask): each surface has its own painted texture (`PAINT` in render.js, the level's
+  `textures`), about 2 to 4 pixels a cm, every texture (the bugs' and the gear's too) cut to its own 256 colours by `quantise`, smooth
+  (bilinear) when close. A painter's kit for level textures: `PK.ss`, `PK.tile`, `PK.tint`, `PK.crack` (render.js, above `PAINT`).
+  Grime toward the floor on every upright face of a box standing on a floor, and a painted baseboard on plaster walls (`trimOf`): drawn
+  by the shader from the height over the floor, so nothing solid is added and the bake does not change. Mesh gloss is drawn at 0.65 of
+  what a model asks for.
 
 ## The sandbox parts
 

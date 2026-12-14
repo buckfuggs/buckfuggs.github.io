@@ -22,11 +22,15 @@ const VS = `attribute vec3 aPos,aNor,aCol,aLm;attribute float aPat;attribute vec
 void main(){vPos=aPos;vNor=aNor;vCol=aCol;vPat=aPat;vUv=aUv;vLm=aLm;gl_Position=uVP*vec4(aPos,1.0);}`;
 const FS = `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked;uniform vec3 uEye,uLook;
+float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
 void main(){
  if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0)),1.0);return;}
  vec3 n=normalize(vNor),c=vCol*texture2D(uTex,vUv).rgb,l;
  if(vPat>9.5){l=vLm*(0.55+0.6*max(dot(n,normalize(vec3(0.3,0.85,0.35))),0.0));}
- else{c*=0.78+0.44*texture2D(uDet,vUv*uDetScale).g;
+ else{float dn=texture2D(uDet,vUv*uDetScale).g;c*=0.94+0.12*dn;
+  if(vLm.z>5000.0){bool bb=vLm.z>20000.0;float h=vLm.z-(bb?30000.0:10000.0),k=bb?board(h):-1.0;
+   if(k>0.0)c=vec3(0.86,0.84,0.78)*k*(0.95+0.1*dn);
+   c*=mix(vec3(1.0),vec3(0.6,0.54,0.46),clamp(1.0-h/26.0+(texture2D(uDet,vUv*uDetScale*0.31).g-0.5)*0.7,0.0,1.0)*0.5);}
   l=uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(n,normalize(vec3(0.35,0.85,0.4))),0.0));}
  if(uFlat<0.5){vec3 d=vPos-uEye;float dist=length(d);d/=dist;
   float spot=smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0);
@@ -44,15 +48,16 @@ void main(){vec4 w=uM*vec4(aPos,1.0);vPos=w.xyz;vNor=(uM*vec4(aNor,0.0)).xyz;vUv
 const MFS = `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
 uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha;
 void main(){
+ float gs=uGloss*0.65;
  vec3 c=texture2D(uTex,vUv).rgb*uTint;
  if(uGlow>0.5){gl_FragColor=vec4(c,uAlpha);return;}
  vec3 n=normalize(vNor),sun=normalize(vec3(0.3,0.85,0.35)),d=vPos-uEye;float dist=length(d);d/=dist;
  vec3 l=uLit*(0.5+0.65*max(dot(n,sun),0.0));
- vec3 sp=uLit*pow(max(dot(n,normalize(sun-d)),0.0),28.0)*uGloss;
+ vec3 sp=uLit*pow(max(dot(n,normalize(sun-d)),0.0),28.0)*gs;
  float spot=smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0);
  float fl=uFl*spot*(1.0-smoothstep(0.12,0.5,dot(uLit,vec3(0.333))));
  l+=vec3(1.0,0.96,0.85)*fl*max(dot(n,-d),0.3);
- sp+=vec3(1.0,0.96,0.85)*fl*pow(max(dot(n,-d),0.0),28.0)*uGloss;
+ sp+=vec3(1.0,0.96,0.85)*fl*pow(max(dot(n,-d),0.0),28.0)*gs;
  gl_FragColor=vec4(c*l+sp,uAlpha);}`;
 const mprog = program(MVS, MFS, ['aPos', 'aNor', 'aUv']);
 const mloc = {};
@@ -68,38 +73,152 @@ function vnoise(u, v, fu, fv, s) {     // smooth noise that tiles: fu and fv are
 }
 function fbm(u, v, fu, fv, s, oct = 4) { let t = 0, a = 0.5, n = 0; for (let o = 0; o < oct; o++) { t += vnoise(u, v, fu, fv, s + o * 7) * a; n += a; a *= 0.5; fu *= 2; fv *= 2; } return t / n; }
 const fr = v => v - Math.floor(v);
+// The painter's kit, for the textures here and in the level files (their paint() runs in this file's scope). Inside a texture u and v
+// run 0..1 and the texture tiles; on a wall u runs along it and v up it.
+//   PK.ss(a, b, x)       smooth 0..1 as x goes from a to b (a > b runs it the other way)
+//   PK.tile(u, v, nu, nv, stagger)  the grid of nu x nv tiles (stagger: every other row moved half a tile) -> { i, j, fu, fv, e }:
+//                        which tile, where in it (0..1), and e how far to its nearest edge (in tile widths)
+//   PK.tint(c, t)        brightness c in the colour t: [c t0, c t1, c t2]
+//   PK.crack(u, v, u0, v0, angle, len, width, seed)  0..1 on a thin wandering line from (u0, v0) (keep it clear of the tile's edges)
+const PK = {
+  ss(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); },
+  tile(u, v, nu, nv, stagger) {
+    const j = Math.floor(v * nv), uu = u * nu + (stagger && (j & 1) ? 0.5 : 0), i = Math.floor(uu), fu = uu - i, fv = v * nv - j;
+    return { i: ((i % nu) + nu) % nu, j: ((j % nv) + nv) % nv, fu, fv, e: Math.min(fu, fv, 1 - fu, 1 - fv) };
+  },
+  tint(c, t) { return [c * t[0], c * t[1], c * t[2]]; },
+  crack(u, v, u0, v0, a, len, w, s) {
+    const du = u - u0, dv = v - v0, ca = Math.cos(a), sa = Math.sin(a), along = du * ca + dv * sa;
+    if (along < 0 || along > len) return 0;
+    const t = along / len, bend = (vnoise(t, 0.5, 5, 1, s) - 0.5) * len * 0.3, d = Math.abs(-du * sa + dv * ca - bend), ww = w * (0.35 + 0.65 * Math.sin(t * Math.PI));
+    return d < ww ? 1 - d / ww : 0;
+  }
+};
+// The level textures, painted for what they are (the old engines' way: each surface its own picture), then cut to 256 colours by makeTex.
+// The box's own color multiplies them, so they stay near neutral: about 0.85 on average, the hue only where the paint has its own.
 const PAINT = [
-  (u, v) => 0.84 + 0.16 * fbm(u, v, 8, 8, 1),                                                      // 0 plain
-  (u, v) => {                                                                                      // 1 floor tiles, 2 x 2
-    const fu = fr(u * 2), fv = fr(v * 2), odd = (Math.floor(u * 2) + Math.floor(v * 2)) & 1;
-    if (fu < 0.018 || fv < 0.018 || fu > 0.982 || fv > 0.982) return 0.5 + 0.1 * fbm(u, v, 32, 32, 3, 2);
-    return (odd ? 0.76 : 0.93) + 0.14 * (fbm(u, v, 6, 6, 5) - 0.5) + 0.08 * (fbm(u, v, 40, 40, 9, 2) - 0.5);
+  (u, v, x, y) => {                                                                                // 0 plain: paint or enamel, mottled, scuffed one way
+    let c = 0.86 + 0.07 * (fbm(u, v, 3, 3, 1) - 0.5) + 0.04 * (fbm(u, v, 16, 16, 2, 2) - 0.5);
+    const s = fbm(u, v, 2, 12, 3, 3); if (s > 0.64) c -= (s - 0.64) * 0.4;
+    if (h2(x, y, 5) > 0.993) c -= 0.12;
+    return PK.tint(c, [1.01, 1, 0.97]);
   },
-  (u, v) => {                                                                                      // 2 wood, four boards with the grain running up
-    const board = Math.floor(u * 4), fu = fr(u * 4), tone = 0.9 + 0.14 * h2(board, 3, 11);
-    const grain = fbm(u, v, 48, 2, 13 + board), ring = 0.5 + 0.5 * Math.sin((u * 14 + fbm(u, v, 4, 2, 17 + board) * 3) * 6.2832);
-    let c = (0.70 + 0.22 * grain + 0.07 * ring) * tone;
-    if (fu < 0.03 || fu > 0.97) c *= 0.62;
-    return c;
+  (u, v) => {                                                                                      // 1 floor tiles, 2 x 2: marbled, bevelled, dirty grout, a chipped corner here and there
+    const t = PK.tile(u, v, 2, 2), dirt = fbm(u, v, 2, 2, 9, 3);
+    const chip = h2(t.i, t.j, 7) > 0.5 && Math.hypot(t.fu, t.fv) < 0.07 + 0.04 * h2(t.i, t.j, 8);
+    if (t.e < 0.026 || chip) return PK.tint(0.38 + 0.12 * fbm(u, v, 32, 32, 3, 2) - 0.1 * dirt, [1, 0.94, 0.84]);
+    const odd = (t.i + t.j) & 1, w = fbm(u, v, 3, 3, 5 + odd, 4);
+    const vein = Math.pow(1 - Math.abs(Math.sin((t.fu * 1.3 + t.fv * 0.6 + w * 3) * 6.2832)), 14);
+    let c = (odd ? 0.80 : 0.94) - 0.08 * vein + 0.05 * (w - 0.5) + 0.03 * (fbm(u, v, 24, 24, 6, 2) - 0.5) - 0.08 * PK.ss(0.45, 0.8, dirt);
+    if (t.e < 0.06) c += t.fu < 0.06 || t.fv < 0.06 ? 0.05 : -0.07;
+    return PK.tint(c, odd ? [1, 0.96, 0.9] : [1, 0.99, 0.95]);
   },
-  (u, v) => {                                                                                      // 3 small wall tiles, 4 x 4
-    const fu = fr(u * 4), fv = fr(v * 4);
-    if (fu < 0.05 || fv < 0.05) return [0.60, 0.59, 0.56];
-    let c = 0.88 + 0.06 * h2(Math.floor(u * 4), Math.floor(v * 4), 19) + 0.05 * (fbm(u, v, 8, 8, 21, 2) - 0.5);
-    if (fu < 0.13 || fv > 0.92) c += 0.07; else if (fu > 0.92 || fv < 0.13) c -= 0.09;
-    return c;
+  (u, v) => {                                                                                      // 2 wood: four boards, the grain running up, bent lines, a knot on some
+    const b = Math.floor(u * 4), fu = fr(u * 4), tone = 0.88 + 0.16 * (h2(b, 3, 11) - 0.5);
+    const warp = fbm(u, v, 3, 2, 17 + b, 3), ring = fr(fu * 3 + warp * 1.6 + h2(b, 1, 13) * 7);
+    const line = PK.ss(0.7, 0.88, ring) * (1 - PK.ss(0.92, 1, ring));
+    let c = tone * (0.86 + 0.14 * (fbm(u, v, 48, 2, 15 + b, 2) - 0.5) - 0.12 * line);
+    if (h2(b, 2, 19) > 0.45) {
+      const dx = (fu - 0.3 - 0.4 * h2(b, 5, 19)) * 2.2, dy = fr(v - h2(b, 4, 19) + 0.5) - 0.5, d = Math.hypot(dx, dy * 4.5);
+      if (d < 0.2) c *= 0.5 + 0.38 * PK.ss(0.06, 0.2, d) + 0.08 * Math.sin(d * 90);
+    }
+    if (fu < 0.025 || fu > 0.975) c *= 0.5; else if (fu < 0.05) c *= 1.07;
+    return [c, c * (0.95 - 0.12 * line), c * (0.88 - 0.2 * line)];
+  },
+  (u, v) => {                                                                                      // 3 small wall tiles, 4 x 4: glazed, bevelled, a cracked one now and then
+    const t = PK.tile(u, v, 4, 4);
+    if (t.e < 0.05) return PK.tint(0.58 + 0.1 * fbm(u, v, 32, 32, 17, 2), [1, 0.97, 0.9]);
+    let c = 0.9 + 0.05 * (h2(t.i, t.j, 19) - 0.5) + 0.03 * (fbm(u, v, 8, 8, 21, 2) - 0.5);
+    if (t.e < 0.12) c += t.fu < 0.12 || t.fv > 0.88 ? 0.06 : -0.08;
+    c += 0.07 * Math.pow(Math.max(0, Math.sin((t.fu * 0.8 + t.fv) * 2.4)), 16);
+    if (h2(t.i, t.j, 23) > 0.93) c -= 0.4 * PK.crack(t.fu, t.fv, 0.2, 0.3, 0.9, 0.6, 0.03, 25 + t.i);
+    return PK.tint(c, [0.99, 1, 1]);
   },
   () => 1,                                                                                         // 4 glowing: not textured
-  (u, v) => { const c = 0.78 + 0.14 * fbm(u, v, 2, 8, 23) + 0.12 * Math.pow(Math.max(0, Math.sin((u + v) * 12.566)), 10); return [c * 0.9, c, c * 1.05]; },   // 5 glass
-  (u, v) => 0.74 + 0.20 * fbm(u, v, 2, 96, 27, 3) + 0.08 * fbm(u, v, 5, 5, 29, 2),                // 6 brushed metal
-  (u, v) => 0.84 + 0.12 * fbm(u, v, 6, 6, 31) + 0.06 * fbm(u, v, 64, 64, 33, 2),                  // 7 plaster
-  (u, v, x, y) => { const k = h2(x, y, 37); return (k > 0.94 ? 0.55 : k > 0.88 ? 1 : 0.84) + 0.08 * (fbm(u, v, 8, 8, 39, 2) - 0.5); },                          // 8 counter top
-  (u, v) => 0.68 + ((Math.sin(u * 100.53) > 0) !== (Math.sin(v * 100.53) > 0) ? 0.22 : 0) + 0.1 * fbm(u, v, 16, 16, 41, 2),                                      // 9 weave
-  (u, v) => 0.5 + 0.9 * (fbm(u, v, 16, 16, 43, 3) - 0.5)                                           // 10 fine detail, laid over every lightmapped surface
+  (u, v) => {                                                                                      // 5 glass: streaks of reflection, smudges
+    const w = fbm(u, v, 3, 3, 23, 3), streak = Math.pow(Math.max(0, Math.sin((u + v + w * 0.15) * 12.566)), 10), smudge = PK.ss(0.55, 0.75, fbm(u, v, 5, 5, 24, 3));
+    const c = 0.8 + 0.08 * (w - 0.5) + 0.14 * streak - 0.06 * smudge;
+    return [c * 0.9, c * 0.98, c * 1.04];
+  },
+  (u, v) => {                                                                                      // 6 brushed metal: brushed one way, fine bright scratches, a seam between sheets
+    let c = 0.74 + 0.16 * fbm(u, v, 1, 64, 27, 3) + 0.06 * (fbm(u, v, 4, 4, 29, 2) - 0.5);
+    for (let k = 0; k < 4; k++) c += 0.12 * PK.crack(u, v, 0.15 + 0.6 * h2(k, 1, 31), 0.15 + 0.6 * h2(k, 2, 31), h2(k, 3, 31) * 6.28, 0.1 + 0.15 * h2(k, 4, 31), 0.008, 33 + k);
+    if (u < 0.012) c = 0.42; else if (u < 0.028) c += 0.07;
+    return PK.tint(c, [0.97, 0.99, 1.03]);
+  },
+  (u, v) => {                                                                                      // 7 plaster: painted drywall, roller mottle, a taped joint, dings, a hairline crack, faint stains
+    let c = 0.87 + 0.1 * (fbm(u, v, 3, 3, 31, 3) - 0.5) + 0.06 * (fbm(u, v, 48, 48, 33, 2) - 0.5) + 0.04 * (fbm(u, v, 12, 4, 34, 2) - 0.5);
+    const j = fr(u + 0.25); c += 0.02 * (1 - PK.ss(0, 0.05, Math.min(j, 1 - j)));
+    c -= 0.35 * PK.crack(u, v, 0.58, 0.55, 2.2, 0.22, 0.005, 35);
+    const dk = h2(Math.floor(u * 12), Math.floor(v * 12), 39);
+    if (dk > 0.9) { const d = Math.hypot(fr(u * 12) - 0.5, fr(v * 12) - 0.5); if (d < 0.12) c += d < 0.07 ? -0.07 : 0.03; }
+    const stain = PK.ss(0.58, 0.78, fbm(u, v, 3, 3, 37, 4));
+    return [c * (1 - 0.03 * stain), c * (1 - 0.06 * stain), c * (1 - 0.14 * stain)];
+  },
+  (u, v, x, y) => {                                                                                // 8 counter top: speckled laminate
+    const k = h2(x, y, 37), m = fbm(u, v, 4, 4, 39, 2);
+    if (k > 0.95) return PK.tint(0.5 + 0.1 * m, [1, 0.93, 0.85]);
+    return PK.tint(k > 0.89 ? 1 : k > 0.83 ? 0.74 : 0.86 + 0.06 * (m - 0.5), [1, 0.99, 0.96]);
+  },
+  (u, v) => {                                                                                      // 9 weave: a basket weave of round strands
+    const t = PK.tile(u, v, 8, 8), flip = (t.i + t.j) & 1, across = flip ? t.fu : t.fv, along = flip ? t.fv : t.fu;
+    const c = 0.5 + 0.38 * Math.sin(fr(across * 3) * Math.PI) + 0.06 * (h2(t.i * 3 + Math.floor(across * 3), t.j, 41) - 0.5) - 0.12 * PK.ss(0.35, 0.5, Math.abs(along - 0.5));
+    return PK.tint(c, [1, 0.98, 0.94]);
+  },
+  (u, v) => 0.5 + 0.9 * (fbm(u, v, 16, 16, 43, 3) - 0.5)                                           // 10 fine detail, laid lightly over every lightmapped surface
 ];
-const REP = [16, 60, 48, 32, 16, 40, 32, 64, 24, 8];     // how many cm one copy of each level texture covers
+// how many cm one copy of each level texture covers, and its size in pixels: about 2 to 4 pixels a cm (the old engines' 16 pixels to a
+// lumel of light, ours being 6 cm), so a texture reads as painted, not as fine noise
+const REP = [48, 60, 48, 32, 16, 40, 32, 96, 24, 16], PSIZE = [128, 128, 128, 128, 16, 128, 128, 256, 64, 64, 256];
+// Cut a texture down to its own palette of 256 colours, as the old engines stored theirs: a median cut over its exact colours (each
+// weighted by how many pixels have it), each palette colour the mean of the pixels it stands for. One with 256 or fewer is left alone.
+function quantise(dc, N) {
+  const n = N * N, keys = new Uint32Array(n);
+  for (let i = 0, o = 0; i < n; i++, o += 4) keys[i] = dc[o] << 16 | dc[o + 1] << 8 | dc[o + 2];
+  const sorted = keys.slice().sort(), uk = new Uint32Array(n), uc = new Uint32Array(n);
+  let u = 0;
+  for (let i = 0; i < n; i++) { if (!i || sorted[i] !== sorted[i - 1]) uk[u++] = sorted[i]; uc[u - 1]++; }
+  if (u <= 256) return;
+  const ch = [new Uint8Array(u), new Uint8Array(u), new Uint8Array(u)];
+  for (let k = 0; k < u; k++) { ch[0][k] = uk[k] >> 16; ch[1][k] = uk[k] >> 8 & 255; ch[2][k] = uk[k] & 255; }
+  const idx = new Uint32Array(u), tmp = new Uint32Array(u), hist = new Float64Array(256), pidx = new Uint16Array(u);
+  for (let k = 0; k < u; k++) idx[k] = k;
+  // a box: the colours idx[a .. b), their pixels w, the channel spread most (ax) and how much
+  const boxOf = (a, b) => {
+    let w = 0; const lo = [255, 255, 255], hi = [0, 0, 0];
+    for (let i = a; i < b; i++) { const k = idx[i]; w += uc[k]; for (let c = 0; c < 3; c++) { const x = ch[c][k]; if (x < lo[c]) lo[c] = x; if (x > hi[c]) hi[c] = x; } }
+    const r = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], ax = r[0] >= r[1] && r[0] >= r[2] ? 0 : r[1] >= r[2] ? 1 : 2;
+    return { a, b, w, ax, score: r[ax] * Math.sqrt(w) };
+  };
+  const boxes = [boxOf(0, u)];
+  while (boxes.length < 256) {
+    let bi = 0; for (let i = 1; i < boxes.length; i++) if (boxes[i].score > boxes[bi].score) bi = i;
+    const B = boxes[bi]; if (B.score <= 0) break;
+    const c = ch[B.ax]; hist.fill(0);
+    for (let i = B.a; i < B.b; i++) hist[c[idx[i]]] += uc[idx[i]];
+    let top = 255; while (!hist[top]) top--;
+    let acc = 0, t = 0; for (; t < top; t++) { acc += hist[t]; if (acc >= B.w / 2) break; }       // the values up to t go one way, the rest the other
+    if (t >= top) t = top - 1;
+    let m = B.a, e = B.b;
+    for (let i = B.a; i < B.b; i++) { const k = idx[i]; if (c[k] <= t) tmp[m++] = k; else tmp[--e] = k; }
+    idx.set(tmp.subarray(B.a, B.b), B.a);
+    boxes[bi] = boxOf(B.a, m); boxes.push(boxOf(m, B.b));
+  }
+  const pal = new Uint8Array(boxes.length * 3);
+  boxes.forEach((B, p) => {
+    let r = 0, g = 0, bl = 0;
+    for (let i = B.a; i < B.b; i++) { const k = idx[i], w = uc[k]; r += ch[0][k] * w; g += ch[1][k] * w; bl += ch[2][k] * w; pidx[k] = p; }
+    pal[p * 3] = Math.round(r / B.w); pal[p * 3 + 1] = Math.round(g / B.w); pal[p * 3 + 2] = Math.round(bl / B.w);
+  });
+  for (let i = 0, o = 0; i < n; i++, o += 4) {
+    let lo = 0, hi = u - 1; const key = keys[i];
+    while (lo < hi) { const md = (lo + hi) >> 1; if (uk[md] < key) lo = md + 1; else hi = md; }
+    const p = pidx[lo] * 3; dc[o] = pal[p]; dc[o + 1] = pal[p + 1]; dc[o + 2] = pal[p + 2];
+  }
+}
 const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-// paint(u, v, x, y) gives a brightness or [r, g, b], each 0..1, for u and v across the texture (which tiles) and pixel x, y
+// paint(u, v, x, y) gives a brightness or [r, g, b], each 0..1, for u and v across the texture (which tiles) and pixel x, y.
+// Every texture, the bugs' and the gear's too, is cut to its own 256 colours (quantise).
 function makeTex(paint, size = 256) {
   const N = HEADLESS ? 1 : size, d = new Uint8Array(N * N * 4), dc = new Uint8ClampedArray(d.buffer);     // written through dc, so a paint value over 1 stays white instead of wrapping round to black
   for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o += 4) {
@@ -107,13 +226,14 @@ function makeTex(paint, size = 256) {
     if (typeof c === 'number') dc[o] = dc[o + 1] = dc[o + 2] = c * 255; else { dc[o] = c[0] * 255; dc[o + 1] = c[1] * 255; dc[o + 2] = c[2] * 255; }
     dc[o + 3] = 255;
   }
+  if (N > 1) quantise(dc, N);
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
   return t;
 }
-const TEX = PAINT.map(fn => makeTex(fn));
+const TEX = PAINT.map((fn, i) => makeTex(fn, PSIZE[i]));
 // a level's own textures: L.textures[i] = { paint(u, v, x, y), rep: cm one copy covers, size } becomes pattern number 11 + i
 (L.textures || []).forEach((t, i) => { TEX[11 + i] = makeTex(t.paint, t.size); REP[11 + i] = t.rep || 32; });
 gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, TEX[10]); gl.activeTexture(gl.TEXTURE0);
@@ -224,8 +344,39 @@ function emitBlob(m, cx, cy, cz, hx, hy, hz, ax, az, col, lit) {
 // Built again by R.rebuildWorld() whenever the boxes change. A piece left by a cut (it has .src) keeps the lightmap of the box it came
 // from on its original faces; its freshly cut faces, and boxes that were never baked, carry their light in each corner instead.
 const world = { a: null, n: 0 }, batches = [], worldBuf = gl.createBuffer(), ct = [0, 0, 0];
+// Grime and baseboards, painted by the shader by height over the floor (looks only: no boxes are added). Worked out once a box (kept as
+// box.trim; a piece left by a cut uses its src's), for its
+// four upright faces: 0 nothing, else (10000 grime, or 30000 grime and a baseboard) less the floor's height, to which a corner adds its
+// own y (the shader reads it from the third light number, which a baked face does not use). A face gets grime when its box stands on a
+// floor (a solid at least 30 by 30 under its middle) and reaches 12 over it; a baseboard too when it is plaster, reaches 40 over the floor
+// and has room in front of it (a wall's skin seen from inside its cavity has none).
+const FACEN = [[1, 0], [-1, 0], null, null, [0, -1], [0, 1]];
+function trimOf(s) {
+  const t = s.trim = [0, 0, 0, 0, 0, 0];
+  if (s.pat === 4 || s.pat === 5) return t;
+  const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, q = nearQ(cx, s.y0 - 40, cz, cx, s.y0 + 1.5, cz);
+  let fy = -1e9;
+  for (let k = 0; k < q.length; k++) {
+    const o = q[k];
+    if (o !== s && o.y1 <= s.y0 + 1.5 && o.y1 > fy && o.x1 - o.x0 >= 30 && o.z1 - o.z0 >= 30 && cx >= o.x0 && cx <= o.x1 && cz >= o.z0 && cz <= o.z1) fy = o.y1;
+  }
+  if (fy < -1e8 || s.y1 - fy < 12) return t;
+  for (const f of [0, 1, 4, 5]) {
+    let bb = false;
+    if (s.pat === 7 && s.y1 - fy >= 40) {
+      const [nx, nz] = FACEN[f], y = Math.min(fy + 15, s.y1 - 1); let open = 0;
+      for (let j = 1; j <= 5 && open < 2; j++) {
+        const x = nx ? (nx > 0 ? s.x1 : s.x0) + nx * 0.05 : s.x0 + (s.x1 - s.x0) * j / 6, z = nz ? (nz > 0 ? s.z1 : s.z0) + nz * 0.05 : s.z0 + (s.z1 - s.z0) * j / 6;
+        if (!raycast(x, y, z, nx, 0, nz, 14)) open++;
+      }
+      bb = open >= 2;
+    }
+    t[f] = (bb ? 30000 : 10000) - fy;
+  }
+  return t;
+}
 function buildWorld() {
-  const boxes = L.boxes.slice().sort((b1, b2) => b1.pat - b2.pat), need = boxes.length * 36 * STRIDE;
+  const tOf = trimOf, boxes = L.boxes.slice().sort((b1, b2) => b1.pat - b2.pat), need = boxes.length * 36 * STRIDE;
   if (!world.a || world.a.length < need) world.a = new Float32Array(Math.ceil(need * 1.2));
   const a = world.a; let n = 0; batches.length = 0;
   for (const b of boxes) {
@@ -234,6 +385,7 @@ function buildWorld() {
     const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
     const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1];
     let unbaked = null;
+    const trim = glow ? null : s.trim || tOf(s);
     for (let f = 0; f < 6; f++) {
       const i = f >> 1, sg = f & 1 ? -1 : 1, ua = (i + 1) % 3, va = (i + 2) % 3;
       const high = i === 2 ? sg < 0 : sg > 0;                                            // the face on the high side of world axis i (the box's third axis is -z)
@@ -248,12 +400,12 @@ function buildWorld() {
         a[n++] = (i === 0 ? z : x) / rep; a[n++] = (i === 1 ? z : y) / rep;
         if (r) {
           const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
-          a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size; a[n++] = 0;
+          a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size; a[n++] = trim && trim[f] ? trim[f] + y : 0;
         } else if (lmFlag === 10) {
           if (baked && lmPix) cutLight(s, x, y, z, ct);
           else { if (!unbaked) unbaked = lightAt(c[0], b.y1 + 2, c[2]); ct[0] = unbaked[0]; ct[1] = unbaked[1]; ct[2] = unbaked[2]; }
           a[n++] = ct[0]; a[n++] = ct[1]; a[n++] = ct[2];
-        } else { a[n++] = 0; a[n++] = 0; a[n++] = 0; }
+        } else { a[n++] = 0; a[n++] = 0; a[n++] = lmFlag === 0 && own && trim && trim[f] ? trim[f] + y : 0; }
       }
     }
     batches[batches.length - 1].count += 36;

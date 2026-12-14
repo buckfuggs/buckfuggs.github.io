@@ -370,35 +370,70 @@
     killY: -90,
     // every space a player or a bug can be in, hidden ones too: all that is inside the outer layer, the roof and the dirt
     rooms: [[-12, -68, -12, 972, 268, 652]].concat([1, 2, 3, 4, 5, 6, 7].map(i => [-12, 268, -12 + 40 * i, 972, 268 + 13 * i, 652 - 40 * i]), [[-12, 268, 308, 972, 372, 332]]),
-    // patterns 11 and up. paint(u, v, x, y) is called by the renderer only: its noise (h2, vnoise, fbm) is in scope there.
-    // What it returns must stay under 1: anything over wraps round to black.
+    // patterns 11 and up. paint(u, v, x, y) is called by the renderer only: its noise (h2, vnoise, fbm, fr) and painter's kit (PK) are in
+    // scope there. Painted for what each surface is, about 2 to 4 pixels a cm; the renderer cuts each to its own 256 colours.
     textures: [
-      { rep: 24, size: 128, paint: (u, v, x, y) => 0.70 + 0.22 * h2(x, y, 51) + 0.12 * (fbm(u, v, 8, 8, 53, 2) - 0.5) },                    // 11 carpet
-      { rep: 96, paint: (u, v) => {                                                                                                         // 12 planks 8 wide, running along x
-        const row = Math.floor(v * 12), c = (0.80 + 0.2 * h2(row, 1, 59)) * (0.82 + 0.18 * fbm(u, v, 3, 96, 61 + row % 5, 3));
-        return fr(v * 12) < 0.07 || fr(u + h2(row, 0, 57)) < 0.006 ? c * 0.5 : c; } },
-      { rep: 32, paint: (u, v) => {                                                                                                         // 13 brick
-        const row = Math.floor(v * 4), bu = u * 2 + (row & 1) * 0.5;
-        if (fr(v * 4) < 0.12 || fr(bu) < 0.06) { const m = 0.8 + 0.2 * fbm(u, v, 32, 32, 65, 2); return [0.74 * m, 0.92 * m, m]; }
-        const c = 0.62 + 0.3 * h2(Math.floor(bu) & 1, row, 63) + 0.16 * (fbm(u, v, 16, 16, 67, 3) - 0.5);
-        return [c, c * 0.62, c * 0.5]; } },
-      { rep: 32, size: 128, paint: (u, v) => { const c = 0.72 + 0.28 * fbm(u, v, 5, 5, 69, 4) - 0.18 * Math.pow(fbm(u, v, 24, 6, 71, 2), 3); return [c, c * (0.86 + 0.1 * fbm(u, v, 3, 3, 73, 2)), c]; } },   // 14 pink insulation
-      { rep: 64, size: 128, paint: (u, v, x, y) => Math.min(1, (0.5 + 0.4 * fbm(u, v, 6, 6, 75, 4)) * (h2(x >> 1, y >> 1, 77) > 0.985 ? 1.5 : 0.9 + 0.2 * h2(x, y, 79))) },                   // 15 dirt
-      { rep: 48, paint: (u, v) => {                                                                                                         // 16 rough boards 16 wide, running along x, a knot in each
+      { rep: 24, size: 64, paint: (u, v, x, y) => {                                                                                         // 11 carpet: looped pile, worn paths
+        const c = 0.72 + 0.2 * (h2(x, y, 51) - 0.5) + 0.12 * (fbm(u, v, 4, 4, 53, 3) - 0.5) + ((x + (y >> 1)) & 1 ? 0.025 : -0.025) - 0.06 * PK.ss(0.6, 0.8, fbm(u, v, 2, 2, 54, 3));
+        return PK.tint(c, [1, 1, 1.02]); } },
+      { rep: 96, paint: (u, v) => {                                                                                                         // 12 planks 8 wide, running along x: grain, butt joints, nails
+        const row = Math.floor(v * 12), fv = fr(v * 12), off = h2(row, 0, 57), ju = fr(u * 2 + off), seg = Math.floor(u * 2 + off) & 1;
+        const grain = fbm(u, v, 3, 96, 61 + (row + seg) % 5, 3), stripe = PK.ss(0.6, 0.9, fr(fv * 3 + grain * 2.5));
+        let c = (0.80 + 0.2 * h2(row, seg, 59)) * (0.86 + 0.18 * (grain - 0.5) - 0.1 * stripe);
+        if (fv < 0.07 || ju < 0.005 || ju > 0.995) c *= 0.42;
+        else { const e = Math.min(ju, 1 - ju) * 48 - 1.6; if (Math.hypot(e, (fv - 0.3) * 8) < 0.4 || Math.hypot(e, (fv - 0.76) * 8) < 0.4) c *= 0.4; }
+        return [c, c * 0.97, c * 0.92]; } },
+      { rep: 32, size: 128, paint: (u, v, x, y) => {                                                                                        // 13 brick: chipped edges, a hue to each brick, pits, soot
+        const t = PK.tile(u, v, 2, 4, true), dx = Math.min(t.fu, 1 - t.fu) * 16, dy = Math.min(t.fv, 1 - t.fv) * 8;
+        if (Math.min(dx, dy) < 0.45 + 0.6 * (fbm(u, v, 24, 24, 64, 2) - 0.4)) { const m = 0.76 + 0.14 * fbm(u, v, 32, 32, 65, 2); return [0.74 * m, 0.92 * m, m]; }
+        const k = h2(t.i, t.j, 63);
+        let c = 0.6 + 0.3 * k + 0.14 * (fbm(u, v, 16, 16, 67, 3) - 0.5);
+        if (h2(x, y, 68) > 0.97) c *= 0.7;
+        if (dy < 1.1) c += t.fv > 0.5 ? 0.06 : -0.08;
+        c *= 1 - 0.25 * PK.ss(0.55, 0.8, fbm(u, v, 2, 2, 69, 3));
+        return [c, c * (0.6 + 0.08 * k), c * (0.48 + 0.08 * k)]; } },
+      { rep: 32, size: 64, paint: (u, v, x, y) => {                                                                                         // 14 pink insulation, fluffy
+        const c = 0.74 + 0.24 * fbm(u, v, 5, 5, 69, 4) - 0.2 * Math.pow(fbm(u, v, 24, 4, 71, 2), 3) + 0.08 * (h2(x, y, 72) - 0.5);
+        return [c, c * (0.86 + 0.1 * fbm(u, v, 3, 3, 73, 2)), c]; } },
+      { rep: 64, size: 128, paint: (u, v, x, y) => {                                                                                        // 15 dirt: clods and pebbles
+        const t = PK.tile(u, v, 10, 10), k = h2(t.i, t.j, 76);
+        if (k > 0.78) { const d = Math.hypot(t.fu - 0.5, t.fv - 0.5) * (0.9 + 0.6 * k); if (d < 0.42) return PK.tint((0.62 + 0.25 * h2(t.i, t.j, 77)) * (1.02 - d + 0.3 * (t.fv - t.fu)), [1.1, 1.15, 1.25]); }
+        return Math.min(1, 0.5 + 0.38 * fbm(u, v, 6, 6, 75, 4) + 0.1 * (h2(x, y, 79) - 0.5)); } },
+      { rep: 48, size: 128, paint: (u, v) => {                                                                                              // 16 rough boards 16 wide, running along x, a knot in each
         const row = Math.floor(v * 3), fv = fr(v * 3), kx = fr(u + h2(row, 4, 87)) - 0.5, ky = fv - 0.2 - 0.6 * h2(row, 5, 89), k = kx * kx * 9 + ky * ky;
         let c = (0.74 + 0.22 * h2(row, 3, 83)) * (0.72 + 0.3 * fbm(u, v, 2, 64, 85 + row, 3));
         if (k < 0.012) c *= 0.45 + 30 * k;
         return fv < 0.05 || fr(u + h2(row, 2, 81)) < 0.008 ? c * 0.4 : c; } },
-      { rep: 40, paint: (u, v, x, y) => { const row = Math.floor(v * 2); return fr(v * 2) < 0.06 || fr(u + (row & 1) * 0.5) < 0.03 ? 0.55 + 0.1 * fbm(u, v, 24, 24, 91, 2) : 0.70 + 0.16 * fbm(u, v, 5, 5, 93, 3) + 0.12 * h2(x, y, 95); } },   // 17 concrete blocks
-      { rep: 16, size: 128, paint: (u, v, x, y) => 0.74 + 0.2 * Math.pow(fbm(u, v, 24, 24, 97, 2), 2) + 0.1 * (h2(x, y, 99) - 0.5) },        // 18 popcorn ceiling
-      { rep: 32, size: 128, paint: (u, v) => 0.70 + 0.3 * fbm(u, v, 20, 2, 101, 3) },                                                         // 19 sawn timber, the grain upright
-      { rep: 32, size: 128, paint: (u, v) => 0.70 + 0.3 * fbm(u, v, 2, 20, 103, 3) },                                                         // 20 the same, the grain level
-      { rep: 16, size: 128, paint: (u, v) => (u < 0.16 || u > 0.84 || (v > 0.4 && v < 0.6) ? 0.78 : 0.3) + 0.2 * fbm(u, v, 12, 2, 105, 2) },  // 21 a board ladder: two rails and a rung every 16
-      { rep: 24, paint: (u, v) => {                                                                                                         // 22 small floor tiles, 6 across
+      { rep: 40, size: 128, paint: (u, v, x, y) => {                                                                                        // 17 concrete blocks: pitted, bevelled, damp
+        const t = PK.tile(u, v, 1, 2, true), dx = Math.min(t.fu, 1 - t.fu) * 40, dy = Math.min(t.fv, 1 - t.fv) * 20;
+        if (Math.min(dx, dy) < 0.8) return 0.55 + 0.1 * fbm(u, v, 24, 24, 91, 2);
+        let c = 0.72 + 0.14 * (fbm(u, v, 5, 5, 93, 3) - 0.5) + 0.1 * (h2(x, y, 95) - 0.5);
+        if (h2(x >> 1, y >> 1, 96) > 0.96) c -= 0.12;
+        if (dy < 1.8) c += t.fv > 0.5 ? 0.05 : -0.06;
+        return c - 0.1 * PK.ss(0.6, 0.85, fbm(u, v, 2, 3, 94, 3)); } },
+      { rep: 48, size: 128, paint: (u, v, x, y) => {                                                                                        // 18 popcorn ceiling: lumps lit from one side
+        const n = fbm(u, v, 24, 24, 97, 2), n2 = fbm(u + 1 / 128, v + 1 / 128, 24, 24, 97, 2);
+        return 0.8 + 0.12 * n * n + 2.5 * (n - n2) + 0.06 * (h2(x, y, 99) - 0.5); } },
+      { rep: 48, size: 128, paint: (u, v) => {                                                                                              // 19 sawn timber, the grain upright
+        const w = fbm(u, v, 2, 3, 102, 3), line = PK.ss(0.7, 0.92, fr(u * 9 + w * 1.2)), c = 0.8 + 0.18 * (fbm(u, v, 20, 2, 101, 3) - 0.5) - 0.07 * line;
+        return [c, c * (0.97 - 0.06 * line), c * (0.92 - 0.1 * line)]; } },
+      { rep: 48, size: 128, paint: (u, v) => {                                                                                              // 20 the same, the grain level
+        const w = fbm(u, v, 3, 2, 104, 3), line = PK.ss(0.7, 0.92, fr(v * 9 + w * 1.2)), c = 0.8 + 0.18 * (fbm(u, v, 2, 20, 103, 3) - 0.5) - 0.07 * line;
+        return [c, c * (0.97 - 0.06 * line), c * (0.92 - 0.1 * line)]; } },
+      { rep: 16, size: 64, paint: (u, v) => {                                                                                               // 21 a board ladder: two rails and a rung every 16, rounded by the light
+        const rail = u < 0.16 || u > 0.84;
+        if (!rail && !(v > 0.4 && v < 0.6)) return 0.24 + 0.1 * fbm(u, v, 4, 4, 106, 2);
+        const e = rail ? (u < 0.16 ? u : 1 - u) / 0.16 : (v - 0.4) / 0.2, c = (0.72 + 0.2 * (rail ? fbm(u, v, 12, 2, 105, 2) : fbm(u, v, 2, 12, 105, 2))) * (0.78 + 0.26 * Math.sin(e * Math.PI));
+        return [c, c * 0.97, c * 0.92]; } },
+      { rep: 24, size: 64, paint: (u, v) => {                                                                                               // 22 small floor tiles, 6 across
         const fu = fr(u * 4), fv = fr(v * 4);
         if (fu < 0.07 || fv < 0.07) return [0.50, 0.50, 0.48];
         return 0.78 + 0.12 * h2(Math.floor(u * 4), Math.floor(v * 4), 107) + 0.06 * (fbm(u, v, 8, 8, 109, 2) - 0.5) + (fu < 0.15 || fv < 0.15 ? 0.05 : fu > 0.93 || fv > 0.93 ? -0.07 : 0); } },
-      { rep: 40, size: 128, paint: (u, v) => (((u * 2 | 0) + (v * 2 | 0)) & 1 ? 0.74 : 0.88) + 0.1 * (fbm(u, v, 6, 6, 111, 3) - 0.5) }       // 23 sheet vinyl in squares of 20
+      { rep: 40, size: 128, paint: (u, v) => {                                                                                              // 23 sheet vinyl in squares of 20: faux marble, a seam, scuffs
+        const t = PK.tile(u, v, 2, 2), w = fbm(u, v, 4, 4, 111, 4), s = fbm(u, v, 3, 16, 112, 3);
+        let c = ((t.i + t.j) & 1 ? 0.76 : 0.9) + 0.08 * (w - 0.5) - 0.05 * Math.pow(1 - Math.abs(Math.sin((t.fu + w * 2) * 6.2832)), 10);
+        if (t.e < 0.01) c -= 0.12;
+        return s > 0.66 ? c - (s - 0.66) * 0.3 : c; } }
     ],
     // Night. The moon comes in from the north-east; three lights are left on.
     lights: [
