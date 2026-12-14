@@ -32,7 +32,7 @@ const MODE_LEVEL = { campaign: 'kitchen', hunt: 'house', waves: 'house' };
 const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
 const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';
 const L = LEVELS[LEVELNAME];
-const GRAV = 160, JUMP = 67, SPEED = 55, RANGE = 120, EYE = 5.2;
+const GRAV = 160, JUMP = 67, SPEED = 55, RANGE = 120, EYE = 5.2, LEDGE = 3.5;      // LEDGE: in the air after a jump, a ledge this far over the feet is still got onto
 const KILLY = L.killY === undefined ? -50 : L.killY;      // fall below this and you are gone
 
 // plug-in points, filled by the other files

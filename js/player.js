@@ -44,7 +44,9 @@ function updPlayer(dt) {
     if (p.mantle > 0) { p.mantle -= dt; p.vx = p.mvx; p.vz = p.mvz; }
     p.vy = Math.max(p.vy - GRAV * dt * (p.hook ? 0.35 : 1), -230);
     if (p.onGround) p.coyote = 0.1; else p.coyote -= dt;
-    if (J.jump && p.coyote > 0) { p.vy = JUMP; p.coyote = 0; p.jetArmed = false; sfx(380, 0.07, 'square', 0.03, 200); }
+    // jump pressed a moment before landing still jumps when the feet touch (the buffer), and a moment after leaving an edge (coyote)
+    if (J.jump) p.jbuf = 0.15; else p.jbuf = (p.jbuf || 0) - dt;
+    if (p.jbuf > 0 && p.coyote > 0) { p.vy = JUMP; p.coyote = 0; p.jbuf = 0; p.leap = true; p.jetArmed = false; sfx(380, 0.07, 'square', 0.03, 200); }
     if (!p.onGround) {
       if (!K.jump) p.jetArmed = true;
       else if (p.jetArmed && p.jet && p.fuel > 0) {
@@ -62,14 +64,18 @@ function updPlayer(dt) {
     // sideways, with a small step-up for thin ledges
     const ox = p.x, oy = p.y, oz = p.z, dx = p.vx * dt, dz = p.vz * dt;
     let f = moveEnt(p, dx, 0, dz);
-    if ((f.bx || f.bz) && p.onGround) {
+    // after a jump, a ledge met in the air just under the top (the feet no more than LEDGE below it, and not going up fast) is got
+    // onto: a jump that all but made it, makes it. (Not after walking off an edge: a hole walked into is fallen into.)
+    const up = p.onGround ? 2.2 : p.leap && !p.hook && p.vy < 25 && p.launchT <= 0 ? LEDGE : 0;
+    if ((f.bx || f.bz) && up) {
       const bx = p.x, bz = p.z; p.x = ox; p.z = oz;
-      const fu = moveEnt(p, 0, 2.2, 0), f2 = fu.by ? null : moveEnt(p, dx, 0, dz);
-      if (f2 && !f2.bx && !f2.bz) { moveEnt(p, 0, -2.3, 0); f = f2; } else { p.x = bx; p.y = oy; p.z = bz; }
+      const fu = moveEnt(p, 0, up, 0), f2 = fu.by ? null : moveEnt(p, dx, 0, dz);
+      if (f2 && !f2.bx && !f2.bz) { moveEnt(p, 0, -up - 0.1, 0); f = f2; if (!p.onGround && p.vy < 0) p.vy = 0; } else { p.x = bx; p.y = oy; p.z = bz; }
     }
     if (f.bx) p.vx = 0; if (f.bz) p.vz = 0;
     const fy = moveEnt(p, 0, p.vy * dt, 0);
     p.onGround = !!(fy.by && fy.sy < 0);
+    if (p.onGround || p.cling) p.leap = false;
     if (fy.by) p.vy = 0;
     if (p.onGround) {
       p.fuel = Math.min(p.maxFuel, p.fuel + dt * 1.5);
