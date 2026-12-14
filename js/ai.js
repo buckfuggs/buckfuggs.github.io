@@ -272,9 +272,11 @@
   const FEED = { near: 14, guard: 22, walk: 0.55, again: 5 };
   function feed(e, a, dt, sp) {
     const f = e.food || e.home;
-    if (f.dead || len(e.x - f.x, e.y - f.y, e.z - f.z) < (e.food ? FEED.near : FEED.guard) || time < a.ft) return false;
-    if (Nav.goTo(e, f.x, f.y, f.z, sp * FEED.walk, dt) === 1) return true;
-    a.ft = time + FEED.again;
+    if (f.dead || len(e.x - f.x, e.y - f.y, e.z - f.z) < Math.max(e.food ? FEED.near : FEED.guard, a.fr || 0) || time < a.ft) return false;
+    const r = Nav.goTo(e, f.x, f.y, f.z, sp * FEED.walk, dt);
+    if (r === 1) return true;
+    if (r === 2) a.fr = len(e.x - f.x, e.y - f.y, e.z - f.z) + 6;      // as near as it gets (food up on a shelf): that counts as there from now on
+    else a.ft = time + FEED.again;
     return false;
   }
   // hurt, or done biting: off into the dark for a moment. True while that lasts.

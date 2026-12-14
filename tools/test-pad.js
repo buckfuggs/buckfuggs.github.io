@@ -114,4 +114,10 @@ padTest('Start makes the sound, or wakes it; until a click the line says the bro
    return [a, /The sound starts after a click/.test(line), b];`,
   v => String(v[0]) === '1,1,suspended,play' && v[1] === true && String(v[2]) === '2,running,false');
 
+// (the fresh-eyes review: a mouse button let go, or the pointer lock changing, cleared the pad's held trigger until it was pressed again)
+padTest('R2 held stays held though something else clears the key (a mouse button let go, the lock changing); let go, it stops', C,
+  `play(); btn(7, 1); go(2); var a = K.fire; K.fire = false; go(1); var b = K.fire; for (const k in K) K[k] = false; go(1); var c = K.fire; btn(7, 0); go(1);
+   return [a, b, c, K.fire];`,
+  v => v.join() === 'true,true,true,false');
+
 done();

@@ -68,4 +68,23 @@ test('no food in the kitchen: the Campaign is as it was', '?mode=campaign', page
   return { food: (L.food || []).length, fed: feeders().length, err: ERRORS };`),
   v => clean(v) && v.food === 0 && v.fed === 0);
 
+// (the fresh-eyes review: a bug whose nearest crawl spot was more than 14 cm from its food never counted as there, and walked
+// back to it every 5 s; a bug coming out picked food on another floor by the straight line)
+test('food it cannot get right up to (up in the air over the floor): as near as it gets counts as there, and it settles', HUNT, page(`
+  lay(1); reset(); for (const e of enemies) if (e.type !== 'nest' && !e.maggot) e.dead = true; st(1);
+  const s = L.finds.find(s => s.foot && s.y < 4 && Math.hypot(s.x - L.spawn.x, s.z - L.spawn.z) > 200), e = AI.spawn('roach', s.x + 20, 0, s.z);
+  e.food = { x: s.x, y: 26, z: s.z }; away(); st(60 * 25);
+  return { fr: +(e.ai.fr || 0).toFixed(1), retried: !!e.ai.ft, d: Math.round(fd(e, e.food)), err: ERRORS };`),
+  v => clean(v) && v.fr > 14 && !v.retried && v.d <= v.fr + 4);
+
+test('a bug that comes out does not go for food on another floor, however near in a straight line', HUNT, page(`
+  reset(); st(2);
+  L.food = L.vents.filter(v => v.y > -2 && v.y < 5).map((v, i) => ({ x: v.x, y: v.y + 250, z: v.z, zone: 'Attic', what: 'up ' + i }));
+  for (const e of enemies) if (e.type !== 'nest') e.dead = true;
+  const t = GAME.tune.hunt; t.low = t.fill = [12, 12, 12]; t.every = [0.2, 0.2, 0.2]; AI.brood = 0;
+  st(60 * 6);
+  const out = enemies.filter(e => !e.dead && e.type !== 'nest' && !e.maggot && !e.home);
+  return { came: out.length, lured: out.filter(e => e.food).length, err: ERRORS };`),
+  v => clean(v) && v.came >= 5 && v.lured === 0);
+
 done();

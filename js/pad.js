@@ -106,7 +106,7 @@
         const ids = ACT[a]; let d = false;
         for (let i = 0; i < ids.length; i++) if (down(g, ids[i])) d = true;
         if (d) busy = true;
-        if (d && !held[a]) press(a); else if (!d && held[a]) K[a] = false;
+        if (d && !held[a]) press(a); else if (d) K[a] = true; else if (held[a]) K[a] = false;      // (held: kept down every frame, though a mouse button let go or the lock changing cleared it)
         held[a] = d;
       }
       const s = down(g, START);

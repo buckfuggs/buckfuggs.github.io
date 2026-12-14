@@ -279,7 +279,8 @@
   function lure(e, v) {
     if (!e || e === true || !T.hunt.feed.kinds.concat(T.small).includes(e.type)) return;
     let best = null, bd = T.hunt.feed.lure;
-    for (const f of L.food || []) { const d = Math.hypot(f.x - v.x, f.y - v.y, f.z - v.z); if (d < bd) { bd = d; best = f; } }
+    const floor = y => y < -1 ? 0 : y < 240 ? 1 : 2;      // (the crawl space, the house, the attic: food on another floor is a long way round)
+    for (const f of L.food || []) { const d = Math.hypot(f.x - v.x, f.y - v.y, f.z - v.z); if (d < bd && floor(f.y) === floor(v.y)) { bd = d; best = f; } }
     if (!best) return;
     e.food = meal(best);
     if (e.type === 'fly' || e.type === 'moth') { e.hx = best.x; e.hy = best.y + 10; e.hz = best.z; }      // (a flyer minding its own business hovers there)
