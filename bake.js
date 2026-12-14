@@ -19,8 +19,9 @@
 // brightness, 0.25 half, 0.012 (what every surface gets anyway) nearly black; over 1 glares, 4 is the most.
 //
 // What it reads from the level, LEVELS.<name> (DEV.md has the rest of a level):
-//   boxes     { x0,y0,z0, x1,y1,z1, mat, color }. Every box gets light; all but mat 'D' cast shadows and bounce light
-//             (in their color); mat 'H' (hot) glows orange. Functions and other fields in the level are left alone.
+//   boxes     { x0,y0,z0, x1,y1,z1, mat, color, planes }. Every box gets light; all but mat 'D' cast shadows and bounce light
+//             (in their color); mat 'H' (hot) glows orange. planes (a slope): [[nx,ny,nz,d], ...], the solid is only where
+//             n.p <= d for each (js/core.js). Functions and other fields in the level are left alone.
 //   rooms     [[x0,y0,z0, x1,y1,z1], ...]: only surfaces inside these are lit. Missing: every surface not inside a solid.
 //   lights    a list of:
 //     { type: 'point', x, y, z, color, power, r }   a bulb. The light it gives at a distance d is
@@ -49,8 +50,10 @@
 //             (they add to LEVELS.<name>).
 // A level may use js/meshkit.js: it is loaded first.
 //
-// The lightmap file (js/render.js reads it): LIGHTMAPS.<name> = { size, lm, boxes, rects, png }. rects holds x, y,
-// width, height in the atlas for every face, in the order box * 6 + face (faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z);
+// The lightmap file (js/render.js reads it): LIGHTMAPS.<name> = { size, lm, boxes, planes, rects, png }. rects holds x, y,
+// width, height in the atlas for every face, in the order box * 6 + face (faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z),
+// then one for each slope plane, in the order of the boxes and their planes: a plane's chart lies along the axis its
+// normal is nearest (a), over the box's extent on the other two, lumel (iu, iv) at lo + (hi - lo) * i / (n - 1) on each;
 // png is the atlas, a square that grows by itself up to 4096 (past that the baker stops and says which lumel size
 // fits), light stored as sqrt(light / 4) in 8 bits, dithered.
 'use strict';
@@ -64,9 +67,11 @@ function fail(msg) { console.error('bake.js: ' + msg); process.exit(1); }
 // SB: the solids, 6 numbers each. SBOX: which box a solid is. BX: all boxes. ALB: what a box reflects. HOT: it glows.
 // CELL, ITEM: a grid of cubes CS wide over the level; cell c holds the solids ITEM[CELL[c]] .. ITEM[CELL[c + 1] - 1].
 // OFF, NU, NV: for face n = box * 6 + face, its first lumel and its lumel grid. VALID: 1 if anybody can see the lumel.
-let SB, SBOX, BX, ALB, HOT, GX, GY, GZ, CS, ICS, GNX, GNY, GNZ, CELL, ITEM, OFF, NU, NV, VALID, MAIL, TIGHT, stamp = 0, nRays = 0;
+// PL: the slope planes, 4 numbers each (nx, ny, nz, d); PA: the axis each one's chart lies along; BP0, BPN: a box's first plane and how many.
+let SB, SBOX, BX, ALB, HOT, GX, GY, GZ, CS, ICS, GNX, GNY, GNZ, CELL, ITEM, OFF, NU, NV, VALID, MAIL, TIGHT, PL, PA, BP0, BPN, NB6, stamp = 0, nRays = 0;
 function useScene(d) {
   SB = d.sb; SBOX = d.sbox; BX = d.bx; ALB = d.alb; HOT = d.hot; [GX, GY, GZ, CS, GNX, GNY, GNZ] = d.grid; ICS = 1 / CS; TIGHT = d.tight;
+  PL = d.pl; PA = d.pa; BP0 = d.bp0; BPN = d.bpn; NB6 = d.bx.length;
   CELL = d.cell; ITEM = d.item; OFF = d.off; NU = d.nu; NV = d.nv; VALID = d.valid;
   MAIL = new Int32Array(SB.length / 6);      // which ray last tested a solid, so a ray tests it once however many cells it spans
 }
@@ -95,6 +100,17 @@ function cast(ox, oy, oz, dx, dy, dz, maxT, any) {
       if (ux) { t = (SB[o + x0] - ox) * kx; if (t > a) { a = t; ax = 0; } t = (SB[o + x1] - ox) * kx; if (t < b) b = t; if (a > b) continue; } else if (ox < SB[o] || ox >= SB[o + 3]) continue;
       if (uy) { t = (SB[o + y0] - oy) * ky; if (t > a) { a = t; ax = 1; } t = (SB[o + y1] - oy) * ky; if (t < b) b = t; if (a > b) continue; } else if (oy < SB[o + 1] || oy >= SB[o + 4]) continue;
       if (uz) { t = (SB[o + z0] - oz) * kz; if (t > a) { a = t; ax = 2; } t = (SB[o + z1] - oz) * kz; if (t < b) b = t; if (a > b) continue; } else if (oz < SB[o + 2] || oz >= SB[o + 5]) continue;
+      const bn = BPN[SBOX[k]];
+      if (bn) {                            // a slope: its planes cut the span down too (ax 3 + the plane's number: it was hit on that plane)
+        let j = BP0[SBOX[k]], out = false;
+        for (const je = j + bn; j < je; j++) {
+          const q4 = j * 4, dn = PL[q4] * dx + PL[q4 + 1] * dy + PL[q4 + 2] * dz, on = PL[q4 + 3] - (PL[q4] * ox + PL[q4 + 1] * oy + PL[q4 + 2] * oz);
+          if (dn > -1e-9 && dn < 1e-9) { if (on < 0) { out = true; break; } continue; }
+          t = on / dn; if (dn < 0) { if (t > a) { a = t; ax = 3 + j; } } else if (t < b) b = t;
+          if (a > b) { out = true; break; }
+        }
+        if (out) continue;
+      }
       if (any) return true;
       if (ax < 0) {                        // the ray starts on this solid's surface and heads into it
         if (!TIGHT) continue;              // the first baker let it through, and the kitchen's look is built on that
@@ -117,8 +133,13 @@ function inSolid(x, y, z) {
   const ix = Math.floor((x - GX) * ICS), iy = Math.floor((y - GY) * ICS), iz = Math.floor((z - GZ) * ICS);
   if (ix < 0 || iy < 0 || iz < 0 || ix >= GNX || iy >= GNY || iz >= GNZ) return false;
   const c = ix + GNX * (iy + GNY * iz);
-  for (let q = CELL[c], e = CELL[c + 1]; q < e; q++) { const o = ITEM[q] * 6; if (x > SB[o] && x < SB[o + 3] && y > SB[o + 1] && y < SB[o + 4] && z > SB[o + 2] && z < SB[o + 5]) return true; }
+  for (let q = CELL[c], e = CELL[c + 1]; q < e; q++) { const o = ITEM[q] * 6; if (x > SB[o] && x < SB[o + 3] && y > SB[o + 1] && y < SB[o + 4] && z > SB[o + 2] && z < SB[o + 5] && inPlanes(SBOX[ITEM[q]], x, y, z, 0)) return true; }
   return false;
+}
+// is the point inside box bi's slope planes (all of them, by more than tol)? A box without planes: always
+function inPlanes(bi, x, y, z, tol) {
+  for (let j = BP0[bi], je = j + BPN[bi]; j < je; j++) { const q = j * 4; if (PL[q] * x + PL[q + 1] * y + PL[q + 2] * z >= PL[q + 3] + tol) return false; }
+  return true;
 }
 
 // ---- one chart (a grid of lumels) per box face, in the same face order and axes the game's box builder uses ----
@@ -126,8 +147,11 @@ function inSolid(x, y, z) {
 // openChart(n) sets up face n; lumelPos(q) then puts lumel q of it in PX, PY, PZ. N*: its normal, U*, V*: along its lumel grid.
 const SG = [1, 1, -1], cC = [0, 0, 0], cH = [0, 0, 0], cP = [0, 0, 0];
 let cOff = 0, cNu = 0, cNv = 0, cUa = 0, cVa = 0, cMu = 0, cMv = 0, PX = 0, PY = 0, PZ = 0, NX = 0, NY = 0, NZ = 0, UX = 0, UY = 0, UZ = 0, VX = 0, VY = 0, VZ = 0;
+let cPl = -1, cA = 0, cBi = 0, cIn = true;      // on a slope plane's chart: the plane, the axis it lies along; the box; and (after lumelPos) is the lumel on the solid?
 function openChart(n) {
+  if (n >= NB6) return openPlane(n - NB6);
   const bi = (n / 6) | 0, f = n - bi * 6, o = bi * 6, i = f >> 1, s = f & 1 ? -1 : 1;
+  cPl = -1; cBi = bi;
   for (let a = 0; a < 3; a++) { cC[a] = (BX[o + a] + BX[o + a + 3]) / 2; cH[a] = (BX[o + a + 3] - BX[o + a]) / 2; }
   cUa = (i + 1) % 3; cVa = (i + 2) % 3; cOff = OFF[n]; cNu = NU[n]; cNv = NV[n];
   cMu = cH[cUa] > 0.15 ? 1 - 0.15 / cH[cUa] : 0; cMv = cH[cVa] > 0.15 ? 1 - 0.15 / cH[cVa] : 0;      // keep samples just inside the edges
@@ -137,11 +161,40 @@ function openChart(n) {
 }
 function lumelPos(q) {
   const iv = (q / cNu) | 0, tu = (q - iv * cNu) / (cNu - 1) * 2 - 1, tv = iv / (cNv - 1) * 2 - 1;
+  if (cPl >= 0) {                        // on a plane: across the box on its chart's two axes, then onto the plane, then a little off it
+    const o = cPl * 4;
+    cP[cUa] = cC[cUa] + cH[cUa] * (tu < -cMu ? -cMu : tu > cMu ? cMu : tu); cP[cVa] = cC[cVa] + cH[cVa] * (tv < -cMv ? -cMv : tv > cMv ? cMv : tv);
+    cP[cA] = (PL[o + 3] - PL[o + cUa] * cP[cUa] - PL[o + cVa] * cP[cVa]) / PL[o + cA];
+    cIn = cP[cA] >= cC[cA] - cH[cA] - 0.05 && cP[cA] <= cC[cA] + cH[cA] + 0.05;
+    for (let j = BP0[cBi], je = j + BPN[cBi]; j < je && cIn; j++) if (j !== cPl && PL[j * 4] * cP[0] + PL[j * 4 + 1] * cP[1] + PL[j * 4 + 2] * cP[2] > PL[j * 4 + 3] + 0.05) cIn = false;
+    PX = cP[0] + NX * 0.1; PY = cP[1] + NY * 0.1; PZ = cP[2] + NZ * 0.1;
+    return;
+  }
   cP[cUa] = cC[cUa] + SG[cUa] * cH[cUa] * (tu < -cMu ? -cMu : tu > cMu ? cMu : tu); cP[cVa] = cC[cVa] + SG[cVa] * cH[cVa] * (tv < -cMv ? -cMv : tv > cMv ? cMv : tv);
   PX = cP[0]; PY = cP[1]; PZ = cP[2];
+  cIn = !BPN[cBi] || inPlanes(cBi, PX, PY, PZ, 0.15);      // a slope's face: only where the planes leave some of it
+}
+// a slope plane's chart (j: the plane's number)
+function openPlane(j) {
+  const n = NB6 + j, o = j * 4, a = PA[j];
+  let bi = 0; while (!(j >= BP0[bi] && j < BP0[bi] + BPN[bi])) bi++;
+  cPl = j; cA = a; cBi = bi;
+  for (let k = 0; k < 3; k++) { cC[k] = (BX[bi * 6 + k] + BX[bi * 6 + k + 3]) / 2; cH[k] = (BX[bi * 6 + k + 3] - BX[bi * 6 + k]) / 2; }
+  cUa = (a + 1) % 3; cVa = (a + 2) % 3; cOff = OFF[n]; cNu = NU[n]; cNv = NV[n];
+  cMu = cH[cUa] > 0.15 ? 1 - 0.15 / cH[cUa] : 0; cMv = cH[cVa] > 0.15 ? 1 - 0.15 / cH[cVa] : 0;
+  NX = PL[o]; NY = PL[o + 1]; NZ = PL[o + 2];
+  const hx = Math.abs(NX) < 0.9 ? 1 : 0, hy = 1 - hx;                     // two directions along the plane, square to each other
+  UX = NY * 0 - NZ * hy; UY = NZ * hx - NX * 0; UZ = NX * hy - NY * hx; const ul = Math.hypot(UX, UY, UZ); UX /= ul; UY /= ul; UZ /= ul;
+  VX = NY * UZ - NZ * UY; VY = NZ * UX - NX * UZ; VZ = NX * UY - NY * UX;
 }
 // the lumel on box bi where a ray travelling along `axis` (dir: its sign that way) hit it at (hx, hy, hz)
 function lumelAt(bi, axis, dir, hx, hy, hz) {
+  if (axis >= 3) {                       // on a slope's plane
+    const j = axis - 3, n = NB6 + j, a = PA[j], ua = (a + 1) % 3, va = (a + 2) % 3, o = bi * 6, nu = NU[n], nv = NV[n], h = [hx, hy, hz];
+    const eu = BX[o + ua + 3] - BX[o + ua], ev = BX[o + va + 3] - BX[o + va];
+    const iu = eu > 0 ? Math.round((h[ua] - BX[o + ua]) / eu * (nu - 1)) : 0, iv = ev > 0 ? Math.round((h[va] - BX[o + va]) / ev * (nv - 1)) : 0;
+    return OFF[n] + (iv < 0 ? 0 : iv > nv - 1 ? nv - 1 : iv) * nu + (iu < 0 ? 0 : iu > nu - 1 ? nu - 1 : iu);
+  }
   const n = bi * 6 + (axis === 2 ? (dir > 0 ? 4 : 5) : axis * 2 + (dir > 0 ? 1 : 0)), o = bi * 6, ua = (axis + 1) % 3, va = (axis + 2) % 3, nu = NU[n], nv = NV[n];
   const hu = (BX[o + ua + 3] - BX[o + ua]) / 2, hv = (BX[o + va + 3] - BX[o + va]) / 2;
   const cu = hu > 0 ? ((ua === 0 ? hx : ua === 1 ? hy : hz) - BX[o + ua] - hu) * SG[ua] / hu : 0, cv = hv > 0 ? ((va === 0 ? hx : va === 1 ? hy : hz) - BX[o + va] - hv) * SG[va] / hv : 0;
@@ -287,7 +340,21 @@ async function main() {
   const AMB = 4 * (Math.round(Math.sqrt((bake.ambient === undefined ? 0.012 : bake.ambient) / 4) * 255) / 255) ** 2;
 
   // ---- boxes and solids as flat arrays ----
-  const NB = boxes.length, NC = NB * 6, bx = shared(Float64Array, NB * 6), alb = shared(Float64Array, NB * 3), hot = shared(Uint8Array, NB), solid = [];
+  // the slopes' planes, in the order of the boxes (the game numbers them the same way: js/core.js, box.pj)
+  const planeList = [], bp0 = shared(Int32Array, boxes.length), bpn = shared(Uint8Array, boxes.length);
+  boxes.forEach((b, i) => {
+    bp0[i] = planeList.length;
+    if (b.planes === undefined) return;
+    if (!Array.isArray(b.planes) || b.planes.length > 8) fail(`box ${i}: planes must be a list of at most 8 [nx, ny, nz, d]`);
+    for (const q of b.planes) {
+      if (!q || q.length !== 4 || !Array.prototype.every.call(q, Number.isFinite) || Math.abs(Math.hypot(q[0], q[1], q[2]) - 1) > 1e-3) fail(`box ${i}: a plane must be [nx, ny, nz, d] with n one long: ${JSON.stringify(q)}`);
+      planeList.push(q);
+    }
+    bpn[i] = b.planes.length;
+  });
+  const NP = planeList.length, pl = shared(Float64Array, Math.max(1, NP * 4)), pa = shared(Uint8Array, Math.max(1, NP));
+  planeList.forEach((q, j) => { pl.set(q, j * 4); const m = q.map(Math.abs); pa[j] = m[0] >= m[1] && m[0] >= m[2] ? 0 : m[1] >= m[2] ? 1 : 2; });
+  const NB = boxes.length, NC = NB * 6 + NP, bx = shared(Float64Array, NB * 6), alb = shared(Float64Array, NB * 3), hot = shared(Uint8Array, NB), solid = [];
   boxes.forEach((b, i) => {
     const v = [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1];
     if (!v.every(Number.isFinite) || v[3] < v[0] || v[4] < v[1] || v[5] < v[2] || !b.color || ![0, 1, 2].every(c => Number.isFinite(b.color[c]))) fail(`box ${i} is not right: ${JSON.stringify(b)}`);
@@ -322,6 +389,7 @@ async function main() {
   const rooms = L.rooms && L.rooms.length ? L.rooms.map((r, i) => (r.length === 6 && Array.prototype.every.call(r, Number.isFinite)) ? r : fail(`room ${i} must be [x0,y0,z0, x1,y1,z1]`)) : null;
 
   // ---- one chart per box face; the atlas grows by itself until they fit ----
+  const planeBox = Array.from({ length: NP }, (_, j) => { let i = 0; while (!(j >= bp0[i] && j < bp0[i] + bpn[i])) i++; return i; });
   const nu = shared(Int32Array, NC), nv = shared(Int32Array, NC), off = shared(Int32Array, NC + 1), AX = new Int32Array(NC), AY = new Int32Array(NC), order = Array.from(nu, (_, n) => n);
   const pack = size => {                    // rows of charts, tallest first
     let x = 0, y = 0, rowH = 0;
@@ -336,7 +404,7 @@ async function main() {
   const fit = lm => {                       // lay the charts out at this lumel size: [how many lumels, atlas size (over 4096: they do not fit)]
     let total = 0, size = 64;
     for (let n = 0; n < NC; n++) {
-      const o = ((n / 6) | 0) * 6, i = (n % 6) >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
+      const o = n < NB * 6 ? ((n / 6) | 0) * 6 : planeBox[n - NB * 6] * 6, i = n < NB * 6 ? (n % 6) >> 1 : pa[n - NB * 6], ua = (i + 1) % 3, va = (i + 2) % 3;
       nu[n] = Math.max(2, Math.ceil((bx[o + ua + 3] - bx[o + ua]) / lm) + 1); nv[n] = Math.max(2, Math.ceil((bx[o + va + 3] - bx[o + va]) / lm) + 1); total += nu[n] * nv[n];
     }
     order.sort((a, b) => nv[b] - nv[a] || a - b);
@@ -368,7 +436,7 @@ async function main() {
   const item = shared(Int32Array, Math.max(1, cell[cell.length - 1])), at = cell.slice();
   for (let k = 0; k < NS; k++) cells(k, c => { item[at[c]++] = k; });
 
-  const scene = { sb, sbox, bx, alb, hot, grid: [lo[0], lo[1], lo[2], cs, gn[0], gn[1], gn[2]], tight: !!bake.tight, cell, item, off, nu, nv, valid: shared(Uint8Array, N),
+  const scene = { sb, sbox, bx, alb, hot, grid: [lo[0], lo[1], lo[2], cs, gn[0], gn[1], gn[2]], tight: !!bake.tight, cell, item, off, nu, nv, valid: shared(Uint8Array, N), pl, pa, bp0, bpn,
     direct: shared(Float32Array, N * 3), b1: shared(Float32Array, N * 3), b2: shared(Float32Array, N * 3), next: shared(Int32Array, 1), lights, sky, G: GR };
   useScene(scene);
   const workers = Array.from({ length: Math.min(threads, Math.ceil(N / CHUNK)) }, () => { const w = new Worker(__filename, { workerData: scene }); w.on('error', e => fail(e.stack || e)); return w; });
@@ -379,11 +447,11 @@ async function main() {
     openChart(n);
     for (let q = 0, e = cNu * cNv; q < e; q++) {
       lumelPos(q);
-      let ok = !rooms; if (rooms) for (const r of rooms) if (PX >= r[0] && PX <= r[3] && PY >= r[1] && PY <= r[4] && PZ >= r[2] && PZ <= r[5]) { ok = true; break; }
+      let ok = !rooms && cIn; if (rooms) if (cIn) for (const r of rooms) if (PX >= r[0] && PX <= r[3] && PY >= r[1] && PY <= r[4] && PZ >= r[2] && PZ <= r[5]) { ok = true; break; }
       if (ok && !inSolid(PX, PY, PZ)) { VALID[cOff + q] = 1; nValid++; }
     }
   }
-  console.log(`${name}: ${NB} boxes (${NS} solid), ${NC} faces, ${N} lumels (${nValid} can be seen), lumel ${LM}, ${GR * GR} rays${scene.tight ? ', tight' : ''}${QUICK ? ', quick' : ''}`);
+  console.log(`${name}: ${NB} boxes (${NS} solid${NP ? ', ' + NP + ' slope planes' : ''}), ${NC} faces, ${N} lumels (${nValid} can be seen), lumel ${LM}, ${GR * GR} rays${scene.tight ? ', tight' : ''}${QUICK ? ', quick' : ''}`);
   console.log(`atlas ${SIZE}x${SIZE}, ${Math.round(100 * N / (SIZE * SIZE))}% full${hint}; grid ${gn.join('x')} cells of ${+cs.toFixed(1)}, ${(item.length / Math.max(NS, 1)).toFixed(1)} cells a solid; ${workers.length} threads; ready in ${secs(t0)}`);
 
   // ---- the passes ----
@@ -447,7 +515,7 @@ async function main() {
   const rects = []; for (let n = 0; n < NC; n++) rects.push(AX[n], AY[n], nu[n], nv[n]);
   const out = inLevels ? path.join(dir, '..', 'lightmaps', name + '.js') : path.join(dir, name + '.lightmap.js');
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, `// Baked by bake.js from ${rel(file)}${QUICK ? ' (a quick preview)' : ''}. Do not edit: re-run the baker.\n(window.LIGHTMAPS = window.LIGHTMAPS || {})[${JSON.stringify(name)}] = { size: ${SIZE}, lm: ${LM}, boxes: ${NB}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
+  fs.writeFileSync(out, `// Baked by bake.js from ${rel(file)}${QUICK ? ' (a quick preview)' : ''}. Do not edit: re-run the baker.\n(window.LIGHTMAPS = window.LIGHTMAPS || {})[${JSON.stringify(name)}] = { size: ${SIZE}, lm: ${LM}, boxes: ${NB}${NP ? `, planes: ${NP}` : ''}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
   fs.writeFileSync(out.replace(/\.js$/, '.png'), png);
   console.log(`wrote ${rel(out)} (${Math.round(png.length / 1024)} KB of PNG), ${secs(t0)} in all`);
 }

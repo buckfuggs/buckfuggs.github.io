@@ -240,6 +240,9 @@ gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, TEX[10]); gl.active
 
 // ---- the lightmap: a picture of the light on every surface, made by bake.js. Without one the room is lit flat. ----
 const LMAP = (() => { const m = (window.LIGHTMAPS || {})[LEVELNAME]; return m && m.boxes === L.boxes.length ? m : null; })();
+// the slopes' planes have charts of their own after the boxes' faces (bake.js): only if the lightmap was baked with these same planes
+const PLOK = !!LMAP && (LMAP.planes || 0) === L.boxes.reduce((n, b) => n + (b.bi >= 0 && b.planes ? b.planes.length : 0), 0);
+const domAxis = n => Math.abs(n[0]) >= Math.abs(n[1]) && Math.abs(n[0]) >= Math.abs(n[2]) ? 0 : Math.abs(n[1]) >= Math.abs(n[2]) ? 1 : 2;
 if (!LMAP) console.warn('No lightmap that fits this level: run  node bake.js ' + LEVELNAME);
 let lmPix = null;
 const lmTex = gl.createTexture();
@@ -273,15 +276,29 @@ function faceLight(s, f, x, y, z, out) {
   out[0] = lmPix[q] / 127.5; out[1] = lmPix[q + 1] / 127.5; out[2] = lmPix[q + 2] / 127.5;
   return out;
 }
+// The baked light at a point on slope plane j (0, 1 ...) of a baked box s: its chart runs along the axes other than the one the plane faces most
+function planeLight(s, j, x, y, z, out) {
+  const r = LMAP.rects, o = (LMAP.boxes * 6 + s.pj + j) * 4, a = domAxis(s.planes[j]), ua = (a + 1) % 3, va = (a + 2) % 3;
+  const c = [x, y, z], lo = [s.x0, s.y0, s.z0], hi = [s.x1, s.y1, s.z1];
+  const iu = Math.round(clamp((c[ua] - lo[ua]) / (hi[ua] - lo[ua]), 0, 1) * (r[o + 2] - 1)), iv = Math.round(clamp((c[va] - lo[va]) / (hi[va] - lo[va]), 0, 1) * (r[o + 3] - 1)), q = ((r[o + 1] + iv) * LMAP.size + r[o] + iu) * 4;
+  out[0] = lmPix[q] / 127.5; out[1] = lmPix[q + 1] / 127.5; out[2] = lmPix[q + 2] / 127.5;
+  return out;
+}
 // the light falling on the surface under a point, for things that move (the way the old engines lit their models)
 function lightAt(x, y, z) {
   if (!lmPix || BRIGHT) return LIT0;
   const q = nearQ(x, y - 300, z, x, y + 1, z);
   let best = null, top = -1e9;
-  for (let i = 0; i < q.length; i++) { const b = q[i]; if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && b.y1 <= y + 1 && b.y1 > top) { top = b.y1; best = b; } }
+  for (let i = 0; i < q.length; i++) { const b = q[i], t = b.planes ? topAt(b, x, z) : b.y1; if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && t <= y + 1 && t > top) { top = t; best = b; } }
   const s = best && (best.src || best);
   if (!s || s.bi < 0) return LIT0;
-  const o = faceLight(s, 2, x, s.y1, z, [0, 0, 0]);
+  let o = null;
+  if (s.planes && top < s.y1 - 1e-6) {          // on a slope: the plane that is its top there
+    const P = s.planes; let j = -1;
+    for (let k = 0; k < P.length; k++) if (P[k][1] > 0.05 && Math.abs((P[k][3] - P[k][0] * x - P[k][2] * z) / P[k][1] - top) < 1e-4) j = k;
+    if (j >= 0 && PLOK) o = planeLight(s, j, x, top, z, [0, 0, 0]);
+  }
+  if (!o) o = faceLight(s, 2, x, s.y1, z, [0, 0, 0]);
   o[0] = Math.max(0.12, o[0]); o[1] = Math.max(0.12, o[1]); o[2] = Math.max(0.12, o[2]);
   return o;
 }
@@ -390,12 +407,13 @@ function bevOf(s) {                    // 0 square, e > 0 every edge cut by e, e
   if (!SQUARE) SQUARE = new Set(L.square || []);
   const dx = s.x1 - s.x0, dy = s.y1 - s.y0, dz = s.z1 - s.z0, m = Math.min(dx, dy, dz), w = Math.max(dx, dz), nw = Math.min(dx, dz);
   let v = 0;
-  if (s.bi < 0 || s.pat === 4 || s.pat === 5 || SQUARE.has(s.color) || m < 2 || Math.max(dx, dy, dz) < 6) v = 0;
+  if (s.bi < 0 || s.planes || s.pat === 4 || s.pat === 5 || SQUARE.has(s.color) || m < 2 || Math.max(dx, dy, dz) < 6) v = 0;
   else if (w <= 12 && nw >= 0.6 * w && dy >= 2.5 * w) v = -0.293 * nw;
   else { const e = Math.min(0.9, 0.12 * m); v = e >= 0.25 ? e : 0; }
   return (s.bev = v);
 }
-// a plane is [nx, ny, nz, d, kind]: inside where n.p <= d; kind 0..5 the box's face (0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z), 6 a bevel
+// a plane is [nx, ny, nz, d, kind]: inside where n.p <= d; kind 0..5 the box's face (0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z), 6 a bevel,
+// 7 + j the box's slope plane j (box.planes, js/core.js: a slope is drawn by the same code, with no bevel)
 function boxPlanes(b, out) { out.push([1, 0, 0, b.x1, 0], [-1, 0, 0, -b.x0, 1], [0, 1, 0, b.y1, 2], [0, -1, 0, -b.y0, 3], [0, 0, -1, -b.z0, 4], [0, 0, 1, b.z1, 5]); }
 const EDGES_ALL = [[0, 2], [0, 3], [1, 2], [1, 3], [0, 4], [0, 5], [1, 4], [1, 5], [2, 4], [2, 5], [3, 4], [3, 5]], EDGES_UP = [[0, 4], [0, 5], [1, 4], [1, 5]];
 function bevelPlanes(s, e, upright, out) {
@@ -429,23 +447,28 @@ function brushPolys(b, planes) {
   }
   return polys;
 }
-// a bevelled box's vertices, kept (BLK) until it or its src moves or the lightmap arrives (LGEN)
+// a bevelled box's or a slope's vertices, kept (BLK) until it or its src moves or the lightmap arrives (LGEN)
 const BLK = new WeakMap();
 function brushBlock(b, s, e) {
   const key = b.x0 + ',' + b.y0 + ',' + b.z0 + ',' + b.x1 + ',' + b.y1 + ',' + b.z1 + ',' + (s === b ? '' : s.x0 + ',' + s.y0 + ',' + s.z0 + ',' + s.x1 + ',' + s.y1 + ',' + s.z1) + ',' + e + ',' + LGEN;
   const kept = BLK.get(b); if (kept && kept.key === key) return kept.a;
-  const planes = []; boxPlanes(b, planes); bevelPlanes(s, Math.abs(e), e < 0, planes);
+  const planes = []; boxPlanes(b, planes); if (e) bevelPlanes(s, Math.abs(e), e < 0, planes);
+  if (s.planes) s.planes.forEach((q, j) => planes.push([q[0], q[1], q[2], q[3], 7 + j]));
   const baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, trim = s.trim && s.trimY === s.y0 ? s.trim : trimOf(s), col = b.color;
   const slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1], sd = [s.x1, -s.x0, s.y1, -s.y0, -s.z0, s.z1], out = [];
   let unbaked = null;
   for (const { pl, pts } of brushPolys(b, planes)) {
     const f = pl[4], anx = Math.abs(pl[0]), any = Math.abs(pl[1]), anz = Math.abs(pl[2]), ax = anx >= any && anx >= anz ? 0 : any >= anz ? 1 : 2;
-    const own = f < 6 && Math.abs(pl[3] - sd[f]) < 1e-4, r = baked && own ? LMAP.rects : null, o = (s.bi * 6 + f) * 4;
-    const lmFlag = r || !LMAP || BRIGHT ? 0 : 10, k = f === 6 ? 1.04 : own ? 1 : 1.12, i = f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
+    const slope = f >= 7, own = slope || f < 6 && Math.abs(pl[3] - sd[f]) < 1e-4, r = baked && own && (!slope || PLOK) ? LMAP.rects : null;
+    const o = slope ? (LMAP ? (LMAP.boxes * 6 + s.pj + f - 7) * 4 : 0) : (s.bi * 6 + f) * 4;
+    const lmFlag = r || !LMAP || BRIGHT ? 0 : 10, k = f === 6 ? 1.04 : own ? 1 : 1.12, i = slope ? ax : f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
     for (let t = 1; t + 1 < pts.length; t++) for (const w of [pts[0], pts[t], pts[t + 1]]) {
       const x = w[0], y = w[1], z = w[2];
       out.push(x, y, z, pl[0], pl[1], pl[2], Math.min(1, col[0] * k), Math.min(1, col[1] * k), Math.min(1, col[2] * k), lmFlag, (ax === 0 ? z : x) / rep, (ax === 1 ? z : y) / rep);
-      if (r) {
+      if (r && slope) {                 // a slope's chart runs from the low side on both its axes (bake.js)
+        const fu = (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = (w[va] - slo[va]) / (shi[va] - slo[va]);
+        out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size, 0);
+      } else if (r) {
         const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
         out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size, trim[f] ? trim[f] + y : 0);
       } else if (lmFlag === 10) {
@@ -463,7 +486,7 @@ function buildWorld() {
   let need = 0;
   for (let j = 0; j < boxes.length; j++) {
     const b = boxes[j], s = b.src || b, e = bOf(s);
-    if (e) { blocks[j] = blk(b, s, e); need += blocks[j].length; } else need += 36 * STRIDE;
+    if (e || s.planes) { blocks[j] = blk(b, s, e); need += blocks[j].length; } else need += 36 * STRIDE;
   }
   if (!world.a || world.a.length < need) world.a = new Float32Array(Math.ceil(need * 1.2));
   const a = world.a; let n = 0; batches.length = 0;

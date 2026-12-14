@@ -22,7 +22,7 @@
 // Heights:  -68 dirt | -68..-13 crawl space (girders on block piers, pipes, the duct trunk under the hall) |
 //   -13..-3 floor joists (every 40 along x) | -3..-1 subfloor | -1..0 carpet, tiles or planks | 0 floor | 204 door tops |
 //   240 ceiling | 240..242 ceiling drywall | 242..252 ceiling joists, pink insulation between them to 250 |
-//   254 the attic's deck of boards (x 80-880, z 232-392) | 268 the roof at the eaves, stepping up 13 every 40 to 372 at the ridge.
+//   254 the attic's deck of boards (x 80-880, z 232-392) | 268 the roof's underside at the eaves, sloping up 13 every 40 to 375.9 at the ridge (z 320).
 // Walls: a 10 cm cavity between two 2 cm skins of drywall; studs 4 wide every 40 (on whole multiples of 40), a plate at
 //   the bottom (top at y 1) and at the top (236-240). The outer walls have one skin, then the cavity (some bays full of
 //   insulation), then an outer layer that cannot be cut. Neither can the roof, the dirt, brick, tiles, metal or glass.
@@ -66,6 +66,11 @@
   const CUT = { wallBed: 1, wallBath: 1, wallUtil: 1, wallHall: 1, wallLiv: 1, wallShop: 1, wallCloset: 1, ceil: 1, carpet: 1, vinyl: 1, pink: 1,
     stud: 2, plate: 2, joist: 2, beam: 2, subfloor: 2, boards: 2, planks: 2, planksShop: 2, door: 2, trim: 2, sill: 2, mantel: 2, ladder: 2, pole: 2 };
   const boxes = [];
+  // the roof's slopes: its underside rises 13 every 40 from 268 at the eaves (z -12 and 652) to 375.9 at the ridge, z 320
+  const ROOF_UNDER = z => 268 + 0.325 * (z <= 320 ? z + 12 : 652 - z);
+  const ROOF_N = [MeshKit.slope(2, -12, 268, 320, 375.9, false), MeshKit.slope(2, 652, 268, 320, 375.9, false)];      // the solid is over these (its underside)
+  const ROOF_TOP = [MeshKit.slope(2, -12, 294, 320, 401.9, true), MeshKit.slope(2, 652, 294, 320, 401.9, true)];      // and under these (its top)
+  const UNDER = b => { b.planes = ROOF_N.map(q => [-q[0], -q[1], -q[2], -q[3]]); return b; };                  // a thing cut off where the roof's underside is
   const put = (x0, y0, z0, x1, y1, z1, mat, color, pat) => { const b = { x0, y0, z0, x1, y1, z1, mat, color: C[color] || color, pat: pat || AUTO[color] || 0, cut: CUT[color] || 0 }; boxes.push(b); return b; };
   // the way the part files add a box: corner, size, material, color (a name in C), pattern
   const B = (x, y, z, w, h, d, mat, color, pat) => put(x, y, z, x + w, y + h, z + d, mat, color, pat);
@@ -83,7 +88,7 @@
   room('living', 'Living room', [0, 0, 307, 473, 240, 640], 'planks', 'The west wall is bare from z 310 to 480 for the piano. Fireplace, front door and a window on the front wall; the lamp that is on stands right of the fireplace, at x 311-327, z 562-578.');
   room('workshop', 'Workshop', [487, 0, 307, 960, 240, 640], 'planks', 'Dark.');
   room('attic', 'Attic', [-12, 242, -12, 972, 372, 652], 'ceiling joists every 40 (tops at 252) with insulation between them (top at 250); a deck of boards at 254 over x 80-880, z 232-392',
-    'Dark but for the moon through the slatted vent in the east gable. The roof is 268 at the eaves (z -12 and 652) and steps up 13 every 40 to 372 over z 308-332. Posts at x 160, 480 and 800 on the ridge line, each with a tie beam at 321-329 from z 188 to 452. The chimney comes up at x 202-278, z 624-652, the plumbing chase at x 631-649, z 122-158.');
+    'Dark but for the moon through the slatted vent in the east gable. The underside of the roof is 268 at the eaves (z -12 and 652) and slopes up 13 every 40 to 375.9 at the ridge (z 320): ROOF_UNDER(z). Posts at x 160, 480 and 800 on the ridge line, each with a tie beam at 321-329 from z 188 to 452. The chimney comes up at x 202-278, z 624-652, the plumbing chase at x 631-649, z 122-158.');
   room('crawl', 'Crawl space', [-12, -68, -12, 972, -13, 652], 'dirt (cannot be cut)',
     'Dark. Joists overhead every 40, girders along x at z 96-104 and 438-446 on block piers 16 square every 160 from x 72, the duct trunk under the hall (x 110-770, z 238-262, y -27..-13), drain pipes under the bathroom, the foot of the chimney at x 202-278, z 624-652.');
 
@@ -167,11 +172,17 @@
 
   // ================= the ground, the outer layer, the roof: none of it can be cut =================
   put(-18, -80, -18, 978, -68, 658, 'S', 'dirt');
-  for (const [x0, z0, x1, z1, top] of [[-18, -18, -12, 658, 398], [972, -18, 978, 658, 398], [-12, -18, 972, -12, 268], [-12, 652, 972, 658, 268]]) {
-    put(x0, -68, z0, x1, -3, z1, 'W', 'block'); put(x0, -3, z0, x1, top, z1, 'W', 'sheath');      // foundation, then sheathing boards (the gables go up to the ridge)
+  // the roof: two slopes (js/core.js: a box with planes), 26 thick, from the eaves (268 under, at z -12 and 652) up to the ridge at z 320,
+  // in strips 40 wide like the boards it is made of; the gables are cut to the same slopes
+  for (const [x0, z0, x1, z1, top] of [[-18, -18, -12, 658, 402], [972, -18, 978, 658, 402], [-12, -18, 972, -12, 268], [-12, 652, 972, 658, 268]]) {
+    put(x0, -68, z0, x1, -3, z1, 'W', 'block'); const g = put(x0, -3, z0, x1, top, z1, 'W', 'sheath');      // foundation, then sheathing boards (the gables go up to the ridge)
+    if (top > 268) g.planes = ROOF_TOP;
   }
-  for (let i = 0; i < 8; i++) { const u = 268 + 13 * i; put(-12, u, -12 + 40 * i, 972, u + 26, 28 + 40 * i, 'W', 'roof'); put(-12, u, 612 - 40 * i, 972, u + 26, 652 - 40 * i, 'W', 'roof'); }
-  put(-12, 372, 308, 972, 398, 332, 'W', 'roof');
+  for (let i = 0; i < 9; i++) {
+    const a0 = -12 + 40 * i, a1 = Math.min(28 + 40 * i, 320), b1 = 652 - 40 * i, b0 = Math.max(612 - 40 * i, 320);
+    put(-12, ROOF_UNDER(a0), a0, 972, ROOF_UNDER(a1) + 26, a1, 'W', 'roof').planes = [ROOF_N[0], ROOF_TOP[0]];
+    put(-12, ROOF_UNDER(b1), b0, 972, ROOF_UNDER(b0) + 26, b1, 'W', 'roof').planes = [ROOF_N[1], ROOF_TOP[1]];
+  }
 
   // ================= floors =================
   const HATCH = [365, 391, 18, 48], STACK = [631, 644, 122, 158], HEARTH = [196, 284, 604, 624], BASE = [202, 278, 624, 652];
@@ -222,7 +233,7 @@
   put(282, -13, 238, 318, -3, 240, 'W', 'joist'); put(282, -13, 260, 318, -3, 262, 'W', 'joist');                                                    // the hall's register sits on the trunk
 
   // ---- drain pipes ----
-  put(636, -40, -12, 642, -34, 181, 'S', 'pipe'); put(636, -34, 150, 642, 320, 156, 'S', 'pipe');       // the main drain, and the stack up through the chase to the roof
+  put(636, -40, -12, 642, -34, 181, 'S', 'pipe'); UNDER(put(636, -34, 150, 642, ROOF_UNDER(156), 156, 'S', 'pipe'));       // the main drain, and the stack up through the chase to the roof
   put(607, -40, 33, 611, 2, 37, 'S', 'pipe'); put(611, -40, 33, 636, -36, 37, 'S', 'pipe');             // from the tub
   put(613, -40, 177, 617, 2, 181, 'S', 'pipe'); put(617, -40, 177, 636, -36, 181, 'S', 'pipe');         // from the sink
 
@@ -237,7 +248,7 @@
     for (const g of span(r[0], r[1], GAPS[k] ? [GAPS[k]] : [])) put(40 * k + 2, 242, g[0], 40 * k + 38, 250, g[1], 'S', 'pink');
   put(602, 242, -12, 678, 250, 122, 'S', 'pink'); put(602, 242, 122, 631, 250, 158, 'S', 'pink'); put(649, 242, 122, 678, 250, 158, 'S', 'pink'); put(602, 242, 158, 678, 250, 209, 'S', 'pink');   // round the chase
   slab(80, 880, 232, 392, 252, 254, [[362, 398, 240, 284], [362, 398, 320, 352]], 'W', 'boards');      // the hatch; two boards are missing south of it
-  for (const x of [160, 480, 800]) { put(x - 2, 254, 318, x + 2, 372, 322, 'W', 'stud'); put(x - 2, 321, 188, x + 2, 329, 318, 'W', 'joist'); put(x - 2, 321, 322, x + 2, 329, 452, 'W', 'joist'); }     // posts and tie beams
+  for (const x of [160, 480, 800]) { UNDER(put(x - 2, 254, 318, x + 2, ROOF_UNDER(320), 322, 'W', 'stud')); put(x - 2, 321, 188, x + 2, 329, 318, 'W', 'joist'); put(x - 2, 321, 322, x + 2, 329, 452, 'W', 'joist'); }     // posts and tie beams
   // the slatted vent in the east gable: the moon comes in between the slats
   FE.box(296, 344, 296, 336, 0, 0.5, 'S', 'night', T.glow);
   for (let y = 298; y < 334; y += 6.5) FE.box(296, 344, y, y + 1.5, 0.7, 2.2, 'W', 'trim');
@@ -372,7 +383,9 @@
     spawn: { x: 576, y: 0, z: 252, yaw: -Math.PI / 2 },
     killY: -90,
     // every space a player or a bug can be in, hidden ones too: all that is inside the outer layer, the roof and the dirt
-    rooms: [[-12, -68, -12, 972, 268, 652]].concat([1, 2, 3, 4, 5, 6, 7].map(i => [-12, 268, -12 + 40 * i, 972, 268 + 13 * i, 652 - 40 * i]), [[-12, 268, 308, 972, 372, 332]]),
+    rooms: [[-12, -68, -12, 972, 268, 652]].concat([0, 1, 2, 3, 4, 5, 6, 7].map(i => [-12, 268, -12 + 40 * i, 972, ROOF_UNDER(28 + 40 * i), 652 - 40 * i]), [[-12, 268, 308, 972, 376, 332]]),
+    // the roof's underside: its height over z, and the planes that keep a thing under it (both: one for each slope)
+    roofUnder: ROOF_UNDER, underRoof: UNDER({}).planes,
     // patterns 11 and up. paint(u, v, x, y) is called by the renderer only: its noise (h2, vnoise, fbm, fr) and painter's kit (PK) are in
     // scope there. Painted for what each surface is, about 2 to 4 pixels a cm; the renderer cuts each to its own 256 colours.
     textures: [

@@ -76,8 +76,14 @@ function updPlayer(dt) {
       if (f2 && !f2.bx && !f2.bz) { moveEnt(p, 0, -up - 0.1, 0); f = f2; if (!p.onGround && p.vy < 0) p.vy = 0; } else { p.x = bx; p.y = oy; p.z = bz; }
     }
     if (f.bx) p.vx = 0; if (f.bz) p.vz = 0;
-    const fy = moveEnt(p, 0, p.vy * dt, 0);
+    const wasGround = p.onGround;
+    let fy = moveEnt(p, 0, p.vy * dt, 0);
     p.onGround = !!(fy.by && fy.sy < 0);
+    // walking down a slope: keep the feet on it (or every step down it would be a little fall)
+    if (!p.onGround && wasGround && p.vy <= 0 && !p.hook && !(p.launchT > 0)) {
+      const y0 = p.y, g = moveEnt(p, 0, -2.5, 0);
+      if (g.by && g.sy < 0 && g.by.planes) { fy = g; p.onGround = true; } else p.y = y0;
+    }
     if (p.onGround || p.cling) p.leap = false;
     if (fy.by) p.vy = 0;
     if (p.onGround) {

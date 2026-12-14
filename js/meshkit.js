@@ -84,6 +84,10 @@
 //   tris(m)   bounds(m) -> { min: [x,y,z], max: [x,y,z] }
 //   check(m) -> { tris, volume (positive when the triangles face outwards), inward (corners whose normal looks
 //                 the wrong way), bad (numbers that are not numbers) }
+// FOR LEVELS
+//   slope(a, u0, y0, u1, y1, below) -> [nx, ny, nz, d]: a plane for a box's planes (a slope, js/core.js). Seen from the side,
+//                 along axis a (0 x, 2 z) the height goes from y0 at u0 to y1 at u1; below: true keeps what is under that
+//                 line (a ramp's top), false what is over it (a roof's underside)
 (function () {
   'use strict';
   const sin = Math.sin, cos = Math.cos, PI = Math.PI, TAU = PI * 2, hyp = Math.hypot, abs = Math.abs, max = Math.max, min = Math.min, sign = Math.sign, F32 = Float32Array;
@@ -443,6 +447,12 @@
       for (let k = 0; k < 3; k++) if (f[0] * m[i + k * 8 + 3] + f[1] * m[i + k * 8 + 4] + f[2] * m[i + k * 8 + 5] < -1e-9) inward++;
     }
     return { tris: m.length / 24, volume, inward, bad };
+  };
+
+  MK.slope = (a, u0, y0, u1, y1, below) => {
+    const k = (y1 - y0) / (u1 - u0), l = Math.hypot(1, k), sg = below ? 1 : -1, n = [0, sg / l, 0];
+    n[a] = -k * sg / l;
+    return [n[0], n[1], n[2], sg * (y0 - k * u0) / l];
   };
 
   window.MeshKit = MK;

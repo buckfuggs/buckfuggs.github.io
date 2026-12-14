@@ -137,10 +137,10 @@
   L.food.push({ x: 157, y: D, z: 256, zone: 'Attic', what: 'birdseed', kinds: ['moth', 'larva', 'ant'] });
 
   // ---- old wiring run along the ridge, a bare bulb on it; down the east post through a junction box, along the boards and off their end ----
-  box(122, 371.2, 315, 796, 372, 316, 'D', 'atticCable');
-  box(557, 366, 315, 563, 372, 321, 'S', 'atticPorcelain'); box(558.5, 361, 316.5, 561.5, 366, 319.5, 'S', 'atticBulbDead');
+  box(122, 373.4, 315, 796, 374.2, 316, 'D', 'atticCable');
+  box(557, 366, 315, 563, 375, 321, 'S', 'atticPorcelain'); box(558.5, 361, 316.5, 561.5, 366, 319.5, 'S', 'atticBulbDead');
   box(559.9, 318, 317.9, 560.2, 361, 318.2, 'D', 'atticString');
-  box(796, 340, 315, 797, 371.2, 316, 'D', 'atticCable');
+  box(796, 340, 315, 797, 373.4, 316, 'D', 'atticCable');
   box(791, 330, 312, 798, 340, 320, 'S', 'atticJBox'); box(790.6, 330.6, 312.6, 791, 339.4, 319.4, 'D', 'atticJBoxCover');
   box(796, D + 0.9, 315, 797, 330, 316, 'D', 'atticCable');
   box(796, D, 315, 880, D + 0.9, 316, 'S', 'atticCable'); box(880, 252, 315, 881, D + 0.9, 316, 'D', 'atticCable');

@@ -77,6 +77,9 @@ const Pad = {};                  // js/pad.js: a game controller. Pad.inUse: pla
 //   cut  what the cutter makes of it: 0 or missing nothing, 1 soft (drywall, cardboard), 2 hard and slow (wood)
 //   bi   its number in the level as baked: the lightmap is looked up by it (-1: never baked)
 //   src  on a piece left over after a cut: the whole baked box it came from
+//   planes  a slope (a ramp, a leaning board, the roof): [[nx, ny, nz, d], ...], each n a unit vector pointing out of the solid. The
+//        solid is only the part of the box where n.p <= d for every one. Never on a box that can be cut. slopePlane() makes one.
+//   pj   (set here) on a box with planes: its first plane's number among all the planes of the level as baked (the lightmap's charts)
 // To change the world while the game runs use addBox / removeBox, then R.rebuildWorld() and fire('world', [..]).
 const solids = [], GC = 32, grid = new Map();
 const gkey = (ix, iy, iz) => (ix + 512) + (iy + 512) * 1024 + (iz + 512) * 1048576;
@@ -96,7 +99,7 @@ function removeBox(b) {
   i = solids.indexOf(b);
   if (i >= 0) { solids.splice(i, 1); gridCells(b, k => { const a = grid.get(k), j = a ? a.indexOf(b) : -1; if (j >= 0) a.splice(j, 1); }); }
 }
-L.boxes.forEach((b, i) => { b.bi = i; addBox(b, true); });
+{ let pj = 0; L.boxes.forEach((b, i) => { b.bi = i; if (b.planes) { b.pj = pj; pj += b.planes.length; } addBox(b, true); }); }
 
 // boxes that may touch this space. nearQ hands back one shared list: finish with it before asking again. near() gives a copy.
 let qstamp = 0;
@@ -112,25 +115,73 @@ function nearQ(x0, y0, z0, x1, y1, z1) {
 }
 const near = (x0, y0, z0, x1, y1, z1) => nearQ(x0, y0, z0, x1, y1, z1).slice();
 
+// ---- slopes: a box with planes ----
+// a plane for a slope: MeshKit.slope (js/meshkit.js says how), which the level files use too
+const slopePlane = (a, u0, y0, u1, y1, below) => MeshKit.slope(a, u0, y0, u1, y1, below);
+// the least n.p over a space
+const minDot = (n, x0, y0, z0, x1, y1, z1) => (n[0] > 0 ? n[0] * x0 : n[0] * x1) + (n[1] > 0 ? n[1] * y0 : n[1] * y1) + (n[2] > 0 ? n[2] * z0 : n[2] * z1);
+// does a space whose box overlaps b's box reach into b's solid (its planes)?
+function spaceIn(b, x0, y0, z0, x1, y1, z1) {
+  const P = b.planes; if (!P) return true;
+  for (let i = 0; i < P.length; i++) if (minDot(P[i], x0, y0, z0, x1, y1, z1) >= P[i][3] - 1e-6) return false;
+  return true;
+}
+function inPlanes(b, x, y, z) { const P = b.planes; if (P) for (let i = 0; i < P.length; i++) { const n = P[i]; if (n[0] * x + n[1] * y + n[2] * z >= n[3]) return false; } return true; }
+// the height of b's top over (x, z): its box's top, or lower where a plane slopes across it
+function topAt(b, x, z) {
+  let y = b.y1; const P = b.planes;
+  if (P) for (let i = 0; i < P.length; i++) { const n = P[i]; if (n[1] > 0.05) y = Math.min(y, (n[3] - n[0] * x - n[2] * z) / n[1]); }
+  return y;
+}
+// where a ray (o, unit d) first meets b's solid, if before max: 0 if it starts inside, else Infinity
+function rayBox(b, ox, oy, oz, dx, dy, dz, max) {
+  let t0 = 0, t1 = max;
+  const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], o = [ox, oy, oz], d = [dx, dy, dz];
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return Infinity; continue; }
+    let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; }
+    if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return Infinity;
+  }
+  const P = b.planes;
+  if (P) for (let i = 0; i < P.length; i++) {
+    const n = P[i], dn = n[0] * dx + n[1] * dy + n[2] * dz, on = n[3] - (n[0] * ox + n[1] * oy + n[2] * oz);
+    if (Math.abs(dn) < 1e-9) { if (on < 0) return Infinity; continue; }
+    const t = on / dn; if (dn < 0) { if (t > t0) t0 = t; } else if (t < t1) t1 = t;
+    if (t0 > t1) return Infinity;
+  }
+  return t0;
+}
+// how far back e has to go along axis a (it was moving that way, sg +1 or -1) to be clear of b
+function pushOut(e, b, a, sg) {
+  let s = a === 0 ? (sg > 0 ? e.x + e.r - b.x0 : b.x1 - e.x + e.r) : a === 1 ? (sg > 0 ? e.y + e.h - b.y0 : b.y1 - e.y) : (sg > 0 ? e.z + e.r - b.z0 : b.z1 - e.z + e.r);
+  const P = b.planes;
+  for (let i = 0; i < P.length; i++) {
+    const n = P[i], k = -sg * n[a];
+    if (k > 1e-6) { const t = (n[3] - minDot(n, e.x - e.r, e.y, e.z - e.r, e.x + e.r, e.y + e.h, e.z + e.r)) / k; if (t < s) s = Math.max(0, t); }
+  }
+  return s;
+}
 function overlap(e, b, ox = 0, oz = 0) {
-  return e.x + ox - e.r < b.x1 && e.x + ox + e.r > b.x0 && e.y < b.y1 && e.y + e.h > b.y0 && e.z + oz - e.r < b.z1 && e.z + oz + e.r > b.z0;
+  return e.x + ox - e.r < b.x1 && e.x + ox + e.r > b.x0 && e.y < b.y1 && e.y + e.h > b.y0 && e.z + oz - e.r < b.z1 && e.z + oz + e.r > b.z0 &&
+    (!b.planes || spaceIn(b, e.x + ox - e.r, e.y, e.z + oz - e.r, e.x + ox + e.r, e.y + e.h, e.z + oz + e.r));
 }
 const bySeq = (a, b) => a.seq - b.seq;
 function touching(e) { const q = nearQ(e.x - e.r, e.y, e.z - e.r, e.x + e.r, e.y + e.h, e.z + e.r); if (q.length > 1) q.sort(bySeq); return q; }
 // move an entity (x,z centre, y bottom, half-width r, height h) one axis at a time, stopping at boxes
 function moveEnt(e, dx, dy, dz) {
   const f = { bx: null, sx: 0, bz: null, sz: 0, by: null, sy: 0 };
-  if (dx) { e.x += dx; for (const b of touching(e)) if (overlap(e, b)) { e.x = dx > 0 ? b.x0 - e.r : b.x1 + e.r; f.bx = b; f.sx = dx > 0 ? 1 : -1; } }
-  if (dz) { e.z += dz; for (const b of touching(e)) if (overlap(e, b)) { e.z = dz > 0 ? b.z0 - e.r : b.z1 + e.r; f.bz = b; f.sz = dz > 0 ? 1 : -1; } }
-  if (dy) { e.y += dy; for (const b of touching(e)) if (overlap(e, b)) { e.y = dy > 0 ? b.y0 - e.h : b.y1; f.by = b; f.sy = dy > 0 ? 1 : -1; } }
+  if (dx) { e.x += dx; for (const b of touching(e)) if (overlap(e, b)) { e.x = b.planes ? e.x - (dx > 0 ? 1 : -1) * pushOut(e, b, 0, dx > 0 ? 1 : -1) : dx > 0 ? b.x0 - e.r : b.x1 + e.r; f.bx = b; f.sx = dx > 0 ? 1 : -1; } }
+  if (dz) { e.z += dz; for (const b of touching(e)) if (overlap(e, b)) { e.z = b.planes ? e.z - (dz > 0 ? 1 : -1) * pushOut(e, b, 2, dz > 0 ? 1 : -1) : dz > 0 ? b.z0 - e.r : b.z1 + e.r; f.bz = b; f.sz = dz > 0 ? 1 : -1; } }
+  if (dy) { e.y += dy; for (const b of touching(e)) if (overlap(e, b)) { e.y = b.planes ? e.y - (dy > 0 ? 1 : -1) * pushOut(e, b, 1, dy > 0 ? 1 : -1) : dy > 0 ? b.y0 - e.h : b.y1; f.by = b; f.sy = dy > 0 ? 1 : -1; } }
   return f;
 }
 function pointSolid(x, y, z) {
   const q = nearQ(x, y, z, x, y, z);
-  for (let i = 0; i < q.length; i++) { const b = q[i]; if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1) return b; }
+  for (let i = 0; i < q.length; i++) { const b = q[i]; if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && z > b.z0 && z < b.z1 && (!b.planes || inPlanes(b, x, y, z))) return b; }
   return null;
 }
 // the first solid a ray meets within max: { t: distance, b: the box, ax: 0 x / 1 y / 2 z (-1 if it starts inside), s: which way that face points (+1 or -1) }
+// On a slope's plane: ax and s are the axis it faces most and which way, and n its normal (only there)
 function raycast(ox, oy, oz, dx, dy, dz, max) {
   let best = max, hit = null, hax = -1;
   const o = [ox, oy, oz], d = [dx, dy, dz];
@@ -151,11 +202,22 @@ function raycast(ox, oy, oz, dx, dy, dz, max) {
         if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) ok = false; }
         else { let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; } if (ta > t0) { t0 = ta; ax = a; } if (tb < t1) t1 = tb; if (t0 > t1) ok = false; }
       }
+      const P = b.planes;
+      if (ok && P) for (let j = 0; j < P.length && ok; j++) {
+        const n = P[j], dn = n[0] * dx + n[1] * dy + n[2] * dz, on = n[3] - (n[0] * ox + n[1] * oy + n[2] * oz);
+        if (Math.abs(dn) < 1e-9) { if (on < 0) ok = false; continue; }
+        const t = on / dn; if (dn < 0) { if (t > t0) { t0 = t; ax = 3 + j; } } else if (t < t1) t1 = t;
+        if (t0 > t1) ok = false;
+      }
       if (ok && (t0 < best || (t0 === best && hit && b.seq < hit.seq))) { best = t0; hit = b; hax = ax; }
     }
     const tn = Math.min(tmx, tmy, tmz);
     if (tn > best || tn > max) break;
     if (tmx <= tmy && tmx <= tmz) { ix += sx; tmx += tdx; } else if (tmy <= tmz) { iy += sy; tmy += tdy; } else { iz += sz; tmz += tdz; }
+  }
+  if (hit && hax >= 3) {
+    const n = hit.planes[hax - 3], a = Math.abs(n[0]) >= Math.abs(n[1]) && Math.abs(n[0]) >= Math.abs(n[2]) ? 0 : Math.abs(n[1]) >= Math.abs(n[2]) ? 1 : 2;
+    return { t: best, b: hit, ax: a, s: n[a] > 0 ? 1 : -1, n };
   }
   return hit ? { t: best, b: hit, ax: hax, s: hax < 0 ? 0 : d[hax] > 0 ? -1 : 1 } : null;
 }

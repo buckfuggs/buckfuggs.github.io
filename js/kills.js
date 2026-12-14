@@ -95,7 +95,7 @@
       if (q.rest) continue;
       q.vy -= GRAV * dt;
       const nx = q.x + q.vx * dt, ny = q.y + q.vy * dt, nz = q.z + q.vz * dt, b = pointSolid(nx, ny, nz);
-      if (b) { q.rest = true; if (ny < b.y1 && q.y >= b.y1 - 0.01) q.y = b.y1 + q.s * 0.3; q.lit = R.lightAt ? R.lightAt(q.x, q.y + 0.5, q.z) : null; }
+      if (b) { q.rest = true; const top = topAt(b, q.x, q.z); if (ny < top && q.y >= top - 0.01) q.y = top + q.s * 0.3; q.lit = R.lightAt ? R.lightAt(q.x, q.y + 0.5, q.z) : null; }
       else if (ny < KILLY) q.rest = true;
       else { q.x = nx; q.y = ny; q.z = nz; }
     }

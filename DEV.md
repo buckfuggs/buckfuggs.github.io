@@ -83,6 +83,15 @@ Everything solid is an axis-aligned box in `L.boxes` (`L` is the level in play):
 * `cut`: what the cutter makes of it. Missing or 0: cannot be cut. 1: soft, fast (drywall, cardboard, insulation).
   2: hard, slow (wood).
 * `launch: [vx,vy,vz]`: stepping on it throws you.
+* `planes: [[nx,ny,nz,d], ...]`: a slope (a ramp, a leaning board, the attic roof). Each `n` is a unit vector out of the solid;
+  the solid is only the part of the box where `n.p <= d` for every one, and it is that shape to everything: walking (`moveEnt`
+  pushes back off the plane, so the player's step-up climbs it and a snap keeps his feet on it going down), `pointSolid`,
+  `raycast`, the bugs' map (js/nav.js: its cells, and the exact measures), the baker (each plane gets its own chart of light, after
+  the faces') and the drawing. `MeshKit.slope(a, u0, y0, u1, y1, below)` makes one (js/meshkit.js says how). A slope cannot be
+  cut (no `cut`). Helpers: `topAt(b, x, z)` (its top's height there), `rayBox(b, ...)`, `spaceIn(b, ...)`, `inPlanes(b, x, y, z)`.
+  The house has its roof (two slopes from 268 at the eaves to 375.9 at the ridge: `L.roofUnder(z)`; `L.underRoof` are the planes
+  that keep a thing under it, as the hidden room's walls), a plank up the workshop's repair bench and a yardstick up the coffee
+  table. `tools/test-slopes.js` tests them.
 
 A level (`levels/<name>.js`, see `levels/kitchen.js`): `name`, `boxes`, `sky` (clear color), `spawn {x,y,z,yaw}`,
 `rooms` (boxes `[x0,y0,z0,x1,y1,z1]` covering every open space a player or bug can be in: the baker only lights
@@ -103,7 +112,7 @@ a level without any hands out everything at the start). After changing boxes or 
   list, use it before asking again; `near()` gives a copy), `overlap(e, b)`, `moveEnt(e, dx, dy, dz)` (move a box
   `{x,y,z,r,h}` and stop at solids; returns what it hit), `pointSolid(x,y,z)` (the box there, or null),
   `raycast(ox,oy,oz, dx,dy,dz, max)` → `{ t, b, ax, s }` or null (direction must be a unit vector; `ax` 0/1/2 is
-  the axis of the face hit, `s` the way that face points).
+  the axis of the face hit, `s` the way that face points; on a slope's plane the axis it faces most, and `n` its normal).
 * State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
   'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`.
 * Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)`; `hurt(d, fromX, fromZ)` (the player);
@@ -188,8 +197,7 @@ A bug is a plain object in `enemies`:
   size, at most 0.9) and draws upright posts eight-sided (`bevOf`, kept as `box.bev`). The shapes are cut the way the old map compilers
   made brushes (`boxPlanes`, `bevelPlanes`, `brushPolys`: planes `[nx, ny, nz, d, kind]`, each face a big square clipped by the others),
   their vertices kept (`BLK`, by box) until the box or its src moves; the bevel faces take light from the baked faces beside them. A cut piece is
-  its src's shape clipped to the piece. Real slopes (ramps, wedges, a sloping roof) are not built: they would touch collision, the baker,
-  the cutter and the bugs' map.
+  its src's shape clipped to the piece. A slope (`planes`, above) is drawn by the same code, with its planes added and no bevel.
 
 ## The sandbox parts
 

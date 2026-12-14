@@ -119,6 +119,9 @@
   box(256, 0, 384, 384, 0.6, 512, 'W', 'rug');
   for (const x of [288, 349]) for (const z of [434, 503]) box(x, 0.6, z, x + 3, 38, z + 3, 'W', 'walnut');
   box(286, 38, 432, 354, 42, 508, 'W', 'walnut'); box(291, 12, 434, 349, 14, 506, 'W', 'walnut');
+  // a yardstick leaning on the table's west edge, a way up (a slope: js/core.js); it cannot be cut
+  paint('yardstick', [0.86, 0.72, 0.38], T.wood);
+  box(205, 0, 466, 286, 42, 469.5, 'W', 'yardstick').planes = [MeshKit.slope(0, 205, 0, 286, 42, true), MeshKit.slope(0, 205, -0.676, 286, 41.324, false)];
   box(300, 42, 450, 305, 48, 455, 'S', 'trim'); box(318, 42, 470, 340, 42.6, 500, 'W', 'paper'); box(330, 42, 445, 334, 44, 462, 'S', [0.10, 0.10, 0.11]);
 
   // ================= the bookshelf east of the archway: five shelves of books =================

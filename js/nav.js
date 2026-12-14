@@ -64,6 +64,7 @@
     let best = max;
     for (let i = 0; i < q.length; i++) {
       const b = q[i]; let t;
+      if (b.planes) { t = rayBox(b, x, y, z, a === 0 ? (neg ? -1 : 1) : 0, a === 1 ? (neg ? -1 : 1) : 0, a === 2 ? (neg ? -1 : 1) : 0, best); if (t < best) best = t; continue; }      // a slope
       if (a === 0) { if (y < b.y0 || y >= b.y1 || z < b.z0 || z >= b.z1) continue; if (neg) { if (b.x0 > x) continue; t = x - b.x1; } else { if (b.x1 <= x) continue; t = b.x0 - x; } }
       else if (a === 1) { if (x < b.x0 || x >= b.x1 || z < b.z0 || z >= b.z1) continue; if (neg) { if (b.y0 > y) continue; t = y - b.y1; } else { if (b.y1 <= y) continue; t = b.y0 - y; } }
       else { if (x < b.x0 || x >= b.x1 || y < b.y0 || y >= b.y1) continue; if (neg) { if (b.z0 > z) continue; t = z - b.z1; } else { if (b.z1 <= z) continue; t = b.z0 - z; } }
@@ -102,7 +103,10 @@
       const hot = b.mat === 'H' ? HOT : 0;
       for (let z = RG[2]; z <= RG[5]; z++) for (let y = RG[1]; y <= RG[4]; y++) {
         const q = sy * y + sz * z;
-        if (!pass) C.fill(SOLID | hot, q + RG[0], q + RG[3] + 1);
+        if (!pass && b.planes) {       // a slope: the cells it reaches into near their middles (a cube 2.4 across: a board at a slant leaves no gaps)
+          const cy = oy + (y + 0.5) * CS, cz = oz + (z + 0.5) * CS;
+          for (let x = RG[0]; x <= RG[3]; x++) { const cx = ox + (x + 0.5) * CS; if (spaceIn(b, cx - 1.2, cy - 1.2, cz - 1.2, cx + 1.2, cy + 1.2, cz + 1.2)) C[q + x] = SOLID | hot; }
+        } else if (!pass) C.fill(SOLID | hot, q + RG[0], q + RG[3] + 1);
         else for (let c = q + RG[0]; c <= q + RG[3]; c++) C[c] = C[c] & SOLID ? C[c] | hot : SOLID | THIN | hot;
       }
     }
@@ -223,7 +227,7 @@
     for (const dx of SIDE) for (const dz of SIDE) {
       const x0 = x + dx - 7, x1 = x + dx + 7, z0 = z + dz - 7, z1 = z + dz + 7;
       let free = true;
-      for (let i = 0; i < q.length && free; i++) { const b = q[i]; free = !(b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0 && b.y0 < y + 9.5 && b.y1 > y + 2); }      // (a sill or a mat under 2 cm does not count)
+      for (let i = 0; i < q.length && free; i++) { const b = q[i]; free = !(b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0 && b.y0 < y + 9.5 && b.y1 > y + 2 && (!b.planes || spaceIn(b, x0, y + 2, z0, x1, y + 9.5, z1))); }      // (a sill or a mat under 2 cm does not count)
       if (free) return true;
     }
     return false;

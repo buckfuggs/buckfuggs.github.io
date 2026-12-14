@@ -329,6 +329,12 @@
       let b = null;
       for (let i = 0; i < q.length && !b; i++) if (overlap(e, q[i])) b = q[i];
       if (!b) return true;
+      if (b.planes) {                 // a slope: the shortest way out may be off its plane
+        let best = Infinity, ba = 0, bs = 1;
+        for (let a = 0; a < 3; a++) for (let sg = -1; sg <= 1; sg += 2) { const s = pushOut(e, b, a, sg); if (s < best) { best = s; ba = a; bs = sg; } }
+        const mv = -bs * (best + 0.01); if (ba === 0) e.x += mv; else if (ba === 1) e.y += mv; else e.z += mv;
+        continue;
+      }
       const x0 = e.x + e.r - b.x0, x1 = b.x1 - e.x + e.r, y0 = e.y + e.h - b.y0, y1 = b.y1 - e.y, z0 = e.z + e.r - b.z0, z1 = b.z1 - e.z + e.r, m = Math.min(x0, x1, y0, y1, z0, z1);
       if (m === x0) e.x -= x0 + 0.01; else if (m === x1) e.x += x1 + 0.01; else if (m === z0) e.z -= z0 + 0.01; else if (m === z1) e.z += z1 + 0.01; else if (m === y1) e.y += y1 + 0.01; else e.y -= y0 + 0.01;
     }
@@ -372,7 +378,7 @@
   // has the bug's body room with its feet there? (a little slimmer than it is, as it stands on the map; off the floor)
   function room(e, x, y, z) {
     const w = Math.max(0.3, Math.min(e.r - 1, e.r * 0.8, 8) - 0.1), q = nearQ(x - w, y + 0.5, z - w, x + w, y + e.h - 0.5, z + w);
-    for (let i = 0; i < q.length; i++) { const b = q[i]; if (x - w < b.x1 && x + w > b.x0 && y + 0.5 < b.y1 && y + e.h - 0.5 > b.y0 && z - w < b.z1 && z + w > b.z0) return false; }
+    for (let i = 0; i < q.length; i++) { const b = q[i]; if (x - w < b.x1 && x + w > b.x0 && y + 0.5 < b.y1 && y + e.h - 0.5 > b.y0 && z - w < b.z1 && z + w > b.z0 && (!b.planes || spaceIn(b, x - w, y + 0.5, z - w, x + w, y + e.h - 0.5, z + w))) return false; }
     return true;
   }
   // The last few cm are not walked spot by spot: straight at his feet, as long as both stand on the same floor with nothing

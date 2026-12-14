@@ -28,11 +28,12 @@
   const D = 254;                                                   // the deck's top
 
   // ================= the hidden room =================
-  // the roof's underside over it: 346 at z 228-268, 359 at 268-308, 372 at 308-332, 359 at 332-372, 346 at 372-412
+  // the roof's underside over it (L.roofUnder): 351.3 at z 246, 375.9 at the ridge (z 320), 357.7 at z 376. Its walls go right up to it.
+  const under = b => { b.y1 = Math.max(L.roofUnder(b.z0), L.roofUnder(b.z1), b.z0 < 320 && b.z1 > 320 ? L.roofUnder(320) : 0); b.planes = L.underRoof; return b; };
   box(-12, 252, 246, 80, D, 378, 'W', 'boards');                                       // its floor, west of the deck
-  box(-12, D, 246, 122, 346, 248, 'W', 'boards'); box(-12, D, 376, 122, 346, 378, 'W', 'boards');      // south and north walls
-  for (const [z0, z1, top] of [[248, 268, 346], [268, 298, 359], [342, 372, 359], [372, 376, 346]]) box(120, D, z0, 122, top, z1, 'W', 'boards');
-  for (const [z0, z1, top] of [[298, 308, 359], [308, 332, 372], [332, 342, 359]]) box(120, 334, z0, 122, top, z1, 'W', 'boards');      // over the doorway
+  under(box(-12, D, 246, 122, 346, 248, 'W', 'boards')); under(box(-12, D, 376, 122, 346, 378, 'W', 'boards'));      // south and north walls
+  for (const [z0, z1] of [[248, 268], [268, 298], [342, 372], [372, 376]]) under(box(120, D, z0, 122, 346, z1, 'W', 'boards'));
+  for (const [z0, z1] of [[298, 308], [308, 332], [332, 342]]) under(box(120, 334, z0, 122, 346, z1, 'W', 'boards'));      // over the doorway
   const panel = box(120.1, D + 0.2, 298.1, 121.9, 333.9, 341.9, 'W', 'boards');
   const pull = box(122, 290, 300.5, 122.3, 296, 302.5, 'D', 'atWood');                  // a finger hold cut in its edge
   L.moving('the wall panel', [panel, pull]);
@@ -57,7 +58,7 @@
   box(96, D, 252, 112, 266, 268, 'W', 'atMagazine');
   box(30, 300, 375.6, 62, 326, 376, 'D', 'atPicture'); box(28, 298, 375.7, 64, 300, 376, 'D', 'atFrame'); box(28, 326, 375.7, 64, 328, 376, 'D', 'atFrame');
   L.lights.push({ name: 'den', type: 'point', x: 88, y: 331, z: 330, color: [1, 0.78, 0.48], power: 700, r: 1 });
-  const room = [-12, D - 1, 248, 120, 372, 376];
+  const room = [-12, D - 1, 248, 120, 376, 376];
   L.secrets.push({ name: 'The hidden room', box: room, loot: [{ kind: 'health', x: 46, y: 299, z: 292 }, { kind: 'ammo', x: 82, y: 312, z: 324 }, { kind: 'poison', x: 40, y: 291, z: 358 }] });
   Z('The hidden room', room);
 
@@ -95,7 +96,7 @@
   // picture frames stood against the east post
   box(784, D, 322, 816, 294, 324, 'W', 'atFrame'); box(788, 258, 324, 812, 290, 324.3, 'D', 'atPicture');
   // an old wasp nest under the ridge, a rolled rug across the joists by the eaves, cobwebs
-  box(632, 344, 312, 648, 372, 328, 'W', 'atPaperNest'); box(635, 336, 315, 645, 344, 325, 'W', 'atPaperNest');
+  box(632, 344, 312, 648, 376, 328, 'W', 'atPaperNest'); box(635, 336, 315, 645, 344, 325, 'W', 'atPaperNest');
   box(300, 252, 200, 500, 266, 214, 'W', 'atRolled');
   box(482, 300, 320, 498, 321, 320.2, 'D', 'atWeb'); box(162, 296, 320, 176, 321, 320.2, 'D', 'atWeb'); box(802, 304, 320, 814, 321, 320.2, 'D', 'atWeb');
 

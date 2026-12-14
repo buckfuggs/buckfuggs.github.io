@@ -35,7 +35,7 @@ function update(dt) {
       c.corpse += dt;
       if (c.pinned) continue;
       if (c.fling) slide(c, dt);
-      if (!pointSolid(c.x, c.y - 0.3, c.z)) { c.vy -= GRAV * dt; const ny = c.y + c.vy * dt, b = pointSolid(c.x, ny, c.z); if (b) { c.y = b.y1; c.vy = 0; } else c.y = ny; if (c.y < KILLY) c.corpse = 1e9; }
+      if (!pointSolid(c.x, c.y - 0.3, c.z)) { c.vy -= GRAV * dt; const ny = c.y + c.vy * dt, b = pointSolid(c.x, ny, c.z); if (b) { c.y = topAt(b, c.x, c.z); c.vy = 0; } else c.y = ny; if (c.y < KILLY) c.corpse = 1e9; }
     }
     if (corpses.length) corpses = corpses.filter(c => c.corpse < c.corpseT);
     for (const s of shots) {

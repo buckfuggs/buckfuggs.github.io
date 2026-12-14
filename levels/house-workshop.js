@@ -32,6 +32,7 @@
     if (fu < 0.05 || fv < 0.1) return 0.3;
     return Math.abs(fu - 0.5) < 0.12 && Math.abs(fv - 0.42) < 0.09 ? 0.22 : 0.80 + 0.06 * fbm(u, v, 4, 8, 163, 2); } });
   const paint = (name, rgb, pat, cut) => { C[name] = rgb; if (pat) AUTO[name] = pat; if (cut) CUT[name] = cut; };
+  paint('leanPlank', [0.66, 0.52, 0.34], T.planks);
   paint('benchTop', [0.72, 0.56, 0.36], T.planks, 2); paint('benchWood', [0.56, 0.42, 0.26], T.beam, 2); paint('pegboard', [0.58, 0.42, 0.27], T.peg, 2);
   paint('synthCase', [0.13, 0.13, 0.14], T.metal); paint('pcb', [0.95, 0.95, 0.95], T.pcb); paint('chip', [0.08, 0.08, 0.09], 0);
   paint('capBlue', [0.16, 0.26, 0.56], 0); paint('capBlack', [0.10, 0.10, 0.12], 0); paint('scorched', [0.30, 0.18, 0.10], 0); paint('alu', [0.70, 0.72, 0.74], T.slats);
@@ -59,6 +60,8 @@
 
   // ================= the repair bench =================
   box(560, 72, 572, 760, 76, 638, 'W', 'benchTop');
+  // a plank leaning on the bench's front edge from the floor, a way up (a slope: js/core.js); it cannot be cut
+  box(590, 0, 462, 608, 76, 572, 'W', 'leanPlank').planes = [MeshKit.slope(2, 462, 0, 572, 76, true), MeshKit.slope(2, 462, -2.431, 572, 73.569, false)];
   for (const x of [562, 657, 753]) for (const z of [574, 631]) box(x, 0, z, x + 5, 72, z + 5, 'W', 'benchWood');
   box(567, 14, 579, 753, 17, 631, 'W', 'benchWood');                                              // the shelf under it
   for (const x of [562, 754]) box(x, 76, 626, x + 4, 150, 638, 'W', 'benchWood');                  // the shelf over it, on two uprights
