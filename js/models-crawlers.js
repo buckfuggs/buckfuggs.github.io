@@ -1,5 +1,5 @@
-// Tiny Bug Hunter — how the crawlers and the big ones look: the wolf spider, the black widow, the house centipede, the
-// roach queen and the egg sac. Meshes built with MeshKit, walked by Rig, drawn with R.mesh: js/models-insects.js has the
+// Tiny Bug Hunter — how the crawlers and the big ones look: the wolf spider, the black widow, the house centipede (and the Long One,
+// js/prowler.js's big one: the same centipede, 2.6 times as big and darker), the roach queen and the egg sac. Meshes built with MeshKit, walked by Rig, drawn with R.mesh: js/models-insects.js has the
 // worked example (the roach) and the steps of making a model; this file follows them.
 //
 // Beyond what the Rig reads from a bug, these models read:
@@ -431,30 +431,35 @@
     const EYE = [0.5, 0.18, -0.45, 0.13], EYE_FAR = [0.5, 0.18, -0.45 - 2 * SP, 0.13], GLOW = [0.85, 1, 0.55];
 
     // the trail: NS places where the bug has been, the newest at A.n0: place, the way up there, and how far to the one before
-    function lay(A, x, y, z, dx, dy, dz, ux, uy, uz) {
+    function lay(A, x, y, z, dx, dy, dz, ux, uy, uz, Z) {
       const t = A.tr;
-      for (let k = 0; k < NS; k++) { const o = k * 7; t[o] = x - dx * GAP * k; t[o + 1] = y - dy * GAP * k; t[o + 2] = z - dz * GAP * k; t[o + 3] = ux; t[o + 4] = uy; t[o + 5] = uz; t[o + 6] = GAP; }
+      for (let k = 0; k < NS; k++) { const o = k * 7; t[o] = x - dx * GAP * Z * k; t[o + 1] = y - dy * GAP * Z * k; t[o + 2] = z - dz * GAP * Z * k; t[o + 3] = ux; t[o + 4] = uy; t[o + 5] = uz; t[o + 6] = GAP * Z; }
       A.n0 = 0;
     }
 
-    MODELS.centipede = {
-      corpse: 8,
+    // make(Z, look): the model at Z times the size (its trail, steps and reach too); look (null for the house centipede) its own colours:
+    // { corpse: seconds a body lies, tint [r, g, b] over the texture, eye and glow for its eyes, eyeFar for the far version }
+    const make = (Z, look) => {
+    // the colours: the texture's own, a little lighter or darker by the bug; look.tint over that (not while it flashes, hit)
+    const paint = (b, rg) => { Rig.solid(O, b, TEX, 0.92 + rg.seed * 0.16); if (look && !(b.flash > (b.corpse || 0))) O.tint = look.tint; };
+    return {
+      corpse: look ? look.corpse : 8,
       draw(b) {
-        const dead = b.corpse !== undefined, left = b.corpseT - b.corpse, rg = Rig.update(b, undefined, left < 0.4 ? max(0.02, left / 0.4) : 1), M = rg.M, s = rg.s, T = rg.T;
+        const dead = b.corpse !== undefined, left = b.corpseT - b.corpse, rg = Rig.update(b, undefined, Z * (left < 0.4 ? max(0.02, left / 0.4) : 1)), M = rg.M, s = rg.s, T = rg.T;
         const A = b.anim || (b.anim = { bt: NaN, ft: NaN, n0: 0, tr: new Float32Array(NS * 7), q: new Float32Array(NJ * 3), u: new Float32Array(NJ * 3), f: new Float32Array(NL * 8), rel: null, ph: rg.seed, busy: false });
         const P0 = M[12], P1 = M[13], P2 = M[14], ux = M[4] / s, uy = M[5] / s, uz = M[6] / s, fx = -M[8] / s, fy = -M[9] / s, fz = -M[10] / s, t = A.tr, Q = A.q, U = A.u;
         const bt = (b.t || 0) + (b.corpse || 0);
         let dt = bt - A.bt, o = A.n0 * 7;
         // the first time, or after a while unseen by this code, or moved at one go: the body is laid out straight behind the head (down its hole, if it is just coming out of one)
-        const fresh = !(dt >= 0 && dt < 0.12) || (!dead && abs(P0 - t[o]) + abs(P1 - t[o + 1]) + abs(P2 - t[o + 2]) > 9);
+        const fresh = !(dt >= 0 && dt < 0.12) || (!dead && abs(P0 - t[o]) + abs(P1 - t[o + 1]) + abs(P2 - t[o + 2]) > 9 * Z);
         A.bt = bt;
         if (fresh) {
           dt = o = 0;
-          if (b.emerging > 0) lay(A, P0, P1, P2, ux, uy, uz, ux, uy, uz); else lay(A, P0, P1, P2, fx, fy, fz, ux, uy, uz);
-          for (let j = 0; j < NJ; j++) { const d = j * SP - LEAD, q = j * 3; Q[q] = P0 - fx * d; Q[q + 1] = P1 - fy * d; Q[q + 2] = P2 - fz * d; U[q] = ux; U[q + 1] = uy; U[q + 2] = uz; }
+          if (b.emerging > 0) lay(A, P0, P1, P2, ux, uy, uz, ux, uy, uz, Z); else lay(A, P0, P1, P2, fx, fy, fz, ux, uy, uz, Z);
+          for (let j = 0; j < NJ; j++) { const d = (j * SP - LEAD) * Z, q = j * 3; Q[q] = P0 - fx * d; Q[q + 1] = P1 - fy * d; Q[q + 2] = P2 - fz * d; U[q] = ux; U[q + 1] = uy; U[q + 2] = uz; }
         }
-        const spd = dead ? 0 : rg.speed, walk = min(1, spd / 15), live = 1 - rg.curl;
-        let Tc = STEP / (max(spd, 1e-3) * (1 - SWING));
+        const spd = dead ? 0 : rg.speed, walk = min(1, spd / (15 * Z)), live = 1 - rg.curl;
+        let Tc = STEP * Z / (max(spd, 1e-3) * (1 - SWING));
         Tc = Tc < 0.085 ? 0.085 : Tc > 0.4 ? 0.4 : Tc;
         if (spd > 1.5 || A.busy) A.ph = fr(A.ph + dt / Tc);
         const wig = A.ph * 2 * PI;
@@ -462,10 +467,10 @@
         if (!dead) {
           // ---- alive: where the joints are, along the trail ----
           const d0 = hypot(P0 - t[o], P1 - t[o + 1], P2 - t[o + 2]);
-          if (d0 >= GAP) { A.n0 = (A.n0 + NS - 1) % NS; o = A.n0 * 7; t[o] = P0; t[o + 1] = P1; t[o + 2] = P2; t[o + 3] = ux; t[o + 4] = uy; t[o + 5] = uz; t[o + 6] = d0; }
+          if (d0 >= GAP * Z) { A.n0 = (A.n0 + NS - 1) % NS; o = A.n0 * 7; t[o] = P0; t[o + 1] = P1; t[o + 2] = P2; t[o + 3] = ux; t[o + 4] = uy; t[o + 5] = uz; t[o + 6] = d0; }
           let acc = 0, k = 0, ax = P0, ay = P1, az = P2, bx = ux, by = uy, bz = uz, seg = hypot(t[o] - P0, t[o + 1] - P1, t[o + 2] - P2);
           for (let j = 0; j < NJ; j++) {
-            const d = j * SP - LEAD, q = j * 3;
+            const d = (j * SP - LEAD) * Z, q = j * 3;
             let x, y, z, vx = ux, vy = uy, vz = uz, wx = fx, wy = fy, wz = fz;       // the place, the way up, and the way the body runs there
             if (d <= 0) { x = P0 - fx * d; y = P1 - fy * d; z = P2 - fz * d; }
             else {
@@ -475,7 +480,7 @@
               if (seg > 1e-6) { wx = (ax - t[o]) / seg; wy = (ay - t[o + 1]) / seg; wz = (az - t[o + 2]) / seg; }
             }
             // running, it snakes a little from side to side
-            const wv = sin(wig - j * 0.85) * 0.2 * walk * (j ? 1 : 0.5);
+            const wv = sin(wig - j * 0.85) * 0.2 * Z * walk * (j ? 1 : 0.5);
             Q[q] = x + (wy * vz - wz * vy) * wv; Q[q + 1] = y + (wz * vx - wx * vz) * wv; Q[q + 2] = z + (wx * vy - wy * vx) * wv; U[q] = vx; U[q + 1] = vy; U[q + 2] = vz;
           }
           A.rel = null;
@@ -483,17 +488,17 @@
           // ---- dead: from where it lay it curls up, on the ground where the corpse is ----
           let rel = A.rel;
           if (!rel) { rel = A.rel = new Float32Array(NJ * 3); for (let q = 0; q < NJ * 3; q += 3) { rel[q] = Q[q] - P0; rel[q + 1] = Q[q + 1] - P1; rel[q + 2] = Q[q + 2] - P2; } }
-          const e = rg.curl, kap = (rg.seed < 0.5 ? 0.17 : -0.17), rx = M[0] / s, ry = M[1] / s, rz = M[2] / s;
+          const e = rg.curl, kap = (rg.seed < 0.5 ? 0.17 : -0.17), rx = M[0] / s, ry = M[1] / s, rz = M[2] / s, sz = s / Z;
           for (let j = 0; j < NJ; j++) {
             const a = j * SP - LEAD, q = j * 3, cf = -sin(kap * a) / kap, cr = -(1 - cos(kap * a)) / kap;
-            Q[q] = P0 + (rel[q] + (fx * cf + rx * cr - rel[q]) * e) * s; Q[q + 1] = P1 + (rel[q + 1] + (fy * cf + ry * cr - rel[q + 1]) * e) * s; Q[q + 2] = P2 + (rel[q + 2] + (fz * cf + rz * cr - rel[q + 2]) * e) * s;
+            Q[q] = P0 + rel[q] * sz + ((fx * cf + rx * cr) * s - rel[q] * sz) * e; Q[q + 1] = P1 + rel[q + 1] * sz + ((fy * cf + ry * cr) * s - rel[q + 1] * sz) * e; Q[q + 2] = P2 + rel[q + 2] * sz + ((fz * cf + rz * cr) * s - rel[q + 2] * sz) * e;
             U[q] += (ux - U[q]) * e; U[q + 1] += (uy - U[q + 1]) * e; U[q + 2] += (uz - U[q + 2]) * e;
           }
         }
 
-        const lod = Rig.lod(b, 22, FAR);
+        const lod = Rig.lod(b, 22 * Z, FAR * Z);
         if (!lod) return;
-        Rig.solid(O, b, TEX, 0.92 + rg.seed * 0.16);
+        paint(b, rg);
         const hgt = (HIGH - 0.6 * rg.curl) * s, over = PI * rg.curl * (rg.seed < 0.5 ? 1 : -1);       // dead, it lies on its back
         if (lod === 1) {
           O.gloss = 0.3;
@@ -501,19 +506,19 @@
             const q = (2 + c * 3) * 3, G = Rig.aim(R.mat(), Q[q] + U[q] * hgt, Q[q + 1] + U[q + 1] * hgt, Q[q + 2] + U[q + 2] * hgt, Q[q - 3] - Q[q + 3], Q[q - 2] - Q[q + 4], Q[q - 1] - Q[q + 5], U[q], U[q + 1], U[q + 2], s, s, s);
             if (dead) Rig.at(G, G, 0, 0, 0, 0, 0, over);
             R.mesh(CHUNK[c][!dead && spd > 3 && (b.t * 12 & 1) ? 1 : 0], G, O);
-            if (!c) { Rig.eyes(O, b, G, EYE_FAR, GLOW); Rig.solid(O, b, TEX, 0.92 + rg.seed * 0.16); O.gloss = 0.3; }
+            if (!c) { Rig.eyes(O, b, G, look ? look.eyeFar : EYE_FAR, look ? look.glow : GLOW); paint(b, rg); O.gloss = 0.3; }
           }
           return;
         }
 
         // ---- near: every plate and every leg ----
-        const lead = (1 - SWING) * Tc * 0.5, cap = STEP * 0.55, ld = spd * lead > cap ? cap / spd : lead, f = A.f, tw = dead ? sin(b.corpse * 9) * exp(-b.corpse * 1.2) * 0.35 : 0;
+        const lead = (1 - SWING) * Tc * 0.5, cap = STEP * Z * 0.55, ld = spd * lead > cap ? cap / spd : lead, f = A.f, tw = dead ? sin(b.corpse * 9) * exp(-b.corpse * 1.2) * 0.35 : 0;
         const ripple = (1 - walk) * live * step(0.75, 1, sin(T * 0.9 + rg.seed * 6));      // standing, a wave of lifted feet runs down it now and then
         const stand = fresh || !(bt - A.ft < 0.12);       // its legs were not drawn a moment ago (it was far off, or out of sight): the feet start where they would be standing
         A.ft = bt;
         let busy = false, HM = null;
         for (let j = 0; j < NJ; j++) {
-          const q = j * 3, qa = j ? q - 3 : q, qb = j < NJ - 1 ? q + 3 : q, bob = j && !dead ? sin(wig - j * 0.85 + 1) * 0.07 * walk + sin(T * 2 + j * 0.5) * 0.02 : 0;
+          const q = j * 3, qa = j ? q - 3 : q, qb = j < NJ - 1 ? q + 3 : q, bob = j && !dead ? (sin(wig - j * 0.85 + 1) * 0.07 * walk + sin(T * 2 + j * 0.5) * 0.02) * Z : 0;
           const G = Rig.aim(R.mat(), Q[q] + U[q] * (hgt + bob), Q[q + 1] + U[q + 1] * (hgt + bob), Q[q + 2] + U[q + 2] * (hgt + bob), Q[qa] - Q[qb], Q[qa + 1] - Q[qb + 1], Q[qa + 2] - Q[qb + 2], U[q], U[q + 1], U[q + 2], s, s, s);
           if (dead) Rig.at(G, G, 0, 0, 0, 0, 0, over);
           if (!j) { O.gloss = 0.45; R.mesh(HEAD, G, O); HM = G; continue; }
@@ -534,7 +539,7 @@
               let lp = A.ph + pj * 0.13 + (sd < 0 ? 0.5 : 0);
               lp -= floor(lp);
               if (stand) {
-                const off = spd > 1.5 ? (lp < SWING ? lp / SWING - 0.5 : 0.5 - (lp - SWING) / (1 - SWING)) * STEP * 0.8 / max(spd, 1e-3) : 0;
+                const off = spd > 1.5 ? (lp < SWING ? lp / SWING - 0.5 : 0.5 - (lp - SWING) / (1 - SWING)) * STEP * Z * 0.8 / max(spd, 1e-3) : 0;
                 f[fo] = S[3] + wx * off; f[fo + 1] = S[4] + wy * off; f[fo + 2] = S[5] + wz * off; f[fo + 6] = 1;
               } else if (f[fo + 6] < 1) {
                 const s2 = f[fo + 6] + dt * f[fo + 7];
@@ -542,13 +547,13 @@
                 else {
                   const e = s2 * s2 * (3 - 2 * s2), rem = (1 - s2) / f[fo + 7], dx = gx + wx * rem - f[fo + 3], dy = gy + wy * rem - f[fo + 4], dz = gz + wz * rem - f[fo + 5];
                   f[fo] = f[fo + 3] + dx * e; f[fo + 1] = f[fo + 4] + dy * e; f[fo + 2] = f[fo + 5] + dz * e; f[fo + 6] = s2;
-                  lift = LIFT * s * sin(PI * s2) * min(1, hypot(dx, dy, dz) / (STEP * 0.5));
+                  lift = LIFT * s * sin(PI * s2) * min(1, hypot(dx, dy, dz) / (STEP * Z * 0.5));
                   busy = true;
                 }
               } else {
-                const err = hypot(gx - f[fo], gy - f[fo + 1], gz - f[fo + 2]), need = err > (spd > 1.5 ? 0.3 : 0.45) * STEP, due = need && lp < SWING * 0.5;
+                const err = hypot(gx - f[fo], gy - f[fo + 1], gz - f[fo + 2]), need = err > (spd > 1.5 ? 0.3 : 0.45) * STEP * Z, due = need && lp < SWING * 0.5;
                 if (need) busy = true;
-                if (due || err > 2.2 * STEP || hypot(S[0] - f[fo], S[1] - f[fo + 1], S[2] - f[fo + 2]) > (a + c) * 0.97) {
+                if (due || err > 2.2 * STEP * Z || hypot(S[0] - f[fo], S[1] - f[fo + 1], S[2] - f[fo + 2]) > (a + c) * 0.97) {
                   f[fo + 3] = f[fo]; f[fo + 4] = f[fo + 1]; f[fo + 5] = f[fo + 2]; f[fo + 6] = 0; f[fo + 7] = 1 / max(0.03, (due ? SWING - lp : SWING * 0.45) * Tc);
                   busy = true;
                 }
@@ -570,7 +575,7 @@
         }
         A.busy = busy;
         // the feelers: long, never still, swept back as it runs, reaching for the player when he is near
-        const reach = step(70, 25, rg.td) * live, toYou = max(-0.7, min(0.7, atan2(rg.tx, -rg.tz)));
+        const reach = step(70 * Z, 25 * Z, rg.td) * live, toYou = max(-0.7, min(0.7, atan2(rg.tx, -rg.tz)));
         O.gloss = 0.3;
         for (let sd = 1; sd >= -1; sd -= 2) {
           const w1 = sin(T * 3.3 + sd * 1.3) * live, w2 = sin(T * 4.7 + sd * 2.9) * live;
@@ -578,9 +583,13 @@
           const W2 = Rig.at(R.mat(), W1, 0, 0, -WL, sd * (0.25 + 0.2 * walk) + w2 * 0.2, -0.45 + w1 * 0.15 + rg.curl * 0.3, 0, 0.85);
           R.mesh(WHIP, W1, O); R.mesh(WHIP, W2, O); R.mesh(WHIP, Rig.at(R.mat(), W2, 0, 0, -WL, sd * 0.2 + w1 * 0.25, -0.4 + w2 * 0.2 + rg.curl * 0.5, 0, 0.85), O);
         }
-        Rig.eyes(O, b, HM, EYE, GLOW);
+        Rig.eyes(O, b, HM, look ? look.eye : EYE, look ? look.glow : GLOW);
       }
     };
+    };
+    MODELS.centipede = make(1, null);
+    // The Long One (js/prowler.js): a house centipede grown 2.6 times over, about 48 long and 70 with its feelers, darker, its eyes a dull red.
+    MODELS.longone = make(2.6, { corpse: 120, tint: [0.62, 0.42, 0.36], eye: [0.5, 0.18, -0.45, 0.2], eyeFar: [0.5, 0.18, -0.45 - 2 * SP, 0.2], glow: [1, 0.3, 0.12] });
   }
 
   // ================= the roach queen: 28 long, 18 high when she stands =================

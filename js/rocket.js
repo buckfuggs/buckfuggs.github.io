@@ -40,8 +40,10 @@
     const hidden = (tx, ty, tz, r) => { const dx = tx - x, dy = ty - y, dz = tz - z, d = len(dx, dy, dz); return d > r + 2 && !!raycast(x, y, z, dx / d, dy / d, dz / d, d - r - 0.5); };
     for (const e of enemies.slice()) {
       if (e.dead) continue;
-      const m = mid(e), d = Math.max(0, len(m[0] - x, m[1] - y, m[2] - z) - e.r);
-      if (d > R0 || hidden(m[0], m[1], m[2], e.r)) continue;
+      let m = mid(e), r = e.r, d = len(m[0] - x, m[1] - y, m[2] - z) - r;
+      if (e.segs) for (const q of e.segs) { const dq = len(q[0] - x, q[1] - y, q[2] - z) - e.segR; if (dq < d) { d = dq; m = q; r = e.segR; } }      // a long bug (js/prowler.js): its nearest part
+      d = Math.max(0, d);
+      if (d > R0 || hidden(m[0], m[1], m[2], r)) continue;
       const k = 1 - d / R0;
       e.blastAt = [x, y, z]; e.blow = 1 + P.fling * k;
       dmgEnemy(e, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k);

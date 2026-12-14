@@ -43,6 +43,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
+| `js/prowler.js` | something big loose in the house (the sandbox, when asked for): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair | `Prowler`, `BRAINS.prowler` |
 | `js/hud.js` | hearts, weapon, messages | |
 | `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux; `MODES` for the stick modes 1 to 4, the menu's Controller sticks, `S.sticks`): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
 | `js/main.js` | one step of the game, the loop, the address-bar options | |
@@ -159,7 +160,10 @@ A bug is a plain object in `enemies`:
   touch, unless `bug.noTouch` or its `dmg` is 0. No `brain`: the original thinking in `bugs.js` (it only runs
   within 280 cm of the player; brains always run). To kill: `dmgEnemy(bug, d)`; to remove silently `bug.dead = true`.
 * Kinds (`DEFS`): roach, brute, fly, spitter, larva, ant, spider, queen (campaign and sandbox);
-  centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put).
+  centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put); longone (js/prowler.js: the big one).
+* A long bug may carry `segs` (`[[x, y, z], ...]`, each a box `segR` every way): rays, shots and blasts hit those too (`inBug(e, x, y, z, pad)`).
+  Whatever hits a bug leaves `bug.struck = [x, y, z, time]` (where). `bug.onDmg(bug, d)`, if set, is asked first by `dmgEnemy` and gives
+  back the damage to take (js/prowler.js's armour, and the floors it cannot be brought below).
 * Looks: `MODELS[type] = { draw(bug), corpse: seconds }`. Without one, a bug is drawn from boxes. With `corpse`
   set, a killed bug is kept that many seconds in `corpses` and drawn with `bug.corpse` = seconds since death (it
   drops to the floor by itself and has no `up`). On a dying bug a part may set `stay` (seconds to lie there at
@@ -258,7 +262,13 @@ obvious from there:
   fists, the cutter) always may. Out of ammo fires the `dry` hook (a click, the next gun with ammo in hand). `Ammo.pack(of, x, y, z)`
   is a pack; the Hunt lays some out by the hearts' places (`Ammo.scatter`), kills drop them (`Ammo.tune.drop`), and Waves'
   supplies bring them for a gun under half. tools/test-ammo.js tests it and the Bottle Rocket Launcher.
-* **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`.
+* **Something loose in the house** (`js/prowler.js`, the sandbox only): the menu's "Something's loose in the house" (`S.loose`), or the address, puts
+  one big bug in the house, in one of the level's `L.lairs` (`{ x, y, z, zone, via }`: via, the ways to it from the house's own floor, places to go by
+  in turn, because the bugs' way-finding gives up on long ways between floors). For now the only kind is the Long One (`longone`: the house centipede's
+  model at 2.6 times, `MODELS.longone` in js/models-crawlers.js). Its header has the whole of how it behaves; `Prowler.tune` every number. It hunts by
+  itself, not on a schedule; the modes do not count it, the tracker shows it as a big red blip from further off. `tools/test-prowler.js`.
+* **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`. `AI.kit`: the pieces of
+  js/ai.js's brains for another part's brain (js/prowler.js).
   A mode with `temper: true` (the Hunt) gets the Hunt's temper (js/ai.js has the whole of it): the small bugs run from the
   player once they notice him, the big ones hunt him `AI.hunters` at a time and give it up, and a bug with `bug.home` (a nest)
   guards it. `AI.temper = false` turns it off (tools/test-ai.js tests the plain ways, which Waves keeps); `AI.tune` holds its
@@ -283,4 +293,5 @@ obvious from there:
   long before the first picture), `bright` (even light, no shadows), `bugs=type@x,y,z@opt...;...` (stand bugs
   somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
-  `wi=cutter` (or a number: that weapon in hand at the start).
+  `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
+  `stalker=longone` that kind, `stalker=longone,now` hunting at once instead of after half a minute or more, `stalker=off` none).

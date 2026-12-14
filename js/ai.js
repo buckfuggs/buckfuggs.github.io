@@ -844,6 +844,11 @@
       return e;
     }
   });
+  // the pieces another part's brain may be built from (js/prowler.js): brain(think, flags) wraps think(bug, a, dt) as every brain
+  // here is wrapped; init(bug) makes its bug.ai at once; lunge, face, exposed (BR, BK: set by the wrapper for the bug thinking now),
+  // clear, touches, snd as above. A brain puts a bug in the air by setting a.mx, my, mz (its middle), e.vx, vy, vz, e.nv = null and
+  // a.air = a.off = true: the wrapper flies it and lands it.
+  AI.kit = { brain, init, lunge, face, exposed, clear, touches, snd, SEE, LOS };
   Object.defineProperty(AI, 'pressing', { get: () => pressing });       // how many stalkers are pressing the attack now
   Object.defineProperty(AI, 'hunting', { get: () => hunting });         // how many big ones are hunting the player now (the Hunt's temper)
 })();

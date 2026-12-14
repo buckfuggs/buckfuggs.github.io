@@ -70,7 +70,7 @@
     e.x = e.gx; e.y = e.gy; e.z = e.gz; e.vx = e.vy = e.vz = 0; e.moving = true;
     e.yaw += Math.sin(e.t * 11) * 2.5 * dt;                    // it twists this way and that
     e.gt += dt;
-    if (BIG[e.type] && e.gt > T.glue.tear) { release(e); Snd.at('stick', e.x, e.y, e.z, 1, 0.6); return; }
+    if ((BIG[e.type] || e.tear) && e.gt > (e.tear || T.glue.tear)) { release(e); Snd.at('stick', e.x, e.y, e.z, 1, 0.6); return; }      // (bug.tear: seconds a bug of another part's tears free in, js/prowler.js)
     e.hp -= e.maxhp * dt / T.glue.die;
     if (e.hp <= 0) { e.hp = 0.01; dmgEnemy(e, 1); }
   };

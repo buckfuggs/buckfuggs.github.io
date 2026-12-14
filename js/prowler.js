@@ -1,0 +1,386 @@
+// Tiny Bug Hunter — js/prowler.js: something big loose in the house (the sandbox modes, when the menu's "Something's loose in the
+// house" is ticked or the address says ?stalker). One big bug a game, picked from Prowler.kinds (for now only the Long One, a house
+// centipede grown huge: js/models-crawlers.js draws it). It is never on a schedule:
+//   roam    it wanders the house on the crawl map (walls, ceilings, ducts), from vent to nest site to lair, now and then pausing. A
+//           hunger counts down meanwhile (tune.first, then tune.again); a loud noise near it, or the player blundering into it, ends that.
+//   stalk   it comes for the player, keeping out of his sight and his light, the scratching of its legs in the walls louder the nearer
+//           it gets, and a big red blip on the motion tracker. Far off by the crawl, it goes through the walls (unseen) to somewhere
+//           near him. Seen close, it either charges at once or slips away and comes on again.
+//   strike  when he is busy (looking elsewhere, on the hook, climbing, in the air, shooting) and it is near: it drops from the ceiling
+//           onto him, or leaps off a wall, or runs him down on the floor, faster than he can run.
+//   fight   hit and run for a few seconds: in, a bite, back, in again. Then it is gone into the walls, and hungry again later.
+//   flee    armoured but for its head (hits elsewhere do tune.armor of their damage, on the head tune.weak), it cannot be killed out
+//           in the house: each time it is brought down to the next of tune.floors it runs for its lair, bleeding ichor that glows in
+//           the dark (a trail to follow, for tune.dripLife seconds).
+//   lair    there it heals what it lost past that floor, and comes out again angrier (quicker, hungrier sooner). Caught in its lair it
+//           fights there and does not run. The third time it is brought down it crawls home and stays: only there can it be killed.
+// It tears free of a glue board in tune.tear seconds (js/traps.js), and loses hp while it is stuck, as any bug does.
+// The modes do not count it (a Hunt is still won by the nests, a Waves round does not wait on it); a kill is worth T.cost.longone.
+// Address: ?stalker forces it on (even with the menu's box clear, and with noe), ?stalker=off off; a kind's name picks that kind
+// (?stalker=longone), and `now` sends it hunting at once (?stalker=longone,now). DEV.md lists these.
+// Prowler.tune the numbers; Prowler.bug the one in play (null: none); Prowler.lair { x, y, z, zone }; Prowler.drips the trail.
+// Bug fields for tests: bug.prowler (true), bug.mood ('roam' 'stalk' 'strike' 'fight' 'flee' 'lair'), bug.wounds (0..3), bug.segs.
+(function () {
+  'use strict';
+  if (!AI.kit || !Nav.attach) return;
+  const KIT = AI.kit;
+  DEFS.longone = { r: 6, h: 5, hp: 150, dmg: 2 };
+  BUGNAME.longone = 'The Long One';
+
+  const T = {
+    first: [35, 65], again: [25, 50],             // seconds of roaming before it hunts: at the start, and after each fight or heal (less by `hungrier` per wound)
+    hungrier: 0.2,
+    speed: { roam: 34, stalk: 48, rush: 92, flee: 105 },      // cm/s, times D.espd, and `angrier` more per wound. The player walks at 55.
+    angrier: 0.12,
+    hear: 300,                                    // a noise this near (times its loudness, at least a third of it) brings it at once
+    strike: 80, close: 26,                        // it strikes when he is busy within `strike` cm (more by a fifth per wound), and whatever he does within `close`
+    charge: [0.45, 0.15],                         // seen close while stalking: the chance it charges at once [at first, more per wound]; else it slips away
+    patience: 40, giveUp: 75, stall: 4,           // stalking this long, it strikes from as far as twice `strike`; this long, it goes back to roaming; kept
+                                                  // from coming on (by his light) this long within twice `strike`, it strikes anyway
+    sneak: [550, 170, 290, 15],                   // further than [0] by the crawl, and unseen: it goes through the walls to [1]..[2] cm from him; at most every [3] seconds
+    fight: [7, 11], back: [0.6, 1.3], bite: 4,    // seconds of hit and run; backing off after a bite; at most this long rushing in for one
+    drop: [55, 50],                               // on a ceiling it lets go onto him within [0] cm across; off a wall within [1] cm
+    floors: [0.7, 0.4, 0.15],                     // shares of its hp it is brought down to, each time to run for its lair
+    armor: 0.2, weak: 1.6, weakR: 5.5,            // damage taken on its armour, and on its head (within weakR cm of it)
+    bleed: [0.1, 0.012],                          // running home it bleeds: down to this share of its hp below the floor it was brought to, this share a second
+    heal: 0.008, rest: 4, stay: 12,               // in its lair it heals this share of its hp a second, back to that floor; it leaves when healed, he has been away
+                                                  // `rest` seconds and it has been there `stay` seconds at least
+    lairNear: 75, lairKeep: 110,                  // in its lair, it fights him within lairNear and does not follow further than lairKeep from it
+    tear: 2.5,                                    // seconds on a glue board
+    drip: 5, drips: 500, dripLife: 240,           // the trail: a drop every `drip` cm while it runs home; at most `drips`; seconds each one glows
+    wall: [0.7, 3.2, 380]                         // the scratching in the walls while it stalks: every [0] s when on him, [1] s at [2] cm and further
+  };
+  const pick = a => a[0] + Math.random() * (a[1] - a[0]);
+  const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+  const ICHOR = [0.62, 1, 0.38];
+  const PR = window.Prowler = { tune: T, kinds: ['longone'], bug: null, lair: null, drips: [], on: false };
+
+  // ---- the body: where its lengths are (for hits), and where its head is ----
+  // The Long One is drawn as the centipede at 2.6 times: its head 3.4 x 2.6 ahead of its own place, its body 15 lengths of 1.15 x 2.6
+  // behind along the way it came, held 1.15 x 2.6 off the surface.
+  const BODY = { longone: { lead: 8.8, high: 3, segs: [0, 9, 18, 27, 36], segR: 3 } };
+  function headAt(e) {
+    const B = BODY[e.type], u = e.up || [0, 1, 0], f = e.fwd || [Math.sin(e.yaw), 0, -Math.cos(e.yaw)];
+    return [e.x + f[0] * B.lead + u[0] * B.high, e.y + f[1] * B.lead + u[1] * B.high, e.z + f[2] * B.lead + u[2] * B.high];
+  }
+  // the way it came, a point every 2 cm, newest first, and from it the boxes the shots hit (bug.segs: the head first)
+  function body(e) {
+    const B = BODY[e.type], tr = e.trail || (e.trail = []), u = e.up || [0, 1, 0];
+    if (!tr.length || len(e.x - tr[0][0], e.y - tr[0][1], e.z - tr[0][2]) >= 2) { tr.unshift([e.x, e.y, e.z, u[0], u[1], u[2]]); if (tr.length > 24) tr.pop(); }
+    const segs = e.segs || (e.segs = B.segs.map(() => [0, 0, 0]).concat([[0, 0, 0]]));
+    const h = headAt(e); segs[0][0] = h[0]; segs[0][1] = h[1]; segs[0][2] = h[2];
+    for (let i = 0; i < B.segs.length; i++) {
+      const q = tr[Math.min(tr.length - 1, Math.round(B.segs[i] / 2))], s = segs[i + 1];
+      s[0] = q[0] + q[3] * B.high; s[1] = q[1] + q[4] * B.high; s[2] = q[2] + q[5] * B.high;
+    }
+    e.segR = B.segR;
+  }
+
+  // ---- armour, the floors it is brought down to, and wounds ----
+  // the least hp it may be brought to now: out in the house the next floor; in its lair the next one too, and once it has run home
+  // the third time, none: there it dies
+  function floorOf(e) {
+    const w = e.wounds, F = T.floors;
+    if (e.mood === 'lair' && w >= 3) return 0;
+    return F[Math.min(w, 2)] * e.maxhp;
+  }
+  function onDmg(e, d) {
+    const s = e.struck && e.struck[3] === time ? e.struck : null, at = s || e.blastAt, h = headAt(e);
+    e.struck = null;      // used once: a trap's tick the same frame is not judged by this hit's place
+    const weak = !!at && len(at[0] - h[0], at[1] - h[1], at[2] - h[2]) < T.weakR * (s ? 1 : 2);
+    d *= weak ? T.weak : T.armor;
+    e.hitT = time; e.weakT = weak ? time : e.weakT;
+    if (at) {
+      if (weak) puff(at[0], at[1], at[2], 8, ICHOR, 30, 0.5, 90, 0.5);
+      else { puff(at[0], at[1], at[2], 4, [1, 0.85, 0.5], 40, 0.18, 0, 0.3); Snd.at('tick', at[0], at[1], at[2], 0.8, 2); }
+    }
+    const f = floorOf(e);
+    if (e.hp - d <= f + 1e-6 && f > 0) { d = Math.max(0, e.hp - f); wound(e); }
+    return d;
+  }
+  // brought down to a floor: out in the house it runs for its lair (once: hits on the way home do no more); in its lair it fights on
+  function wound(e) {
+    const a = e.ai;
+    if (e.mood === 'flee') return;
+    if (e.mood === 'lair') { if (e.wounds < 3) { e.wounds++; hurtFx(e); } return; }
+    e.wounds = Math.min(3, e.wounds + 1);
+    hurtFx(e);
+    to(e, 'flee');
+    const where = PR.lair && PR.lair.zone ? ' It is making for ' + PR.lair.zone.toLowerCase() + '.' : '';
+    if (e.wounds >= 3) say('IT IS DYING', 'It is crawling home to die.' + where + ' Follow its glowing trail and finish it there.', 6);
+    else say('YOU HURT IT', 'It is running for its lair to heal.' + where + ' Follow the glowing trail, or it comes back angrier.', 5);
+  }
+  function hurtFx(e) {
+    const m = mid(e);
+    Snd.at('screech', m[0], m[1], m[2], 1, 0.5); Snd.at('crunch', m[0], m[1], m[2], 1, 0.6);
+    puff(m[0], m[1], m[2], 26, ICHOR, 45, 0.8, 120, 0.7); puff(m[0], m[1], m[2], 12, [0.22, 0.13, 0.1], 40, 0.7, 120, 0.6);
+    shake = Math.max(shake, 0.12);
+  }
+
+  // ---- moods ----
+  const speed = (e, k) => T.speed[k] * D.espd * (1 + T.angrier * e.wounds);
+  function to(e, mood) {
+    const a = e.ai; e.mood = mood;
+    if (!a) return;
+    a.pt = time; a.has = false; a.back = 0; a.cw = false;
+    if (a.lg > 0) { a.lg = 0; Nav.attach(e); }       // (in the middle of a lunge: back onto the map where it is)
+    if (mood === 'roam') { a.hunger = pick(T.again) * Math.max(0.3, 1 - T.hungrier * e.wounds); a.back = pick([2.5, 4]); }
+    if (mood === 'fight') a.ft = time + pick(T.fight);
+    if (mood === 'stalk') a.sT = time;
+    if (mood === 'lair') a.nearL = -99;
+    if (mood === 'strike') { a.st = 0; const m = mid(e); Snd.at('screech', m[0], m[1], m[2], 1, 0.55); Snd.at('legs', m[0], m[1], m[2], 1, 0.8); }
+    if (mood === 'flee') { a.route = null; a.best = Infinity; a.bestT = time; Snd.at('legs', e.x, e.y, e.z, 1, 1.1); }
+  }
+  // is the player busy: looking elsewhere, on the hook, climbing, in the air, shooting
+  function busy(e, a) {
+    if (a.seen) return false;
+    const m = mid(e), dx = m[0] - p.x, dy = m[1] - p.y - EYE, dz = m[2] - p.z, d = len(dx, dy, dz) || 1, l = lookDir();
+    return (dx * l[0] + dy * l[1] + dz * l[2]) / d < 0.5 || !!p.hook || !!p.cling || !p.onGround || p.fireCd > 0 || !!K.fire;
+  }
+  // off its surface at the player: a leap whose middle comes down on his chest
+  function pounce(e, a) {
+    const m = mid(e), u = e.up, dx = p.x + p.vx * 0.15 - m[0], dy = p.y + 3 - m[1], dz = p.z + p.vz * 0.15 - m[2], T2 = clamp(len(dx, dy, dz) / 150, 0.22, 0.6);
+    a.mx = m[0] + u[0]; a.my = m[1] + u[1]; a.mz = m[2] + u[2];
+    e.vx = dx / T2; e.vz = dz / T2; e.vy = dy / T2 + 0.5 * GRAV * T2;
+    e.nv = null; a.air = a.off = true; e.leap = T2 + 0.2; e.ground = false;
+    Snd.at('hiss', m[0], m[1], m[2], 1, 0.6);
+  }
+  // through the walls, unseen, to a spot from where it can come at him: between sneak[1] and sneak[2] from him, out of his sight
+  function sneak(e, a) {
+    a.snk = time;
+    let best = null, bs = Infinity;
+    for (const s of Nav.spotsNear(p.x, p.y + 30, p.z, T.sneak[2], 14, { size: 2, apart: 20 })) {
+      const d = len(s.x - p.x, s.y - p.y, s.z - p.z);
+      if (d < T.sneak[1] || KIT.exposed(s.x, s.y, s.z, s.up)) continue;
+      const c = Nav.dist(s.x, s.y, s.z), v = c < Infinity ? c : 1e6;
+      if (v < bs) { bs = v; best = s; }
+    }
+    if (!best || bs > T.sneak[0]) return false;
+    e.x = best.x; e.y = best.y; e.z = best.z; e.up = best.up.slice(); e.nv = null; e.trail = null;
+    if (!Nav.attach(e)) return false;
+    Snd.at('scratch', e.x, e.y, e.z, 1, 0.6);
+    return true;
+  }
+  // the next place to wander to: a vent, a nest site or its lair, somewhere else
+  function wander(e, a) {
+    const all = (L.vents || []).concat(L.nests || [], L.lairs || []);
+    for (let i = 0; i < 6 && all.length; i++) {
+      const v = all[Math.random() * all.length | 0];
+      if (len(v.x - e.x, v.y - e.y, v.z - e.z) < 120) continue;
+      a.has = true; a.gx = v.x; a.gy = v.y; a.gz = v.z; return;
+    }
+  }
+
+  function think(e, a, dt) {
+    const mood = e.mood, sp = k => speed(e, k);
+    if ((mood === 'roam' || mood === 'stalk') && time - a.hurt < 0.1) return to(e, 'strike');        // hurt: it comes for him
+    if (mood === 'roam') {
+      if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush'), dt); return; }      // just after a fight: off into the walls
+      if ((a.hunger -= dt) <= 0 || a.d < 40 || (a.seen && a.d < 120)) return to(e, a.d < 40 ? 'fight' : 'stalk');
+      if (a.wait > 0) { a.wait -= dt; Nav.hold(e, dt); return; }
+      if (!a.has) wander(e, a);
+      if (!a.has) return Nav.hold(e, dt);
+      const r = Nav.goTo(e, a.gx, a.gy, a.gz, sp('roam'), dt);
+      if (r !== 1) { a.has = false; a.wait = r === 2 ? pick([1.5, 6]) : 0.5; }
+      return;
+    }
+    if (mood === 'stalk') {
+      const t = time - a.pt, reach = T.strike * (1 + 0.2 * e.wounds) * (t > T.patience ? 2 : 1);
+      if (t > T.giveUp) return to(e, 'roam');
+      if (a.d < T.close || (a.d < reach && busy(e, a))) return to(e, 'strike');
+      if (a.seen && a.d < 150) {                  // spotted: it charges, or it slips away and comes on again
+        if (!a.cw) { a.cw = true; a.slip = Math.random() < T.charge[0] + T.charge[1] * e.wounds ? 0 : pick([1, 2]); if (!a.slip) return to(e, 'strike'); }
+      } else if (!a.seen && a.slip <= 0) a.cw = false;
+      if (a.slip > 0) { a.slip -= dt; Nav.flee(e, sp('rush'), dt); return; }
+      if (a.d > 200 && !a.seen && time - (a.snk || -99) > T.sneak[3] && Nav.crawl(e) > T.sneak[0] && sneak(e, a)) return;
+      if (len(e.x - (a.sx0 || 0), e.y - (a.sy0 || 0), e.z - (a.sz0 || 0)) > 3) { a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time; }
+      if (time - a.sT > T.stall && a.d < 2 * T.strike * (1 + 0.2 * e.wounds)) return to(e, 'strike');     // held back by his light this long, near: it comes anyway
+      Nav.shun = a.seen ? null : KIT.exposed;
+      const r = Nav.chase(e, sp('stalk'), dt);
+      Nav.shun = null;
+      if (!r && a.d > 200 && time - (a.snk || -99) > T.sneak[3]) sneak(e, a);       // no way known: through the walls
+      return;
+    }
+    if (mood === 'strike' || mood === 'fight') {
+      if (mood === 'fight' && time > a.ft) return to(e, 'roam');
+      if (a.d > 260) { if ((a.far = (a.far || 0) + dt) > 5) return to(e, 'roam'); } else a.far = 0;
+      if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush'), dt); return; }
+      if (mood === 'strike' && time - a.pt > T.bite) return to(e, 'fight');
+      const u = e.up, dh = Math.hypot(p.x - e.x, p.z - e.z);
+      if (time > (e.cd || 0) && a.los && ((u[1] < -0.7 && p.y < e.y - 6 && dh < T.drop[0]) || (Math.abs(u[1]) < 0.3 && a.d < T.drop[1] && a.d > 14))) { e.cd = time + 3; pounce(e, a); a.back = 0; return; }
+      const l = KIT.lunge(e, a, dt, sp('rush') * 1.2);
+      if (l === 2 || KIT.touches(e)) { if (mood === 'strike') to(e, 'fight'); a.back = pick(T.back); return; }
+      if (!l) Nav.chase(e, sp('rush'), dt);
+      return;
+    }
+    if (mood === 'flee') {
+      const R2 = a.route || (a.route = route(e)), q = R2[0], d = len(e.x - q[0], e.y - q[1], e.z - q[2]);
+      if (d < a.best - 5) { a.best = d; a.bestT = time; }
+      else if (time - a.bestT > (a.seen ? 25 : 12)) { home(e); return to(e, 'lair'); }       // lost its way: it gets there through the walls (unseen if it can be)
+      const r = Nav.goTo(e, q[0], q[1], q[2], sp('flee'), dt);
+      const F0 = T.floors[Math.min(2, e.wounds - 1)] * e.maxhp;
+      if (e.wounds < 3 && e.hp > F0 - T.bleed[0] * e.maxhp) e.hp = Math.max(F0 - T.bleed[0] * e.maxhp, e.hp - T.bleed[1] * e.maxhp * dt);
+      if (r === 2 || d < 12) { R2.shift(); a.best = Infinity; a.bestT = time; if (!R2.length) return to(e, 'lair'); }
+      else if (r === 0) Nav.flee(e, sp('flee'), dt);
+      return;
+    }
+    if (mood === 'lair') {
+      const L2 = PR.lair, me = len(e.x - L2.x, e.y - L2.y, e.z - L2.z), him = len(p.x - L2.x, p.y - L2.y, p.z - L2.z);
+      const top = e.wounds ? T.floors[e.wounds - 1] * e.maxhp : e.maxhp;
+      if (him < T.lairNear || time - (e.hitT || -99) < 3) a.nearL = time;
+      if (time - a.nearL < 1.5 && him < T.lairKeep) {     // cornered at home: it fights, and does not run
+        if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush') * 0.6, dt); return; }
+        if (me > T.lairKeep) { Nav.goTo(e, L2.x, L2.y, L2.z, sp('rush'), dt); return; }
+        const l = KIT.lunge(e, a, dt, sp('rush') * 1.2);
+        if (l === 2 || KIT.touches(e)) { a.back = pick(T.back) * 0.6; return; }
+        if (!l) Nav.chase(e, sp('rush'), dt);
+        return;
+      }
+      if (me > 20) { Nav.goTo(e, L2.x, L2.y, L2.z, sp('roam'), dt); } else Nav.hold(e, dt);
+      e.hp = Math.min(top, e.hp + T.heal * e.maxhp * dt);
+      if (e.wounds < 3 && e.hp >= top - 0.01 && time - a.nearL > T.rest && time - a.pt > T.stay) to(e, 'roam');
+    }
+  }
+  BRAINS.prowler = KIT.brain(think, KIT.SEE | KIT.LOS);
+  // the way home: on the lair's own floor (the crawl space, the house, the attic) straight there, else by the nearest of the lair's ways down or up
+  const level = y => y < -2 ? 0 : y < 241 ? 1 : 2;
+  function route(e) {
+    const L2 = PR.lair, end = [L2.x, L2.y, L2.z];
+    if (level(e.y) === level(L2.y) || !L2.via) return [end];
+    let best = null, bs = Infinity;
+    for (const w of L2.via) { const f = w[0], l = w[w.length - 1], v = len(f[0] - e.x, f[1] - e.y, f[2] - e.z) + len(l[0] - end[0], l[1] - end[1], l[2] - end[2]); if (v < bs) { bs = v; best = w; } }
+    return best.map(q => q.slice()).concat([end]);
+  }
+  // straight to its lair, through the walls
+  function home(e) {
+    const s = Nav.nearest(PR.lair.x, PR.lair.y + 2, PR.lair.z, 40, 2);
+    if (!s) return;
+    e.x = s.x; e.y = s.y; e.z = s.z; e.up = s.up.slice(); e.nv = null; e.trail = null; Nav.attach(e);
+  }
+
+  // ---- putting it in the house ----
+  const ARG = params.has('stalker') ? params.get('stalker').split(',') : null;
+  const sandbox = () => GAME === MODES.hunt || GAME === MODES.waves;
+  function wanted() { return sandbox() && !(ARG && ARG.includes('off')) && (!!ARG || (!!S.loose && !params.has('noe'))); }
+  // its lair: one of the level's L.lairs where it has room (none: the nest site furthest from where the player comes in)
+  function lairFor() {
+    const ok = (L.lairs || []).filter(l => Nav.nearest(l.x, l.y + 2, l.z, 30, 2));
+    if (ok.length) return ok[Math.random() * ok.length | 0];
+    const far = (L.nests || []).slice().sort((a, b) => len(b.x - L.spawn.x, b.y - L.spawn.y, b.z - L.spawn.z) - len(a.x - L.spawn.x, a.y - L.spawn.y, a.z - L.spawn.z));
+    return far.find(l => Nav.nearest(l.x, l.y + 2, l.z, 30, 2)) || null;
+  }
+  function put(kind) {
+    const lair = PR.lair = lairFor();
+    if (!lair) return null;
+    const s = Nav.nearest(lair.x, lair.y + 2, lair.z, 30, 2);
+    const e = spawn(kind, s.x, s.y, s.z, { brain: 'prowler', prowler: true, up: s.up.slice(), tear: T.tear, onDmg, wounds: 0, mood: 'roam' });
+    const a = KIT.init(e);
+    a.awake = a.keen = true;
+    to(e, 'roam'); a.back = 0;
+    a.hunger = ARG && ARG.includes('now') ? 1 : pick(T.first);
+    husks(lair);
+    return e;
+  }
+  on('start', () => {
+    PR.bug = null; PR.lair = null; PR.drips = []; PR.husks = [];
+    if (!(PR.on = wanted())) return;
+    const kind = (ARG && ARG.find(k => PR.kinds.includes(k))) || PR.kinds[Math.random() * PR.kinds.length | 0];
+    try { PR.bug = put(kind); } catch (err) { oops('prowler put', err); }
+    if (PR.bug && msg) msg.sub += ' And something big is loose in the house.';
+  });
+  on('reset', () => { PR.bug = null; PR.drips = []; PR.husks = []; });
+
+  // ---- every frame: its body, its floor, its trail, its noise ----
+  let wallT = 0, px0 = 0, py0 = 0, pz0 = 0;
+  on('update', dt => {
+    const e = PR.bug;
+    if (!e) return;
+    if (e.dead) { PR.bug = null; return; }
+    body(e);
+    const a = e.ai;
+    if (e.hp < floorOf(e)) { e.hp = floorOf(e); wound(e); }         // (a glue board takes hp off by itself)
+    if (!a) return;
+    // the player was sent back to where he came in (squished): it lets him be for a while
+    if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight')) to(e, 'roam');
+    px0 = p.x; py0 = p.y; pz0 = p.z;
+    // the trail home: a drop of glowing ichor every few cm while it runs, and where it is hurt
+    const tr = e.trail;
+    if ((e.mood === 'flee' || (e.mood === 'lair' && e.wounds)) && tr && tr.length && (!a.dl || len(tr[0][0] - a.dl[0], tr[0][1] - a.dl[1], tr[0][2] - a.dl[2]) >= T.drip)) {
+      a.dl = tr[0];
+      if (e.mood === 'flee' || Math.random() < 0.08) drip(tr[0][0], tr[0][1], tr[0][2], tr[0].slice(3));
+    }
+    // the scratching of its legs in the walls, the closer the more often; and a rolling of many legs now and then as it runs
+    if ((wallT -= dt) <= 0 && (e.mood === 'stalk' || e.mood === 'roam')) {
+      const W = T.wall, k = clamp(a.d / W[2], 0, 1), m = mid(e);
+      wallT = (e.mood === 'roam' ? 1.6 : 1) * (W[0] + (W[1] - W[0]) * k) * (0.7 + 0.6 * Math.random());
+      Snd.at(Math.random() < 0.6 ? 'scratch' : 'legs', m[0], m[1], m[2], e.mood === 'roam' ? 0.6 : 1, 0.55 + 0.15 * Math.random());
+    }
+  });
+  on('noise', (x, y, z, loud) => {
+    const e = PR.bug; if (!e || e.mood !== 'roam' || !e.ai) return;
+    if (len(e.x - x, e.y - y, e.z - z) < T.hear * Math.max(0.33, loud)) e.ai.hunger = Math.min(e.ai.hunger, 1.5);
+  });
+  on('died', e => {
+    if (!e.prowler || e.hp > 0) return;
+    e.stay = 600;
+    const m = mid(e);
+    Snd.at('screech', m[0], m[1], m[2], 1, 0.4);
+    say((BUGNAME[e.type] || 'IT').toUpperCase() + ' IS DEAD', 'The house is a little quieter.', 5);
+    PR.bug = null;
+  });
+
+  // ---- the trail and the lair: drawn ----
+  const BLOB = R.addMesh(MeshKit.ellipsoid(1, 1, 1, { lo: true }));
+  const O = { tex: 4, tint: ICHOR, lit: null, gloss: 0.6, glow: true, alpha: 1 };
+  // a flat matrix on a surface whose up is n: s across, thin along n, turned by a
+  function flat(x, y, z, n, s, t, a) {
+    const ax = Math.abs(n[1]) > 0.7 ? [1, 0, 0] : [0, 1, 0], c = Math.cos(a), si = Math.sin(a);
+    let X = [n[1] * ax[2] - n[2] * ax[1], n[2] * ax[0] - n[0] * ax[2], n[0] * ax[1] - n[1] * ax[0]];
+    const l = len(X[0], X[1], X[2]) || 1; X = [X[0] / l, X[1] / l, X[2] / l];
+    const Z = [n[1] * X[2] - n[2] * X[1], n[2] * X[0] - n[0] * X[2], n[0] * X[1] - n[1] * X[0]];
+    const A = [X[0] * c + Z[0] * si, X[1] * c + Z[1] * si, X[2] * c + Z[2] * si], B = [Z[0] * c - X[0] * si, Z[1] * c - X[1] * si, Z[2] * c - X[2] * si];
+    return M4.basis(new Float32Array(16), x + n[0] * 0.05, y + n[1] * 0.05, z + n[2] * 0.05, [A[0] * s[0], A[1] * s[0], A[2] * s[0]], [n[0] * t, n[1] * t, n[2] * t], [B[0] * s[1], B[1] * s[1], B[2] * s[1]]);
+  }
+  function drip(x, y, z, n) {
+    const s = 0.5 + Math.random() * 0.7;
+    PR.drips.push({ x, y, z, t: time, M: flat(x + (Math.random() - 0.5) * 2, y, z + (Math.random() - 0.5) * 2, n, [s, s * (1 + Math.random())], 0.04, Math.random() * 6.28) });
+    if (PR.drips.length > T.drips) PR.drips.shift();
+  }
+  // its lair: the shed skins of the one that lives there, long pale husks, and the dark of what it has eaten
+  function husks(lair) {
+    const out = PR.husks = [];
+    for (const s of Nav.spotsNear(lair.x, lair.y + 4, lair.z, 32, 10, { size: 1, apart: 5 })) {
+      const skin = out.length < 5, k = 0.7 + Math.random() * 0.6;
+      out.push({ x: s.x, y: s.y, z: s.z, skin, M: flat(s.x, s.y, s.z, s.up, skin ? [1.6 * k, 9 * k] : [2.2 * k, 2.2 * k], skin ? 0.9 * k : 0.06, Math.random() * 6.28), lit: R.lightAt ? R.lightAt(s.x, s.y + 1, s.z) : null });
+    }
+  }
+  const SKIN = [0.78, 0.7, 0.55], STAIN = [0.12, 0.08, 0.06], H = { tex: 4, tint: SKIN, lit: null, gloss: 0.4, glow: false, alpha: 0.85 };
+  on('draw', () => {
+    const ds = PR.drips;
+    for (let i = 0; i < ds.length; i++) {
+      const q = ds[i], age = time - q.t;
+      if (age > T.dripLife || !R.visible(q.x, q.y, q.z, 3, 500)) continue;
+      O.alpha = clamp(1.2 - age / T.dripLife, 0, 1);
+      R.mesh(BLOB, q.M, O);
+    }
+    for (const h of PR.husks || []) {
+      if (!R.visible(h.x, h.y, h.z, 10, 600)) continue;
+      H.tint = h.skin ? SKIN : STAIN; H.lit = h.lit; H.alpha = h.skin ? 0.85 : 1; H.gloss = h.skin ? 0.4 : 0.8;
+      R.mesh(BLOB, h.M, H);
+    }
+  });
+  on('light', () => { for (const h of PR.husks || []) h.lit = R.lightAt(h.x, h.y + 1, h.z); });
+
+  // ---- the HUD: its name and what is left of it, while he is fighting it ----
+  on('hud', (c, w) => {
+    const e = PR.bug;
+    if (!e || state !== 'play' || !e.ai || !(e.mood === 'strike' || e.mood === 'fight' || time - (e.hitT || -99) < 6 || (e.mood === 'lair' && e.ai.seen))) return;
+    const bw = Math.min(420, w * 0.5), x = (w - bw) / 2, y = 18, f = clamp(e.hp / e.maxhp, 0, 1);
+    c.fillStyle = 'rgba(10,10,14,0.78)'; c.fillRect(x - 6, y - 4, bw + 12, 30);
+    c.fillStyle = '#3a1410'; c.fillRect(x, y + 12, bw, 8);
+    c.fillStyle = time - (e.weakT || -99) < 0.25 ? '#fff6a0' : '#c8402a'; c.fillRect(x, y + 12, bw * f, 8);
+    c.fillStyle = '#000'; for (const k of T.floors) c.fillRect(x + bw * k - 1, y + 11, 2, 10);
+    c.font = 'bold 12px monospace'; c.textAlign = 'center'; c.fillStyle = '#ffcfb8';
+    c.fillText((BUGNAME[e.type] || e.type).toUpperCase() + (e.wounds >= 3 ? '  (dying)' : ''), w / 2, y + 8);
+  });
+})();

@@ -1,0 +1,89 @@
+// Tests for the big one loose in the house (js/prowler.js): it is there only when asked for (the menu's box, or ?stalker), roams, hunts
+// the player and bites him; its armour and its head; brought down to each floor it runs home through the house's ways down, bleeding a
+// glowing trail, heals there and comes out again; the third time it stays home, and only there can it be killed; it tears free of a glue
+// board; the modes do not wait on it and the tracker shows it big; the model draws, near, far and dead.
+// Run:  node tools/test-prowler.js
+'use strict';
+process.env.TBH_ONLY = 'house,modes,audio,ammo,traps,rig,models-,nav,ai,kills,prowler';
+const { test, done } = require('./harness');
+const NOW = '?mode=hunt&noe&god&stalker=longone,now';
+
+const PRE = `
+AI.dark = true;
+var e = Prowler.bug;
+var secs = s => st(Math.round(s * 60));
+var wait = (m, s) => { for (let i = 0; i < s * 60 && e.mood !== m; i++) st(1); return e.mood === m; };
+var beat = () => { for (let i = 0; i < 300 && e.mood !== 'flee' && !e.dead; i++) dmgEnemy(e, 10); return e.mood; };
+var shoot = q => { const dx = q[0] - p.x, dy = q[1] - p.y - EYE, dz = q[2] - p.z, d = Math.hypot(dx, dy, dz), h = rayBug(p.x, p.y + EYE, p.z, [dx / d, dy / d, dz / d], 400, 0), hp = e.hp; if (h && h.e === e) dmgEnemy(e, 10); return +(hp - e.hp).toFixed(2); };
+`;
+const run = body => PRE + '(() => {' + body + '})()';
+const clean = v => v.err && !v.err.length;
+
+test('off unless asked for: a plain Hunt has none, and with noe (an empty house) the menu box adds none', '?mode=hunt&noe', run(`
+  const plain = !!Prowler.bug;
+  S.loose = true; reset(); const menu = !!Prowler.bug && Prowler.bug.type === 'longone'; S.loose = false;
+  return { plain, menu, err: ERRORS };`), v => clean(v) && !v.plain && !v.menu);       // (with noe the menu's box adds nothing: an empty house to look round)
+test('the menu box puts one in a Hunt', '?mode=hunt', run(`S.loose = true; reset(); const ok = !!Prowler.bug; S.loose = false; return { ok, err: ERRORS };`), v => clean(v) && v.ok);
+test('?stalker=off keeps it out even with the box ticked', '?mode=hunt&stalker=off', run(`S.loose = true; reset(); const ok = !Prowler.bug; S.loose = false; return { ok, err: ERRORS };`), v => clean(v) && v.ok);
+test('?stalker in the Campaign does nothing', '?stalker', run(`return { none: !Prowler.bug, err: ERRORS };`), v => clean(v) && v.none);
+test('?stalker in Waves: it starts in one of the lairs, roaming', '?mode=waves&stalker', run(`
+  const L2 = Prowler.lair, d = Math.hypot(e.x - L2.x, e.y - L2.y, e.z - L2.z);
+  return { mood: e.mood, d, zone: L2.zone, hunger: e.ai.hunger, err: ERRORS };`), v => clean(v) && v.mood === 'roam' && v.d < 20 && /crawl space|attic/.test(v.zone) && v.hunger >= 35);
+
+test('sent hunting, it comes through the walls to the player and bites him within half a minute', '?mode=hunt&noe&stalker=longone,now', run(`
+  const hp = p.hp, moods = new Set(); let t = 0;
+  for (; t < 30 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); }
+  return { bit: p.hp < hp, secs: t / 60, moods: [...moods].join(' '), err: ERRORS };`), v => clean(v) && v.bit && v.secs < 30 && /stalk/.test(v.moods) && /strike/.test(v.moods));
+
+test('armour: a shot on its body does a fifth, on its head 1.6 times', NOW, run(`
+  wait('strike', 20); e.ai.back = 9;
+  const head = shoot(e.segs[0].slice()), tail = shoot(e.segs[5].slice());
+  return { head, tail, err: ERRORS };`), v => clean(v) && v.head === 16 && v.tail === 2);
+
+test('brought to 70% it runs home through the plumbing chase bleeding a glowing trail, heals there and comes out again; it cannot be brought lower meanwhile', NOW, run(`
+  wait('strike', 20);
+  const mood = beat(), hp = e.hp, w = e.wounds, said = msg && msg.title;
+  for (let i = 0; i < 50; i++) dmgEnemy(e, 10);
+  const held = e.hp >= 0.4 * e.maxhp - 1e-6 && !e.dead;
+  const home = wait('lair', 40), drips = Prowler.drips.length, low = e.hp;
+  const out = wait('roam', 60), healed = +(e.hp / e.maxhp).toFixed(2);
+  return { mood, hp, w, said, held, home, drips, low: low < hp, out, healed, err: ERRORS };`),
+  v => clean(v) && v.mood === 'flee' && v.hp === 105 && v.w === 1 && v.said === 'YOU HURT IT' && v.held && v.home && v.drips > 20 && v.low && v.out && v.healed === 0.7);
+
+test('the third time it crawls home and stays; out in the house it cannot die, in its lair it can, for points', NOW, run(`
+  const H = GAME.game, pts = H.pts;
+  for (let k = 0; k < 3; k++) { if (k) { e.ai.hunger = 0; wait('strike', 40); } beat(); wait('lair', 40); if (k < 2) wait('roam', 60); }
+  const dying = e.wounds === 3 && e.mood === 'lair';
+  secs(60); const stays = e.mood === 'lair';
+  for (let i = 0; i < 300 && !e.dead; i++) dmgEnemy(e, 10);
+  st(2);
+  return { dying, stays, dead: e.dead, gone: !Prowler.bug, pts: H.pts - pts, said: msg && msg.title, err: ERRORS };`),
+  v => clean(v) && v.dying && v.stays && v.dead && v.gone && v.pts === 2500 && v.said === 'THE LONG ONE IS DEAD');
+
+test('on a glue board it is stuck, loses hp, and tears free in 2.5 s', NOW, run(`
+  wait('strike', 20);
+  const b = { x: e.x, y: e.y, z: e.z, yaw: 0, held: [], spent: false };
+  e.up = [0, 1, 0]; Traps.boards.push(b); st(2);
+  const stuck = e.brain === 'glued', hp = e.hp; secs(1.5); const less = e.hp < hp, still = e.brain === 'glued'; secs(1.5);
+  return { stuck, less, still, free: e.brain === 'prowler', err: ERRORS };`), v => clean(v) && v.stuck && v.less && v.still && v.free);
+
+test('Waves do not wait on it, and the tracker shows it from further off than other bugs', '?mode=waves&god&stalker=longone,now', run(`
+  NOE(); e = Prowler.bug || e; enemies.push(e); e.dead = false;
+  const W = GAME.game; W.rest = 0.01; st(2); W.queue = []; W.size = 0; W.gone = 0; for (const o of enemies) if (o !== e) o.dead = true; st(3);
+  W.rest = 0; W.queue = []; W.calm = 0; secs(6);
+  const ended = W.rest > 0;
+  // the tracker: put it 220 cm off and moving
+  p.x = 576; p.z = 252; const T = GAME.tracker; let seen = false;
+  for (let i = 0; i < 120 && !seen; i++) { e.x = 576 + 220 * Math.cos(i * 0.05); e.z = 252; e.y = 0; e.up = [0, 1, 0]; GAME.update(1 / 60); seen = T.list.includes(e); }
+  return { ended, seen, err: ERRORS };`), v => clean(v) && v.ended && v.seen);
+
+test('the Long One draws near, far and dead without trouble', NOW, run(`
+  wait('strike', 20); stDraw(30);
+  p.x = e.x + 200; stDraw(5); p.x = e.x + 20;
+  e.ai.back = 9; beat(); stDraw(60);
+  const near = enemies.includes(e);
+  for (let i = 0; i < 400 && !e.dead; i++) { e.mood = 'lair'; e.wounds = 3; dmgEnemy(e, 10); }
+  stDraw(30);
+  return { dead: e.dead, corpse: corpses.includes(e), near, err: ERRORS };`), v => clean(v) && v.dead && v.corpse && v.near);
+
+done();

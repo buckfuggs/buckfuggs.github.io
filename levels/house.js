@@ -492,6 +492,12 @@
       { x: 60, y: 1, z: 300, zone: 'Inside the hall wall' }, { x: 967, y: 1, z: 100, zone: 'Inside the east wall' }
     ],
     vents,
+    // where something big may have its lair (js/prowler.js, one of them a game): roomy and dark, out of the way. via: the ways down (or up)
+    // to it from the house, each the places to go by in turn (the bugs' way-finding gives up on long ways between floors)
+    lairs: (() => {
+      const chase = [640, 100, 140], down = [[chase, [640, -60, 140]], [[378, 1, 33], [378, -60, 33]]], up = [[chase, [640, 255, 140]], [[380, 238, 262], [380, 256, 300]]];
+      return [{ x: 60, y: -68, z: 560, zone: 'The crawl space', via: down }, { x: 900, y: -68, z: 40, zone: 'The crawl space', via: down }, { x: 900, y: 250, z: 600, zone: 'The attic', via: up }];
+    })(),
     // old food lying about (furnished by the clutter parts), where the small bugs gather to feed: { x, y, z, zone, what, kinds }. y is the
     // surface the food lies on; what names it ('crust', 'apple core'...); kinds, if given, the bugs it draws (else roach, ant and fly).
     // Each Hunt game puts feeding bugs at a share of them (js/modes.js).

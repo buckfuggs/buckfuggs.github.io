@@ -17,7 +17,7 @@
   // Every number of the sandbox modes. A [a, b, c] triple is easy / normal / hard. Distances are cm, times seconds.
   const T = {
     // what a kind is worth: its bite out of a round's budget in Waves, and (times waves.kill) the points for killing it
-    cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40 },
+    cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40, longone: 250 },      // (longone: js/prowler.js's big one)
     // kind: [how often it is drawn, the level it first shows up at]. In Waves the level is the round; in Hunt see hunt.roam and hunt.guard
     mix: { roach: [3, 1], ant: [4, 1], larva: [2, 2], silverfish: [2, 2], fly: [2, 3], spider: [2, 3], moth: [1, 4], spitter: [2, 4], centipede: [2, 6], widow: [1, 8], brute: [1, 11] },
     small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
@@ -66,6 +66,7 @@
     },
     tracker: {
       range: 160, high: 40, nest: 60,             // how far it sees; further above or below than `high` shows hollow; nests show within `nest`
+      big: 1.6,                                   // something big (js/prowler.js) shows this many times further off, as a big red blip
       scan: 0.2, speed: 5, fade: 1.2,             // it looks this often; slower than `speed` cm/s counts as holding still; a blip not seen moving fades in this long
       tick: [0.14, 1]                             // seconds between ticks: the nearest mover on top of you, or at the edge of its range
     }
@@ -330,7 +331,7 @@
     update(dt) {
       if (state !== 'play' || !H) return;
       const t = T.hunt, es = enemies; let bugs = 0, nests = 0;
-      for (let i = 0; i < es.length; i++) if (!es[i].dead && !es[i].maggot) { if (es[i].type === 'nest') nests++; else bugs++; }      // (js/signs.js's maggots are scenery)
+      for (let i = 0; i < es.length; i++) if (!es[i].dead && !es[i].maggot && !es[i].prowler) { if (es[i].type === 'nest') nests++; else bugs++; }      // (js/signs.js's maggots are scenery; js/prowler.js's big one is its own)
       H.left = nests;
       for (const g of H.pop) g.t -= dt;
       H.pop = H.pop.filter(g => g.t > 0);
@@ -445,7 +446,7 @@
     update(dt) {
       if (state !== 'play' || !W) return;
       const t = T.waves, es = enemies, r = W.round; let bugs = 0;
-      for (let i = 0; i < es.length; i++) if (!es[i].dead && es[i].type !== 'nest') bugs++;
+      for (let i = 0; i < es.length; i++) if (!es[i].dead && es[i].type !== 'nest' && !es[i].prowler) bugs++;      // (a round does not wait on js/prowler.js's big one)
       W.left = Math.max(bugs + W.queue.length, W.rest > 0 ? 0 : W.size - W.gone);
       if (W.drop && !pickups.some(k => k.drop && !k.taken)) W.drop = null;
       track(dt); tidy();
@@ -472,7 +473,7 @@
       if ((W.quiet += dt) >= t.stall) {
         W.quiet = 0;
         for (let i = 0; i < es.length; i++) {
-          const e = es[i]; if (e.dead || e.type === 'nest' || e.type === 'queen') continue;
+          const e = es[i]; if (e.dead || e.type === 'nest' || e.type === 'queen' || e.prowler) continue;
           const d = way(e), was = wasOff.get(e), m = mid(e);
           wasOff.set(e, d);
           if (was - d < t.gain && !inView(m[0], m[1], m[2])) { e.dead = true; e.y = KILLY - 10; W.queue.push(e.type); W.size++; W.back++; }      // gone below the world: no body is left lying
@@ -497,7 +498,7 @@
         : kind === 'pause' ? ['Paused in round ' + W.round + ', ' + W.score + ' points.', 'Carry on'] : ['The house is quiet.', 'Play again'];
     }
   };
-  on('died', e => { if (W && GAME === MODES.waves && e.type !== 'nest') W.gone++; });
+  on('died', e => { if (W && GAME === MODES.waves && e.type !== 'nest' && !e.prowler) W.gone++; });
   on('reset', () => { H = W = null; TR.list = []; TR.near = Infinity; TR.t = TR.tick = 0; TR.pulse = 1; });
 
   // ================= the motion tracker =================
@@ -514,7 +515,8 @@
         if (!s) trail.set(e, s = { x, y, z, a: 0 });
         else { s.a = Math.hypot(x - s.x, y - s.y, z - s.z) >= step ? 1 : s.a - dim; s.x = x; s.y = y; s.z = z; }
         const d = Math.hypot(x - px, z - pz);
-        if (s.a <= 0 || d > t.range || Math.abs(y - py) > t.range) continue;
+        const rg = t.range * (e.prowler ? t.big : 1);      // (js/prowler.js's big one shows from further off)
+        if (s.a <= 0 || d > rg || Math.abs(y - py) > rg) continue;
         list.push(e); if (s.a === 1 && d < nearest) nearest = d;
       }
       TR.near = nearest; TR.t = 0;
@@ -543,9 +545,11 @@
     c.fillStyle = c.strokeStyle = '#9f9'; c.lineWidth = 1.5;
     for (const e of TR.list) {
       if (e.dead) continue;
-      const m = mid(e), y = m[1], q = at(m[0], m[2]);
+      const m = mid(e), y = m[1], q = at(m[0], m[2]), big = e.prowler;
       c.globalAlpha = clamp(trail.get(e).a - TR.t / t.fade, 0, 1);
-      c.beginPath(); c.arc(q[0], q[1], 3, 0, 6.283); if (Math.abs(y - py) > t.high) c.stroke(); else c.fill();
+      if (big) { c.fillStyle = c.strokeStyle = '#ff4a36'; c.lineWidth = 2.5; }
+      c.beginPath(); c.arc(q[0], q[1], big ? 6.5 + Math.sin(time * 9) * 1.2 : 3, 0, 6.283); if (Math.abs(y - py) > t.high) c.stroke(); else c.fill();
+      if (big) { c.fillStyle = c.strokeStyle = '#9f9'; c.lineWidth = 1.5; }
     }
     c.globalAlpha = 1;
     if (drop) { const q = at(drop.x, drop.z); c.fillStyle = '#ff7aa2'; c.fillRect(q[0] - 4, q[1] - 1, 8, 2); c.fillRect(q[0] - 1, q[1] - 4, 2, 8); }

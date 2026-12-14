@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4 };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -280,22 +280,41 @@ function spend(k, n) {
   p.fireCd = Math.max(p.fireCd, 0.35); fire('dry', k);
   return false;
 }
+// A long bug (js/prowler.js) also carries segs: [[x, y, z], ...], the middles of the lengths of its body, each a box segR every way;
+// rayBug, the shots and blasts hit those too. A bug hit by a ray, a shot or a blast gets struck = [x, y, z, time]: where it was hit.
 function rayBug(ox, oy, oz, d, max, pad) {
   let best = null, bt = max;
   const o = [ox, oy, oz], lo = [0, 0, 0], hi = [0, 0, 0];
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i]; if (e.dead) continue;
-    const m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + pad, h = (e.up ? w - pad : e.h / 2) + pad;
-    lo[0] = m[0] - w; lo[1] = m[1] - h; lo[2] = m[2] - w; hi[0] = m[0] + w; hi[1] = m[1] + h; hi[2] = m[2] + w;
+  const cut = () => {
     let t0 = 0, t1 = bt;
     for (let a = 0; a < 3 && t0 <= t1; a++) {
       if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) t1 = -1; continue; }
       let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; }
       if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
     }
-    if (t0 <= t1 && t0 < bt) { best = e; bt = t0; }
+    return t0 <= t1 ? t0 : Infinity;
+  };
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]; if (e.dead) continue;
+    const m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + pad, h = (e.up ? w - pad : e.h / 2) + pad;
+    lo[0] = m[0] - w; lo[1] = m[1] - h; lo[2] = m[2] - w; hi[0] = m[0] + w; hi[1] = m[1] + h; hi[2] = m[2] + w;
+    let t = cut();
+    if (e.segs) for (const q of e.segs) {
+      const k = e.segR + pad;
+      lo[0] = q[0] - k; lo[1] = q[1] - k; lo[2] = q[2] - k; hi[0] = q[0] + k; hi[1] = q[1] + k; hi[2] = q[2] + k;
+      const u = cut(); if (u < t) t = u;
+    }
+    if (t < bt) { best = e; bt = t; }
   }
+  if (best) best.struck = [ox + d[0] * bt, oy + d[1] * bt, oz + d[2] * bt, time];
   return best && { e: best, t: bt };
+}
+// is the point within pad of the bug's body (its box round mid, or one of its segs)?
+function inBug(e, x, y, z, pad) {
+  const m = mid(e);
+  if (Math.abs(x - m[0]) < e.r + pad && Math.abs(z - m[2]) < e.r + pad && Math.abs(y - m[1]) < e.h / 2 + pad) return true;
+  if (e.segs) { const k = e.segR + pad; for (const q of e.segs) if (Math.abs(x - q[0]) < k && Math.abs(y - q[1]) < k && Math.abs(z - q[2]) < k) return true; }
+  return false;
 }
 function mid(e) {
   const u = e.up, k = e.h / 2;
@@ -387,6 +406,7 @@ function bindRange(id, key, fmt) {
 function bindCheck(id, key) { const el = $(id); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveSettings(); }); }
 bindRange('sens', 'sens', v => v.toFixed(2) + 'x'); bindRange('fov', 'fov', v => v + '°'); bindRange('vol', 'vol', v => Math.round(v * 100) + '%');
 bindCheck('invert', 'invert'); bindCheck('raw', 'raw'); bindCheck('toggle', 'hookToggle');
+bindCheck('loose', 'loose'); $('loose').addEventListener('change', () => { if (state === 'title') reset(); });      // the sandbox's big bug (js/prowler.js): at once on the title screen, else at the next start
 for (const r of document.querySelectorAll('input[name=diff]')) {
   r.checked = r.value === S.diff;
   r.addEventListener('change', () => { if (r.checked) { setDifficulty(r.value); $('diffnote').textContent = D.note; } });
@@ -444,6 +464,7 @@ function die() {
 }
 function dmgEnemy(e, d) {
   if (e.dead) return;
+  if (e.onDmg) { try { d = e.onDmg(e, d); } catch (err) { oops('onDmg', err); } }      // (a bug of its own kind may take less, or none: js/prowler.js's armour)
   e.hp -= d; e.flash = 0.1;
   fire('hit', e, d);
   if (e.hp > 0) { if (d >= 1 && !Snd.names) sfx(300, 0.04, 'square', 0.03); return; }      // (js/audio.js, when it is there, gives a hit its own sound)
@@ -458,7 +479,11 @@ function dmgEnemy(e, d) {
 function explode(x, y, z) {
   puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);
   sfx(80, 0.3, 'sawtooth', 0.07, -40); shake = Math.max(shake, 0.15); fire('noise', x, y, z, 1);
-  for (const e of enemies) { const m = mid(e); if (Math.hypot(m[0] - x, m[1] - y, m[2] - z) < 16 + e.r) dmgEnemy(e, 6); }
+  for (const e of enemies) {
+    const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;
+    if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
+    if (d < 16) { e.struck = [x, y, z, time]; dmgEnemy(e, 6); }
+  }
 }
 // does this bug touch the player? Then it bites.
 function touch(e) {
