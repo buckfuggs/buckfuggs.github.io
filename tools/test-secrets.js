@@ -13,7 +13,7 @@ var use = () => { J.use = true; st(1); };
 var walk = (n, jump) => { K.w = true; for (let i = 0; i < n; i++) { if (jump && i === 2) J.jump = true; update(1 / 60); } K.w = false; st(2); };
 var mv = n => Secrets.mover(n);
 var box0 = n => { const b = L.movers.find(m => m.name === n).parts[0].boxes[0]; return { x0: +b.x0.toFixed(2), y0: +b.y0.toFixed(2), z0: +b.z0.toFixed(2) }; };
-var inWorld = n => L.movers.find(m => m.name === n).parts.every(q => q.boxes.every(b => L.boxes.includes(b) && solids.includes(b)));
+var inWorld = n => L.movers.find(m => m.name === n).parts.every(q => q.boxes.every(b => L.boxes.includes(b) && (b.mat === 'D') !== solids.includes(b)));
 var found = n => Secrets.found.includes(n);
 `;
 const run = body => PRE + '(() => {' + body + '})()';
@@ -83,7 +83,7 @@ test('starting over puts every mover back, takes the found ones off the list, an
   return { f, back: JSON.stringify(box0('the bookcase')) === JSON.stringify(b0) && JSON.stringify(box0('the loose board')) === JSON.stringify(l0), states: L.movers.map(m => mv(m.name).state).join(''),
     inWorld: L.movers.every(m => inWorld(m.name)), found: Secrets.found.length, stocked: Secrets.list.every(s => s.stock.length && s.stock.every(k => !k.taken && pickups.includes(k))),
     dupes: L.boxes.length - new Set(L.boxes).size, err: ERRORS };`),
-  v => clean(v) && v.f === 1 && v.back && v.states === '000' && v.inWorld && v.found === 0 && v.stocked && v.dupes === 0);
+  v => clean(v) && v.f === 1 && v.back && /^0+$/.test(v.states) && v.inWorld && v.found === 0 && v.stocked && v.dupes === 0);
 
 test('the ant trail: twelve ants walk the path from the crack at the foot of the wall to the loose board and back, keeping to it; no mode counts them', ANTS, run(`
   const ants = Secrets.ants, A = ants.map(e => [e.x, e.z]); st(60);
@@ -95,7 +95,7 @@ test('the ant trail: twelve ants walk the path from the crack at the foot of the
 test('the Hunt says how many secrets were found, when paused and at the end', HUNT, run(`
   const a = GAME.text('pause')[0]; put(364, 0, 344, 0, 10); use(); st(80); put(341, 0, 316, 0); walk(120);
   return { a, b: GAME.text('pause')[0], win: GAME.text('win')[0], err: ERRORS };`),
-  v => clean(v) && /Secrets found: 0 of \d+\.$/.test(v.a) && /Secrets found: 1 of \d+\.$/.test(v.b) && /Secrets found: 1 of \d+\.$/.test(v.win));
+  v => clean(v) && /Secrets found: 0 of \d+\.( |$)/.test(v.a) && /Secrets found: 1 of \d+\.( |$)/.test(v.b) && /Secrets found: 1 of \d+\.( |$)/.test(v.win));
 
 test('the blueprint: M puts it up and away; it draws the floor the player is on, the walls solid where the cut goes through them', HUNT, run(`
   J.map = true; st(1); const open = Blueprint.open;

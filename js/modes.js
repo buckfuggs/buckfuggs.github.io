@@ -22,7 +22,7 @@
     mix: { roach: [3, 1], ant: [4, 1], larva: [2, 2], silverfish: [2, 2], fly: [2, 3], spider: [2, 3], moth: [1, 4], spitter: [2, 4], centipede: [2, 6], widow: [1, 8], brute: [1, 11] },
     small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
-    litter: 60,                                   // hearts lying about before the taken ones, then the oldest, are cleared away
+    litter: 60,                                   // hearts dropped by bugs lying about before the taken ones, then the oldest, are cleared away
     finds: {
       tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3, rocket: 3 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
       tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
@@ -174,12 +174,14 @@
     return (open.length ? open : out).sort((a, b) => a.d - b.d);
   }
   function giveCutter() { if (WEAPONS.cutter && !p.weapons.includes('cutter')) p.weapons.push('cutter'); }
-  // hearts dropped by dead bugs pile up over a long game: past `litter` the taken ones go, then the oldest. Weapons and jars lying about stay.
+  // hearts dropped by dead bugs pile up over a long game: past `litter` of them the taken ones go, then the oldest. What the level
+  // put out (its hearts, the secrets' loot) and what the game drops (weapons, jars, ammo, glue) stay.
   function tidy() {
-    if (pickups.length <= T.litter) return;
-    const keep = pickups.filter(k => k.find && !k.taken), rest = pickups.filter(k => !k.find && !k.taken);
-    rest.splice(0, Math.max(0, rest.length - (T.litter - keep.length)));
-    pickups = keep.concat(rest);
+    let n = 0;
+    for (const k of pickups) if (k.litter) n++;
+    if (n <= T.litter) return;
+    const left = pickups.filter(k => k.litter && !k.taken), gone = new Set(left.slice(0, Math.max(0, left.length - T.litter)));
+    pickups = pickups.filter(k => !(k.litter && (k.taken || gone.has(k))));
   }
 
   // ================= what the player has =================

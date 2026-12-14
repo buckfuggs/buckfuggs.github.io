@@ -87,10 +87,10 @@ test('bug poison: full hearts, fists in hand, one punch kills a stag beetle, a b
   v => clean(v) && v.got.hp && v.got.hand === 'hands' && v.got.poison === 30 && v.got.says === 'BUG POISON' && v.got.bar === 1
     && v.brute === 1 && v.widow === 1 && v.nest === 1 && v.after.poison === 0 && v.after.bar === 0 && v.plain === -1);
 
-test('hearts piling up never sweep away the weapons and jars still lying about', HUNT, run(`
-  const before = lying().length; for (let i = 0; i < 90; i++) pickups.push({ kind: 'health', x: 100 + i, y: 3, z: 260, taken: false });
-  st(5); return { before, after: lying().length, all: pickups.length, limit: GAME.tune.litter, err: ERRORS };`),
-  v => clean(v) && v.before === 8 && v.after === 8 && v.all <= v.limit);
+test('hearts dropped by bugs piling up never sweep away the weapons and jars still lying about, nor the level\'s own', HUNT, run(`
+  const before = lying().length; const level = pickups.filter(k => !k.litter).length; for (let i = 0; i < 90; i++) pickups.push({ kind: 'health', x: 100 + i, y: 3, z: 260, taken: false, litter: true });
+  st(5); return { before, after: lying().length, all: pickups.filter(k => k.litter).length, level, still: pickups.filter(k => !k.litter).length, limit: GAME.tune.litter, err: ERRORS };`),
+  v => clean(v) && v.before === 8 && v.after === 8 && v.all <= v.limit && v.still === v.level);
 
 test('waves: each supply drop brings the first weapon or tool not yet found (taken from where it lay), and before round 5 a jar of poison', '?mode=waves&god', run(`
   const out = { start: p.weapons.join(), drops: [] };
