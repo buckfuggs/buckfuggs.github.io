@@ -111,6 +111,7 @@
       case 12: return fr((sx + sy) * 3) < 0.5 ? YEL : BLACK;                                                                                     // warning stripes
       case 13: { const r = hypot(sx - 0.5, sy - 0.5); return r > 0.34 && r < 0.44 ? [0.75, 0.8, 0.75] : r < 0.1 ? [0.4, 0.45, 0.4] : [0.1, 0.13, 0.11]; }      // a suction cup, seen from its open side
       case 14: return [0.03, 0.03, 0.03];                                                                                                        // a hole
+      case 15: { const g = R.fbm(sx, sy, 4, 4, 23), b = 0.72 + 0.18 * sin(sx * 46 + g * 10) + 0.1 * sin(sx * 13 + sy * 3); return [0.44 * b, 0.24 * b, 0.11 * b]; }      // walnut, the grain running along
     }
     return WHITE;
   }
@@ -120,7 +121,7 @@
   const big = col => m => K.cell(m, col, 2, 4, 0.03), sq = (n, pad) => m => K.cell(m, n % 8, 6 + (n >> 3), 8, pad === undefined ? 0.3 : pad);
   const gloveC = big(0), sleeveC = m => K.uv(m, 0.2575, 0.5075, 0.35, 0.7425), tagC = m => K.uv(m, 0.365, 0.5075, 0.495, 0.7425), toastC = big(2), heartC = big(3);
   const whiteC = sq(0), saltC = sq(1, 0.05), glassC = sq(2, 0.0625), sauceC = sq(3, 0.05), ropeC = sq(4, 0.04), flameC = sq(5, 0.08), cyanC = sq(6), rubberC = sq(7, 0.05);
-  const orangeC = sq(8), gripC = sq(9, 0.05), leatherC = sq(10, 0.05), dialC = sq(11, 0.03), hazardC = sq(12, 0.04), cupC = sq(13, 0.04), holeC = sq(14);
+  const orangeC = sq(8), gripC = sq(9, 0.05), leatherC = sq(10, 0.05), dialC = sq(11, 0.03), hazardC = sq(12, 0.04), cupC = sq(13, 0.04), holeC = sq(14), woodC = sq(15, 0.05);
   // Chrome, brass and enamel are painted, not mirrored: each corner finds its color in one of the four reflections by the way
   // it faces in gun space (up: the sky, level: the horizon, down: the floor; a face turned to the player catches bright sky).
   const shiny = k => m => { const o = new Float32Array(m); for (let i = 0; i < o.length; i += 8) { o[i + 6] = (k + 0.5 + 0.42 * o[i + 3] + 0.05 * o[i + 5]) / 4; o[i + 7] = (0.5 - 0.36 * o[i + 4] - 0.1 * o[i + 5]) / 4; } return o; };
@@ -316,6 +317,55 @@
       put(FLAME, stretch(at(R.mat(), M, 0, AX, TIP + 0.1, 0, 0, G.t * 7, 1), w, w, (f ? 3 : 1.8) * fl), 0, WHITE, true);
       put(BALL, at(R.mat(), M, 0, AX, TIP - 0.2, 0, 0, 0, (f ? 0.7 : 0.4) * fl), 0, CORE, true);
       put(BALL, at(R.mat(), M, 0, AX, TIP - 0.3, 0, 0, 0, (f ? 1.7 : 0.85) * fl), 0, FLARE, true, f ? 0.45 : 0.3);
+    } };
+  }
+
+  {   // ---- rifle, the Pin Rifle: a long chrome barrel on a walnut stock, a brass scope on top, and for a magazine a tomato pincushion
+    // stuck full of pins on its left side. The bolt, on the left too, is worked back and forth after each shot, and a pin goes in.
+    const AX = 2.5, SY = AX + 1.3, TOMATO = [0.86, 0.12, 0.08], LEAF = [0.22, 0.5, 0.16], LENS = [0.55, 0.8, 0.95], TC = [-1.32, AX + 0.05, -1.7];
+    const HEADS = [[0.95, 0.85, 0.2], [0.95, 0.95, 0.92], [0.2, 0.45, 0.95], [0.95, 0.85, 0.2], [0.25, 0.75, 0.3], [0.95, 0.95, 0.92]];
+    const WOOD = R.addMesh(K.join(
+      woodC(K.loft([[-8.6, 0, 0, 0, AX - 0.65], [-8.2, 0.42, 0.25, 0.35, AX - 0.68], [-3.0, 0.58, 0.32, 0.5, AX - 0.72], [-2.4, 0.6, 0.35, 0.55, AX - 0.7]], { around: 10, square: 3 })),    // the forestock
+      woodC(K.loft([[0.7, 0.5, 0.55, 0.7, AX - 0.35], [3.5, 0.56, 0.5, 1.05, AX - 0.7], [7.6, 0.62, 0.55, 1.55, AX - 1.05]], { around: 10, square: 3 })),                         // the butt
+      gripOf(woodC)));
+    const METAL = R.addMesh(K.join(
+      chrome(K.join(up(K.lathe([[0.28, -12.6], [0.3, -12.5], [0.3, -3.0]], { axis: 'z', sides: 12, cap: false }), AX),                                                         // the barrel
+        K.loft([[-3.3, 0.5, 0.5, 0.5, AX], [-3.0, 0.56, 0.58, 0.58, AX], [1.3, 0.56, 0.58, 0.58, AX], [1.6, 0.45, 0.45, 0.45, AX]], { around: 12, square: 3 }))),                 // the action
+      brass(K.join(up(K.lathe([[0.18, -13.1], [0.38, -13.0], [0.38, -12.45], [0.28, -12.4]], { axis: 'z', sides: 12 }), AX), guard(),                                        // the muzzle
+        up(K.lathe([[0.5, -5.6], [0.64, -5.5], [0.64, -4.6], [0.4, -3.9], [0.4, 0.3], [0.52, 0.8], [0.55, 1.75], [0.45, 1.85]], { axis: 'z', sides: 14, crease: 0.9 }), SY))),        // the scope
+      black(K.join(trigger(), K.loft([[7.55, 0.64, 0.58, 1.6, AX - 1.07], [8.0, 0.62, 0.55, 1.55, AX - 1.08]], { around: 10, square: 3 }),       // the butt's rubber pad
+        up(K.lathe([[0.47, -2.9], [0.47, -2.4]], { axis: 'z', sides: 12, cap: false }), SY), up(K.lathe([[0.47, -0.4], [0.47, 0.1]], { axis: 'z', sides: 12, cap: false }), SY),  // the scope's rings
+        K.move(K.box(0.3, 0.75, 0.45, 0.05), 0, AX + 0.75, -2.65), K.move(K.box(0.3, 0.75, 0.45, 0.05), 0, AX + 0.75, -0.15),
+        K.move(K.box(0.4, 0.25, 0.9, 0.05), -0.62, AX, -1.7)))));                                                                                                          // the cushion's bracket
+    const BOLT = R.addMesh(chrome(K.join(K.tube([[-0.5, AX + 0.15, 0.9], [-1.05, AX + 0.05, 0.95], [-1.25, AX - 0.3, 1.0]], 0.09, { sides: 6, sub: 2 }), K.move(K.ellipsoid(0.24, 0.24, 0.24, { lo: true }), -1.28, AX - 0.42, 1.0))));
+    const GLASS = R.addMesh(whiteC(K.join(K.move(K.ellipsoid(0.6, 0.6, 0.05, { around: 12, along: 3 }), 0, SY, -5.52), K.move(K.ellipsoid(0.5, 0.5, 0.05, { around: 12, along: 3 }), 0, SY, 1.8))));
+    // the tomato: a fat round cushion with eight soft lobes, standing with its top (and its green leaves) out to the left
+    const side = m => K.move(K.turn(m, 0, 0, -PI / 2), TC[0], TC[1], TC[2]);
+    const CUSHION = R.addMesh(whiteC(side(K.warp(K.ellipsoid(1.0, 0.78, 1.0, { around: 16, along: 8 }), q => { const a = Math.atan2(q[2], q[0]), s = 1 - 0.07 * abs(sin(a * 4)) * (1 - abs(q[1]) / 0.78); q[0] *= s; q[2] *= s; }, 0.7))));
+    const star = []; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, r = i % 2 ? 0.16 : 0.62; star.push([cos(a) * r, sin(a) * r]); }
+    const LEAVES = R.addMesh(whiteC(side(K.join(K.move(K.extrude(star, 0.06), 0, 0.74, 0), K.tube([[0, 0.76, 0], [0.05, 1.02, 0.04]], 0.07, { sides: 5 })))));
+    // its pins: where each goes in (a way out from the cushion's middle, in the cushion's own upright space) and how far it sticks out
+    const PIN_AT = [[0.15, 0.95, 0.25, 1.0], [0.7, 0.5, -0.5, 0.9], [-0.5, 0.75, 0.45, 1.0], [-0.2, 0.55, -0.8, 0.85], [0.85, 0.3, 0.45, 0.8], [-0.85, 0.35, -0.3, 0.9]].map(q => {
+      const l = hypot(q[0], q[1], q[2]), d = [q[0] / l, q[1] / l, q[2] / l], s = [d[0], d[1] * 0.78, d[2]];
+      // upright space turned to the side as the cushion is: (x, y, z) -> (-y, x, z)
+      const o = (a, k) => [TC[0] - a[1] * k, TC[1] + a[0] * k, TC[2] + a[2] * k];
+      return { from: o(s, 0.85), to: o(d, 0.85 + q[3] * 0.5 + 0.35) };
+    });
+    const SHAFTS = PIN_AT.map(q => R.addMesh(chrome(K.tube([q.from, q.to], 0.035, { sides: 4 }))));
+    GUNS.rifle = { pose: POSE, mid: [0, 2.3, -2.6], size: 0.24, draw(M) {
+      const k = G.k, b = k > 0.2 && k < 0.85 ? sin((0.85 - k) / 0.65 * PI) : 0;      // the bolt: back and forward again in the middle of the reload
+      put(WOOD, M, 0.35);
+      put(METAL, M, 0.9);
+      put(BOLT, at(R.mat(), M, 0, 0, b * 1.3, 0, 0, 0, 1), 0.95);
+      put(GLASS, M, 1, LENS, false, 0.55);
+      put(CUSHION, M, 0.12, TOMATO);
+      put(LEAVES, M, 0.1, LEAF);
+      for (let i = 0; i < PIN_AT.length; i++) {
+        if (i === 0 && k > 0.3) continue;                        // the first pin has gone into the breech; another takes its place as the bolt closes
+        const q = PIN_AT[i];
+        put(SHAFTS[i], M, 0.9);
+        put(BALL, at(R.mat(), M, q.to[0], q.to[1], q.to[2], 0, 0, 0, 0.13), 0.6, HEADS[i]);
+      }
     } };
   }
 

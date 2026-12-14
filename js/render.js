@@ -413,7 +413,7 @@ function draw() {
   const bobY = p.onGround ? Math.sin(p.bob) * 0.12 : 0, E = [p.x, p.y + EYE + bobY, p.z];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const view = [Rt[0], U[0], -F[0], 0, Rt[1], U[1], -F[1], 0, Rt[2], U[2], -F[2], 0, -dot(Rt, E), -dot(U, E), dot(F, E), 1];
-  const asp = glc.width / glc.height || 16 / 9, fovy = S.fov * Math.PI / 180, proj = new Float32Array(persp(fovy, asp, 0.25, 1600)), vp = new Float32Array(mul(proj, view));
+  const asp = glc.width / glc.height || 16 / 9, fovy = 2 * Math.atan(Math.tan(S.fov * Math.PI / 360) / (p.zoom || 1)), proj = new Float32Array(persp(fovy, asp, 0.25, 1600)), vp = new Float32Array(mul(proj, view));
   const cam = R.cam; cam.E = E; cam.F = F; cam.R = Rt; cam.U = U; cam.tanY = Math.tan(fovy / 2); cam.tanX = cam.tanY * asp;
   matN = 0;
   gl.useProgram(prog);
@@ -428,7 +428,7 @@ function draw() {
     if (e.up) { const m = mid(e); e.lit = lightAt(m[0], m[1], m[2]); } else e.lit = lightAt(e.x, e.y + 0.5, e.z);
     drawBug(e);
   }
-  for (const e of corpses) { e.lit = lightAt(e.x, e.y + 0.5, e.z); drawBug(e); }
+  for (const e of corpses) { if (e.up) { const m = mid(e); e.lit = lightAt(m[0], m[1], m[2]); } else e.lit = lightAt(e.x, e.y + 0.5, e.z); drawBug(e); }
   for (const k of pickups) if (!k.taken) {
     const a = time * 2 + k.x, y = k.y + Math.sin(time * 3 + k.x) * 0.5, c = PICK_COLOR[k.kind] || WHITE, pm = PICKMODELS[k.kind];
     if (pm && !pm.broken) { try { pm.draw(k, y, a); continue; } catch (err) { pm.broken = true; oops('pickup model ' + k.kind, err); } }
@@ -452,9 +452,9 @@ function draw() {
   gl.clear(gl.DEPTH_BUFFER_BIT); dyn.n = 0;
   const wk = p.weapons[p.wi], wd = WEAPONS[wk], kick = Math.max(0, p.fireCd / (wd.cd || 0.2)) * (wd.cd < 0.1 ? 0.05 : 0.25), sway = p.onGround ? Math.sin(p.bob) * 0.03 : 0;
   const wl = lightAt(p.x, p.y + 0.5, p.z).map(v => Math.max(v, 0.3) * 0.6 + 0.5), vm = VIEWMODELS[wk];
-  let drawn = false;
+  let drawn = p.zoom > 1.6;          // looking through a scope: nothing in hand is drawn
   // a view model gets { key, weapon, kick: 0..0.25 recoil, sway, lit: [r,g,b], t: seconds, gloves, cling, firing }
-  if (vm && !vm.broken) { try { vm.draw({ key: wk, weapon: wd, kick, sway, lit: wl, t: time, gloves: p.gloves, cling: !!p.cling, firing: !!K.fire }); drawn = true; } catch (err) { vm.broken = true; oops('view model ' + wk, err); } }
+  if (vm && !vm.broken && !drawn) { try { vm.draw({ key: wk, weapon: wd, kick, sway, lit: wl, t: time, gloves: p.gloves, cling: !!p.cling, firing: !!K.fire }); drawn = true; } catch (err) { vm.broken = true; oops('view model ' + wk, err); } }
   if (!drawn) {
     emitBox(dyn, 0.75 + sway, -0.62 + Math.abs(sway), -1.9 + kick, 0.11, 0.13, 0.55, 1, 0, [0.25, 0.27, 0.3], 0, wl);
     emitBox(dyn, 0.75 + sway, -0.58 + Math.abs(sway), -2.5 + kick, 0.07, 0.07, 0.12, 1, 0, wd.color, 4);

@@ -4,8 +4,9 @@
 // ================= player =================
 function gripTouch(c) { for (const b of nearQ(p.x - p.r - 1, p.y, p.z - p.r - 1, p.x + p.r + 1, p.y + p.h, p.z + p.r + 1)) if (b.mat === 'W' && overlap(p, b, -c.nx * 0.8, -c.nz * 0.8)) return true; return false; }
 function updPlayer(dt) {
-  p.yaw += ((K.lookR ? 1 : 0) - (K.lookL ? 1 : 0)) * 2.4 * dt;
-  p.pitch = clamp(p.pitch + ((K.lookU ? 1 : 0) - (K.lookD ? 1 : 0)) * 1.8 * dt, -1.5, 1.5);
+  const zk = 1 / (p.zoom || 1);           // through a scope the keys turn the view slower too
+  p.yaw += ((K.lookR ? 1 : 0) - (K.lookL ? 1 : 0)) * 2.4 * zk * dt;
+  p.pitch = clamp(p.pitch + ((K.lookU ? 1 : 0) - (K.lookD ? 1 : 0)) * 1.8 * zk * dt, -1.5, 1.5);
   const fw = (K.w ? 1 : 0) - (K.s ? 1 : 0), st = (K.d ? 1 : 0) - (K.a ? 1 : 0);
   const Fx = Math.sin(p.yaw), Fz = -Math.cos(p.yaw), Rx = -Fz, Rz = Fx;
   let wx = Fx * fw + Rx * st, wz = Fz * fw + Rz * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
@@ -13,7 +14,8 @@ function updPlayer(dt) {
   const look = lookDir(), ex = p.x, ey = p.y + EYE, ez = p.z;
   aimHit = raycast(ex, ey, ez, look[0], look[1], look[2], RANGE);
 
-  if (J.hook && p.grapple) {
+  // a weapon with a scope (WEAPONS[key].scope) takes the hook's button for it while it is in hand
+  if (J.hook && p.grapple && !WEAPONS[p.weapons[p.wi]].scope) {
     if (S.hookToggle && p.hook) p.hook = null;
     else if (aimHit && aimHit.b.mat === 'W') { p.hook = { x: ex + look[0] * aimHit.t, y: ey + look[1] * aimHit.t, z: ez + look[2] * aimHit.t }; p.cling = null; sfx(700, 0.07, 'square', 0.04, 300); }
     else sfx(1400, 0.05, 'triangle', 0.03);
@@ -89,7 +91,7 @@ function updPlayer(dt) {
 
   // weapons
   if (J.next) p.wi = (p.wi + 1) % p.weapons.length;
-  for (let i = 0; i < 6; i++) if (J['w' + (i + 1)] && p.weapons[i]) p.wi = i;
+  for (let i = 0; i < 9; i++) if (J['w' + (i + 1)] && p.weapons[i]) p.wi = i;
   const wk = p.weapons[p.wi];
   // a weapon with its own custom(dt, ctx) runs that every frame it is in hand (ctx: eye position, look direction, right vector, what is aimed at)
   if (WEAPONS[wk].custom) { try { WEAPONS[wk].custom(dt, { ex, ey, ez, look, Rx, Rz, aimHit }); } catch (err) { oops('weapon ' + wk, err); } }

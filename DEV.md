@@ -32,6 +32,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/ai.js` | the sandbox bugs' thinking | `AI`, `BRAINS` |
 | `js/carve.js` | cutting holes; the cutter tool | `Carve`, `WEAPONS.cutter` |
 | `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
+| `js/rifle.js` | the Pin Rifle: one pin straight and far, pinned kills, the scope | `WEAPONS.rifle`, `Rifle` |
+| `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips | `Kills` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/hud.js` | hearts, weapon, messages | |
@@ -98,11 +100,13 @@ out every weapon at the start). After changing boxes or lights: `node bake.js <n
 * Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)`; `hurt(d, fromX, fromZ)` (the player);
   `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
   `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;
+  `rayBug(ox,oy,oz, d, max, pad)` → `{ e, t }` or null (the first live bug along a ray);
   `spits.push({ x,y,z, vx,vy,vz, g, life })` (a bug's spit: hurts the player on touch);
   `pickups.push({ kind, x, y, z, taken: false, take(k) })` (`take` optional: your own effect; return false to
   leave it lying).
-* Tables to add to: `DEFS[type] = { r, h, hp, dmg }`, `BUGNAME`, `WEAPONS[key] = { name, cd, color, custom(dt, ctx) }`,
-  `PICKUP_TEXT`, `PICK_COLOR`, `KEYMAP`.
+* Tables to add to: `DEFS[type] = { r, h, hp, dmg }`, `BUGNAME`, `WEAPONS[key] = { name, cd, color, custom(dt, ctx), scope }`,
+  `PICKUP_TEXT`, `PICK_COLOR`, `KEYMAP` (keys 1 to 9 pick weapons). A weapon with `scope: true` takes the hook's button
+  while in hand; `p.zoom` (1 or more) narrows the view and slows the turning by that much.
 * Hooks: `on(name, fn)`; `fire(name, ...)`.
 
 | hook | when |
@@ -111,8 +115,10 @@ out every weapon at the start). After changing boxes or lights: `node bake.js <n
 | `update` `(dt)` | each frame while playing, after the player and bugs moved |
 | `draw` | each frame after the bugs are drawn: add your own `R.box` / `R.mesh` |
 | `hud` `(ctx, w, h)` | after the HUD is drawn (a 2D canvas context, in CSS pixels) |
+| `lens` `(ctx, w, h)` | before the HUD is drawn: something over the whole view (a scope) |
 | `world` `([x0,y0,z0,x1,y1,z1])` | the boxes inside that space changed (a cut) |
 | `light` | the lightmap has loaded: `R.lightAt` is real from now on |
+| `hit` `(bug, d)` | a bug was hurt: `dmgEnemy` has taken the damage off (`hp` <= 0: the killing blow) |
 | `died` `(bug)` | a bug was killed |
 | `noise` `(x, y, z, loud)` | a noise there, `loud` 0..1 (shots, blasts, the cutter) |
 
@@ -137,7 +143,9 @@ A bug is a plain object in `enemies`:
   centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put).
 * Looks: `MODELS[type] = { draw(bug), corpse: seconds }`. Without one, a bug is drawn from boxes. With `corpse`
   set, a killed bug is kept that many seconds in `corpses` and drawn with `bug.corpse` = seconds since death (it
-  drops to the floor by itself and has no `up`).
+  drops to the floor by itself and has no `up`). On a dying bug a part may set `stay` (seconds to lie there at
+  least: js/kills.js makes it two minutes), `fling` ([vx, vy, vz]: thrown, it slides and stops) or `pinned` (held
+  where it is, on the surface its `up` says: the Pin Rifle).
 
 ## Drawing (`R`, `M4`)
 

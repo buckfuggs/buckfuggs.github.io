@@ -19,24 +19,8 @@
   const H = { poison: 0, punch: { side: -1, t: 9 }, tune: P, jar };
   window.Hands = H;
 
-  // the first bug the punch meets: { e, t } (t: cm from the eye), or null. A bug's body is a box round mid(bug): r wide, h tall
-  // standing; on a wall or ceiling (up set) as wide every way as the larger of the two.
-  function aim(ex, ey, ez, d, reach) {
-    const es = enemies; let best = null, bt = reach;
-    for (let i = 0; i < es.length; i++) {
-      const e = es[i]; if (e.dead) continue;
-      const m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + P.pad, h = (e.up ? w - P.pad : e.h / 2) + P.pad;
-      const lo = [m[0] - w, m[1] - h, m[2] - w], hi = [m[0] + w, m[1] + h, m[2] + w], o = [ex, ey, ez];
-      let t0 = 0, t1 = bt;
-      for (let a = 0; a < 3 && t0 <= t1; a++) {
-        if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) t1 = -1; continue; }
-        let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; }
-        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
-      }
-      if (t0 <= t1 && t0 < bt) { best = e; bt = t0; }
-    }
-    return best && { e: best, t: bt };
-  }
+  // the first bug the punch meets: { e, t } (t: cm from the eye), or null
+  const aim = (ex, ey, ez, d, reach) => rayBug(ex, ey, ez, d, reach, P.pad);
   // shoved back along the floor, the smaller the further. Only a bug standing upright: one on a wall or ceiling keeps its hold.
   function shove(e, dx, dz, k) {
     if (e.up && e.up[1] < 0.9) return;

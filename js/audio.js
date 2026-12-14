@@ -5,6 +5,7 @@
 // vol 0..1 (1 if left out), pitch 0.5..2 (1 if left out). A name it does not know does nothing. The names:
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
+//   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)
 //   and the night's own: creak drip clock heart hum
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip) and a heartbeat that comes up when
@@ -186,6 +187,26 @@
     hit(amp(v, band(v, noise(v, t, 0.06), 'bandpass', 2600 * k, 1.2)), t, 1, 0.012, 0.001);
     hit(amp(v, osc(v, 'sine', 150 * k, t, 0.2, 55 * k)), t, 1, 0.045, 0.002);
     hit(amp(v, band(v, noise(v, t + 0.01, 0.12), 'lowpass', 900 * k, 4, 300 * k, t + 0.01, 0.1)), t + 0.01, 0.5, 0.03, 0.003);
+  });
+  def('tick', 0.3, (v, t, k) => {             // a hit on a shell: a hard little knock
+    hit(amp(v, band(v, noise(v, t, 0.04), 'bandpass', 3300 * k, 2.5)), t, 1, 0.009, 0.001);
+    hit(amp(v, osc(v, 'sine', 520 * k, t, 0.06, 300 * k)), t, 0.5, 0.018, 0.001);
+  }, 0.05);
+  def('crunch', 0.42, (v, t, k) => {          // a shell giving way: a burst of cracks over a dull crush, and a wet give after
+    ticks(v, t, 7, 0.011, 2600 * k, 2.2, 0.007, 0.6, true);
+    hit(amp(v, band(v, noise(v, t, 0.18), 'lowpass', 1100 * k, 3, 260 * k, t, 0.15)), t, 0.8, 0.04, 0.002);
+    hit(amp(v, osc(v, 'sine', 170 * k, t, 0.16, 60 * k)), t, 0.7, 0.04, 0.002);
+  });
+  def('pin', 0.36, (v, t, k) => {             // the Pin Rifle: a spring's whack, the barrel's ring, and the pin whining away
+    hit(amp(v, band(v, noise(v, t, 0.08), 'bandpass', 1500 * k, 1.4)), t, 1, 0.014, 0.001);
+    hit(amp(v, osc(v, 'sine', 95 * k, t, 0.15, 45 * k)), t, 0.9, 0.035, 0.002);
+    hit(amp(v, osc(v, 'triangle', 2450 * k, t, 0.25)), t, 0.18, 0.07, 0.002);
+    line(amp(v, osc(v, 'sine', 3600 * k, t + 0.01, 0.2, 1900 * k)), t + 0.01, [[0, 0], [0.02, 0.12], [0.2, 0]]);
+  });
+  def('bolt', 0.26, (v, t, k) => {            // the bolt worked: back with a clack, a slide of metal, forward with a higher one
+    ticks(v, t, 2, 0.014, 1700 * k, 5, 0.006, 0.2);
+    line(amp(v, band(v, noise(v, t + 0.03, 0.12), 'bandpass', 4200 * k, 1.5)), t + 0.03, [[0, 0], [0.04, 0.12], [0.12, 0]]);
+    ticks(v, t + 0.17, 2, 0.012, 2300 * k, 5, 0.006, 0.2);
   });
   def('poison', 0.2, (v, t) => {              // a jar of bug poison: three glugs, then a sour chord that swells and sinks
     for (let i = 0; i < 3; i++) { const u = t + i * 0.13, f = 300 + 70 * i; hit(amp(v, osc(v, 'sine', f, u, 0.12, f * 1.9)), u, 0.6, 0.03, 0.004); }

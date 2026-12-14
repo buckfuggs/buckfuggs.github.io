@@ -41,15 +41,17 @@ const BRAINS = {};       // name -> function (bug, dt): thinking for bugs spawne
 const MODELS = {};       // bug type -> { draw(bug) }: how a bug looks (without one it is drawn from boxes)
 const VIEWMODELS = {};   // weapon key -> { draw(ctx) }: the weapon in your hand
 const PICKMODELS = {};   // pickup kind -> { draw(pickup, y, spin) }
-const HOOKS = { reset: [], update: [], draw: [], hud: [], world: [], light: [], died: [], noise: [] };
+const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [] };
 // on('update', dt => ...) and so on:
 //   reset   the level is starting over (before the mode puts its bugs and pickups in)
 //   update  once a frame while the game runs, after the player and the bugs have moved (dt in seconds)
 //   draw    once a frame, after the bugs are drawn: add your own R.box / R.mesh calls
 //   hud     (ctx2d, width, height) after the HUD is drawn
+//   lens    (ctx2d, width, height) before the HUD is drawn: something over the whole view that the HUD stays on top of (a scope)
 //   world   (box [x0,y0,z0,x1,y1,z1]) the boxes inside this space changed (something was cut)
 //   light   the lightmap has arrived: R.lightAt gives real answers from now on
 //   died    (bug) a bug was killed and is about to leave the list
+//   hit     (bug, damage) a bug was hurt: dmgEnemy has just taken the damage off (bug.hp <= 0: this was the killing blow)
 //   noise   (x, y, z, loud 0..1) something made a noise there: a shot, a blast, the cutter
 function on(name, fn) { HOOKS[name].push(fn); }
 function fire(name, a, b, c, d) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
@@ -200,6 +202,25 @@ function spawn(type, x, y, z, o) {
 }
 const MID = [0, 0, 0];
 // the middle of a bug's body. One shared array comes back: use the numbers before calling again.
+// the first live bug a ray meets within max: { e, t } (t: cm along the ray), or null. d is a unit vector. A bug's body is a box
+// round mid(bug), pad bigger every way than r wide and h tall standing, or on a wall or ceiling as wide every way as the larger of the two.
+function rayBug(ox, oy, oz, d, max, pad) {
+  let best = null, bt = max;
+  const o = [ox, oy, oz], lo = [0, 0, 0], hi = [0, 0, 0];
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]; if (e.dead) continue;
+    const m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + pad, h = (e.up ? w - pad : e.h / 2) + pad;
+    lo[0] = m[0] - w; lo[1] = m[1] - h; lo[2] = m[2] - w; hi[0] = m[0] + w; hi[1] = m[1] + h; hi[2] = m[2] + w;
+    let t0 = 0, t1 = bt;
+    for (let a = 0; a < 3 && t0 <= t1; a++) {
+      if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) t1 = -1; continue; }
+      let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+    }
+    if (t0 <= t1 && t0 < bt) { best = e; bt = t0; }
+  }
+  return best && { e: best, t: bt };
+}
 function mid(e) {
   const u = e.up, k = e.h / 2;
   if (u) { MID[0] = e.x + u[0] * k; MID[1] = e.y + u[1] * k; MID[2] = e.z + u[2] * k; } else { MID[0] = e.x; MID[1] = e.y + k; MID[2] = e.z; }
@@ -261,7 +282,7 @@ const $ = id => document.getElementById(id);
 const glc = $('gl'), hud = $('hud'), hx = hud.getContext('2d'), menu = $('menu');
 // key code -> name in K and J. Other files may add their own keys here.
 const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'lookU', ArrowDown: 'lookD', ArrowLeft: 'lookL', ArrowRight: 'lookR', Space: 'jump', KeyE: 'hook', KeyF: 'fire',
-  KeyQ: 'next', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6', KeyR: 'restart' };
+  KeyQ: 'next', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6', Digit7: 'w7', Digit8: 'w8', Digit9: 'w9', KeyR: 'restart' };
 function press(k) { if (!K[k]) J[k] = true; K[k] = true; }
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && locked) { e.preventDefault(); if (!e.repeat) press(k); } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) K[k] = false; });
@@ -275,7 +296,8 @@ hud.addEventListener('mousedown', e => { e.preventDefault(); if (locked) press(e
 addEventListener('mouseup', e => { K[e.button === 2 ? 'hook' : 'fire'] = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === hud; if (!locked) for (const k in K) K[k] = false; });
-addEventListener('mousemove', e => { if (!locked) return; p.yaw += e.movementX * 0.0024 * S.sens; p.pitch = clamp(p.pitch - e.movementY * 0.0024 * S.sens * (S.invert ? -1 : 1), -1.5, 1.5); });
+// (p.zoom: how far a scope closes the view in, 1 without one: the mouse turns that much slower)
+addEventListener('mousemove', e => { if (!locked) return; const k = 0.0024 * S.sens / (p.zoom || 1); p.yaw += e.movementX * k; p.pitch = clamp(p.pitch - e.movementY * k * (S.invert ? -1 : 1), -1.5, 1.5); });
 addEventListener('blur', () => { for (const k in K) K[k] = false; });
 
 $('play').addEventListener('click', () => { if (state === 'win' || state === 'over') reset(); state = 'play'; lock(); });
@@ -341,12 +363,13 @@ function die() {
 function dmgEnemy(e, d) {
   if (e.dead) return;
   e.hp -= d; e.flash = 0.1;
-  if (e.hp > 0) { if (d >= 1) sfx(300, 0.04, 'square', 0.03); return; }
+  fire('hit', e, d);
+  if (e.hp > 0) { if (d >= 1 && !Snd.names) sfx(300, 0.04, 'square', 0.03); return; }      // (js/audio.js, when it is there, gives a hit its own sound)
   e.dead = true;
   const big = e.type === 'queen', m = mid(e), mx = m[0], my = m[1], mz = m[2];
   puff(mx, my, mz, big ? 150 : 16 + e.r * 2, [0.6, 0.8, 0.2], big ? 90 : 40, 0.8, 120, big ? 1.4 : 0.7);
   puff(mx, my, mz, 10, [0.3, 0.18, 0.08], 30, 0.6, 120, 0.6);
-  sfx(120, 0.25, 'sawtooth', 0.06, -80);
+  if (!Snd.names) sfx(120, 0.25, 'sawtooth', 0.06, -80);
   if (GAME.onKill) { try { GAME.onKill(e); } catch (err) { oops('mode onKill', err); } }
   if (!big && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false });
 }

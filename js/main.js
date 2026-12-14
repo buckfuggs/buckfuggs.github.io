@@ -2,6 +2,17 @@
 // Tiny Bug Hunter — one step of the game, and the loop that runs it. Loaded last.
 
 // ================= update =================
+// a body thrown by the blow that killed it: it travels, bounces off walls, slows on the floor and stops. It moves as a small
+// box (half its width, at most 2, and 1 high) so that it fits where its legs did; one that starts inside something is not thrown.
+const SLIDE = { x: 0, y: 0, z: 0, r: 1, h: 1 };
+function slide(c, dt) {
+  const f = c.fling, q = SLIDE; q.x = c.x; q.y = c.y + 0.25; q.z = c.z; q.r = Math.min(2, c.r * 0.5);
+  if (!c.slid) { c.slid = true; if (nearQ(q.x - q.r, q.y, q.z - q.r, q.x + q.r, q.y + q.h, q.z + q.r).some(b => overlap(q, b))) { c.fling = null; return; } }
+  const m = moveEnt(q, f[0] * dt, 0, f[2] * dt);
+  c.x = q.x; c.z = q.z;
+  if (m.bx) f[0] *= -0.3; if (m.bz) f[2] *= -0.3;
+  if (pointSolid(c.x, c.y - 0.3, c.z)) { const k = Math.exp(-dt * 5); f[0] *= k; f[2] *= k; if (Math.abs(f[0]) + Math.abs(f[2]) < 1) c.fling = null; }
+}
 function update(dt) {
   if (state === 'play') { time += dt; updPlayer(dt); }
   if (state !== 'title') {
@@ -10,13 +21,20 @@ function update(dt) {
       fire('died', e);
       const md = MODELS[e.type];
       if (md && md.corpse && !md.broken) {      // it lies there a while: off a wall or out of the air it drops to the floor first
-        if (e.up && e.up[1] < 0.9) { e.x += e.up[0] * (e.r + 0.5); e.y += e.up[1] * (e.r + 0.5); e.z += e.up[2] * (e.r + 0.5); }
-        e.up = e.fwd = undefined; e.corpse = 0; e.corpseT = md.corpse; e.vy = 0; corpses.push(e);
+        // (fields another part may have set on it as it died: stay, seconds to lie there at least; fling, [vx, vy, vz] it is
+        // thrown with; pinned, it is held where it is, on whatever surface its up says, and nothing here moves it)
+        if (!e.pinned) {
+          if (e.up && e.up[1] < 0.9) { e.x += e.up[0] * (e.r + 0.5); e.y += e.up[1] * (e.r + 0.5); e.z += e.up[2] * (e.r + 0.5); }
+          e.up = e.fwd = undefined;
+        }
+        e.corpse = 0; e.corpseT = Math.max(md.corpse, e.stay || 0); e.vy = e.fling && !e.pinned ? e.fling[1] : 0; corpses.push(e);
       }
     }
     enemies = enemies.filter(e => !e.dead);
     for (const c of corpses) {
       c.corpse += dt;
+      if (c.pinned) continue;
+      if (c.fling) slide(c, dt);
       if (!pointSolid(c.x, c.y - 0.3, c.z)) { c.vy -= GRAV * dt; const ny = c.y + c.vy * dt, b = pointSolid(c.x, ny, c.z); if (b) { c.y = b.y1; c.vy = 0; } else c.y = ny; if (c.y < KILLY) c.corpse = 1e9; }
     }
     if (corpses.length) corpses = corpses.filter(c => c.corpse < c.corpseT);

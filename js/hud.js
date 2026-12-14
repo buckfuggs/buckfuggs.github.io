@@ -7,8 +7,9 @@ function drawHud() {
   const w = hud.width, h = hud.height, cx = w / 2, cy = h / 2;
   hx.clearRect(0, 0, w, h);
   if (state === 'title') return;
+  fire('lens', hx, w, h);
   if (p.inv > 0.6 && state === 'play') { hx.fillStyle = 'rgba(255,0,0,' + Math.min(0.4, (p.inv - 0.6) * 0.8) + ')'; hx.fillRect(0, 0, w, h); }
-  hx.strokeStyle = '#fff'; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(cx - 9, cy); hx.lineTo(cx - 3, cy); hx.moveTo(cx + 3, cy); hx.lineTo(cx + 9, cy); hx.moveTo(cx, cy - 9); hx.lineTo(cx, cy - 3); hx.moveTo(cx, cy + 3); hx.lineTo(cx, cy + 9); hx.stroke();
+  if (!(p.zoom > 1.6)) { hx.strokeStyle = '#fff'; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(cx - 9, cy); hx.lineTo(cx - 3, cy); hx.moveTo(cx + 3, cy); hx.lineTo(cx + 9, cy); hx.moveTo(cx, cy - 9); hx.lineTo(cx, cy - 3); hx.moveTo(cx, cy + 3); hx.lineTo(cx, cy + 9); hx.stroke(); }      // (through a scope, it has its own)
   if (p.grapple && aimHit && aimHit.b.mat === 'W') { hx.strokeStyle = '#6f6'; hx.beginPath(); hx.arc(cx, cy, 14, 0, 6.283); hx.stroke(); }
   hx.textAlign = 'left'; hx.font = 'bold 14px monospace';
   panel(10, 10, 250, p.jet ? 66 : 50);

@@ -22,7 +22,7 @@
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts lying about before the taken ones, then the oldest, are cleared away
     finds: {
-      tier: { blaster: 1, scatter: 2, spray: 2, plasma: 3, cutter: 3 },      // the weapons, in the order they are dealt, and the tier of place each goes to (1 near the start, 3 far off)
+      tier: { blaster: 1, scatter: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3 },      // the weapons, in the order they are dealt, and the tier of place each goes to (1 near the start, 3 far off)
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
     hunt: {
@@ -180,7 +180,7 @@
     + (WEAPONS.cutter ? ', a cutter to make your own way through the walls among them,' : '') + ' with jars of bug poison'
     : 'You have every tool' + (WEAPONS.cutter ? ', and a cutter to make your own way through the walls' : '');
   const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
-    plasma: 'Lobs a slow shot with a big splash.', cutter: 'Hold the trigger on drywall or wood to cut a way through.' };
+    plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.' };
   // a weapon lying somewhere: picked up, it goes in hand (no hearts, and where the player comes back to stays where it was)
   function found(kind, x, y, z) {
     return { kind, x, y, z, taken: false, find: true, take(k) {
@@ -197,7 +197,7 @@
   function arm() {
     const T2 = T.finds;
     p.weapons = WEAPONS.hands ? ['hands'] : [];
-    if (!finding()) { p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); p.wi = p.weapons.indexOf('blaster'); return; }
+    if (!finding()) { p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); if (WEAPONS.rifle) p.weapons.push('rifle'); p.wi = p.weapons.indexOf('blaster'); return; }
     p.wi = 0;
     const left = L.finds.slice();
     for (let i = left.length - 1; i > 0; i--) { const j = rnd(i + 1), s = left[i]; left[i] = left[j]; left[j] = s; }
