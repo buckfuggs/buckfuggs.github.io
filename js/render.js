@@ -256,6 +256,7 @@ if (LMAP && !HEADLESS) {
     const cv = document.createElement('canvas'); cv.width = cv.height = LMAP.size;
     const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0); lmPix = c2.getImageData(0, 0, LMAP.size, LMAP.size).data;
     for (const pr of props) if (!pr.lit) pr.lit = lightAt(pr.x, pr.y, pr.z);
+    LGEN++; buildWorld();                 // the bevels' faces take their light from the lightmap, here at last
     fire('light');
   };
   im.src = LMAP.png;
@@ -376,12 +377,99 @@ function trimOf(s) {
   }
   return t;
 }
+// ---- bevels: a box drawn with its edges cut off. Looks only: it stays a box to everything else (moving, the light baker, the cutter,
+// the bugs). The level says which stay square: L.square, the colors (the very arrays its boxes carry) of walls, floors, the frame.
+// Any other box of the level as baked, at least 2 every way and 6 one way, has its edges bevelled by 12% of its least size (0.9 at
+// most; under 0.25 none); an upright post (at most 12 across, near square, 2.5 times as tall as wide) has its four upright edges cut instead, which
+// makes it eight-sided. A piece left by a cut is drawn as its src's shape clipped to the piece, so a hole's edges are square and the
+// rest stays as it was. The bevel's faces take their light from the baked faces beside them (cutLight), corner by corner.
+// The shapes are made the way the old map compilers made brushes: every face is a big square on its plane, clipped by all the others.
+let SQUARE = null, LGEN = 0;
+function bevOf(s) {                    // 0 square, e > 0 every edge cut by e, e < 0 only the upright edges, by -e (kept as box.bev)
+  if (s.bev !== undefined) return s.bev;
+  if (!SQUARE) SQUARE = new Set(L.square || []);
+  const dx = s.x1 - s.x0, dy = s.y1 - s.y0, dz = s.z1 - s.z0, m = Math.min(dx, dy, dz), w = Math.max(dx, dz), nw = Math.min(dx, dz);
+  let v = 0;
+  if (s.bi < 0 || s.pat === 4 || s.pat === 5 || SQUARE.has(s.color) || m < 2 || Math.max(dx, dy, dz) < 6) v = 0;
+  else if (w <= 12 && nw >= 0.6 * w && dy >= 2.5 * w) v = -0.293 * nw;
+  else { const e = Math.min(0.9, 0.12 * m); v = e >= 0.25 ? e : 0; }
+  return (s.bev = v);
+}
+// a plane is [nx, ny, nz, d, kind]: inside where n.p <= d; kind 0..5 the box's face (0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z), 6 a bevel
+function boxPlanes(b, out) { out.push([1, 0, 0, b.x1, 0], [-1, 0, 0, -b.x0, 1], [0, 1, 0, b.y1, 2], [0, -1, 0, -b.y0, 3], [0, 0, -1, -b.z0, 4], [0, 0, 1, b.z1, 5]); }
+const EDGES_ALL = [[0, 2], [0, 3], [1, 2], [1, 3], [0, 4], [0, 5], [1, 4], [1, 5], [2, 4], [2, 5], [3, 4], [3, 5]], EDGES_UP = [[0, 4], [0, 5], [1, 4], [1, 5]];
+function bevelPlanes(s, e, upright, out) {
+  const P = []; boxPlanes(s, P);
+  const k = Math.SQRT1_2;
+  for (const [p, q] of upright ? EDGES_UP : EDGES_ALL) { const A = P[p], B = P[q]; out.push([(A[0] + B[0]) * k, (A[1] + B[1]) * k, (A[2] + B[2]) * k, (A[3] + B[3] - e) * k, 6]); }
+}
+function clipPoly(pts, pl) {
+  const out = [], n = pts.length, nx = pl[0], ny = pl[1], nz = pl[2], d = pl[3] + 1e-6;
+  for (let i = 0; i < n; i++) {
+    const A = pts[i], B = pts[(i + 1) % n], da = A[0] * nx + A[1] * ny + A[2] * nz - d, db = B[0] * nx + B[1] * ny + B[2] * nz - d;
+    if (da <= 0) out.push(A);
+    if ((da <= 0) !== (db <= 0)) { const t = da / (da - db); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]); }
+  }
+  return out;
+}
+// the faces of the solid inside all the planes: [{ pl, pts }], each pts a flat convex outline
+function brushPolys(b, planes) {
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, cz = (b.z0 + b.z1) / 2, R = (b.x1 - b.x0) + (b.y1 - b.y0) + (b.z1 - b.z0) + 1, polys = [];
+  for (const pl of planes) {
+    const nx = pl[0], ny = pl[1], nz = pl[2], dc = nx * cx + ny * cy + nz * cz - pl[3], px = cx - nx * dc, py = cy - ny * dc, pz = cz - nz * dc;
+    let ax = Math.abs(nx) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let ux = ny * ax[2] - nz * ax[1], uy = nz * ax[0] - nx * ax[2], uz = nx * ax[1] - ny * ax[0]; const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+    const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+    let pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, t]) => [px + (ux * s + vx * t) * R, py + (uy * s + vy * t) * R, pz + (uz * s + vz * t) * R]);
+    for (const q of planes) { if (q === pl) continue; pts = clipPoly(pts, q); if (pts.length < 3) break; }
+    const kept = [];
+    for (const p of pts) { const l = kept[kept.length - 1]; if (!l || Math.abs(l[0] - p[0]) + Math.abs(l[1] - p[1]) + Math.abs(l[2] - p[2]) > 1e-5) kept.push(p); }
+    while (kept.length > 2) { const f = kept[0], l = kept[kept.length - 1]; if (Math.abs(f[0] - l[0]) + Math.abs(f[1] - l[1]) + Math.abs(f[2] - l[2]) > 1e-5) break; kept.pop(); }
+    if (kept.length >= 3) polys.push({ pl, pts: kept });
+  }
+  return polys;
+}
+// a bevelled box's vertices, kept on the box (blk) until it moves or the lightmap arrives (LGEN)
+function brushBlock(b, s, e) {
+  const key = b.x0 + ',' + b.y0 + ',' + b.z0 + ',' + b.x1 + ',' + b.y1 + ',' + b.z1 + ',' + LGEN;
+  if (b.blkKey === key) return b.blk;
+  const planes = []; boxPlanes(b, planes); bevelPlanes(s, Math.abs(e), e < 0, planes);
+  const baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, trim = s.trim && s.trimY === s.y0 ? s.trim : trimOf(s), col = b.color;
+  const slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1], sd = [s.x1, -s.x0, s.y1, -s.y0, -s.z0, s.z1], out = [];
+  let unbaked = null;
+  for (const { pl, pts } of brushPolys(b, planes)) {
+    const f = pl[4], anx = Math.abs(pl[0]), any = Math.abs(pl[1]), anz = Math.abs(pl[2]), ax = anx >= any && anx >= anz ? 0 : any >= anz ? 1 : 2;
+    const own = f < 6 && Math.abs(pl[3] - sd[f]) < 1e-4, r = baked && own ? LMAP.rects : null, o = (s.bi * 6 + f) * 4;
+    const lmFlag = r || !LMAP || BRIGHT ? 0 : 10, k = f === 6 ? 1.04 : own ? 1 : 1.12, i = f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
+    for (let t = 1; t + 1 < pts.length; t++) for (const w of [pts[0], pts[t], pts[t + 1]]) {
+      const x = w[0], y = w[1], z = w[2];
+      out.push(x, y, z, pl[0], pl[1], pl[2], Math.min(1, col[0] * k), Math.min(1, col[1] * k), Math.min(1, col[2] * k), lmFlag, (ax === 0 ? z : x) / rep, (ax === 1 ? z : y) / rep);
+      if (r) {
+        const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
+        out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size, trim[f] ? trim[f] + y : 0);
+      } else if (lmFlag === 10) {
+        if (baked && lmPix) cutLight(s, x, y, z, ct);
+        else { if (!unbaked) unbaked = lightAt((b.x0 + b.x1) / 2, b.y1 + 2, (b.z0 + b.z1) / 2); ct[0] = unbaked[0]; ct[1] = unbaked[1]; ct[2] = unbaked[2]; }
+        out.push(ct[0], ct[1], ct[2]);
+      } else out.push(0, 0, own && trim[f] ? trim[f] + y : 0);
+    }
+  }
+  b.blkKey = key;
+  return (b.blk = new Float32Array(out));
+}
 function buildWorld() {
-  const tOf = trimOf, boxes = L.boxes.slice().sort((b1, b2) => b1.pat - b2.pat), need = boxes.length * 36 * STRIDE;
+  const tOf = trimOf, bOf = bevOf, blk = brushBlock, boxes = L.boxes.slice().sort((b1, b2) => b1.pat - b2.pat), blocks = new Array(boxes.length);
+  let need = 0;
+  for (let j = 0; j < boxes.length; j++) {
+    const b = boxes[j], s = b.src || b, e = bOf(s);
+    if (e) { blocks[j] = blk(b, s, e); need += blocks[j].length; } else need += 36 * STRIDE;
+  }
   if (!world.a || world.a.length < need) world.a = new Float32Array(Math.ceil(need * 1.2));
   const a = world.a; let n = 0; batches.length = 0;
-  for (const b of boxes) {
+  for (let j = 0; j < boxes.length; j++) {
+    const b = boxes[j];
     if (!batches.length || batches[batches.length - 1].pat !== b.pat) batches.push({ pat: b.pat, start: n / STRIDE, count: 0 });
+    if (blocks[j]) { a.set(blocks[j], n); n += blocks[j].length; batches[batches.length - 1].count += blocks[j].length / STRIDE; continue; }
     const s = b.src || b, baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, glow = b.pat === 4;
     const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
     const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1];

@@ -135,6 +135,8 @@
   (window.LEVELS = window.LEVELS || {}).kitchen = {
     name: 'Kitchen',
     boxes,
+    // boxes of these colors stay square; the renderer bevels the rest (js/render.js, bevOf)
+    square: [C.floor, C.wall, C.ceil, C.tile, C.plaster, C.sky, C.glass],
     sky: [0.86, 0.82, 0.70],
     spawn: { x: 300, y: 0, z: 215, yaw: 0 },
     // where the playable space is, so the light baker skips surfaces nobody can see: [x0, y0, z0, x1, y1, z1]

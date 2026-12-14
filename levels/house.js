@@ -363,6 +363,9 @@
   const fr = v => v - Math.floor(v);
   (window.LEVELS = window.LEVELS || {}).house = {
     name: 'House',
+    // boxes of these colors stay square (the walls, floors, ceilings, the frame, the shell); the renderer bevels the rest (js/render.js, bevOf)
+    square: ['wallBed', 'wallBath', 'wallUtil', 'wallHall', 'wallLiv', 'wallShop', 'wallCloset', 'ceil', 'stud', 'plate', 'joist', 'beam', 'subfloor', 'boards',
+      'sheath', 'roof', 'planks', 'planksShop', 'carpet', 'vinyl', 'tile', 'brick', 'block', 'dirt', 'pink', 'duct', 'pipe', 'night'].map(k => C[k]),
     boxes,
     shell: boxes.length,          // how many of the boxes are this file's (the part files' come after)
     sky: [0.02, 0.03, 0.07],

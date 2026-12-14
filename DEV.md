@@ -183,6 +183,13 @@ A bug is a plain object in `enemies`:
   Grime toward the floor on every upright face of a box standing on a floor, and a painted baseboard on plaster walls (`trimOf`): drawn
   by the shader from the height over the floor, so nothing solid is added and the bake does not change. Mesh gloss is drawn at 0.65 of
   what a model asks for.
+* Bevels (looks only: a box stays a box to moving, the baker, the cutter and the bugs): a level lists in `square` the colors whose
+  boxes stay square (walls, floors, the frame); the renderer bevels the edges of the other boxes of the level as baked (12% of the least
+  size, at most 0.9) and draws upright posts eight-sided (`bevOf`, kept as `box.bev`). The shapes are cut the way the old map compilers
+  made brushes (`boxPlanes`, `bevelPlanes`, `brushPolys`: planes `[nx, ny, nz, d, kind]`, each face a big square clipped by the others),
+  their vertices kept on the box (`box.blk`) until it moves; the bevel faces take light from the baked faces beside them. A cut piece is
+  its src's shape clipped to the piece. Real slopes (ramps, wedges, a sloping roof) are not built: they would touch collision, the baker,
+  the cutter and the bugs' map.
 
 ## The sandbox parts
 
