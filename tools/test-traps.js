@@ -52,12 +52,12 @@ test('the zapper draws a fly that can see it, which flies in and dies in a crack
   return { lured, dead: f.dead, other, still: !g.dead, zap: heard.includes('zap'), err: ERRORS };`),
   v => clean(v) && v.lured && v.dead && v.other === 'pose' && v.still && v.zap);
 
-test('the frayed wires at the three open outlets spark: a roach at one dies; a spark at the player costs him a heart', HURT, run(`
+test('two of the frayed wires at the three open outlets spark, a new pair each game: a roach at one dies; a spark at the player costs him a heart', HURT, run(`
   const w = L.wires, n = Traps.sparks.length, s = Traps.sparks[0], noises = []; on('noise', (x, y, z, l) => noises.push(l));
   const r = still('roach', s.x, s.y - 2.5, s.z - 1); s.t = 0.1; secs(0.5); const dead = r.dead;
   put(500, 0, 260, 0); p.inv = 0; const hp = p.hp; Traps.sparks.push({ x: p.x + 2, y: p.y + 3, z: p.z, t: 0.05 }); secs(0.3);
   return { wires: w.length, n, dead, lost: hp - p.hp, noise: noises.length > 0, err: ERRORS };`),
-  v => clean(v) && v.wires === 3 && v.n === 3 && v.dead && v.lost >= 1 && v.noise);
+  v => clean(v) && v.wires === 3 && v.n === 2 && v.dead && v.lost >= 1 && v.noise);
 
 test('the cutter through a cable in a wall leaves its two cut ends sparking', HUNT, run(`
   const c = L.cables[0], x = (c.x0 + c.x1) / 2, z = (c.z0 + c.z1) / 2, n = Traps.sparks.length;

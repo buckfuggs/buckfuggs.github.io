@@ -38,7 +38,8 @@ test('every mover opens from where its check says, and the player gets from ther
   v => clean(v) && v.out.split(', ').every(s => /:2:true$/.test(s)));
 
 test('behind the bookcase: used from the front it rolls out from the wall, carrying the heart on top and shoving the player back; behind it the hole in the wall leads in, and in there the secret is found', HUNT, run(`
-  const before = box0('the bookcase'), heart = pickups.find(k => k.kind === 'health' && Math.abs(k.x - 364) < 1 && Math.abs(k.z - 322) < 1);
+  const at = k => k.kind === 'health' && Math.abs(k.x - 364) < 1 && Math.abs(k.z - 322) < 1, before = box0('the bookcase');
+  let heart = pickups.find(at); if (!heart) { heart = { ...L.pickups.find(at), taken: false }; pickups.push(heart); }      // (the deal may have left it out)
   put(364, 0, 344, 0, 10); const z0 = p.z; use(); const moving = mv('the bookcase').state; st(80);
   const after = box0('the bookcase'), shoved = +(p.z - z0).toFixed(1);
   put(341, 0, 316, 0); walk(120);
@@ -105,5 +106,16 @@ test('the blueprint: M puts it up and away; it draws the floor the player is on,
   J.map = true; st(1);
   return { open, shut: !Blueprint.open, floors: [f0, f1, f2].join(''), cut: s.cut.length, low: s.low.length, wall, attic: Blueprint.sheet(2).cut.length, crawl: Blueprint.sheet(0).cut.length, err: ERRORS };`),
   v => clean(v) && v.open && v.shut && v.floors === '012' && v.cut > 300 && v.low > 50 && v.wall && v.attic > 10 && v.crawl > 10);
+
+test('a new deal each game: the secrets hold as many hearts, packs and jars in all, in other places; the Hunt lays most of the house\'s heart places, not all', HUNT, run(`
+  const kind = k => k.kind === 'health' ? 'h' : k.kind === 'poison' ? 'p' : 'a', want = Secrets.list.flatMap(s => s.loot.map(l => l.kind[0] === 'h' ? 'h' : l.kind[0] === 'p' ? 'p' : 'a')).sort().join('');
+  const deals = [], totals = [], hearts = [], places = L.pickups.filter(k => k.kind === 'health').length;
+  for (let g = 0; g < 6; g++) {
+    if (g) { reset(); st(3); }
+    const ks = Secrets.list.map(s => s.stock.map(kind).join('')); deals.push(ks.join(' ')); totals.push(ks.join('').split('').sort().join('') === want);
+    hearts.push(pickups.filter(k => k.kind === 'health' && !k.taken && L.pickups.some(q => q.x === k.x && q.y === k.y && q.z === k.z)).length);
+  }
+  return { totals: totals.every(Boolean), differ: new Set(deals).size > 1, hearts, places, err: ERRORS };`),
+  v => clean(v) && v.totals && v.differ && v.hearts.every(n => n === Math.round(v.places * 0.7)));
 
 done();

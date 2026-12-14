@@ -149,13 +149,17 @@
   function stock() {
     S2.found = []; heard = new Set(); S2.ants = [];
     const guns = window.Ammo ? Object.keys(Ammo.tune.guns).filter(k => WEAPONS[k]) : [];
+    // a new deal each game: the loot's kinds go round the secrets afresh (as many hearts, packs and jars in all, in other places)
+    const kinds = S2.list.flatMap(s => (s.loot || []).map(l => l.kind));
+    for (let i = kinds.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0, t = kinds[i]; kinds[i] = kinds[j]; kinds[j] = t; }
+    let ki = 0;
     for (const s of S2.list) {
       s.stock = [];
       for (const l of s.loot || []) {
-        let k = null;
-        if (l.kind === 'health') k = { kind: 'health', x: l.x, y: l.y, z: l.z, taken: false };
-        else if (l.kind === 'poison' && window.Hands) k = Hands.jar(l.x, l.y, l.z);
-        else if (l.kind === 'ammo' && guns.length) k = Ammo.pack(guns[Math.random() * guns.length | 0], l.x, l.y, l.z);
+        let k = null; const kind = kinds[ki++];
+        if (kind === 'health') k = { kind: 'health', x: l.x, y: l.y, z: l.z, taken: false };
+        else if (kind === 'poison' && window.Hands) k = Hands.jar(l.x, l.y, l.z);
+        else if (kind === 'ammo' && guns.length) k = Ammo.pack(guns[Math.random() * guns.length | 0], l.x, l.y, l.z);
         if (k) { pickups.push(k); s.stock.push(k); }
       }
     }

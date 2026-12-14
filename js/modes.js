@@ -29,6 +29,7 @@
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
     hunt: {
+      hearts: 0.7,                                // the share of the level's heart places with a heart on them: a new deal each game
       nests: [4, 5, 6], apart: 150,               // nests in a game, and how far apart they are kept while the level has room
       guards: [2, 2, 3], guardRad: 30,            // bugs standing by each nest, within this of it (twice this, the far side of a wall, where it is walled in tight)
       guard: [2, 2],                              // their level: [at the nest nearest the start, more for each nest further off]. The first guard of a nest is the nastiest kind of its level that has room there.
@@ -71,6 +72,7 @@
   const wasOff = new WeakMap();                   // waves: how far each bug of a round had to go to the player when that was last asked
   const pick3 = a => a[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1];
   const rnd = n => Math.random() * n | 0;
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1), s = a[i]; a[i] = a[j]; a[j] = s; } return a; };
   const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   const far = a => Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z);
   // the crawl from a place to the player, where js/nav.js is there to tell it: cm, or Infinity when it knows no way
@@ -242,8 +244,7 @@
   // n of the level's nest sites, different each game, kept apart while the level has room, the ones close to where the player
   // starts taken last; the one nearest the player first
   function nestSites(n) {
-    const pool = (L.nests || []).slice(), out = [], close = T.hunt.clear * D.aggro;
-    for (let i = pool.length - 1; i > 0; i--) { const j = rnd(i + 1), s = pool[i]; pool[i] = pool[j]; pool[j] = s; }
+    const pool = shuffle((L.nests || []).slice()), out = [], close = T.hunt.clear * D.aggro;
     pool.sort((a, b) => (far(a) < close) - (far(b) < close));
     for (let apart = T.hunt.apart; out.length < n && pool.length; apart *= 0.7)
       for (let i = 0; i < pool.length && out.length < n; i++)
@@ -273,7 +274,8 @@
     setup() {
       const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
       H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0, pts: 0, pop: [], found: 0, quick: 0, old: huntBest() };
-      pickups = (L.pickups || []).filter(k => k.kind === 'health').map(k => ({ ...k, taken: false }));
+      const hearts = shuffle((L.pickups || []).filter(k => k.kind === 'health'));
+      pickups = hearts.slice(0, Math.min(hearts.length, Math.max(1, Math.round(hearts.length * t.hearts)))).map(k => ({ ...k, taken: false }));
       arm();
       if (!n) return;
       sites.forEach((s, i) => {

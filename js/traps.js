@@ -6,7 +6,7 @@
 //                 A board not yet spent smells sweet: small crawlers within `glue.bait` cm, on its floor and in sight of it, go to it.
 //   the zapper    a bug zapper lamp (the level's L.zappers): its blue light draws the flyers within `zap.lure` cm that can see it;
 //                 they fly into it and die in a crackle.
-//   live wires    the level's L.wires: frayed ends of cables that spark every few seconds. A spark kills a small bug within
+//   live wires    the level's L.wires: frayed ends of cables, `wire.live` of them (a new deal each game) sparking every few seconds. A spark kills a small bug within
 //                 `wire.reach` cm and hurts a big one, costs the player a heart, and is loud enough for the hunters to come and
 //                 look. Cutting through one of the level's L.cables (looks-only boxes, upright in the walls) leaves its cut ends
 //                 sparking too.
@@ -17,7 +17,7 @@
   const T = {
     glue: { start: 2, pack: 2, lying: [6, 5, 4], size: [16, 10], ahead: 14, die: 14, tear: 4, holds: 3, bait: 55, baitFor: 7, baitSpeed: 16 },
     zap: { lure: 220, speed: 30, hit: 5 },
-    wire: { every: [1.5, 4.5], reach: 6, dmg: 10, loud: 0.3 }
+    wire: { live: 2, every: [1.5, 4.5], reach: 6, dmg: 10, loud: 0.3 }
   };
   const FLY = { fly: 1, moth: 1 }, BIG = { brute: 1, queen: 1 }, SMALL = { ant: 1, roach: 1, larva: 1, silverfish: 1 };
   KEYMAP.KeyT = 'trap';
@@ -171,7 +171,9 @@
     TR.boards = []; TR.sparks = [];
     if (GAME === MODES.campaign) { p.glue = 0; return; }
     p.glue = T.glue.start;
-    for (const w of L.wires || []) sparkAt(w.x, w.y, w.z);
+    const ws = (L.wires || []).slice();                                            // which of them are live: a new deal each game
+    for (let i = ws.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0, t = ws[i]; ws[i] = ws[j]; ws[j] = t; }
+    for (const w of ws.slice(0, T.wire.live)) sparkAt(w.x, w.y, w.z);
     if (GAME === MODES.hunt) packs(T.glue.lying[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1]);
   });
   on('reset', () => { TR.boards = []; TR.sparks = []; TR.toast = null; });
