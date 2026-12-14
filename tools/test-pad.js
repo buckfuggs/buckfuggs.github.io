@@ -163,4 +163,12 @@ padTest('in Mode 1 the invert setting still flips looking up and down, now on th
   return [a < -1, b > 1, K.turnY];`,
   v => String(v) === 'true,true,0');
 
+// plugged in over USB (charging), the same pad comes as 2dc8:6001 with 15 buttons, in the same order (Greg's laptop, 2026-12-14)
+padTest('the SN30 Pro plugged in over USB: the same layout as over Bluetooth', C, SN30BT.replace('6101', '6001').replace("'8Bitdo SN30 Pro", "'8Bitdo SF30 Pro   8Bitdo SN30 Pro").replace('length = 16', 'length = 15') + `
+  state = 'title'; go(2); var line = Pad.line; tap(11); var a = [state, Pad.known];
+  var out = []; for (const [raw, k] of [[1, 'jump'], [0, 'trap'], [4, 'use'], [3, 'map'], [6, 'prev'], [7, 'next'], [8, 'hook'], [9, 'fire']]) { btn(raw, 1); go(1); out.push(K[k] ? k : 'missed ' + k); btn(raw, 0); go(2); }
+  pad.axes[7] = -1; go(1); out.push(K.map ? 'up' : 'missed up'); pad.axes[7] = 0; go(1);
+  return [line, a, out.join(' ')];`,
+  v => /^Controller: 8Bitdo SF30 Pro 8Bitdo SN30 Pro\. Press Start to play\.$/.test(v[0]) && String(v[1]) === 'play,true' && v[2] === 'jump trap use map prev next hook fire up');
+
 done();

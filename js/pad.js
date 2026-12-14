@@ -22,7 +22,7 @@
 // it false again: the game pauses and the menu is back, so the mouse and keys work as they always did. Leaving the window, or
 // the pad going away, pauses too.
 // A pad whose mapping is not 'standard' sends its buttons in its own order. Those listed in LAYOUTS (by vendor and product) are put
-// right: Greg's SN30 Pro over Bluetooth on Linux is one (2dc8:6101: Chrome knows other 8BitDo pads, not that one). Any other is read
+// right: Greg's SN30 Pro on Linux is one, over Bluetooth (2dc8:6101) and plugged in (2dc8:6001): Chrome knows other 8BitDo pads, not those. Any other is read
 // with the same numbers, as best it can be, and the menu's line says some buttons may be in the wrong places. The line (made here,
 // under the menu's buttons) names the pad and says which button plays; in a menu it also names the last button pressed and what
 // it does, so a layout can be checked by pressing round the pad.
@@ -49,12 +49,12 @@
   const START = 9;
   // Pads in their own order: for each standard number, the pad's own button, or ['hat', axis, -1 or 1] for a d-pad sent as a hat
   // (two axes, -1, 0 or 1). The sticks are the pad's axes 0 to 3, as in the standard layout.
-  const LAYOUTS = {
-    // the 8BitDo SN30 Pro over Bluetooth in its own (D-input) mode, as Linux gives it: 16 buttons, 8 axes (the triggers' two
-    // unused, the d-pad a hat on 6 and 7). From SDL's controller database (05000000c82d00000161000000010000, Linux), and the
-    // device's own list of buttons and axes on Greg's laptop (2026-12-14).
-    '2dc8:6101': { 0: 1, 1: 0, 2: 4, 3: 3, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 13, 11: 14, 12: ['hat', 7, -1], 13: ['hat', 7, 1], 14: ['hat', 6, -1], 15: ['hat', 6, 1], 16: 2 }
-  };
+  // The 8BitDo SN30 Pro in its own (D-input) mode, as Linux gives it: over Bluetooth (2dc8:6101) 16 buttons, and plugged in over
+  // USB (2dc8:6001, "8Bitdo SF30 Pro   8Bitdo SN30 Pro", what it is while charging) 15, in the same order; 8 axes either way (the
+  // triggers' two unused, the d-pad a hat on 6 and 7). From SDL's controller database (Linux: 05000000c82d00000161000000010000 and
+  // 03000000c82d00000160000011010000, the same layout), and each device's own list of buttons and axes on Greg's laptop (2026-12-14).
+  const SN30 = { 0: 1, 1: 0, 2: 4, 3: 3, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 13, 11: 14, 12: ['hat', 7, -1], 13: ['hat', 7, 1], 14: ['hat', 6, -1], 15: ['hat', 6, 1], 16: 2 };
+  const LAYOUTS = { '2dc8:6101': SN30, '2dc8:6001': SN30 };
   // The stick modes (S.sticks, the menu's Controller sticks), as an RC transmitter's, read the way Greg reads them (2026-12-14):
   // throttle walks forward and back, pitch looks up and down, yaw turns, roll sidesteps. Mode 1: the left stick pitch and yaw,
   // the right throttle and roll; 2: left throttle and yaw, right pitch and roll; 3: left pitch and roll, right throttle and yaw;
@@ -204,7 +204,7 @@
 
   // the menu's line
   function nameOf(g) {
-    const id = String(g.id || ''), s = id.replace(/\s*\([^)]*\)\s*$/, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').trim();
+    const id = String(g.id || ''), s = id.replace(/\s*\([^)]*\)\s*$/, '').replace(/^[0-9a-f]{4}-[0-9a-f]{4}-/i, '').replace(/\s+/g, ' ').trim();
     return s || id || 'a controller';
   }
   function say(g) {
