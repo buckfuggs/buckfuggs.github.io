@@ -457,6 +457,6 @@
     ],
     // for the part files
     B, C, T, AUTO, CUT, plan, keep,
-    parts: ['house-living', 'house-workshop', 'house-courses', 'house-secrets', 'house-bedroom', 'house-bathroom', 'house-utility', 'house-attic', 'house-crawl']      // the part files' names, in the order the page loads them: the baker runs them after this file
+    parts: ['house-living', 'house-workshop', 'house-courses', 'house-secrets', 'house-bedroom', 'house-bathroom', 'house-utility', 'house-attic', 'house-crawl', 'house-wiring']      // the part files' names, in the order the page loads them: the baker runs them after this file
   };
 })();

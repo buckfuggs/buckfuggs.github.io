@@ -7,7 +7,7 @@
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
 //   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
-//   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)
+//   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)   stick zap spark (js/traps.js)
 //   and the night's own: creak drip clock heart hum, and the house's: furnace duct moan pipes shift
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip in the floor or the ceiling round the player)
@@ -280,6 +280,20 @@
     hit(amp(v, osc(v, 'sine', f * 0.8, t + 0.16, 0.1, f * 1.4)), t + 0.16, 0.3, 0.016, 0.002);
   });
   def('clock', 0.3, (v, t, k) => ticks(v, t, 1, 0.01, 1900 * k, 6, 0.011, 0));
+  def('stick', 0.3, (v, t, k) => {            // caught fast in glue: a wet tacky pull, and legs ticking at it
+    line(amp(v, band(v, noise(v, t, 0.35), 'bandpass', 700 * k, 3, 300 * k, t, 0.35)), t, [[0, 0], [0.03, 1], [0.35, 0]]);
+    ticks(v, t + 0.1, 5, 0.05, 3000 * k, 4, 0.006, 0.4);
+  });
+  def('zap', 0.3, (v, t, k) => {              // a bug in the zapper: a fat crackle over the grid's buzz, snapping off
+    const d = 0.22 + 0.15 * rnd();
+    line(amp(v, band(v, noise(v, t, d), 'highpass', 1800 * k, 1)), t, [[0, 0], [0.005, 1], [d * 0.5, 0.7], [d, 0]]);
+    line(amp(v, band(v, osc(v, 'sawtooth', 120 * k, t, d), 'lowpass', 1500, 4)), t, [[0, 0], [0.01, 0.6], [d, 0]]);
+    ticks(v, t, 8, d / 8, 5000 * k, 2, 0.004, 0.6);
+  });
+  def('spark', 0.3, (v, t, k) => {            // a frayed wire arcing: a few hard snaps close together, with a hum under them
+    ticks(v, t, 3 + (rnd() * 4 | 0), 0.025, 3800 * k, 1.2, 0.006, 0.7);
+    hit(amp(v, band(v, osc(v, 'sawtooth', 60 * k, t, 0.12), 'lowpass', 900, 3)), t, 0.4, 0.04, 0.002);
+  });
   // the house's own (a level's `sounds`)
   def('furnace', 0.3, (v, t, k) => {         // the furnace lighting: a soft whump as the gas catches, then its roar and the blower's air, steady a while, dying away
     const d = 4.3;
