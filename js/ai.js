@@ -642,7 +642,7 @@
     if (a.d > 250 || (a.t -= dt * (2.5 - 1.5 * e.hp / e.maxhp)) > 0) return;
     a.t = rnd(5, 8) * D.spit;
     const kids = a.kids = a.kids.filter(k => !k.dead);
-    if (kids.length >= AI.brood || enemies.length >= 46) return;
+    if (kids.length >= AI.brood || enemies.filter(k => !k.maggot).length >= 46) return;      // (js/signs.js's maggots do not count)
     const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(Math.random() < 0.7 ? 'larva' : 'ant', s.x, s.y, s.z, { emerging: 0.6 });
     if (k.ai) k.ai.es = true;
     kids.push(k); snd('squelch', e, 0.8, 0.3);

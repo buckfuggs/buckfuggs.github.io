@@ -174,4 +174,35 @@ test('flood from the start: what is reached without cutting, and with it', Q, PR
   v => v.wrong === 0 && v.leak === 0 && v.leak2 === 0 && v.ventsCut.length === 0 && v.findsCut.length === 0 && v.nestsCut.length >= 3 && v.nestsCut.length * 2 <= v.nests
     && v.nestsNever.length === 0 && v.ventsNever.length === 0 && v.heartsNever.length === 0 && v.never === 0);
 
+// Standing places, 4 cm apart, flooded from the start on foot: walking, stepping or jumping up at most 12 cm, and walking off
+// an edge to land on whatever is under it. No hook, jetpack, climbing or cutting. Every place marked foot (the hook and the
+// jetpack are dealt only to those) must be among them; the places not marked are listed, so a new one that could be is seen.
+test('on foot from the start, without the hook, the jetpack, climbing or cutting, every find place marked foot is reached', Q, `(function () {
+  const R = 1.5, H = 6, UP = 12, G = 4;
+  const clear = (x, y, z) => { const q = nearQ(x - R, y + 0.01, z - R, x + R, y + H, z + R); for (const b of q) if (b.x0 < x + R && b.x1 > x - R && b.y0 < y + H && b.y1 > y + 0.01 && b.z0 < z + R && b.z1 > z - R) return false; return true; };
+  const col = new Map();
+  // the heights a player can stand at over (x, z): the tops of what is under its feet, with room above
+  const stands = (x, z) => { const k = x + ',' + z; let s = col.get(k); if (s) return s; s = []; const tops = new Set();
+    for (const b of nearQ(x - R, -90, z - R, x + R, 300, z + R)) if (b.x0 < x + R && b.x1 > x - R && b.z0 < z + R && b.z1 > z - R) tops.add(b.y1);
+    for (const y of tops) if (clear(x, y, z)) s.push(y);
+    col.set(k, s); return s; };
+  const s = L.spawn, sx = Math.round(s.x / G) * G, sz = Math.round(s.z / G) * G, seen = new Set(), Q = [[sx, s.y, sz]];
+  seen.add(sx + ',' + s.y + ',' + sz);
+  const go = (x, y, z) => { const k = x + ',' + y + ',' + z; if (!seen.has(k)) { seen.add(k); Q.push([x, y, z]); } };
+  while (Q.length) {
+    const [x, y, z] = Q.pop();
+    for (const [dx, dz] of [[G, 0], [-G, 0], [0, G], [0, -G]]) {
+      const nx = x + dx, nz = z + dz; let fall = -Infinity;
+      for (const y2 of stands(nx, nz)) {
+        if (y2 >= y && y2 <= y + UP) { if (y2 === y || clear(x, y2, z)) go(nx, y2, nz); }
+        else if (y2 < y && y2 > fall) fall = y2;
+      }
+      if (fall > -Infinity && clear(nx, y, nz)) go(nx, fall, nz);
+    }
+  }
+  const reached = P => { for (let x = Math.floor(P.x / G) * G - G; x <= P.x + G; x += G) for (let z = Math.floor(P.z / G) * G - G; z <= P.z + G; z += G) for (const y of stands(x, z)) if (Math.abs(y - (P.y - 3)) <= 2 && seen.has(x + ',' + y + ',' + z)) return true; return false; };
+  return { places: seen.size, missed: L.finds.filter(f => f.foot && !reached(f)).map(f => [f.x, f.y, f.z].join()), notMarked: L.finds.filter(f => !f.foot).map(f => [f.x, f.y, f.z].join() + (reached(f) ? ' (reached)' : '')),
+    tiers: [1, 2, 3].map(t => L.finds.filter(f => f.foot && f.tier === t).length) }; })()`,
+  v => v.places > 50000 && v.missed.length === 0 && v.notMarked.every(s => !s.includes('reached')) && v.tiers[0] >= 2 && v.tiers[1] >= 2);
+
 done();

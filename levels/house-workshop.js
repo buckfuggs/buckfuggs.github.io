@@ -171,6 +171,6 @@
     Z('In the bin', 530, 0, 606, 554, 40, 632), Z('Inside a carton', 801, -1, 481, 859, 39, 559), Z('On the keyboard rack', 780, 0, 309, 900, 200, 362));
   L.nests.push({ x: 620, y: 78, z: 598, zone: 'Inside the synth' }, { x: 830, y: 0, z: 520, zone: 'Inside a carton' });
   L.vents.push({ x: 720, y: 0, z: 600, zone: 'Under the repair bench' }, { x: 870, y: 0, z: 520, zone: 'Workshop' });
-  L.finds.push({ x: 690, y: 3, z: 380, tier: 1 }, { x: 640, y: 79, z: 624, tier: 2 });          // just in from the gnawed corner of the door; on the bench behind the synth
+  L.finds.push({ x: 690, y: 3, z: 380, tier: 1, foot: true }, { x: 640, y: 79, z: 624, tier: 2 });          // just in from the gnawed corner of the door; on the bench behind the synth
   L.pickups.push({ kind: 'health', x: 722, y: 124, z: 614 }, { kind: 'health', x: 527, y: 103.5, z: 486 }, { kind: 'health', x: 820, y: 191, z: 335 });
 })();

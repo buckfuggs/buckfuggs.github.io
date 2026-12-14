@@ -5,9 +5,10 @@
 // the original thinking and are simply there, at the vents.
 // Both modes also carry, for other parts and for tests: tune (the table below), tracker ({ list: the bugs showing on it now,
 // near: cm to the nearest one moving }), inView(x, y, z), zone() and game (this game's own numbers).
-// What the player has: the gloves, the hook and the jetpack, and bare fists (js/hands.js). Where the level has places for things
-// to be found (L.finds: { x, y, z, tier }, y 3 above what it stands on) the weapons lie about it, dealt to those places afresh
-// each game (see arm), with jars of bug poison; elsewhere, or with ?all in the address, every weapon is in hand from the start.
+// What the player has: the gloves and bare fists (js/hands.js). Where the level has places for things to be found (L.finds:
+// { x, y, z, tier, foot }, y 3 above what it stands on; foot: reached from the start on foot, without the hook or the jetpack)
+// the hook, the jetpack and the weapons lie about it, dealt to those places afresh each game (see arm), with jars of bug
+// poison; elsewhere, or with ?all in the address, everything is in hand from the start.
 (function () {
   'use strict';
 
@@ -22,7 +23,8 @@
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts lying about before the taken ones, then the oldest, are cleared away
     finds: {
-      tier: { blaster: 1, scatter: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3 },      // the weapons, in the order they are dealt, and the tier of place each goes to (1 near the start, 3 far off)
+      tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
     hunt: {
@@ -176,24 +178,31 @@
 
   // ================= what the player has =================
   const finding = () => !!(L.finds && L.finds.length) && !params.has('all');      // weapons are found (and not handed out) in this game
-  const kitText = () => finding() ? 'You have your gloves, the hook and the jetpack, and your fists. The weapons lie about the house'
+  const kitText = () => finding() ? 'You have your gloves and your fists. The grapple hook, the jetpack and the weapons lie about the house'
     + (WEAPONS.cutter ? ', a cutter to make your own way through the walls among them,' : '') + ' with jars of bug poison'
     : 'You have every tool' + (WEAPONS.cutter ? ', and a cutter to make your own way through the walls' : '');
   const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
     plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.' };
-  // a weapon lying somewhere: picked up, it goes in hand (no hearts, and where the player comes back to stays where it was)
+  const tool = k => T.finds.tools.includes(k);
+  const have = k => tool(k) ? !!p[k] : p.weapons.includes(k);
+  const named = k => WEAPONS[k] ? WEAPONS[k].name : k === 'jet' ? 'the jetpack' : 'the grapple hook';
+  // a weapon or a tool lying somewhere: picked up, a weapon goes in hand (no hearts, and where the player comes back to stays where it was)
   function found(kind, x, y, z) {
     return { kind, x, y, z, taken: false, find: true, take(k) {
-      if (!p.weapons.includes(kind)) p.weapons.push(kind);
-      p.wi = p.weapons.indexOf(kind);
-      say(WEAPONS[kind].name.toUpperCase(), (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
+      if (tool(kind)) { p[kind] = true; say(...(PICKUP_TEXT[kind] || [kind, ''])); }
+      else {
+        if (!p.weapons.includes(kind)) p.weapons.push(kind);
+        p.wi = p.weapons.indexOf(kind);
+        say(WEAPONS[kind].name.toUpperCase(), (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
+      }
       puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
       sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
     } };
   }
   function jar(x, y, z) { const j = Hands.jar(x, y, z); j.find = true; return j; }
-  // Fists in hand, and the other weapons: handed out (the Zapper in hand), or dealt to the level's places. Each weapon goes to a
-  // place of its tier picked at random (none left of that tier: any), then the jars to places left over.
+  // Fists in hand, and the rest: handed out (the Zapper in hand), or dealt to the level's places. The hook and the jetpack first,
+  // each to a place reached on foot (of its tier where one is left; with no such place at all, it is handed out), then each
+  // weapon to a place of its tier picked at random (none left of that tier: any), then the jars to places left over.
   function arm() {
     const T2 = T.finds;
     p.weapons = WEAPONS.hands ? ['hands'] : [];
@@ -201,15 +210,17 @@
     p.wi = 0;
     const left = L.finds.slice();
     for (let i = left.length - 1; i > 0; i--) { const j = rnd(i + 1), s = left[i]; left[i] = left[j]; left[j] = s; }
-    for (const k in T2.tier) {
-      if (!WEAPONS[k] || !left.length) continue;
-      const i = Math.max(0, left.findIndex(s => s.tier === T2.tier[k])), s = left.splice(i, 1)[0];
-      pickups.push(found(k, s.x, s.y, s.z));
-    }
+    const deal = (k, ok) => {
+      const i = [s => ok(s) && s.tier === T2.tier[k], ok].map(f => left.findIndex(f)).find(i => i >= 0);
+      if (i === undefined) return false;
+      const s = left.splice(i, 1)[0]; pickups.push(found(k, s.x, s.y, s.z)); return true;
+    };
+    for (const k of T2.tools) p[k] = !deal(k, s => s.foot);
+    for (const k in T2.tier) if (WEAPONS[k] && left.length) deal(k, () => true);
     if (window.Hands) for (let n = pick3(T2.poison); n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
   }
-  // the first weapon of the deal not yet in hand (none: undefined)
-  const missing = () => finding() ? Object.keys(T.finds.tier).find(k => WEAPONS[k] && !p.weapons.includes(k)) : undefined;
+  // the first thing of the deal not yet found (none: undefined)
+  const missing = () => finding() ? Object.keys(T.finds.tier).find(k => (WEAPONS[k] || tool(k)) && !have(k)) : undefined;
 
   // ================= hunt =================
   // n of the level's nest sites, different each game, kept apart while the level has room, the ones close to where the player
@@ -249,12 +260,12 @@
       for (let i = pick3(t.roamers), tries = i * 4; i > 0 && tries > 0 && by.length; tries--) if (stand(orSmall(pick(t.roam)), by[rnd(by.length)], t.roamRad)) i--;
       const key = p.weapons.indexOf('cutter') + 1;
       say('THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.'
-        + (finding() ? ' Your fists will not get you far: the weapons are lying about the house.' : ''), 9);
+        + (finding() ? ' Your fists will not get you far: the hook, the jetpack and the weapons are lying about the house.' : ''), 9);
     },
     update(dt) {
       if (state !== 'play' || !H) return;
       const t = T.hunt, es = enemies; let bugs = 0, nests = 0;
-      for (let i = 0; i < es.length; i++) if (!es[i].dead) { if (es[i].type === 'nest') nests++; else bugs++; }
+      for (let i = 0; i < es.length; i++) if (!es[i].dead && !es[i].maggot) { if (es[i].type === 'nest') nests++; else bugs++; }      // (js/signs.js's maggots are scenery)
       H.left = nests;
       track(dt); tidy();
       if (!nests) { if (H.total) won(); return; }
@@ -324,11 +335,11 @@
       const a = i * 6.283 / n, x = s.x + Math.cos(a) * 5, z = s.z + Math.sin(a) * 5, ok = n > 1 && !pointSolid(x, s.y + 2, z);
       pickups.push({ kind: 'health', x: ok ? x : s.x, y: s.y + 2, z: ok ? z : s.z, taken: false, drop: true });
     }
-    // the first weapon not yet found comes too (taken from where it was lying), and before a boss round a jar of poison
+    // the first weapon or tool not yet found comes too (taken from where it was lying), and before a boss round a jar of poison
     const k = missing(), jars = window.Hands && finding() && (W.round + 1) % t.boss === 0;
     if (k) { pickups = pickups.filter(q => q.kind !== k || q.taken); pickups.push(Object.assign(found(k, s.x, s.y + 3, s.z), { drop: true })); }
     if (jars) { const o = pointSolid(s.x + 4, s.y + 2, s.z + 4) ? 0 : 4; pickups.push(Object.assign(jar(s.x + o, s.y + 3, s.z + o), { drop: true, find: false })); }
-    W.drop = s; W.with = (k ? WEAPONS[k].name : '') + (k && jars ? ' and ' : '') + (jars ? 'bug poison' : '');
+    W.drop = s; W.with = (k ? named(k) : '') + (k && jars ? ' and ' : '') + (jars ? 'bug poison' : '');
     Snd.at('drop', s.x, s.y + 2, s.z); puff(s.x, s.y + 3, s.z, 24, PICK_COLOR.health, 25, 0.8);
   }
   function endRound() {
@@ -418,7 +429,7 @@
     if ((TR.t += dt) >= t.scan) {
       const es = enemies, px = p.x, py = p.y + 3, pz = p.z, list = TR.list = [], step = t.speed * TR.t, dim = TR.t / t.fade; let nearest = Infinity;
       for (let i = 0; i < es.length; i++) {
-        const e = es[i]; if (e.dead || e.type === 'nest') continue;
+        const e = es[i]; if (e.dead || e.type === 'nest' || e.maggot) continue;      // (js/signs.js's maggots never show: they are for the eye)
         const m = mid(e), x = m[0], y = m[1], z = m[2]; let s = trail.get(e);
         if (!s) trail.set(e, s = { x, y, z, a: 0 });
         else { s.a = Math.hypot(x - s.x, y - s.y, z - s.z) >= step ? 1 : s.a - dim; s.x = x; s.y = y; s.z = z; }

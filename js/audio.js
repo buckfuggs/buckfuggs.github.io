@@ -5,7 +5,7 @@
 // vol 0..1 (1 if left out), pitch 0.5..2 (1 if left out). A name it does not know does nothing. The names:
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
-//   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)
+//   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
 //   and the night's own: creak drip clock heart hum
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip) and a heartbeat that comes up when
@@ -207,6 +207,13 @@
     ticks(v, t, 2, 0.014, 1700 * k, 5, 0.006, 0.2);
     line(amp(v, band(v, noise(v, t + 0.03, 0.12), 'bandpass', 4200 * k, 1.5)), t + 0.03, [[0, 0], [0.04, 0.12], [0.12, 0]]);
     ticks(v, t + 0.17, 2, 0.012, 2300 * k, 5, 0.006, 0.2);
+  });
+  def('throb', 0.5, (v, t, k) => {            // a nest: a wet swell as the sac draws in and lets go, a soft low pulse under it, a bubble or two after
+    const b = band(v, noise(v, t, 1.0), 'lowpass', 260 * k, 6), f = b.frequency;
+    f.setValueAtTime(260 * k, t); f.exponentialRampToValueAtTime(720 * k, t + 0.35); f.exponentialRampToValueAtTime(200 * k, t + 0.95);
+    line(amp(v, b), t, [[0, 0], [0.3, 0.8], [0.45, 0.55], [0.95, 0]]);
+    line(amp(v, osc(v, 'sine', 55 * k, t, 0.9, 42 * k)), t, [[0, 0], [0.28, 0.9], [0.9, 0]]);
+    for (let i = 0; i < 2; i++) { const u = t + 0.45 + 0.3 * rnd(), q = (480 + 420 * rnd()) * k; hit(amp(v, osc(v, 'sine', q, u, 0.07, q * 1.8)), u, 0.25, 0.012, 0.002); }
   });
   def('poison', 0.2, (v, t) => {              // a jar of bug poison: three glugs, then a sour chord that swells and sinks
     for (let i = 0; i < 3; i++) { const u = t + i * 0.13, f = 300 + 70 * i; hit(amp(v, osc(v, 'sine', f, u, 0.12, f * 1.9)), u, 0.6, 0.03, 0.004); }

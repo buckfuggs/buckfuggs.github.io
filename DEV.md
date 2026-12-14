@@ -34,6 +34,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
 | `js/rifle.js` | the Pin Rifle: one pin straight and far, pinned kills, the scope | `WEAPONS.rifle`, `Rifle` |
 | `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips | `Kills` |
+| `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/hud.js` | hearts, weapon, messages | |
@@ -81,9 +82,10 @@ A level (`levels/<name>.js`, see `levels/kitchen.js`): `name`, `boxes`, `sky` (c
 surfaces inside them, and the cutter refuses to cut out of them), `lights`, `skylight`, `pickups`, `enemies`
 (campaign), `hints`, `textures`, `bake: { lm, rays }`, `killY`, and for the sandbox `nests` and `vents`
 (`{x,y,z,zone}`: where bugs breed, and other spots they can come out of) and `zones`
-(`{name, x0,y0,z0,x1,y1,z1}`: names of places, for the HUD), and `finds` (`{x,y,z,tier}`: places a weapon or a jar of bug poison may
-lie, `y` 3 over the surface; each sandbox game deals them afresh, tier 1 near the start to 3 far off; a level without any hands
-out every weapon at the start). After changing boxes or lights: `node bake.js <name>`.
+(`{name, x0,y0,z0,x1,y1,z1}`: names of places, for the HUD), and `finds` (`{x,y,z,tier,foot}`: places a weapon, the hook, the jetpack or a jar of bug poison may
+lie, `y` 3 over the surface; each sandbox game deals them afresh, tier 1 near the start to 3 far off; `foot: true` where it is
+reached from the start on foot, the only places the hook and the jetpack go, checked by a walking flood in `tools/test-house.js`;
+a level without any hands out everything at the start). After changing boxes or lights: `node bake.js <name>`.
 
 ### In `core.js` (all plain globals)
 
@@ -191,8 +193,9 @@ obvious from there:
   header lists the ways in) and its keys play (`L.piano`, read by `js/piano.js`). A furniture part adds its own colors, its own
   textures (pushed onto `L.textures`: pattern `11 +` the place), zones (put first with `unshift`: the more particular ones win),
   nests, vents, hearts, finds and keep boxes. `tools/test-house.js` judges the furnished house; `tools/test-piano.js` the piano.
-* **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the weapons and jars to `L.finds`
-  (`tune.finds`), and in Waves each supply drop brings the first weapon not yet found; `GAME.game` holds the running numbers, `GAME.tracker`
+* **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
+  and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
+  set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`.
   The map is built only when somebody asks, so the Campaign never pays for it.

@@ -21,7 +21,12 @@ function drawHud() {
   hx.textAlign = 'center';
   if (p.cling) { hx.fillStyle = '#3ad16b'; hx.fillText('CLIMBING', cx, cy + 40); }
   if (queen && queen.awake && !queen.dead) { panel(cx - 200, 10, 400, 26); hx.fillStyle = '#d9a520'; hx.fillRect(cx - 194, 16, 388 * Math.max(0, queen.hp) / queen.maxhp, 14); hx.fillStyle = '#000'; hx.font = 'bold 12px monospace'; hx.fillText('ROACH QUEEN', cx, 28); }
-  if (msg) { panel(cx - 470, h - 120, 940, 70); hx.fillStyle = '#ff6'; hx.font = 'bold 20px monospace'; hx.fillText(msg.title, cx, h - 92); hx.fillStyle = '#eee'; hx.font = '13px monospace'; hx.fillText(msg.sub || '', cx, h - 66); }
+  if (msg) { panel(cx - 470, h - 120, 940, 70); hx.fillStyle = '#ff6'; hx.font = 'bold 20px monospace'; hx.fillText(msg.title, cx, h - 92); hx.fillStyle = '#eee'; hx.font = '13px monospace';
+    // a line too long for the bar goes on two
+    const sub = msg.sub || '', ws = sub.split(' '); let k = ws.length;
+    while (k > 1 && hx.measureText(ws.slice(0, k).join(' ')).width > 920) k--;
+    if (k === ws.length) hx.fillText(sub, cx, h - 66); else { hx.fillText(ws.slice(0, k).join(' '), cx, h - 70); hx.fillText(ws.slice(k).join(' '), cx, h - 55); }
+  }
   else if (hint) { panel(cx - 430, h - 90, 860, 40); hx.fillStyle = '#cde'; hx.font = '13px monospace'; hx.fillText(hint, cx, h - 65); }
   fire('hud', hx, w, h);
 }

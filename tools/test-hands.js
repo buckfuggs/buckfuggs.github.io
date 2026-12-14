@@ -26,7 +26,7 @@ var texts = () => { const out = [], c = new Proxy({}, { get: (t, k) => k in t ? 
 const run = body => PRE + '(() => {' + body + '})()';
 const clean = v => v.err && !v.err.length;
 
-test('hunt in the house: fists only; the five weapons lie at places of their tiers, two jars of poison at others, dealt afresh each game', HUNT, run(`
+test('hunt in the house: fists only; the weapons, the hook and the jetpack lie at places of their tiers, two jars of poison at others, dealt afresh each game', HUNT, run(`
   const T = GAME.tune.finds, deals = new Set(), first = { weapons: p.weapons.join(), wi: p.wi };
   let wrong = 0, jars = 0, places = true, kinds = '';
   for (let i = 0; i < 8; i++) {
@@ -39,16 +39,16 @@ test('hunt in the house: fists only; the five weapons lie at places of their tie
   }
   return { first, finds: L.finds.length, tiers: [1, 2, 3].map(t => L.finds.filter(s => s.tier === t).length), kinds, jars, places, wrong, deals: deals.size, err: ERRORS };`),
   v => clean(v) && v.first.weapons === 'hands' && v.first.wi === 0 && v.finds >= 10 && v.tiers[0] >= 2 && v.tiers[1] >= 3 && v.tiers[2] >= 3
-    && v.kinds === 'blaster,plasma,scatter,spray' && v.jars === 2 && v.places && v.wrong === 0 && v.deals >= 6);
+    && v.kinds === 'blaster,grapple,jet,plasma,scatter,spray' && v.jars === 2 && v.places && v.wrong === 0 && v.deals >= 6);
 
 test('walking onto a weapon puts it in hand and says its key; the hearts and the place you come back to stay as they were', HUNT, run(`
   const cp = { ...p.cp }; p.hp = 3;
   to(lying().find(k => k.kind === 'scatter')); const a = { weapons: p.weapons.join(), wi: p.wi, hp: p.hp, cp: p.cp.x === cp.x && p.cp.z === cp.z, says: msg && msg.title + ' / ' + msg.sub };
   to(lying().find(k => k.kind === 'blaster')); const b = { weapons: p.weapons.join(), wi: p.wi, says: msg && msg.sub };
   J.w1 = true; st(1); const c = p.weapons[p.wi];
-  return { a, b, c, left: lying().filter(k => k.kind !== 'poison').length, err: ERRORS };`),
+  return { a, b, c, left: lying().filter(k => k.kind !== 'poison').map(k => k.kind).sort().join(), err: ERRORS };`),
   v => clean(v) && v.a.weapons === 'hands,scatter' && v.a.wi === 1 && v.a.hp === 3 && v.a.cp && v.a.says === 'SALT SHAKER / Short range, a wide spray of salt. Key 2.'
-    && v.b.weapons === 'hands,scatter,blaster' && v.b.wi === 2 && v.b.says.endsWith('Key 3.') && v.c === 'hands' && v.left === 2);
+    && v.b.weapons === 'hands,scatter,blaster' && v.b.wi === 2 && v.b.says.endsWith('Key 3.') && v.c === 'hands' && v.left === 'grapple,jet,plasma,spray');
 
 test('a punch: an ant in one, a roach in two, a stag beetle in eight; left and right in turn', HUNT, run(`
   stand(); const sides = []; const ant = punches(bug('ant', 5), 5);
@@ -90,9 +90,9 @@ test('bug poison: full hearts, fists in hand, one punch kills a stag beetle, a b
 test('hearts piling up never sweep away the weapons and jars still lying about', HUNT, run(`
   const before = lying().length; for (let i = 0; i < 90; i++) pickups.push({ kind: 'health', x: 100 + i, y: 3, z: 260, taken: false });
   st(5); return { before, after: lying().length, all: pickups.length, limit: GAME.tune.litter, err: ERRORS };`),
-  v => clean(v) && v.before === 6 && v.after === 6 && v.all <= v.limit);
+  v => clean(v) && v.before === 8 && v.after === 8 && v.all <= v.limit);
 
-test('waves: each supply drop brings the first weapon not yet found (taken from where it lay), and before round 5 a jar of poison', '?mode=waves&god', run(`
+test('waves: each supply drop brings the first weapon or tool not yet found (taken from where it lay), and before round 5 a jar of poison', '?mode=waves&god', run(`
   const out = { start: p.weapons.join(), drops: [] };
   const clear = r => { for (let i = 0; i < 60 * 200 && !(G().round === r && G().rest > 0); i++) { st(1); for (const e of enemies) if (e.type !== 'nest' && !e.dead) dmgEnemy(e, 1e6); } };
   var G = () => GAME.game;
@@ -102,10 +102,10 @@ test('waves: each supply drop brings the first weapon not yet found (taken from 
     out.drops.push({ round: G().round, weapon: w && w.kind, elsewhere: w ? lying().filter(k => k.kind === w.kind && !k.drop).length : -1, jar: d.some(k => k.kind === 'poison'), says: msg && msg.sub });
     if (w) to(w);
   }
-  out.end = p.weapons.join(); out.err = ERRORS; return out;`),
-  v => clean(v) && v.start === 'hands' && v.drops.map(d => d.weapon).join() === 'blaster,scatter,spray,plasma' && v.drops.every(d => d.elsewhere === 0)
-    && v.drops.map(d => d.jar).join() === 'false,false,false,true' && v.drops[0].says.startsWith('Supplies have dropped, with Zapper:') && v.drops[3].says.includes('Hot Sauce Launcher and bug poison')
-    && v.end === 'hands,blaster,scatter,spray,plasma');
+  out.end = p.weapons.join(); out.tools = [p.grapple, p.jet].join(); out.err = ERRORS; return out;`),
+  v => clean(v) && v.start === 'hands' && v.drops.map(d => d.weapon).join() === 'blaster,grapple,scatter,jet' && v.drops.every(d => d.elsewhere === 0)
+    && v.drops.map(d => d.jar).join() === 'false,false,false,true' && v.drops[0].says.startsWith('Supplies have dropped, with Zapper:') && v.drops[1].says.includes('with the grapple hook:')
+    && v.drops[3].says.includes('the jetpack and bug poison') && v.end === 'hands,blaster,scatter' && v.tools === 'true,true');
 
 test('no places to find them (the kitchen), or ?all: every weapon from the start, the Zapper in hand, fists on key 1', '?mode=hunt&level=kitchen&noe&god', run(`
   const a = { weapons: p.weapons.join(), hand: p.weapons[p.wi], lying: lying().length, title: GAME.text('title')[0] };
@@ -113,8 +113,8 @@ test('no places to find them (the kitchen), or ?all: every weapon from the start
   v => clean(v) && v.a.weapons === 'hands,blaster,scatter,plasma,spray' && v.a.hand === 'blaster' && v.a.lying === 0 && v.a.title.includes('You have every tool'));
 test('?all in the house', HUNT + '&all', run(`return { weapons: p.weapons.join(), hand: p.weapons[p.wi], lying: lying().length, title: GAME.text('title')[0], err: ERRORS };`),
   v => clean(v) && v.weapons === 'hands,blaster,scatter,plasma,spray' && v.hand === 'blaster' && v.lying === 0 && v.title.includes('You have every tool'));
-test('the hunt in the house tells you the weapons are to be found', HUNT.replace('&noe', ''), run(`return { title: GAME.text('title')[0], says: msg && msg.sub, err: ERRORS };`),
-  v => clean(v) && v.title.includes('your fists. The weapons lie about the house') && v.says.endsWith('Your fists will not get you far: the weapons are lying about the house.'));
+test('the hunt in the house tells you the hook, the jetpack and the weapons are to be found', HUNT.replace('&noe', ''), run(`return { title: GAME.text('title')[0], says: msg && msg.sub, err: ERRORS };`),
+  v => clean(v) && v.title.includes('your gloves and your fists. The grapple hook, the jetpack and the weapons lie about the house') && v.says.endsWith('Your fists will not get you far: the hook, the jetpack and the weapons are lying about the house.'));
 
 test('the campaign is as it was: the Zapper, and no fists', '?noe', run(`return { weapons: p.weapons.join(), lying: pickups.filter(k => k.kind === 'poison').length, err: ERRORS };`),
   v => clean(v) && v.weapons === 'blaster' && v.lying === 0);
