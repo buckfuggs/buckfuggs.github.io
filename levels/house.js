@@ -439,6 +439,6 @@
     ],
     // for the part files
     B, C, T, AUTO, CUT, plan, keep,
-    parts: ['house-living']        // the part files' names, in the order the page loads them: the baker runs them after this file
+    parts: ['house-living', 'house-workshop']      // the part files' names, in the order the page loads them: the baker runs them after this file
   };
 })();
