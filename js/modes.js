@@ -39,7 +39,7 @@
       // the level's old food (L.food): a share of it, a new deal each game, has small bugs feeding at it, this many to a place, within
       // rad of it and no nearer the player than near. They scatter when they notice him and come back to it when it is quiet (js/ai.js).
       // A small bug that comes out later goes to the nearest food within lure of where it came out.
-      feed: { share: 0.6, bugs: [2, 3, 3], rad: 16, near: 100, lure: 300, kinds: ['roach', 'ant', 'fly'] },
+      feed: { share: 0.5, bugs: [1, 2, 3], rad: 16, near: 100, lure: 300, kinds: ['roach', 'ant', 'fly'] },
       low: [20, 26, 32], fill: [30, 38, 46],      // while a nest lives: fewer bugs than `low` and more come out, until there are `fill`
       every: [4, 3, 2],                           // seconds between those arrivals
       cap: 56,                                    // never more bugs alive than this

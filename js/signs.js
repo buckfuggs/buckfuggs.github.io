@@ -73,10 +73,11 @@
         if (!pointSolid(x, e.y + 1, z) && pointSolid(x, e.y - 0.3, z)) { e.want = a; break; }
       }
     }
-    else if ((e.turnT -= dt) <= 0) {
+    else if ((e.turnT -= dt) <= 0 || (n && !e.homing && Math.hypot(e.x - n.x, e.z - n.z) > SG.roam)) {      // (past roam: it turns for home at once)
       e.turnT = 1 + rnd() * 3;
       e.pause = rnd() < 0.3 ? 1 + rnd() * 2.5 : 0;
-      e.want = n && Math.hypot(e.x - n.x, e.z - n.z) > SG.roam ? Math.atan2(n.x - e.x, -(n.z - e.z)) : e.yaw + (rnd() - 0.5) * 2.4;
+      e.homing = !!n && Math.hypot(e.x - n.x, e.z - n.z) > SG.roam;
+      e.want = e.homing ? Math.atan2(n.x - e.x, -(n.z - e.z)) : e.yaw + (rnd() - 0.5) * 2.4;
     }
     if (e.want !== undefined) { let d = e.want - e.yaw; d -= Math.round(d / 6.283) * 6.283; const t = shy ? 5 : 2; e.yaw += clamp(d, -t * dt, t * dt); }
     if (e.pause > 0) { e.pause -= dt; e.moving = false; return; }

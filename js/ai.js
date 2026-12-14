@@ -257,7 +257,7 @@
     if (a.awake) return false;
     const sp = SPEED[e.type] * D.espd;
     if (a.inv > time) { if (Nav.goTo(e, a.gx, a.gy, a.gz, sp * 0.8, dt) !== 1) a.inv = 0; return true; }
-    if (e.food && feed(e, a, dt, sp)) return true;
+    if ((e.food || e.home) && feed(e, a, dt, sp)) return true;
     if ((a.it -= dt) <= 0) { a.it = rnd(1.5, 5); a.roam = !a.roam && Math.random() < 0.5; a.wa = rnd(0, 6.28); }
     if (!a.roam) { e.moving = false; return true; }
     WX = Math.cos(a.wa); WZ = Math.sin(a.wa); weights(0, 0, 0, 0, 12, 0, 0, 1);
@@ -265,13 +265,14 @@
     return true;
   }
   // A bug with bug.food ({ x, y, z }: old food, put there by js/modes.js) goes back to it whenever it is minding its own business, and
-  // feeds there: standing, strolling a little round it. True while it is on its way; false at the food (its usual idling then), or
+  // feeds there: standing, strolling a little round it. A bug that keeps a nest (bug.home) keeps by it the same way, a little further
+  // out. True while it is on its way; false at the food or the nest (its usual idling then), or
   // when it knows no way there (it tries again in a few seconds). (A flyer asleep hovers round bug.hx, hy, hz: js/modes.js puts
   // those over the food.)
-  const FEED = { near: 14, walk: 0.55, again: 5 };
+  const FEED = { near: 14, guard: 22, walk: 0.55, again: 5 };
   function feed(e, a, dt, sp) {
-    const f = e.food;
-    if (len(e.x - f.x, e.y - f.y, e.z - f.z) < FEED.near || time < a.ft) return false;
+    const f = e.food || e.home;
+    if (f.dead || len(e.x - f.x, e.y - f.y, e.z - f.z) < (e.food ? FEED.near : FEED.guard) || time < a.ft) return false;
     if (Nav.goTo(e, f.x, f.y, f.z, sp * FEED.walk, dt) === 1) return true;
     a.ft = time + FEED.again;
     return false;
