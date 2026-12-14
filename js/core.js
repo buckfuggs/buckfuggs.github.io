@@ -68,6 +68,7 @@ const Snd = {                    // js/audio.js: sound. These two do nothing unt
   at(name, x, y, z, vol) {},     // a one-off sound at a place in the world
   ui(name, vol) {}               // a one-off sound that is not in the world
 };
+const Pad = {};                  // js/pad.js: a game controller. Pad.inUse: played from it, the game runs without the pointer lock
 
 // ================= the world's boxes =================
 // L.boxes is everything drawn; solids is everything you can bump into (all but material 'D').
@@ -340,7 +341,7 @@ for (const r of document.querySelectorAll('input[name=mode]')) {
 }
 let menuMode = null;
 function updateMenu() {
-  const mode = params.has('play') ? '' : state === 'title' ? 'title' : state === 'win' ? 'win' : state === 'over' ? 'over' : locked ? '' : 'pause';
+  const mode = params.has('play') ? '' : state === 'title' ? 'title' : state === 'win' ? 'win' : state === 'over' ? 'over' : locked || Pad.inUse ? '' : 'pause';
   if (mode === menuMode) return;
   menuMode = mode; menu.style.display = mode ? 'block' : 'none';
   if (!mode) return;

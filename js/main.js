@@ -104,7 +104,9 @@ let last = performance.now(), acc = 0;
 const STEP = 1 / 60;
 function frame(now) {
   acc += Math.min(0.1, (now - last) / 1000); last = now;
-  const run = state === 'play' && (locked || params.has('play'));
+  if (Pad.poll) { try { Pad.poll(); } catch (err) { oops('pad', err); } }      // a game controller (js/pad.js): its buttons into K and J
+  // the game runs while playing with the mouse locked to it, or played from a controller (which leaves the mouse free), or with ?play
+  const run = state === 'play' && (locked || Pad.inUse || params.has('play'));
   while (acc >= STEP) { if (run) update(STEP); else for (const k in J) J[k] = false; acc -= STEP; }
   updateMenu();
   draw();

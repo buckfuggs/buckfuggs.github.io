@@ -4,10 +4,13 @@
 // ================= player =================
 function gripTouch(c) { for (const b of nearQ(p.x - p.r - 1, p.y, p.z - p.r - 1, p.x + p.r + 1, p.y + p.h, p.z + p.r + 1)) if (b.mat === 'W' && overlap(p, b, -c.nx * 0.8, -c.nz * 0.8)) return true; return false; }
 function updPlayer(dt) {
-  const zk = 1 / (p.zoom || 1);           // through a scope the keys turn the view slower too
-  p.yaw += ((K.lookR ? 1 : 0) - (K.lookL ? 1 : 0)) * 2.4 * zk * dt;
-  p.pitch = clamp(p.pitch + ((K.lookU ? 1 : 0) - (K.lookD ? 1 : 0)) * 1.8 * zk * dt, -1.5, 1.5);
-  const fw = (K.w ? 1 : 0) - (K.s ? 1 : 0), st = (K.d ? 1 : 0) - (K.a ? 1 : 0);
+  const zk = 1 / (p.zoom || 1);           // through a scope the keys (and a controller's stick) turn the view slower too
+  // a controller (js/pad.js) gives its right stick as K.turnX, K.turnY (radians a second) and its left stick as K.moveF, K.moveR
+  // (-1..1, forward and right), used when no key moves: pushed half way, half speed (go)
+  p.yaw += (((K.lookR ? 1 : 0) - (K.lookL ? 1 : 0)) * 2.4 + (K.turnX || 0)) * zk * dt;
+  p.pitch = clamp(p.pitch + (((K.lookU ? 1 : 0) - (K.lookD ? 1 : 0)) * 1.8 + (K.turnY || 0)) * zk * dt, -1.5, 1.5);
+  let fw = (K.w ? 1 : 0) - (K.s ? 1 : 0), st = (K.d ? 1 : 0) - (K.a ? 1 : 0), go = 1;
+  if (!fw && !st && (K.moveF || K.moveR)) { fw = K.moveF || 0; st = K.moveR || 0; go = Math.min(1, Math.hypot(fw, st)); }
   const Fx = Math.sin(p.yaw), Fz = -Math.cos(p.yaw), Rx = -Fz, Rz = Fx;
   let wx = Fx * fw + Rx * st, wz = Fz * fw + Rz * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   p.clingCd -= dt; p.inv -= dt; p.fireCd -= dt; p.launchT -= dt; p.jetting = false;
@@ -35,10 +38,10 @@ function updPlayer(dt) {
     }
     p.fuel = Math.min(p.maxFuel, p.fuel + dt * 0.6);
   } else {
-    if (p.onGround) { p.vx = approach(p.vx, wx * SPEED, 700 * dt); p.vz = approach(p.vz, wz * SPEED, 700 * dt); }
+    if (p.onGround) { p.vx = approach(p.vx, wx * SPEED * go, 700 * dt); p.vz = approach(p.vz, wz * SPEED * go, 700 * dt); }
     else {
       const cur = p.vx * wx + p.vz * wz;
-      if (wl > 0 && cur < SPEED) { const add = Math.min(SPEED - cur, 260 * dt); p.vx += wx * add; p.vz += wz * add; }
+      if (wl > 0 && cur < SPEED * go) { const add = Math.min(SPEED * go - cur, 260 * dt); p.vx += wx * add; p.vz += wz * add; }
       const sp = Math.hypot(p.vx, p.vz); if (sp > SPEED && p.launchT <= 0) { const k = 1 - 0.7 * dt; p.vx *= k; p.vz *= k; }
     }
     if (p.mantle > 0) { p.mantle -= dt; p.vx = p.mvx; p.vz = p.mvz; }
@@ -97,6 +100,7 @@ function updPlayer(dt) {
 
   // weapons
   if (J.next) p.wi = (p.wi + 1) % p.weapons.length;
+  if (J.prev) p.wi = (p.wi + p.weapons.length - 1) % p.weapons.length;      // (the controller's L1: no key has it)
   for (let i = 0; i < 9; i++) if (J['w' + (i + 1)] && p.weapons[i]) p.wi = i;
   const wk = p.weapons[p.wi];
   // a weapon with its own custom(dt, ctx) runs that every frame it is in hand (ctx: eye position, look direction, right vector, what is aimed at)
