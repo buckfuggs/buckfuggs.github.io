@@ -36,7 +36,7 @@
     if (wall) {                                   // a wall, floor or piece of furniture comes first
       const x = ex + d[0] * wall.t, y = ey + d[1] * wall.t, z = ez + d[2] * wall.t;
       puff(x, y, z, 4, [0.6, 0.55, 0.5], 10, 0.3, 40, 0.3);
-      Snd.at('thump', x, y, z, 0.35, 1.6); fire('noise', x, y, z, P.noise * 0.6);
+      Snd.at('thump', x, y, z, 0.35, 1.6); fire('noise', x, y, z, P.noise * 0.6); fire('knock', x, y, z);
       return;
     }
     if (!hit) { Snd.ui('swish', 0.7, pz ? 0.8 : 1); return; }

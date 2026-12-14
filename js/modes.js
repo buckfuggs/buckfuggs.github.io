@@ -248,6 +248,8 @@
     state = 'win'; shake = 0.8; Snd.ui('win');
     if (document.exitPointerLock) document.exitPointerLock();
   }
+  // the secrets found this game (js/secrets.js), said at the end and when paused
+  const secrets = () => window.Secrets && Secrets.total ? ' Secrets found: ' + Secrets.found.length + ' of ' + Secrets.total + '.' : '';
   const shared = { level: 'house', allTools: true, tune: T, tracker: TR, inView, zone };
 
   MODES.hunt = {
@@ -298,10 +300,10 @@
       if (kind === 'win' && H) {
         const ks = Object.keys(H.kills).sort((a, b) => H.kills[b] - H.kills[a]), all = ks.reduce((s, k) => s + H.kills[k], 0);
         return ['THE HOUSE IS QUIET. All ' + n + ' nests destroyed in ' + clock(time) + '. Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
-          + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : ''), 'Hunt again'];
+          + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : '') + secrets(), 'Hunt again'];
       }
       return kind === 'title' ? ['The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.', 'Hunt']
-        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.', 'Carry on'] : ['Squished.', 'Try again'];
+        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + secrets(), 'Carry on'] : ['Squished.', 'Try again'];
     }
   };
 

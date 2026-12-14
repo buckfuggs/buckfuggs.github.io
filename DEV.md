@@ -18,7 +18,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 |---|---|---|
 | `js/meshkit.js` | building meshes from code (pure maths, no drawing; also loaded by `bake.js` in Node) | `window.MeshKit` |
 | `levels/<name>.js` | a level: boxes, lights, where things are | `LEVELS.<name>` |
-| `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano; `house-workshop`: the synth repair bench); `house-courses`: the jumping courses | `LEVELS.house` |
+| `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano; `house-workshop`: the synth repair bench); `house-courses`: the jumping courses; `house-secrets`: the secrets | `LEVELS.house` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
 | `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
@@ -36,6 +36,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/rocket.js` | the Bottle Rocket Launcher: a rocket that gathers speed, a blast that throws bugs, bodies and the player | `WEAPONS.rocket`, `Rocket` |
 | `js/ammo.js` | ammo in the sandbox: what each gun carries, packs lying about and dropped by kills, running dry | `Ammo` |
 | `js/jumps.js` | help for jumping: the dark spot under the player in the air (the jump buffer and the ledge allowance are in `js/player.js`) | `Jumps` |
+| `js/secrets.js` | the use key (G), the things in the house that move, knocking, finding secrets, ant trails | `Secrets` |
+| `js/blueprint.js` | the house's blueprint (M): a plan of the player's floor | `Blueprint` |
 | `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips | `Kills` |
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
@@ -204,6 +206,15 @@ obvious from there:
   find at the end (tier 3, `course` set). `L.courses` lists each one's standing places in order and where its start is climbed
   from; tools/test-courses.js has a bot climb there and make every hop, walking at the next place and jumping at the edge.
   The player jumps about 14 up and 45 across; a ledge up to `LEDGE` (3.5) over the feet is got onto from the air.
+* **Secrets** (`js/secrets.js`, `levels/house-secrets.js`): `L.secrets` (a space: being in it finds it; its loot is stocked each game
+  on the `start` hook), `L.movers` (boxes of the level that slide through steps when the use key, G, is pressed at them: out of the
+  world while they move, drawn as meshes, put back moved, keeping their baked light; back where they were on `reset`; marked
+  `.mover`, never cut), `L.trails` (scenery ants walking a path). G at anything else, or a punch (`knock` hook from js/hands.js),
+  knocks: hollow within `Secrets.tune.hollow` of a secret's space. A secret's space must be sealed but for its mover (or the cutter):
+  tools/test-house.js's flood counts a mover as a way in. The Hunt says the tally (`Secrets.found` of `Secrets.total`).
+  `tools/test-secrets.js` opens each one. Add a room's secrets in that room's part file, the same way.
+* **Blueprint** (`js/blueprint.js`): a plan drawn as a cut through the player's floor (crawl space -40, the house 120, the attic 262):
+  solid what the cut goes through, outlined what stands lower. Built from `L.boxes` when first asked, again after `world`.
 * **Ammo** (`js/ammo.js`): in the sandbox `p.ammo` holds each gun's count (`Ammo.tune.guns`: most, found with, a pack); the
   Campaign leaves it null and nothing runs out. A weapon fires only if `spend(key)` (core.js) says yes; one with no count (the
   fists, the cutter) always may. Out of ammo fires the `dry` hook (a click, the next gun with ammo in hand). `Ammo.pack(of, x, y, z)`

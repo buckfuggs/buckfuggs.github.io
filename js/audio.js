@@ -7,6 +7,7 @@
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
 //   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
+//   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)
 //   and the night's own: creak drip clock heart hum
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip) and a heartbeat that comes up when
@@ -233,6 +234,38 @@
     hit(amp(v, osc(v, 'sine', 70 * k, t, 0.9, 28 * k)), t, 1, 0.3, 0.003);
     line(amp(v, band(v, noise(v, t, 1.4), 'lowpass', 420 * k, 0.8, 120 * k, t, 1.2)), t, [[0, 0], [0.01, 1], [0.25, 0.5], [1.3, 0]]);
     for (let i = 0; i < 5; i++) { const u = t + 0.25 + 0.6 * rnd(), f = (1200 + 1600 * rnd()) * k; hit(amp(v, band(v, noise(v, u, 0.04), 'bandpass', f, 3)), u, 0.15, 0.012, 0.002); }
+  });
+  def('knock', 0.4, (v, t, k) => {            // knuckles on a wall with nothing behind it worth the name: two short dull knocks
+    for (const u of [t, t + 0.16]) { hit(amp(v, osc(v, 'sine', 210 * k, u, 0.12, 150 * k)), u, 1, 0.025, 0.002); hit(amp(v, band(v, noise(v, u, 0.05), 'bandpass', 900 * k, 1)), u, 0.5, 0.012, 0.001); }
+  });
+  def('hollow', 0.5, (v, t, k) => {           // the same on a wall with a space behind it: lower, and each knock rings on in the box behind
+    for (const u of [t, t + 0.18]) {
+      hit(amp(v, osc(v, 'sine', 120 * k, u, 0.5, 104 * k)), u, 1, 0.12, 0.002);
+      hit(amp(v, band(v, osc(v, 'triangle', 340 * k, u, 0.4), 'bandpass', 340 * k, 8)), u, 0.35, 0.09, 0.002);
+      hit(amp(v, band(v, noise(v, u, 0.05), 'bandpass', 700 * k, 1)), u, 0.4, 0.012, 0.001);
+    }
+  });
+  def('rattle', 0.25, (v, t, k) => {          // small hard things knocked about in a box: a scatter of bright ticks dying away
+    ticks(v, t, 9 + (rnd() * 5 | 0), 0.038, 3300 * k, 5, 0.006, 0.6, true);
+  });
+  def('scrape', 0.35, (v, t, k) => {          // something heavy dragged over the floor: a low rasp that judders, with a groan in it
+    const d = 1.1, b = band(v, noise(v, t, d), 'bandpass', 420 * k, 2.2, 300 * k, t, d), a = amp(v, b);
+    let u = t; a.setValueAtTime(0, t);
+    while (u < t + d - 0.05) { a.linearRampToValueAtTime(0.5 + 0.5 * rnd(), u + 0.02); a.linearRampToValueAtTime(0.15 + 0.2 * rnd(), u + 0.06); u += 0.05 + 0.05 * rnd(); }
+    a.linearRampToValueAtTime(0, t + d);
+    line(amp(v, band(v, osc(v, 'sawtooth', 70 * k, t, d, 58 * k), 'lowpass', 300, 3)), t, [[0, 0], [0.2, 0.3], [0.9, 0.25], [d, 0]]);
+  });
+  def('grind', 0.35, (v, t, k) => {           // brick worked loose from brick: gritty, in short pulls, and the knock of it coming free
+    for (let i = 0; i < 3; i++) { const u = t + i * 0.2; line(amp(v, band(v, noise(v, u, 0.16), 'bandpass', 1600 * k, 1.4)), u, [[0, 0], [0.04, 0.7], [0.15, 0]]); }
+    const u = t + 0.68; hit(amp(v, osc(v, 'sine', 160 * k, u, 0.15, 90 * k)), u, 0.9, 0.04, 0.002); hit(amp(v, band(v, noise(v, u, 0.06), 'bandpass', 1100 * k, 1)), u, 0.5, 0.015, 0.001);
+  });
+  def('prise', 0.3, (v, t, k) => {            // a board prised up: a creak that climbs, and a nail letting go with a squeal and a tick
+    line(amp(v, band(v, osc(v, 'sawtooth', 95 * k, t, 0.45, 140 * k), 'bandpass', 600 * k, 4)), t, [[0, 0], [0.15, 0.7], [0.45, 0]]);
+    const u = t + 0.38; hit(amp(v, osc(v, 'sine', 1900 * k, u, 0.12, 1300 * k)), u, 0.25, 0.04, 0.003); ticks(v, u + 0.1, 1, 0.01, 2800 * k, 4, 0.006, 0);
+  });
+  def('secret', 0.22, (v, t, k) => {          // a secret found: three notes climbing, and a soft shimmer over them
+    [523, 659, 988].forEach((f, i) => { const u = t + i * 0.11; hit(amp(v, osc(v, 'triangle', f * k, u, 0.9)), u, 0.55, 0.3, 0.005); });
+    line(amp(v, band(v, noise(v, t + 0.2, 0.9), 'highpass', 6000, 0.7)), t + 0.2, [[0, 0], [0.2, 0.12], [0.9, 0]]);
   });
   def('poison', 0.2, (v, t) => {              // a jar of bug poison: three glugs, then a sour chord that swells and sinks
     for (let i = 0; i < 3; i++) { const u = t + i * 0.13, f = 300 + 70 * i; hit(amp(v, osc(v, 'sine', f, u, 0.12, f * 1.9)), u, 0.6, 0.03, 0.004); }

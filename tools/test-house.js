@@ -111,7 +111,7 @@ test('flood from the start: what is reached without cutting, and with it', Q, PR
   const R = 1.5, H = 6, X0 = -24, Y0 = -84, Z0 = -24, NX = 253, NY = 245, NZ = 173, SL = NX * NZ, N = SL * NY, F = new Uint8Array(N), Qu = new Int32Array(N), rooms = L.rooms;
   // bits of a place: 1 no room for a player, 2 nor on the way to the next place along x, 4 along z; 16, 32, 64 the same with only what cannot be cut; 8 and 128 reached in pass 1 and 2
   for (const b of solids) {
-    const pm = b.cut ? 1 : 17, xm = b.cut ? 2 : 34, zm = b.cut ? 4 : 68;
+    const way = b.cut || b.mover, pm = way ? 1 : 17, xm = way ? 2 : 34, zm = way ? 4 : 68;      // (a mover, js/secrets.js, opens without the cutter)
     const i0 = Math.floor((b.x0 - R - X0) / 4) + 1, i1 = Math.min(NX - 1, Math.ceil((b.x1 + R - X0) / 4) - 1), j0 = Math.max(0, Math.floor((b.y0 - H - Y0) / 2) + 1), j1 = Math.min(NY - 1, Math.ceil((b.y1 - Y0) / 2) - 1);
     const k0 = Math.floor((b.z0 - R - Z0) / 4) + 1, k1 = Math.min(NZ - 1, Math.ceil((b.z1 + R - Z0) / 4) - 1);
     for (let j = j0; j <= j1; j++) for (let k = Math.max(0, k0 - 1); k <= k1; k++) for (let i = Math.max(0, i0 - 1), c = (j * NZ + k) * NX + i; i <= i1; i++, c++)
@@ -122,7 +122,7 @@ test('flood from the start: what is reached without cutting, and with it', Q, PR
   const inside = c => { const a = at(c); return inRoom(a[0], a[1] + 3, a[2]); };
   // the lattice against the game: a sample of places and of moves, asked of nearQ and overlap
   let wrong = 0;
-  const hit = (x0, y0, z0, x1, y1, z1, hard) => { const q = nearQ(x0, y0, z0, x1, y1, z1); for (let n = 0; n < q.length; n++) { const b = q[n]; if (!(hard && b.cut) && b.x0 < x1 && b.x1 > x0 && b.y0 < y1 && b.y1 > y0 && b.z0 < z1 && b.z1 > z0) return true; } return false; };
+  const hit = (x0, y0, z0, x1, y1, z1, hard) => { const q = nearQ(x0, y0, z0, x1, y1, z1); for (let n = 0; n < q.length; n++) { const b = q[n]; if (!(hard && (b.cut || b.mover)) && b.x0 < x1 && b.x1 > x0 && b.y0 < y1 && b.y1 > y0 && b.z0 < z1 && b.z1 > z0) return true; } return false; };
   for (let n = 0; n < 30000; n++) {
     const c = Math.random() * N | 0, a = at(c), x = a[0], y = a[1], z = a[2], i = c % NX, k = ((c - i) / NX) % NZ;
     if (hit(x - R, y, z - R, x + R, y + H, z + R) !== !!(F[c] & 1) || hit(x - R, y, z - R, x + R, y + H, z + R, true) !== !!(F[c] & 16)) wrong++;

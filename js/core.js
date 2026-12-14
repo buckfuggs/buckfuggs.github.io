@@ -41,9 +41,10 @@ const BRAINS = {};       // name -> function (bug, dt): thinking for bugs spawne
 const MODELS = {};       // bug type -> { draw(bug) }: how a bug looks (without one it is drawn from boxes)
 const VIEWMODELS = {};   // weapon key -> { draw(ctx) }: the weapon in your hand
 const PICKMODELS = {};   // pickup kind -> { draw(pickup, y, spin) }
-const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [], dry: [] };
+const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [], dry: [], start: [], knock: [] };
 // on('update', dt => ...) and so on:
 //   reset   the level is starting over (before the mode puts its bugs and pickups in)
+//   start   the mode has put its bugs and pickups in: the game is laid out
 //   update  once a frame while the game runs, after the player and the bugs have moved (dt in seconds)
 //   draw    once a frame, after the bugs are drawn: add your own R.box / R.mesh calls
 //   hud     (ctx2d, width, height) after the HUD is drawn
@@ -54,6 +55,7 @@ const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], l
 //   hit     (bug, damage) a bug was hurt: dmgEnemy has just taken the damage off (bug.hp <= 0: this was the killing blow)
 //   noise   (x, y, z, loud 0..1) something made a noise there: a shot, a blast, the cutter
 //   dry     (weapon key) the trigger was pulled with no ammo left for it (see spend)
+//   knock   (x, y, z) a punch landed on a wall, floor or piece of furniture there
 function on(name, fn) { HOOKS[name].push(fn); }
 function fire(name, a, b, c, d) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
 // The optional parts. Each of these files adds to its own object here (Object.assign(Nav, {...})), so a part that is
@@ -267,6 +269,7 @@ function reset() {
   msg = null; hint = null; time = 0;
   fire('reset');
   try { GAME.setup(); } catch (e) { oops('mode setup', e); }
+  fire('start');
   crumbTotal = pickups.filter(k => k.kind === 'crumb').length;
 }
 function setDifficulty(name) {
