@@ -137,7 +137,7 @@ test('hunt: a nest at each of the 4 sites, 2 guards by each, 7 loose in the hous
     close: bs.filter(b => dist(b, p) < t.clear - 15 && !ns.some(n => guard(b, n, t.guardRad))).length, nearest: Math.round(Math.min(...bs.map(b => dist(b, p)))),
     kinds: [...new Set(bs.map(b => b.type))].sort(), tools: [p.gloves, p.grapple, p.jet, p.weapons.length - (WEAPONS.cutter ? 1 : 0)], says: msg && [msg.title, msg.sub], pickups: [...new Set(pickups.map(k => k.kind))].join(), err: ERRORS };`),
   v => clean(v) && v.name === 'Sandbox: hunt' && v.nests === 4 && v.total === 4 && v.left === 4 && v.sites === '0,1,2,3' && v.guards.every(n => n >= 2) && v.bugs === 15 && v.clear === 240 && !v.close
-    && v.kinds.every(k => SANDBOX.includes(k)) && v.tools.join() === 'true,true,true,4' && v.says[0] === 'THE HOUSE AT NIGHT' && /^4 nests are hidden.*destroy them all\.$/.test(v.says[1]) && v.pickups === 'health');
+    && v.kinds.every(k => SANDBOX.includes(k)) && v.tools.join() === 'true,true,true,5' && v.says[0] === 'THE HOUSE AT NIGHT' && /^4 nests are hidden.*destroy them all\.$/.test(v.says[1]) && v.pickups === 'health');
 
 test('hunt: 4, 5 or 6 nests by difficulty, well apart, another choice each game', HUNT + '&god', page(`
   // the kitchen has only four sites: add every open bit of floor on a grid
@@ -201,7 +201,7 @@ test('hunt: the last nest wins, and the end screen has the time, the kills by ki
   for (const e of nests().slice(1)) squash(e); st(2); const one = { state, left: G().left, says: msg && msg.title };
   squash(nests()[0]); const end = { state, text: GAME.text('win'), hud: hudText()[0] }; st(5);
   return { start, kinds, one, end, later: state, err: ERRORS };`),
-  v => clean(v) && v.start.weapons === 'blaster,scatter,plasma,spray,cutter' && v.start.says.includes('Cut your way in (key 5)') && v.one.state === 'play' && v.one.left === 1 && v.one.says === 'ONE NEST LEFT'
+  v => clean(v) && v.start.weapons === 'hands,blaster,scatter,plasma,spray,cutter' && v.start.says.includes('Cut your way in (key 6)') && v.one.state === 'play' && v.one.left === 1 && v.one.says === 'ONE NEST LEFT'
     && v.end.state === 'win' && v.later === 'win' && v.end.text[1] === 'Hunt again' && v.end.hud === 'NESTS LEFT 0 of 4' && /^THE HOUSE IS QUIET\. All 4 nests destroyed in 1:05\. Bugs killed: 5 \((.+)\)\. Cuts made: 3\.$/.test(v.end.text[0])
     && Object.keys(v.kinds).every(k => v.end.text[0].includes(k + ' ' + v.kinds[k])));
 
@@ -442,7 +442,7 @@ test('sound: every name makes its sound, and each one ends and is taken apart; o
   Snd.ui('nothing'); Snd.at('nothing', p.x, p.y, p.z); Snd.at('ping'); Snd.ui(); Snd.at('thump', NaN, 0, 0); Snd.ui('ping', NaN); Snd.ui('ping', 0); Snd.ui('ping', -1); Snd.at('thump', p.x - 390, 5, p.z);
   const stray = F.made - m, i = F.nodes.length; F.t += 1; Snd.ui('thump', 50, 99); const loud = F.nodes[i].gain.value;         // asked for fifty times the level: it gets its own, no more
   return { names: Snd.names.length, sources: Object.values(made).join(' '), silent, longest: Math.max(...Object.values(long)), live: F.live.length - 2, left, stray, loud, started: F.started, stopped: F.stopped, err: ERRORS };`),
-  v => clean(v) && v.names === 22 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
+  v => clean(v) && v.names === 25 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
 
 test('sound: a sound at a place is panned to its side, fainter further off, dull and fainter behind a wall, gone past 380 cm', HUNT + '&god&noe', sound(`
   const F = fakeAudio(); put(300, 0, 215, 0); st(1);

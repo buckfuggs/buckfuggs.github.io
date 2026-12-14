@@ -16,6 +16,7 @@
 //  * A new weapon: add GUNS[key] with pose: POSE and its barrel 2.5 to 3.2 above the grip: the shots, which player.js starts
 //    lower right of the middle of the view, then come out from behind its muzzle. The file's last lines give it a view model
 //    and a pickup model. A new pickup: pickup(kind, halo size, own light, (x, y, z, spin) => { ...put(mesh, at(...)) }).
+//  * The fists (VIEWMODELS.hands) are the same right hand closed on nothing, and its mirror image; see 'bare hands'.
 //  * Test aid: ?wi=2 or ?wi=plasma in the address puts that weapon in hand at the start.
 (function () {
   'use strict';
@@ -160,15 +161,15 @@
   // from there down and back to the right, out of the picture.
   const finger = (y, r) => K.tube([[0.98, y + 0.05, 0.55], [0.96, y, -0.5], [0.6, y - 0.02, -1.25], [-0.25, y - 0.05, -1.38], [-0.85, y - 0.09, -0.95], [-0.97, y - 0.12, -0.2]], [r * 1.08, r * 1.05, r, r * 0.97, r * 0.92, r * 0.85], { sides: 7, sub: 3 });
   const WR = [0.5, -0.86, 1.63], DIR = [0.42, -0.52, 0.74], arm = t => [WR[0] + DIR[0] * t, WR[1] + DIR[1] * t, WR[2] + DIR[2] * t];
-  const HAND = R.addMesh(gloveC(K.join(
+  const handMesh = gloveC(K.join(
     lean(K.join(finger(0.5, 0.37), finger(-0.25, 0.36), finger(-1.0, 0.31),
       K.tube([[0.75, 0.4, 0.95], [0.3, 1.05, 1.15], [-0.5, 1.25, 0.7], [-0.92, 1.3, -0.2], [-0.9, 1.28, -1.0]], [0.52, 0.47, 0.42, 0.38, 0.33], { sides: 7, sub: 3 }),
       K.move(K.ellipsoid(0.5, 1.75, 0.95, { around: 10, along: 6 }), 1.05, 0.15, 0.45),              // the back of the hand
       K.move(K.ellipsoid(0.9, 1.55, 0.62, { around: 10, along: 6 }), 0.35, -0.1, 1.05))),            // its heel, behind the grip
     K.tube([[0.98, 1.39, 0.15], [0.95, 1.4, -0.9], [0.6, 1.38, -1.7], [0.12, 1.3, -2.0]], [0.4, 0.38, 0.35, 0.3], { sides: 7, sub: 3 }),
-    K.tube([arm(-0.6), arm(1.0)], [0.7, 0.88], { sides: 10, caps: 0 }))));                             // the glove's cuff
-  const ARM = R.addMesh(K.join(sleeveC(K.tube([arm(1.3), arm(10)], [0.84, 1.3], { sides: 10, caps: 0 })),
-    chrome(K.aim(K.lathe([[0.88, -0.3], [1.02, -0.2], [1.02, 0.2], [0.88, 0.3]], { axis: 'z', sides: 12, cap: false }), arm(1.15), arm(0)))));
+    K.tube([arm(-0.6), arm(1.0)], [0.7, 0.88], { sides: 10, caps: 0 })));                             // the glove's cuff
+  const ringMesh = chrome(K.aim(K.lathe([[0.88, -0.3], [1.02, -0.2], [1.02, 0.2], [0.88, 0.3]], { axis: 'z', sides: 12, cap: false }), arm(1.15), arm(0)));
+  const HAND = R.addMesh(handMesh), ARM = R.addMesh(K.join(sleeveC(K.tube([arm(1.3), arm(10)], [0.84, 1.3], { sides: 10, caps: 0 })), ringMesh));
   // An open LEFT hand: wrist at the origin, fingers up, palm ahead (-z) with a suction cup on it and on every finger tip.
   // It reaches up the wall when climbing, and two of them make the gloves pickup.
   const FING = [[-0.92, 1.45, 0.26, -0.22], [-0.33, 1.95, 0.3, -0.08], [0.28, 2.15, 0.31, 0.03], [0.88, 1.9, 0.3, 0.2]];      // where each finger starts, its length, thickness, lean
@@ -339,6 +340,48 @@
   }
   for (const key in GUNS) VIEWMODELS[key] = { draw: inHand };
 
+  // ================= bare hands =================
+  // Two fists (js/hands.js punches with them). The right is the hand that holds every weapon, closed on nothing (the grip's place
+  // filled with glove), the left its mirror image. At rest they are up either side of the view, knuckles ahead; a punch
+  // (Hands.punch: which side, seconds since) drives one forward and in, and brings it back. Poisoned, they are wet and green.
+  {
+    const fist = K.join(handMesh, gripOf(gloveC)), FIST = [R.addMesh(K.mirror(fist)), R.addMesh(fist)], RING = [R.addMesh(K.mirror(ringMesh)), R.addMesh(ringMesh)];
+    // The sleeve is drawn on its own, stretched from the wrist back to where the shoulder is (off the bottom of the view), so a
+    // punch reaches out from the shoulder instead of the whole arm sliding forward. A tube along +z from 0 to 1.
+    const TUBE = R.addMesh(sleeveC(K.tube([[0, 0, 0], [0, 0, 1]], [0.84, 1.3], { sides: 10, caps: 0 }))), W0 = arm(1.3), W1 = arm(10);
+    const pt = (M, v, out) => { for (let r = 0; r < 3; r++) out[r] = M[r] * v[0] + M[4 + r] * v[1] + M[8 + r] * v[2] + M[12 + r]; return out; };
+    const A = [0, 0, 0], B = [0, 0, 0];
+    function sleeve(M, Mrest, s) {
+      pt(M, W0, A); pt(Mrest, W1, B);
+      const zx = B[0] - A[0], zy = B[1] - A[1], zz = B[2] - A[2], l = hypot(zx, zy, zz) || 1;
+      let xx = -zz, xz = zx; const xl = hypot(xx, xz) || 1; xx /= xl; xz /= xl;           // across: level, square to the sleeve
+      const yx = zy * xz / l, yy = (zz * xx - zx * xz) / l, yz = -zy * xx / l;              // and the third way, square to both (along x by y is along the sleeve)
+      const T = R.mat(); T[0] = xx * s; T[1] = 0; T[2] = xz * s; T[4] = yx * s; T[5] = yy * s; T[6] = yz * s; T[8] = zx; T[9] = zy; T[10] = zz; T[12] = A[0]; T[13] = A[1]; T[14] = A[2];
+      T[3] = T[7] = T[11] = 0; T[15] = 1;
+      put(TUBE, T, 0.35);
+    }
+    // at rest: x, y, z of the right fist's grip, yaw (outwards, so the back of the hand shows), pitch, roll, scale; the left is its mirror image
+    const REST = [0.47, -0.6, -1.25, 0.32, 0.12, -0.42, 0.105], POISON = [0.55, 1, 0.25];
+    VIEWMODELS.hands = { draw(ctx) {
+      const t = ctx.t, sw = ctx.sway, P = window.Hands || {}, pu = P.punch || { side: 1, t: 9 }, pz = P.poison > 0, q = REST;
+      view = true; O.lit = ctx.lit; G.k = 0; G.fire = false; G.t = t;
+      // how far out the punching fist is: there in 0.07 s, back over 0.2. It drives forward, in and down, knuckles first.
+      const out = pu.t < 0.07 ? step(0, 0.07, pu.t) : 1 - step(0.07, 0.27, pu.t);
+      for (const side of [-1, 1]) {
+        const e = side === pu.side ? out : 0, i = side > 0 ? 1 : 0;
+        const M = at(R.mat(), null, side * (q[0] - 0.3 * e) + sw * 0.8 + 0.006 * sin(t * 1.3 + side), q[1] + abs(sw) + 0.03 * e + 0.008 * sin(t * 1.9 + side), q[2] - 0.5 * e,
+          side * (q[3] - 0.25 * e), q[4] - 0.5 * e, side * q[5], q[6]);
+        put(FIST[i], M, pz ? 0.9 : 0.25, pz ? shade(POISON, 0.85 + 0.15 * sin(t * 5)) : ctx.gloves ? GREEN : SUIT);
+        put(RING[i], M, 0.35);
+        sleeve(M, e ? at(R.mat(), null, side * q[0], q[1], q[2], side * q[3], q[4], side * q[5], q[6]) : M, q[6]);
+        if (pz) for (let d = 0; d < 2; d++) {             // poison drips off the knuckles
+          const f = fr(t * 1.6 + d * 0.5 + i * 0.3), x = M[12] - M[8] * 1.2 + side * 0.02 * d, y = M[13] - M[9] * 1.2 - 0.06 - 0.3 * f * f, z = M[14] - M[10] * 1.2;
+          put(BALL, at(R.mat(), null, x, y, z, 0, 0, 0, 0.012 * (1 - 0.5 * f)), 0, POISON, true);
+        }
+      }
+    } };
+  }
+
   // ================= pickups =================
   // The halo: twenty discs of light one inside the other, each nearly clear, so that they add up to a soft glow that is
   // brightest in the middle (the renderer has one alpha for a whole mesh, so the fading has to be built), and four thin rays.
@@ -414,5 +457,18 @@
     const lump = (x, y, z) => sin(x * 2.3 + 1) * sin(y * 2.9 + 2) * sin(z * 2.6 + 0.5) + 0.5 * sin(x * 5.3 + y * 4.1) * sin(z * 5.7 + x * 3.3 + 1);
     const CRUMB = R.addMesh(toastC(K.warp(K.ellipsoid(0.85, 0.65, 0.75, { around: 10, along: 7 }), q => { const s = 1 + 0.3 * lump(q[0], q[1], q[2]); q[0] *= s; q[1] *= s; q[2] *= s; }, 0.5)));
     pickup('crumb', 2.4, 0.3, (x, y, z, spin) => put(CRUMB, at(R.mat(), null, x, y, z, spin, 0.4, spin * 0.37, 1), 0.1));
+  }
+  {   // ---- poison: a squat glass jar of bug poison, the brew glowing green through the glass, a cork in its neck, a hazard band round it
+    const JAR = R.addMesh(glassC(K.lathe([[0.95, -1.2], [1.12, -1.05], [1.15, 0.6], [0.95, 0.95], [0.64, 1.1], [0.64, 1.35]], { sides: 14, cap: false })));
+    const BREW = R.addMesh(whiteC(K.lathe([[0, -1.1], [1.02, -1.04], [1.06, 0.3], [0, 0.3]], { sides: 14 })));
+    const CORK = R.addMesh(whiteC(K.lathe([[0.56, 1.2], [0.68, 1.72], [0, 1.78]], { sides: 10 })));
+    const BAND = R.addMesh(hazardC(K.lathe([[1.17, -0.55], [1.17, 0.05]], { sides: 14, cap: false })));
+    const BREWC = [0.45, 1, 0.3], CORKC = [0.72, 0.52, 0.32], GLASSC = [0.85, 0.96, 1];
+    pickup('poison', 4, 0.6, (x, y, z, spin) => {
+      const M = at(R.mat(), null, x, y - 0.2, z, spin, 0, 0, 1.15);
+      put(BREW, M, 0, shade(BREWC, 0.8 + 0.2 * sin(spin * 3)), true);
+      put(BAND, M, 0.2); put(CORK, M, 0.1, CORKC);
+      put(JAR, M, 1, GLASSC, false, 0.3);
+    });
   }
 })();

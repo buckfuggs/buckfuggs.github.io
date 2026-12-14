@@ -163,6 +163,7 @@
     Z('Under the sofa', 384, -1, 380, 471, 12, 560), Z('In the sofa', 384, 12, 380, 471, 90, 560));
   L.nests.push({ x: 52, y: 12, z: 445, zone: 'Inside the piano' }, { x: 428, y: 0, z: 470, zone: 'Under the sofa' });
   L.vents.push({ x: 62, y: 12, z: 400, zone: 'Inside the piano' }, { x: 420, y: 0, z: 530, zone: 'Under the sofa' });
+  L.finds.push({ x: 250, y: 3, z: 345, tier: 2 }, { x: 320, y: 45.6, z: 470, tier: 2 }, { x: 160, y: 3, z: 560, tier: 2 }, { x: 50, y: 15, z: 360, tier: 3 });     // by the archway, the coffee table, the hearth, inside the piano
   L.pickups.push({ kind: 'health', x: 40, y: 136, z: 400 }, { kind: 'health', x: 420, y: 37, z: 443 }, { kind: 'health', x: 364, y: 188, z: 322 });
   L.keep.push([72, 0, 388, 98, 24, 402], [0, 0, 320, 16, 126, 470]);                               // in front of the empty pedal slot; behind the piano
 })();

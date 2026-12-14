@@ -181,7 +181,7 @@ const PICKUP_TEXT = {
   plasma: ['HOT SAUCE LAUNCHER', 'Lobs a slow shot with a big splash.'],
   spray: ['BUG SPRAY', 'Hold the trigger. Short reach, melts anything close.']
 };
-const PICK_COLOR = { gloves: [0.2, 0.85, 0.4], grapple: [0.9, 0.88, 0.75], jet: [0.95, 0.6, 0.1], scatter: [1, 1, 1], plasma: [1, 0.3, 0.1], spray: [0.7, 1, 0.6], health: [1, 0.25, 0.4], crumb: [1, 0.85, 0.35] };
+const PICK_COLOR = { blaster: [0.3, 1, 1], gloves: [0.2, 0.85, 0.4], grapple: [0.9, 0.88, 0.75], jet: [0.95, 0.6, 0.1], scatter: [1, 1, 1], plasma: [1, 0.3, 0.1], spray: [0.7, 1, 0.6], health: [1, 0.25, 0.4], crumb: [1, 0.85, 0.35] };
 
 // state: 'title' (menu before the first play), 'play', 'win', 'over' (lost, in modes where you can lose)
 let p, enemies, shots, spits, parts, pickups, msg, hint, state = 'title', time = 0, queen = null, shake = 0, aimHit = null, locked = false, crumbTotal = 0;

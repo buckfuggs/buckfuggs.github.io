@@ -5,7 +5,8 @@ step, no libraries, nothing downloaded: `index.html` runs straight from `file://
 and sounds are all made by the code.
 
 Modes: **Campaign** (the kitchen, tools found one by one, a queen to beat) and two **Sandbox** modes in a whole
-house at night: **Hunt** (find and destroy the nests) and **Waves** (survive rounds). `?mode=campaign|hunt|waves`,
+house at night: **Hunt** (find and destroy the nests) and **Waves** (survive rounds). In the sandbox you start with your fists
+and find the weapons, and jars of bug poison, lying about the house. `?mode=campaign|hunt|waves`,
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
 `&level=kitchen` forces that.
 
@@ -30,6 +31,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/piano.js` | a level's piano: a key walked on plays its note | |
 | `js/ai.js` | the sandbox bugs' thinking | `AI`, `BRAINS` |
 | `js/carve.js` | cutting holes; the cutter tool | `Carve`, `WEAPONS.cutter` |
+| `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/hud.js` | hearts, weapon, messages | |
@@ -77,7 +79,9 @@ A level (`levels/<name>.js`, see `levels/kitchen.js`): `name`, `boxes`, `sky` (c
 surfaces inside them, and the cutter refuses to cut out of them), `lights`, `skylight`, `pickups`, `enemies`
 (campaign), `hints`, `textures`, `bake: { lm, rays }`, `killY`, and for the sandbox `nests` and `vents`
 (`{x,y,z,zone}`: where bugs breed, and other spots they can come out of) and `zones`
-(`{name, x0,y0,z0,x1,y1,z1}`: names of places, for the HUD). After changing boxes or lights: `node bake.js <name>`.
+(`{name, x0,y0,z0,x1,y1,z1}`: names of places, for the HUD), and `finds` (`{x,y,z,tier}`: places a weapon or a jar of bug poison may
+lie, `y` 3 over the surface; each sandbox game deals them afresh, tier 1 near the start to 3 far off; a level without any hands
+out every weapon at the start). After changing boxes or lights: `node bake.js <name>`.
 
 ### In `core.js` (all plain globals)
 
@@ -178,8 +182,9 @@ obvious from there:
   over its bench to `L.lights`). Its piano is a place to get into as much as furniture (its
   header lists the ways in) and its keys play (`L.piano`, read by `js/piano.js`). A furniture part adds its own colors, its own
   textures (pushed onto `L.textures`: pattern `11 +` the place), zones (put first with `unshift`: the more particular ones win),
-  nests, vents, hearts and keep boxes. `tools/test-house.js` judges the furnished house; `tools/test-piano.js` the piano.
-* **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `GAME.game` holds the running numbers, `GAME.tracker`
+  nests, vents, hearts, finds and keep boxes. `tools/test-house.js` judges the furnished house; `tools/test-piano.js` the piano.
+* **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the weapons and jars to `L.finds`
+  (`tune.finds`), and in Waves each supply drop brings the first weapon not yet found; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`.
   The map is built only when somebody asks, so the Campaign never pays for it.
@@ -197,7 +202,7 @@ obvious from there:
   writing cannot break your tests.
 * Pictures: `tools/shot.sh out.png '?play&all&at=300,0,215&look=-60,8' 800,450` (software rendering: up to a
   minute each, so take few, small, at most two at a time; write them to your scratch folder, not the project).
-* Address options: `play` (no menu, runs without the mouse), `all` (every tool and weapon), `noe` (no campaign
+* Address options: `play` (no menu, runs without the mouse), `all` (every tool and weapon; in the sandbox, every weapon from the start instead of finding them), `noe` (no campaign
   bugs), `god` (cannot be hurt), `at=x,y,z`, `look=yawDeg,pitchDeg`, `mode=`, `level=`, `t=seconds` (run that
   long before the first picture), `bright` (even light, no shadows), `bugs=type@x,y,z@opt...;...` (stand bugs
   somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain

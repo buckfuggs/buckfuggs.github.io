@@ -4,6 +4,7 @@
 //   Snd.note(x, y, z, hz, vol)          a piano note at a place, any pitch (js/piano.js)
 // vol 0..1 (1 if left out), pitch 0.5..2 (1 if left out). A name it does not know does nothing. The names:
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
+//   swish punch poison (bare hands and the bug poison: js/hands.js)
 //   and the night's own: creak drip clock heart hum
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip) and a heartbeat that comes up when
@@ -177,6 +178,18 @@
   def('creak', 0.14, (v, t, k) => {           // timber: a low saw through a narrow band that slides, swelling twice
     const d = 0.7 + 0.8 * rnd(), f = (60 + 50 * rnd()) * k;
     line(amp(v, band(v, osc(v, 'sawtooth', f, t, d, f * (0.75 + 0.6 * rnd())), 'bandpass', 380 + 300 * rnd(), 5, 600 + 300 * rnd(), t, d)), t, [[0, 0], [d * 0.3, 1], [d * 0.6, 0.4], [d * 0.75, 0.9], [d, 0]]);
+  });
+  def('swish', 0.12, (v, t, k) => {           // a punch through the air: a breath of hiss whose band sweeps down
+    line(amp(v, band(v, noise(v, t, 0.16), 'bandpass', 2400 * k, 1.3, 700 * k, t, 0.14)), t, [[0, 0], [0.04, 1], [0.16, 0]]);
+  });
+  def('punch', 0.42, (v, t, k) => {           // a fist on a shell: a hard crack, a dull thud under it, and the shell giving a little
+    hit(amp(v, band(v, noise(v, t, 0.06), 'bandpass', 2600 * k, 1.2)), t, 1, 0.012, 0.001);
+    hit(amp(v, osc(v, 'sine', 150 * k, t, 0.2, 55 * k)), t, 1, 0.045, 0.002);
+    hit(amp(v, band(v, noise(v, t + 0.01, 0.12), 'lowpass', 900 * k, 4, 300 * k, t + 0.01, 0.1)), t + 0.01, 0.5, 0.03, 0.003);
+  });
+  def('poison', 0.2, (v, t) => {              // a jar of bug poison: three glugs, then a sour chord that swells and sinks
+    for (let i = 0; i < 3; i++) { const u = t + i * 0.13, f = 300 + 70 * i; hit(amp(v, osc(v, 'sine', f, u, 0.12, f * 1.9)), u, 0.6, 0.03, 0.004); }
+    for (const f of [110, 155.6, 233]) line(amp(v, band(v, osc(v, 'sawtooth', f, t + 0.3, 1.4, f * 0.94), 'lowpass', 700, 2)), t + 0.3, [[0, 0], [0.25, 0.32], [1.4, 0]]);
   });
   def('drip', 0.07, (v, t, k) => {            // a drop, and its echo
     const f = (900 + 500 * rnd()) * k;

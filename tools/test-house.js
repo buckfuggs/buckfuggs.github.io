@@ -1,4 +1,4 @@
-// Checks for the house (levels/house.js): that it loads and is soundly built, that its nests, vents, hearts and the spaces
+// Checks for the house (levels/house.js): that it loads and is soundly built, that its nests, vents, hearts, places for weapons (finds) and the spaces
 // kept clear are where they can be, the ready-made ways through it (walked with the player's own keys), a few cuts with
 // the cutter, and a flood of player-sized space from the start that tells what can be reached without the cutter, and with it.
 // Run:  node tools/test-house.js
@@ -44,6 +44,9 @@ test('nests, vents and hearts: in free space, on something, in a room, in a name
     !zoneAt(v.x, v.y + 3, v.z) && 'in no zone', !L.zones.some(q => q.name === v.zone) && 'its zone has no such name'].filter(Boolean)));
   L.pickups.forEach((k, i) => say('heart', i, [k.kind !== 'health' && 'not a heart', !free(k.x, k.y - 2.9, k.z, 1.5, 5.8) && 'no room', free(k.x, k.y - 4, k.z, 1.5, 1.4) && 'nothing under it', !inRoom(k.x, k.y, k.z) && 'outside the rooms',
     !zoneAt(k.x, k.y, k.z) && 'in no zone'].filter(Boolean)));
+  // a place a weapon or a jar may lie (js/modes.js deals them): like a heart, and of a tier 1 to 3
+  (L.finds || []).forEach((k, i) => say('find', i, [![1, 2, 3].includes(k.tier) && 'no tier', !free(k.x, k.y - 2.9, k.z, 1.5, 5.8) && 'no room', free(k.x, k.y - 4, k.z, 1.5, 1.4) && 'nothing under it',
+    !inRoom(k.x, k.y, k.z) && 'outside the rooms', !zoneAt(k.x, k.y, k.z) && 'in no zone', L.pickups.some(h => Math.hypot(h.x - k.x, h.y - k.y, h.z - k.z) < 6) && 'on a heart'].filter(Boolean)));
   return bad; })()`, v => v.length === 0);
 test('the spaces kept clear (doorways, openings, the start) are empty', Q, PRE + `L.keep.filter(k => !empty(k)).map(k => k.join())`, v => v.length === 0);
 test('the plan: every room is there, and its mouse holes, outlets and registers are open', Q, PRE + `(function () {
@@ -149,10 +152,10 @@ test('flood from the start: what is reached without cutting, and with it', Q, PR
     return false;
   };
   const not = (list, vm, hard) => list.map((P, i) => joined(P, vm, hard) ? -1 : i).filter(i => i >= 0);
-  const s = L.spawn, start = cell(s.x, s.y, s.z), hearts = L.pickups.map(k => ({ x: k.x, y: k.y - 3, z: k.z }));
+  const s = L.spawn, start = cell(s.x, s.y, s.z), hearts = L.pickups.map(k => ({ x: k.x, y: k.y - 3, z: k.z })), finds = (L.finds || []).map(k => ({ x: k.x, y: k.y - 3, z: k.z }));
   let leak1 = 0, leak2 = 0;
   const n1 = flood(start, 1, 2, 4, 8, c => { if (!inside(c)) leak1++; });
-  const out = { wrong, reached: n1, leak: leak1, nestsCut: not(L.nests, 8), ventsCut: not(L.vents, 8), heartsCut: not(hearts, 8) };
+  const out = { wrong, reached: n1, leak: leak1, nestsCut: not(L.nests, 8), ventsCut: not(L.vents, 8), heartsCut: not(hearts, 8), findsCut: not(finds, 8) };
   out.reached2 = flood(start, 16, 32, 64, 128, c => { if (!inside(c)) leak2++; });
   out.leak2 = leak2; out.nestsNever = not(L.nests, 128, true); out.ventsNever = not(L.vents, 128, true); out.heartsNever = not(hearts, 128, true);
   // what pass 1 left: pockets nobody gets into without cutting, by the name of the place; and room for a player that not even the cutter opens
@@ -165,9 +168,10 @@ test('flood from the start: what is reached without cutting, and with it', Q, PR
   }
   out.sealedPlaces = sealed; out.pockets = count; out.pocketsBy = pockets; out.never = never; out.nests = L.nests.length;
   return out; })()`,
-  // the lattice agrees with the game; nothing gets out of the rooms; every vent is in the open; at least half of the nests can be
-  // found without cutting and at least three cannot; with the cutter everything is reached, and no room for a player is left over
-  v => v.wrong === 0 && v.leak === 0 && v.leak2 === 0 && v.ventsCut.length === 0 && v.nestsCut.length >= 3 && v.nestsCut.length * 2 <= v.nests
+  // the lattice agrees with the game; nothing gets out of the rooms; every vent is in the open, and every place a weapon may lie
+  // (the cutter is one of them); at least half of the nests can be found without cutting and at least three cannot; with the
+  // cutter everything is reached, and no room for a player is left over
+  v => v.wrong === 0 && v.leak === 0 && v.leak2 === 0 && v.ventsCut.length === 0 && v.findsCut.length === 0 && v.nestsCut.length >= 3 && v.nestsCut.length * 2 <= v.nests
     && v.nestsNever.length === 0 && v.ventsNever.length === 0 && v.heartsNever.length === 0 && v.never === 0);
 
 done();

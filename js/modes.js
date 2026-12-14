@@ -5,6 +5,9 @@
 // the original thinking and are simply there, at the vents.
 // Both modes also carry, for other parts and for tests: tune (the table below), tracker ({ list: the bugs showing on it now,
 // near: cm to the nearest one moving }), inView(x, y, z), zone() and game (this game's own numbers).
+// What the player has: the gloves, the hook and the jetpack, and bare fists (js/hands.js). Where the level has places for things
+// to be found (L.finds: { x, y, z, tier }, y 3 above what it stands on) the weapons lie about it, dealt to those places afresh
+// each game (see arm), with jars of bug poison; elsewhere, or with ?all in the address, every weapon is in hand from the start.
 (function () {
   'use strict';
 
@@ -18,6 +21,10 @@
     small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts lying about before the taken ones, then the oldest, are cleared away
+    finds: {
+      tier: { blaster: 1, scatter: 2, spray: 2, plasma: 3, cutter: 3 },      // the weapons, in the order they are dealt, and the tier of place each goes to (1 near the start, 3 far off)
+      poison: [3, 2, 2]                           // jars of bug poison, to places left over
+    },
     hunt: {
       nests: [4, 5, 6], apart: 150,               // nests in a game, and how far apart they are kept while the level has room
       guards: [2, 2, 3], guardRad: 30,            // bugs standing by each nest, within this of it (twice this, the far side of a wall, where it is walled in tight)
@@ -42,7 +49,8 @@
       skip: ['silverfish'],                       // kinds no round sends: a silverfish keeps out of the way (with js/ai.js it never bites), and the round would wait on it
       stall: 30, gain: 30, stray: 150,            // `stall` seconds without a kill or a new bug: the bugs out of the player's sight that have not come `gain` nearer meanwhile go back into the walls, and come out again within `stray` of the player, behind their back
       kill: 10, round: 100,                       // points: per unit of a kind's cost, and per round number for clearing it
-      hearts: [3, 2, 1], drop: 170,               // the supply drop between rounds: heart pickups in it (each mends 3 hearts), and how far from the player it lands at most (it needs a clear line)
+      hearts: [3, 2, 1], drop: 170,               // the supply drop between rounds: heart pickups in it (each mends 3 hearts), and how far from the player it lands at most (it needs a clear line).
+                                                  // With it comes the first weapon not yet found, and before a boss round a jar of bug poison.
       fall: 2                                     // hearts lost by falling out of the world (which is not the end)
     },
     tracker: {
@@ -158,8 +166,50 @@
     return (open.length ? open : out).sort((a, b) => a.d - b.d);
   }
   function giveCutter() { if (WEAPONS.cutter && !p.weapons.includes('cutter')) p.weapons.push('cutter'); }
-  // hearts dropped by dead bugs pile up over a long game: past `litter` the taken ones go, then the oldest
-  function tidy() { if (pickups.length > T.litter) { pickups = pickups.filter(k => !k.taken); pickups.splice(0, pickups.length - T.litter); } }
+  // hearts dropped by dead bugs pile up over a long game: past `litter` the taken ones go, then the oldest. Weapons and jars lying about stay.
+  function tidy() {
+    if (pickups.length <= T.litter) return;
+    const keep = pickups.filter(k => k.find && !k.taken), rest = pickups.filter(k => !k.find && !k.taken);
+    rest.splice(0, Math.max(0, rest.length - (T.litter - keep.length)));
+    pickups = keep.concat(rest);
+  }
+
+  // ================= what the player has =================
+  const finding = () => !!(L.finds && L.finds.length) && !params.has('all');      // weapons are found (and not handed out) in this game
+  const kitText = () => finding() ? 'You have your gloves, the hook and the jetpack, and your fists. The weapons lie about the house'
+    + (WEAPONS.cutter ? ', a cutter to make your own way through the walls among them,' : '') + ' with jars of bug poison'
+    : 'You have every tool' + (WEAPONS.cutter ? ', and a cutter to make your own way through the walls' : '');
+  const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
+    plasma: 'Lobs a slow shot with a big splash.', cutter: 'Hold the trigger on drywall or wood to cut a way through.' };
+  // a weapon lying somewhere: picked up, it goes in hand (no hearts, and where the player comes back to stays where it was)
+  function found(kind, x, y, z) {
+    return { kind, x, y, z, taken: false, find: true, take(k) {
+      if (!p.weapons.includes(kind)) p.weapons.push(kind);
+      p.wi = p.weapons.indexOf(kind);
+      say(WEAPONS[kind].name.toUpperCase(), (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
+      puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
+      sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
+    } };
+  }
+  function jar(x, y, z) { const j = Hands.jar(x, y, z); j.find = true; return j; }
+  // Fists in hand, and the other weapons: handed out (the Zapper in hand), or dealt to the level's places. Each weapon goes to a
+  // place of its tier picked at random (none left of that tier: any), then the jars to places left over.
+  function arm() {
+    const T2 = T.finds;
+    p.weapons = WEAPONS.hands ? ['hands'] : [];
+    if (!finding()) { p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); p.wi = p.weapons.indexOf('blaster'); return; }
+    p.wi = 0;
+    const left = L.finds.slice();
+    for (let i = left.length - 1; i > 0; i--) { const j = rnd(i + 1), s = left[i]; left[i] = left[j]; left[j] = s; }
+    for (const k in T2.tier) {
+      if (!WEAPONS[k] || !left.length) continue;
+      const i = Math.max(0, left.findIndex(s => s.tier === T2.tier[k])), s = left.splice(i, 1)[0];
+      pickups.push(found(k, s.x, s.y, s.z));
+    }
+    if (window.Hands) for (let n = pick3(T2.poison); n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
+  }
+  // the first weapon of the deal not yet in hand (none: undefined)
+  const missing = () => finding() ? Object.keys(T.finds.tier).find(k => WEAPONS[k] && !p.weapons.includes(k)) : undefined;
 
   // ================= hunt =================
   // n of the level's nest sites, different each game, kept apart while the level has room, the ones close to where the player
@@ -185,9 +235,9 @@
     get game() { return H; },
     setup() {
       const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
-      giveCutter();
       H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0 };
       pickups = (L.pickups || []).filter(k => k.kind === 'health').map(k => ({ ...k, taken: false }));
+      arm();
       if (!n) return;
       sites.forEach((s, i) => {
         put('nest', s.x, s.y, s.z);
@@ -198,7 +248,8 @@
       const by = (L.vents || []).concat((L.nests || []).filter(s => !sites.includes(s))).sort((a, b) => far(b) - far(a)).filter((a, i) => !i || far(a) >= t.clear * D.aggro + t.roamRad);
       for (let i = pick3(t.roamers), tries = i * 4; i > 0 && tries > 0 && by.length; tries--) if (stand(orSmall(pick(t.roam)), by[rnd(by.length)], t.roamRad)) i--;
       const key = p.weapons.indexOf('cutter') + 1;
-      say('THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.', 9);
+      say('THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.'
+        + (finding() ? ' Your fists will not get you far: the weapons are lying about the house.' : ''), 9);
     },
     update(dt) {
       if (state !== 'play' || !H) return;
@@ -229,8 +280,7 @@
         return ['THE HOUSE IS QUIET. All ' + n + ' nests destroyed in ' + clock(time) + '. Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
           + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : ''), 'Hunt again'];
       }
-      return kind === 'title' ? ['The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. You have every tool'
-        + (WEAPONS.cutter ? ', and a cutter to make your own way through the walls' : '') + '. Find the nests and destroy them all.', 'Hunt']
+      return kind === 'title' ? ['The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.', 'Hunt']
         : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.', 'Carry on'] : ['Squished.', 'Try again'];
     }
   };
@@ -274,12 +324,17 @@
       const a = i * 6.283 / n, x = s.x + Math.cos(a) * 5, z = s.z + Math.sin(a) * 5, ok = n > 1 && !pointSolid(x, s.y + 2, z);
       pickups.push({ kind: 'health', x: ok ? x : s.x, y: s.y + 2, z: ok ? z : s.z, taken: false, drop: true });
     }
-    W.drop = s; Snd.at('drop', s.x, s.y + 2, s.z); puff(s.x, s.y + 3, s.z, 24, PICK_COLOR.health, 25, 0.8);
+    // the first weapon not yet found comes too (taken from where it was lying), and before a boss round a jar of poison
+    const k = missing(), jars = window.Hands && finding() && (W.round + 1) % t.boss === 0;
+    if (k) { pickups = pickups.filter(q => q.kind !== k || q.taken); pickups.push(Object.assign(found(k, s.x, s.y + 3, s.z), { drop: true })); }
+    if (jars) { const o = pointSolid(s.x + 4, s.y + 2, s.z + 4) ? 0 : 4; pickups.push(Object.assign(jar(s.x + o, s.y + 3, s.z + o), { drop: true, find: false })); }
+    W.drop = s; W.with = (k ? WEAPONS[k].name : '') + (k && jars ? ' and ' : '') + (jars ? 'bug poison' : '');
+    Snd.at('drop', s.x, s.y + 2, s.z); puff(s.x, s.y + 3, s.z, 24, PICK_COLOR.health, 25, 0.8);
   }
   function endRound() {
     const t = T.waves;
     W.score += t.round * W.round; W.rest = t.rest; saveBest(); supplies();
-    say('ROUND ' + W.round + ' CLEARED', 'Supplies have dropped: follow the pink arrow. Next round in ' + t.rest + ' seconds.', 4);
+    say('ROUND ' + W.round + ' CLEARED', 'Supplies have dropped' + (W.with ? ', with ' + W.with : '') + ': follow the pink arrow. Next round in ' + t.rest + ' seconds.', 4);
     Snd.ui('clear');
   }
   function saveBest() {
@@ -292,9 +347,9 @@
     ...shared, name: 'Sandbox: waves', plan,
     get game() { return W; },
     setup() {
-      giveCutter();
-      W = { round: 0, rest: noBugs ? Infinity : T.waves.first, queue: [], size: 0, gone: 0, back: 0, left: 0, cd: 0, held: 0, calm: 0, quiet: 0, last: null, drop: null, score: 0, old: best() };
-      if (!noBugs) say('THE HOUSE AT NIGHT', 'They come out of the walls in waves, each worse than the last. You have one life.', T.waves.first);
+      W = { round: 0, rest: noBugs ? Infinity : T.waves.first, queue: [], size: 0, gone: 0, back: 0, left: 0, cd: 0, held: 0, calm: 0, quiet: 0, last: null, drop: null, with: '', score: 0, old: best() };
+      arm();
+      if (!noBugs) say('THE HOUSE AT NIGHT', 'They come out of the walls in waves, each worse than the last. You have one life' + (finding() ? ' and your fists: find the weapons lying about.' : '.'), T.waves.first);
     },
     update(dt) {
       if (state !== 'play' || !W) return;
@@ -346,7 +401,7 @@
     text(kind) {
       const b = best(), was = b.round ? ' Best on ' + S.diff + ': round ' + b.round + ', ' + b.score + ' points.' : '';
       if (!W) kind = 'title';
-      return kind === 'title' ? ['The house at night, and they know you are here. They come out of the walls in waves, each worse than the last. You have every tool and one life.' + was, 'Play']
+      return kind === 'title' ? ['The house at night, and they know you are here. They come out of the walls in waves, each worse than the last. ' + kitText() + '. You have one life.' + was, 'Play']
         : kind === 'over' ? ['OVERRUN in round ' + W.round + ' with ' + W.score + ' points.' + (W.score > W.old.score || W.round > W.old.round ? ' A new best!' : '') + was, 'Try again']
         : kind === 'pause' ? ['Paused in round ' + W.round + ', ' + W.score + ' points.', 'Carry on'] : ['The house is quiet.', 'Play again'];
     }

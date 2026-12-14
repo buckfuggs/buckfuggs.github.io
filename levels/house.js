@@ -36,6 +36,7 @@
 //     C.sofa = [0.5, 0.2, 0.2]; L.CUT.sofa = 1;                  // a new color; what the cutter makes of it (1 soft, 2 wood); L.AUTO.sofa = T.weave gives it a pattern
 //     B(x, y, z, width, height, depth, 'W', 'sofa', T.weave);    // returns the box. Materials: 'W' grippy, 'S' slick, 'H' hot, 'D' looks only
 //     L.nests.push({ x, y, z, zone }); L.vents.push(...); L.pickups.push({ kind: 'health', x, y, z });
+//     L.finds.push({ x, y, z, tier });                          // a place a weapon or a jar of poison may lie (js/modes.js deals them): y 3 over a surface, tier 1 near the start .. 3 far
 //   })();
 //   L.plan says where everything is (rooms, doors, windows, registers, holes, lights); L.keep lists the spaces to leave empty.
 // After changing boxes or lights:  node bake.js house      Checks:  node tools/test-house.js
@@ -412,6 +413,12 @@
       { kind: 'health', x: 930, y: 253, z: 630 }, { kind: 'health', x: 639, y: -31, z: 40 }, { kind: 'health', x: 760, y: -22, z: 250 }, { kind: 'health', x: 256, y: 59, z: 637 },
       { kind: 'health', x: 385, y: 3, z: 8 }, { kind: 'health', x: 380, y: 245, z: 300 }, { kind: 'health', x: 640, y: 4, z: 10 }, { kind: 'health', x: -7, y: 4, z: 100 },
       { kind: 'health', x: 955, y: 3, z: 5 }, { kind: 'health', x: 955, y: 3, z: 635 }
+    ],
+    // places the weapons and jars of bug poison may lie, each game dealt afresh (js/modes.js); tier 1 near the start, 3 far off. The furniture parts add theirs.
+    finds: [
+      { x: 440, y: 3, z: 262, tier: 1 }, { x: 470, y: 3, z: 110, tier: 1 },                                     // the hall, ahead of the start; the bathroom
+      { x: 800, y: 3, z: 110, tier: 2 }, { x: 300, y: 3, z: 35, tier: 2 },                                      // the utility room; the closet
+      { x: 560, y: 257, z: 300, tier: 3 }, { x: 480, y: -65, z: 540, tier: 3 }, { x: 110, y: 3, z: 110, tier: 3 }      // the attic deck; the crawl space; the bedroom
     ],
     // where bugs breed: the first twelve can be reached without cutting, the next five are walled in; the furniture parts add theirs after
     nests: [
