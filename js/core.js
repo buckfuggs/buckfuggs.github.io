@@ -41,7 +41,7 @@ const BRAINS = {};       // name -> function (bug, dt): thinking for bugs spawne
 const MODELS = {};       // bug type -> { draw(bug) }: how a bug looks (without one it is drawn from boxes)
 const VIEWMODELS = {};   // weapon key -> { draw(ctx) }: the weapon in your hand
 const PICKMODELS = {};   // pickup kind -> { draw(pickup, y, spin) }
-const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [] };
+const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [], dry: [] };
 // on('update', dt => ...) and so on:
 //   reset   the level is starting over (before the mode puts its bugs and pickups in)
 //   update  once a frame while the game runs, after the player and the bugs have moved (dt in seconds)
@@ -53,6 +53,7 @@ const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], l
 //   died    (bug) a bug was killed and is about to leave the list
 //   hit     (bug, damage) a bug was hurt: dmgEnemy has just taken the damage off (bug.hp <= 0: this was the killing blow)
 //   noise   (x, y, z, loud 0..1) something made a noise there: a shot, a blast, the cutter
+//   dry     (weapon key) the trigger was pulled with no ammo left for it (see spend)
 function on(name, fn) { HOOKS[name].push(fn); }
 function fire(name, a, b, c, d) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
 // The optional parts. Each of these files adds to its own object here (Object.assign(Nav, {...})), so a part that is
@@ -204,6 +205,15 @@ const MID = [0, 0, 0];
 // the middle of a bug's body. One shared array comes back: use the numbers before calling again.
 // the first live bug a ray meets within max: { e, t } (t: cm along the ray), or null. d is a unit vector. A bug's body is a box
 // round mid(bug), pad bigger every way than r wide and h tall standing, or on a wall or ceiling as wide every way as the larger of the two.
+// Ammo (js/ammo.js, sandbox only): may the weapon `k` fire, at a cost of n (1)? Takes it off p.ammo[k] if so. A weapon
+// with no count (fists, cutter), or no ammo in this game (p.ammo null: the Campaign), always may. Out: 'dry', and a pause.
+function spend(k, n) {
+  const a = p.ammo; n = n || 1;
+  if (!a || !(k in a)) return true;
+  if (a[k] >= n) { a[k] -= n; return true; }
+  p.fireCd = Math.max(p.fireCd, 0.35); fire('dry', k);
+  return false;
+}
 function rayBug(ox, oy, oz, d, max, pad) {
   let best = null, bt = max;
   const o = [ox, oy, oz], lo = [0, 0, 0], hi = [0, 0, 0];
@@ -248,7 +258,7 @@ let GAME = MODES.campaign;
 function reset() {
   const s = L.spawn;
   p = { x: s.x, y: s.y, z: s.z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw: s.yaw, pitch: 0, hp: D.php, maxhp: D.php, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
-    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, crumbs: 0, gloves: false, grapple: false, jet: false, weapons: ['blaster'], wi: 0 };
+    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, crumbs: 0, gloves: false, grapple: false, jet: false, weapons: ['blaster'], wi: 0, ammo: null };
   if (params.has('all') || GAME.allTools) { p.gloves = p.grapple = p.jet = true; p.weapons = ['blaster', 'scatter', 'plasma', 'spray']; }
   if (params.has('at')) { const a = params.get('at').split(',').map(Number); p.x = a[0]; p.y = a[1]; p.z = a[2]; }
   if (params.has('look')) { const a = params.get('look').split(',').map(Number); p.yaw = a[0] * Math.PI / 180; p.pitch = (a[1] || 0) * Math.PI / 180; }

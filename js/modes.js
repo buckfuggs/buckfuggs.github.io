@@ -23,7 +23,7 @@
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts lying about before the taken ones, then the oldest, are cleared away
     finds: {
-      tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3, rocket: 3 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
       tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
@@ -183,7 +183,8 @@
     + (WEAPONS.cutter ? ', a cutter to make your own way through the walls among them,' : '') + ' with jars of bug poison'
     : 'You have every tool' + (WEAPONS.cutter ? ', and a cutter to make your own way through the walls' : '');
   const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
-    plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.' };
+    plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.',
+    rocket: 'One bottle rocket at a time, and a blast that clears a room. Mind your feet: up close it throws you, and it stings.' };
   const tool = k => T.finds.tools.includes(k);
   const have = k => tool(k) ? !!p[k] : p.weapons.includes(k);
   const named = k => WEAPONS[k] ? WEAPONS[k].name : k === 'jet' ? 'the jetpack' : 'the grapple hook';
@@ -194,6 +195,7 @@
       else {
         if (!p.weapons.includes(kind)) p.weapons.push(kind);
         p.wi = p.weapons.indexOf(kind);
+        if (window.Ammo && Ammo.tune.guns[kind]) Ammo.give(kind, Ammo.tune.guns[kind].found);      // (it comes with a little ammo)
         say(WEAPONS[kind].name.toUpperCase(), (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
       }
       puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
@@ -207,7 +209,12 @@
   function arm() {
     const T2 = T.finds;
     p.weapons = WEAPONS.hands ? ['hands'] : [];
-    if (!finding()) { p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); if (WEAPONS.rifle) p.weapons.push('rifle'); p.wi = p.weapons.indexOf('blaster'); return; }
+    if (!finding()) {
+      p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); if (WEAPONS.rifle) p.weapons.push('rifle'); if (WEAPONS.rocket) p.weapons.push('rocket');
+      p.wi = p.weapons.indexOf('blaster'); p.ammo = window.Ammo ? Ammo.start() : null;     // (every gun full)
+      return;
+    }
+    p.ammo = window.Ammo ? Ammo.start() : null;
     p.wi = 0;
     const left = L.finds.slice();
     for (let i = left.length - 1; i > 0; i--) { const j = rnd(i + 1), s = left[i]; left[i] = left[j]; left[j] = s; }
@@ -219,6 +226,7 @@
     for (const k of T2.tools) p[k] = !deal(k, s => s.foot);
     for (const k in T2.tier) if (WEAPONS[k] && left.length) deal(k, () => true);
     if (window.Hands) for (let n = pick3(T2.poison); n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
+    if (window.Ammo) Ammo.scatter(pick3(Ammo.tune.lying));          // and ammo lying about, by the hearts' places (js/ammo.js)
   }
   // the first thing of the deal not yet found (none: undefined)
   const missing = () => finding() ? Object.keys(T.finds.tier).find(k => (WEAPONS[k] || tool(k)) && !have(k)) : undefined;
@@ -336,11 +344,19 @@
       const a = i * 6.283 / n, x = s.x + Math.cos(a) * 5, z = s.z + Math.sin(a) * 5, ok = n > 1 && !pointSolid(x, s.y + 2, z);
       pickups.push({ kind: 'health', x: ok ? x : s.x, y: s.y + 2, z: ok ? z : s.z, taken: false, drop: true });
     }
-    // the first weapon or tool not yet found comes too (taken from where it was lying), and before a boss round a jar of poison
+    // the first weapon or tool not yet found comes too (taken from where it was lying), ammo for what runs low, and before a boss round a jar of poison
     const k = missing(), jars = window.Hands && finding() && (W.round + 1) % t.boss === 0;
     if (k) { pickups = pickups.filter(q => q.kind !== k || q.taken); pickups.push(Object.assign(found(k, s.x, s.y + 3, s.z), { drop: true })); }
     if (jars) { const o = pointSolid(s.x + 4, s.y + 2, s.z + 4) ? 0 : 4; pickups.push(Object.assign(jar(s.x + o, s.y + 3, s.z + o), { drop: true, find: false })); }
-    W.drop = s; W.with = (k ? named(k) : '') + (k && jars ? ' and ' : '') + (jars ? 'bug poison' : '');
+    // and ammo for the two guns in hand that are lowest, where they are under half full
+    let ammo = 0;
+    if (window.Ammo && p.ammo) for (const g of Ammo.hungry().slice(0, 2)) {
+      if (p.ammo[g] >= Ammo.tune.guns[g].max / 2) continue;
+      const a = 2.4 + ammo * 1.3, x = s.x + Math.cos(a) * 7, z = s.z + Math.sin(a) * 7, ok = !pointSolid(x, s.y + 2, z);
+      pickups.push(Object.assign(Ammo.pack(g, ok ? x : s.x, s.y + 3, ok ? z : s.z), { drop: true })); ammo++;
+    }
+    const parts = [k && named(k), ammo && 'ammo', jars && 'bug poison'].filter(Boolean);
+    W.drop = s; W.with = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join('');
     Snd.at('drop', s.x, s.y + 2, s.z); puff(s.x, s.y + 3, s.z, 24, PICK_COLOR.health, 25, 0.8);
   }
   function endRound() {

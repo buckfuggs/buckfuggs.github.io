@@ -12,11 +12,11 @@ function drawHud() {
   if (!(p.zoom > 1.6)) { hx.strokeStyle = '#fff'; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(cx - 9, cy); hx.lineTo(cx - 3, cy); hx.moveTo(cx + 3, cy); hx.lineTo(cx + 9, cy); hx.moveTo(cx, cy - 9); hx.lineTo(cx, cy - 3); hx.moveTo(cx, cy + 3); hx.lineTo(cx, cy + 9); hx.stroke(); }      // (through a scope, it has its own)
   if (p.grapple && aimHit && aimHit.b.mat === 'W') { hx.strokeStyle = '#6f6'; hx.beginPath(); hx.arc(cx, cy, 14, 0, 6.283); hx.stroke(); }
   hx.textAlign = 'left'; hx.font = 'bold 14px monospace';
-  panel(10, 10, 250, p.jet ? 66 : 50);
+  panel(10, 10, 290, p.jet ? 66 : 50);
   for (let i = 0; i < p.maxhp; i++) { hx.fillStyle = i < p.hp ? '#f46' : '#422'; hx.fillRect(20 + i * 16, 18, 12, 12); }
   const wd = WEAPONS[p.weapons[p.wi]]; hx.fillStyle = `rgb(${wd.color.map(v => v * 255 | 0)})`; hx.fillText(wd.name, 20, 50);
-  let ix = 200; for (const [f, c] of [['gloves', '#3ad16b'], ['grapple', '#e8e2c0'], ['jet', '#f39a1d']]) { hx.fillStyle = p[f] ? c : '#333'; hx.fillRect(ix, 38, 14, 14); ix += 18; }
-  if (p.jet) { hx.fillStyle = '#333'; hx.fillRect(20, 60, 230, 8); hx.fillStyle = '#f39a1d'; hx.fillRect(20, 60, 230 * clamp(p.fuel / p.maxFuel, 0, 1), 8); }
+  let ix = 240; for (const [f, c] of [['gloves', '#3ad16b'], ['grapple', '#e8e2c0'], ['jet', '#f39a1d']]) { hx.fillStyle = p[f] ? c : '#333'; hx.fillRect(ix, 38, 14, 14); ix += 18; }
+  if (p.jet) { hx.fillStyle = '#333'; hx.fillRect(20, 60, 270, 8); hx.fillStyle = '#f39a1d'; hx.fillRect(20, 60, 270 * clamp(p.fuel / p.maxFuel, 0, 1), 8); }
   if (crumbTotal) { panel(w - 160, 10, 150, 30); hx.fillStyle = '#ffd95a'; hx.fillText('Crumbs ' + p.crumbs + '/' + crumbTotal, w - 148, 30); }
   hx.textAlign = 'center';
   if (p.cling) { hx.fillStyle = '#3ad16b'; hx.fillText('CLIMBING', cx, cy + 40); }

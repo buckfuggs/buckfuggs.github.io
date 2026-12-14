@@ -6,6 +6,7 @@
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
 //   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
+//   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
 //   and the night's own: creak drip clock heart hum
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip) and a heartbeat that comes up when
@@ -214,6 +215,24 @@
     line(amp(v, b), t, [[0, 0], [0.3, 0.8], [0.45, 0.55], [0.95, 0]]);
     line(amp(v, osc(v, 'sine', 55 * k, t, 0.9, 42 * k)), t, [[0, 0], [0.28, 0.9], [0.9, 0]]);
     for (let i = 0; i < 2; i++) { const u = t + 0.45 + 0.3 * rnd(), q = (480 + 420 * rnd()) * k; hit(amp(v, osc(v, 'sine', q, u, 0.07, q * 1.8)), u, 0.25, 0.012, 0.002); }
+  });
+  def('click', 0.3, (v, t, k) => {            // the trigger pulled on nothing: a dry double click
+    ticks(v, t, 2, 0.05, 2600 * k, 6, 0.004, 0.4);
+  });
+  def('ammo', 0.22, (v, t, k) => {            // a pack taken: a clack, and a short rising note
+    ticks(v, t, 1, 0.01, 1900 * k, 4, 0.005, 0.7);
+    hit(amp(v, osc(v, 'triangle', 620 * k, t + 0.04, 0.16, 940 * k)), t + 0.04, 0.5, 0.05, 0.004);
+  });
+  def('launch', 0.4, (v, t, k) => {           // a bottle rocket going off: a fizz of the fuse catching, a whoosh, and the whistle climbing away
+    hit(amp(v, band(v, noise(v, t, 0.12), 'highpass', 3500 * k, 0.7)), t, 0.5, 0.05, 0.003);
+    line(amp(v, band(v, noise(v, t + 0.04, 0.9), 'bandpass', 900 * k, 0.8, 2600 * k, t + 0.04, 0.8)), t + 0.04, [[0, 0], [0.05, 0.9], [0.3, 0.45], [0.85, 0]]);
+    line(amp(v, osc(v, 'sine', 1400 * k, t + 0.08, 1.0, 3200 * k)), t + 0.08, [[0, 0], [0.1, 0.2], [0.7, 0.12], [1.0, 0]]);
+  });
+  def('bang', 0.9, (v, t, k) => {             // the blast: a crack, a deep thud that rolls on, and bits pattering down after
+    hit(amp(v, band(v, noise(v, t, 0.15), 'highpass', 1800 * k, 0.6)), t, 1, 0.03, 0.001);
+    hit(amp(v, osc(v, 'sine', 70 * k, t, 0.9, 28 * k)), t, 1, 0.3, 0.003);
+    line(amp(v, band(v, noise(v, t, 1.4), 'lowpass', 420 * k, 0.8, 120 * k, t, 1.2)), t, [[0, 0], [0.01, 1], [0.25, 0.5], [1.3, 0]]);
+    for (let i = 0; i < 5; i++) { const u = t + 0.25 + 0.6 * rnd(), f = (1200 + 1600 * rnd()) * k; hit(amp(v, band(v, noise(v, u, 0.04), 'bandpass', f, 3)), u, 0.15, 0.012, 0.002); }
   });
   def('poison', 0.2, (v, t) => {              // a jar of bug poison: three glugs, then a sour chord that swells and sinks
     for (let i = 0; i < 3; i++) { const u = t + i * 0.13, f = 300 + 70 * i; hit(amp(v, osc(v, 'sine', f, u, 0.12, f * 1.9)), u, 0.6, 0.03, 0.004); }

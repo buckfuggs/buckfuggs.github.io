@@ -369,6 +369,35 @@
     } };
   }
 
+  {   // ---- rocket, the Bottle Rocket Launcher: a length of cardboard tube with a spiral seam, two bands of duct tape, a wooden
+      // fore-grip, a bent paper clip for a sight. A bottle rocket sits in it: its red nose shows at the mouth and its stick
+      // sticks out of the back. Fired, both are gone until the next one is in (G.k: the reload).
+    const AX = 2.95, R1 = 1.15, R0 = 1.0, Z0 = -6.5, Z1 = 3.2, KRAFT = [0.8, 0.62, 0.42], SEAM = [0.5, 0.36, 0.22], TAPE = [0.6, 0.62, 0.66], WOODT = [0.75, 0.55, 0.32];
+    const at3 = m => up(m, AX), helix = [];
+    for (let i = 0; i <= 60; i++) { const a = i / 60 * 3.2 * TAU; helix.push([cos(a) * (R1 + 0.01), sin(a) * (R1 + 0.01), Z1 - i / 60 * (Z1 - Z0)]); }
+    const TUBE = R.addMesh(whiteC(at3(K.join(
+      K.lathe([[R1, Z0], [R1, Z1]], { axis: 'z', sides: 18, cap: false }),
+      K.lathe([[R0, Z0], [R0, Z1]], { axis: 'z', sides: 18, cap: false, flip: true }),
+      K.lathe([[R0, Z0 - 0.001], [R1, Z0]], { axis: 'z', sides: 18, cap: false }), K.lathe([[R1, Z1], [R0, Z1 + 0.001]], { axis: 'z', sides: 18, cap: false })))));
+    const SEAMS = R.addMesh(whiteC(at3(K.tube(helix, 0.035, { sides: 4, caps: 0 }))));
+    const TAPES = R.addMesh(whiteC(at3(K.join(K.lathe([[R1 + 0.04, -5.7], [R1 + 0.04, -4.7]], { axis: 'z', sides: 18, cap: false }), K.lathe([[R1 + 0.04, 1.2], [R1 + 0.04, 2.2]], { axis: 'z', sides: 18, cap: false })))));
+    const STOCK = R.addMesh(K.join(
+      black(K.move(K.box(0.7, 0.75, 3.0, 0.12), 0, AX - R1 - 0.3, -0.4)),                                   // the bracket that holds the tube on the grip
+      woodC(K.tube([[0, AX - R1 + 0.1, -3.7], [0, AX - R1 - 1.3, -3.55], [0, AX - R1 - 2.4, -3.35]], [0.42, 0.45, 0.4], { sides: 8, sub: 2 })),   // the fore-grip
+      chrome(K.tube([[0, AX + R1, -5.3], [0, AX + R1 + 0.6, -5.3], [0, AX + R1 + 0.6, -4.7], [0, AX + R1, -4.7]], 0.05, { sides: 4, sub: 2 })),   // the paper-clip sight
+      guard(), black(trigger()), gripOf(gripC)));
+    const NOSE = R.addMesh(K.join(enamel(at3(K.lathe([[0.78, -5.9], [0.78, -6.6], [0.6, -7.2], [0, -7.95]], { axis: 'z', sides: 12 }))),
+      brass(at3(K.lathe([[0.8, -6.15], [0.8, -6.45]], { axis: 'z', sides: 12, cap: false })))));
+    const STICK = R.addMesh(woodC(K.tube([[0.45, AX + 0.35, 1.5], [0.48, AX + 0.4, 5.6]], 0.13, { sides: 5 })));
+    GUNS.rocket = { pose: POSE, mid: [0, AX, -1.6], size: 0.26, draw(M) {
+      put(TUBE, M, 0.05, KRAFT);
+      put(SEAMS, M, 0, SEAM);
+      put(TAPES, M, 0.55, TAPE);
+      put(STOCK, M, 0.5);
+      if (G.k < 0.3) { put(NOSE, M, 0.7); put(STICK, M, 0.15, WOODT); }       // (a rocket in it)
+    } };
+  }
+
   // ================= in the hand =================
   let aid = params.get('wi');          // the test aid: null once it has been used
   function inHand(ctx) {
@@ -520,5 +549,43 @@
       put(BAND, M, 0.2); put(CORK, M, 0.1, CORKC);
       put(JAR, M, 1, GLASSC, false, 0.3);
     });
+  }
+
+  // ================= ammo (js/ammo.js): packs of household things, each for one gun =================
+  {
+    const pillow = (w, d, h) => K.warp(K.box(w, h, d, h * 0.3), q => { q[1] *= 1 - 0.65 * pow(abs(q[0]) / (w / 2), 4); }, 0.9);      // a sachet: flat at its crimped ends, puffed in the middle
+    // ---- batteries for the Zapper: two AA cells, copper tops
+    const cell = K.join(black(K.lathe([[0.45, -1.3], [0.45, 0.55]], { sides: 12, cap: false })), brass(K.lathe([[0.455, 0.55], [0.455, 1.05], [0.2, 1.1], [0.2, 1.32], [0, 1.34]], { sides: 12 })),
+      chrome(K.lathe([[0, -1.32], [0.43, -1.32], [0.45, -1.3]], { sides: 12 })));
+    const CELLS = R.addMesh(K.join(K.move(cell, -0.48, 0, 0), K.move(cell, 0.48, 0, 0.3)));
+    pickup('ammo-blaster', 3, 0.2, (x, y, z, spin) => put(CELLS, at(R.mat(), null, x, y - 0.3, z, spin, PI / 2, 0, 1), 0.8));
+    // ---- salt packets for the Salt Shaker: two paper sachets, a blue stripe on each
+    const SALT = R.addMesh(whiteC(K.join(pillow(2.2, 1.4, 0.3), K.move(K.turn(pillow(2.2, 1.4, 0.3), 0.5, 0, 0), 0.3, 0.34, 0.2))));
+    const SALTSTRIPE = R.addMesh(whiteC(K.join(K.move(K.box(1.7, 0.05, 0.25, 0.02), 0, 0.17, 0), K.move(K.turn(K.move(K.box(1.7, 0.05, 0.25, 0.02), 0, 0.17, 0), 0.5, 0, 0), 0.3, 0.34, 0.2))));
+    pickup('ammo-scatter', 3, 0.2, (x, y, z, spin) => { const M = at(R.mat(), null, x, y - 0.4, z, spin, 0, 0, 1); put(SALT, M, 0.2, [0.96, 0.96, 0.93]); put(SALTSTRIPE, M, 0.2, [0.2, 0.4, 0.9]); });
+    // ---- a refill for the Bug Spray: a small aerosol can with a white cap
+    const CAN = R.addMesh(whiteC(K.lathe([[0.62, -1.25], [0.64, -1.15], [0.64, 0.75], [0.45, 1.05], [0.22, 1.15]], { sides: 14 })));
+    const CAP = R.addMesh(whiteC(K.lathe([[0.36, 1.1], [0.36, 1.5], [0, 1.58]], { sides: 12 })));
+    pickup('ammo-spray', 3, 0.2, (x, y, z, spin) => { const M = at(R.mat(), null, x, y, z, spin, 0, 0.25, 0.95); put(CAN, M, 0.7, [0.5, 0.82, 0.25]); put(CAP, M, 0.3, [0.95, 0.95, 0.95]); });
+    // ---- hot sauce sachets for the Hot Sauce Launcher: red, a yellow band
+    const SAUCE = R.addMesh(whiteC(K.join(pillow(2.0, 1.3, 0.35), K.move(K.turn(pillow(2.0, 1.3, 0.35), -0.6, 0, 0), -0.2, 0.38, 0.25))));
+    const SAUCEBAND = R.addMesh(whiteC(K.join(K.move(K.box(0.35, 0.06, 1.0, 0.02), -0.5, 0.2, 0), K.move(K.turn(K.move(K.box(0.35, 0.06, 1.0, 0.02), -0.5, 0.2, 0), -0.6, 0, 0), -0.2, 0.38, 0.25))));
+    pickup('ammo-plasma', 3, 0.2, (x, y, z, spin) => { const M = at(R.mat(), null, x, y - 0.4, z, spin, 0, 0, 1); put(SAUCE, M, 0.6, [0.86, 0.12, 0.06]); put(SAUCEBAND, M, 0.3, [1, 0.8, 0.12]); });
+    // ---- pins for the Pin Rifle: a square of cork with pins stuck in it, colored heads
+    const PINS = [[-0.5, -0.3, 0.2, 0.1], [0.1, 0.2, -0.15, 0.2], [0.55, -0.25, 0.1, -0.2], [-0.2, 0.35, -0.25, -0.1], [0.45, 0.4, 0.25, 0.15]];
+    const CORKM = R.addMesh(whiteC(K.box(1.9, 0.6, 1.5, 0.12)));
+    const SHAFT = R.addMesh(chrome(K.join(PINS.map(q => K.tube([[q[0], 0.2, q[1]], [q[0] + q[2] * 0.5, 1.5, q[1] + q[3] * 0.5]], 0.04, { sides: 4 })))));
+    const HEADC = [[0.9, 0.15, 0.1], [0.2, 0.5, 0.95], [1, 0.85, 0.15], [0.2, 0.75, 0.3], [0.95, 0.95, 0.95]];
+    pickup('ammo-rifle', 3, 0.2, (x, y, z, spin) => {
+      const M = at(R.mat(), null, x, y - 0.6, z, spin, 0, 0, 1);
+      put(CORKM, M, 0.05, [0.72, 0.52, 0.32]); put(SHAFT, M, 0.9);
+      PINS.forEach((q, i) => put(BALL, at(R.mat(), M, q[0] + q[2] * 0.5, 1.55, q[1] + q[3] * 0.5, 0, 0, 0, 0.2), 0.6, HEADC[i]));
+    });
+    // ---- bottle rockets for the launcher: two of them, tied together with gold thread
+    const rkt = K.join(K.lathe([[0.32, -1.0], [0.32, 1.0], [0, 1.0]], { axis: 'z', sides: 10 }), K.lathe([[0.33, -1.0], [0.24, -1.35], [0, -1.75]], { axis: 'z', sides: 10 }));
+    const RKTS = R.addMesh(enamel(K.join(K.move(rkt, -0.36, 0, 0), K.move(rkt, 0.36, 0, 0.4))));
+    const TIE = R.addMesh(brass(K.join(K.move(K.scale(K.lathe([[1, -0.1], [1, 0.1]], { axis: 'z', sides: 14, cap: false }), 0.72, 0.4, 1), 0, 0, 0.2))));
+    const STICKS = R.addMesh(woodC(K.join(K.tube([[-0.36, -0.28, 0.6], [-0.36, -0.3, 5.0]], 0.07, { sides: 4 }), K.tube([[0.36, -0.28, 1.0], [0.36, -0.3, 5.4]], 0.07, { sides: 4 }))));
+    pickup('ammo-rocket', 3.4, 0.2, (x, y, z, spin) => { const M = at(R.mat(), null, x, y, z, spin, 0.5, 0, 0.75); put(RKTS, M, 0.6); put(TIE, M, 0.9); put(STICKS, M, 0.1); });
   }
 })();

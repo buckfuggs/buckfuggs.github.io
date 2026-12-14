@@ -27,7 +27,7 @@
   window.Rifle = F;
   let tracers = [], boltT = 0, want = false, heads = 0;
 
-  WEAPONS.rifle = { name: 'Pin Rifle', cd: P.cd, color: [0.86, 0.9, 0.96], scope: true, custom(dt, c) { if (K.fire && p.fireCd <= 0) shoot(c); } };
+  WEAPONS.rifle = { name: 'Pin Rifle', cd: P.cd, color: [0.86, 0.9, 0.96], scope: true, custom(dt, c) { if (K.fire && p.fireCd <= 0 && spend('rifle')) shoot(c); } };
   PICK_COLOR.rifle = [0.95, 0.75, 0.35];
   PICKUP_TEXT.rifle = ['PIN RIFLE', 'One pin, straight and far. Hold right-click (or E) to look through the scope.'];
 

@@ -81,10 +81,11 @@
     e.stay = KILL.stay;
     if (e.r >= 6) shake = Math.max(shake, 0.03 + e.r * 0.006);
     if (e.pinned) return;
-    // thrown away from the player, by how hard the killing blow was and how small the bug is
-    const dx = mm[0] - p.x, dz = mm[2] - p.z, l = Math.hypot(dx, dz) || 1, F = KILL.fling;
+    // thrown away from the player (or from the blast that killed it: bug.blastAt, js/rocket.js), by how hard the killing blow
+    // was and how small the bug is; a blast throws it up as well
+    const o = e.blastAt, dx = mm[0] - (o ? o[0] : p.x), dz = mm[2] - (o ? o[2] : p.z), l = Math.hypot(dx, dz) || 1, F = KILL.fling;
     const s = Math.min(F[2], (F[0] + F[1] * (e.blow || 1)) * Math.pow(3 / Math.max(e.r, 1.2), 1.5));
-    e.fling = [dx / l * s, KILL.up[0] + KILL.up[1] * s, dz / l * s];
+    e.fling = [dx / l * s, o ? 30 + 0.6 * s : KILL.up[0] + KILL.up[1] * s, dz / l * s];
   });
   // the bodies lying about: past `most`, the oldest shrivel away (the models shrink a body in its last 0.4 s)
   on('update', dt => {

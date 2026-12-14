@@ -95,7 +95,7 @@ function updPlayer(dt) {
   const wk = p.weapons[p.wi];
   // a weapon with its own custom(dt, ctx) runs that every frame it is in hand (ctx: eye position, look direction, right vector, what is aimed at)
   if (WEAPONS[wk].custom) { try { WEAPONS[wk].custom(dt, { ex, ey, ez, look, Rx, Rz, aimHit }); } catch (err) { oops('weapon ' + wk, err); } }
-  else if (K.fire && p.fireCd <= 0) {
+  else if (K.fire && p.fireCd <= 0 && spend(wk)) {
     p.fireCd = WEAPONS[wk].cd;
     const mx = ex + look[0] * 2 + Rx * 0.8, my = ey + look[1] * 2 - 0.6, mz = ez + look[2] * 2 + Rz * 0.8;
     // aim the shot at what the crosshair is on

@@ -25,7 +25,7 @@ var put = (x, y, z, yaw, pitch) => { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.
 var hudCalls = (w, h) => { const calls = [], c = new Proxy({}, { get: (t, k) => k in t ? t[k] : (...a) => { calls.push([k, ...a]); }, set: (t, k, v) => { t[k] = v; calls.push([k + '=', v]); return true; } }); fire('hud', c, w || 960, h || 540); return calls; };
 var hudText = () => hudCalls().filter(c => c[0] === 'fillText').map(c => c[1]);
 // how many of the things those hooks draw lie over the hearts panel or the message bar, or off the screen
-var clash = (w, h) => { const keep = [[10, 10, 260, 76], [w / 2 - 470, h - 120, w / 2 + 470, h - 50]];
+var clash = (w, h) => { const keep = [[10, 10, 300, 76], [w / 2 - 470, h - 120, w / 2 + 470, h - 50]];
   return hudCalls(w, h).filter(c => c[0] === 'fillRect' || c[0] === 'strokeRect' || c[0] === 'arc').map(c => c[0] === 'arc' ? [c[1] - c[3], c[2] - c[3], c[1] + c[3], c[2] + c[3]] : [c[1], c[2], c[1] + c[3], c[2] + c[4]])
     .filter(b => b[0] < 0 || b[1] < 0 || b[2] > w || b[3] > h || keep.some(q => b[0] < q[2] && q[0] < b[2] && b[1] < q[3] && q[1] < b[3])).length; };
 // watch(): from now on every bug that comes into the game is noted in born: where, when, whether the player could see the spot, how far off.
@@ -442,7 +442,7 @@ test('sound: every name makes its sound, and each one ends and is taken apart; o
   Snd.ui('nothing'); Snd.at('nothing', p.x, p.y, p.z); Snd.at('ping'); Snd.ui(); Snd.at('thump', NaN, 0, 0); Snd.ui('ping', NaN); Snd.ui('ping', 0); Snd.ui('ping', -1); Snd.at('thump', p.x - 390, 5, p.z);
   const stray = F.made - m, i = F.nodes.length; F.t += 1; Snd.ui('thump', 50, 99); const loud = F.nodes[i].gain.value;         // asked for fifty times the level: it gets its own, no more
   return { names: Snd.names.length, sources: Object.values(made).join(' '), silent, longest: Math.max(...Object.values(long)), live: F.live.length - 2, left, stray, loud, started: F.started, stopped: F.stopped, err: ERRORS };`),
-  v => clean(v) && v.names === 30 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
+  v => clean(v) && v.names === 34 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
 
 test('sound: a sound at a place is panned to its side, fainter further off, dull and fainter behind a wall, gone past 380 cm', HUNT + '&god&noe', sound(`
   const F = fakeAudio(); put(300, 0, 215, 0); st(1);

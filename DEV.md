@@ -33,6 +33,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/carve.js` | cutting holes; the cutter tool | `Carve`, `WEAPONS.cutter` |
 | `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
 | `js/rifle.js` | the Pin Rifle: one pin straight and far, pinned kills, the scope | `WEAPONS.rifle`, `Rifle` |
+| `js/rocket.js` | the Bottle Rocket Launcher: a rocket that gathers speed, a blast that throws bugs, bodies and the player | `WEAPONS.rocket`, `Rocket` |
+| `js/ammo.js` | ammo in the sandbox: what each gun carries, packs lying about and dropped by kills, running dry | `Ammo` |
 | `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips | `Kills` |
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
@@ -197,6 +199,11 @@ obvious from there:
   and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
+* **Ammo** (`js/ammo.js`): in the sandbox `p.ammo` holds each gun's count (`Ammo.tune.guns`: most, found with, a pack); the
+  Campaign leaves it null and nothing runs out. A weapon fires only if `spend(key)` (core.js) says yes; one with no count (the
+  fists, the cutter) always may. Out of ammo fires the `dry` hook (a click, the next gun with ammo in hand). `Ammo.pack(of, x, y, z)`
+  is a pack; the Hunt lays some out by the hearts' places (`Ammo.scatter`), kills drop them (`Ammo.tune.drop`), and Waves'
+  supplies bring them for a gun under half. tools/test-ammo.js tests it and the Bottle Rocket Launcher.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`.
   A mode with `temper: true` (the Hunt) gets the Hunt's temper (js/ai.js has the whole of it): the small bugs run from the
   player once they notice him, the big ones hunt him `AI.hunters` at a time and give it up, and a bug with `bug.home` (a nest)
