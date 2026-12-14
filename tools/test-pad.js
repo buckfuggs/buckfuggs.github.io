@@ -142,4 +142,25 @@ padTest('R2 held stays held though something else clears the key (a mouse button
    return [a, b, c, K.fire];`,
   v => v.join() === 'true,true,true,false');
 
+// ---- the stick modes (the menu's Controller sticks; Greg's reading: throttle walks, pitch looks, yaw turns, roll sidesteps) ----
+padTest('each stick mode sends each stick to the right job; no mode set is Mode 4, as before', C, `
+  play(); go(2);
+  var push = () => { var out = []; for (const [axis, v] of [[1, -1], [0, 1], [3, -1], [2, 1]]) {
+      pad.axes[axis] = v; go(1);
+      var got = []; if (K.moveF > 0.9) got.push('walk'); if (K.moveR > 0.9) got.push('side'); if (K.turnX > 1) got.push('turn'); if (K.turnY > 1) got.push('look');
+      if (K.moveF < -0.1 || K.moveR < -0.1 || K.turnX < -0.1 || K.turnY < -0.1) got.push('backwards');
+      out.push(got.join('+') || 'none'); pad.axes[axis] = 0; go(1); }
+    return out.join(' '); };
+  var r = {}; S.sticks = undefined; r.none = push();
+  for (const m of [1, 2, 3, 4]) { S.sticks = m; r[m] = push(); }
+  S.sticks = 7; r.odd = push();
+  return r;`,
+  // each: the left stick up, the left stick right, the right stick up, the right stick right
+  v => v.none === 'walk side look turn' && v[4] === 'walk side look turn' && v[1] === 'look turn walk side' && v[2] === 'walk turn look side'
+    && v[3] === 'look side walk turn' && v.odd === 'walk side look turn');
+padTest('in Mode 1 the invert setting still flips looking up and down, now on the left stick', C, `
+  play(); go(2); S.sticks = 1; S.invert = true; pad.axes[1] = -1; go(1); var a = K.turnY; S.invert = false; go(1); var b = K.turnY; pad.axes[1] = 0; go(1);
+  return [a < -1, b > 1, K.turnY];`,
+  v => String(v) === 'true,true,0');
+
 done();

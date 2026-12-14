@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign' };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4 };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -329,6 +329,11 @@ for (const r of document.querySelectorAll('input[name=diff]')) {
   r.addEventListener('change', () => { if (r.checked) { setDifficulty(r.value); $('diffnote').textContent = D.note; } });
 }
 $('diffnote').textContent = D.note;
+// the controller's stick mode (js/pad.js's MODES)
+for (const r of document.querySelectorAll('input[name=sticks]')) {
+  r.checked = Number(r.value) === S.sticks;
+  r.addEventListener('change', () => { if (r.checked) { S.sticks = Number(r.value); saveSettings(); } });
+}
 // the mode: picking another one saves the choice and loads the page again, because the level may differ
 for (const r of document.querySelectorAll('input[name=mode]')) {
   r.checked = r.value === MODE;

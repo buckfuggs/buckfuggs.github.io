@@ -8,6 +8,7 @@
 //   left stick    move: pushed half way, half speed (a dead zone in the middle)
 //   right stick   look: a dead zone, then slow near the middle for fine aim and fast at the edge; the menu's mouse speed and
 //                 its invert setting count, and through a scope it turns slower, as the mouse does (p.zoom)
+//   (that is Mode 4; the menu's Controller sticks picks one of the four stick modes, as on an RC transmitter: see MODES below)
 //   bottom (0, B on the SN30)   jump; held in the air, the jetpack
 //   left   (2, Y)   use, as G: pull, lift, knock on walls          (the left stick's click, 10, the same)
 //   right  (1, A)   lay a glue board, as T                         (d-pad down, 13, the same)
@@ -54,6 +55,12 @@
     // device's own list of buttons and axes on Greg's laptop (2026-12-14).
     '2dc8:6101': { 0: 1, 1: 0, 2: 4, 3: 3, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 13, 11: 14, 12: ['hat', 7, -1], 13: ['hat', 7, 1], 14: ['hat', 6, -1], 15: ['hat', 6, 1], 16: 2 }
   };
+  // The stick modes (S.sticks, the menu's Controller sticks), as an RC transmitter's, read the way Greg reads them (2026-12-14):
+  // throttle walks forward and back, pitch looks up and down, yaw turns, roll sidesteps. Mode 1: the left stick pitch and yaw,
+  // the right throttle and roll; 2: left throttle and yaw, right pitch and roll; 3: left pitch and roll, right throttle and yaw;
+  // 4: left throttle and roll, right pitch and yaw (the usual shooter's sticks, and the default).
+  // Each is [throttle, roll, yaw, pitch] as the pad's axes: 0 the left stick across, 1 up and down, 2 the right across, 3 up and down.
+  const MODES = { 1: [3, 2, 0, 1], 2: [1, 2, 0, 3], 3: [3, 0, 2, 1], 4: [1, 0, 2, 3] };
   // what the menu's line calls each standard button, and each action
   const NAMES = ['B (bottom)', 'A (right)', 'Y (left)', 'X (top)', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'the left stick\'s click', 'the right stick\'s click',
     'd-pad up', 'd-pad down', 'd-pad left', 'd-pad right', 'Home'];
@@ -144,7 +151,8 @@
       const s = on(g, lay, START);
       if (s && !startHeld) start();
       startHeld = s;
-      const ax = g.axes || [], mv = stick(ax[0], ax[1], T.dead, T.full), lk = stick(ax[2], ax[3], T.lookDead, T.lookFull);
+      const ax = g.axes || [], m = MODES[S.sticks] || MODES[4];
+      const mv = stick(ax[m[1]], ax[m[0]], T.dead, T.full), lk = stick(ax[m[2]], ax[m[3]], T.lookDead, T.lookFull);
       K.moveF = mv ? -mv[1] * mv[2] : 0; K.moveR = mv ? mv[0] * mv[2] : 0;
       if (lk) {
         const c = (T.fine + (1 - T.fine) * lk[2] * lk[2]) * lk[2] * S.sens;

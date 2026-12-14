@@ -56,6 +56,12 @@
     <label><input type="checkbox" id="raw"> Raw mouse input (turns off the system's pointer acceleration)</label>
     <label><input type="checkbox" id="toggle"> Hook stays attached until you press again (instead of holding the button)</label>
   </fieldset>
+  <fieldset><legend>Controller sticks (as an RC transmitter's modes: throttle walks, pitch looks up and down, yaw turns, roll sidesteps)</legend>
+    <label><input type="radio" name="sticks" value="4"> Mode 4: left stick walks and sidesteps, right stick turns and looks up and down (the usual)</label>
+    <label><input type="radio" name="sticks" value="1"> Mode 1: left stick turns and looks up and down, right stick walks and sidesteps</label>
+    <label><input type="radio" name="sticks" value="2"> Mode 2: left stick walks and turns, right stick sidesteps and looks up and down</label>
+    <label><input type="radio" name="sticks" value="3"> Mode 3: left stick sidesteps and looks up and down, right stick walks and turns</label>
+  </fieldset>
   <fieldset><legend>Controls</legend>
     <div class="keys">W A S D   move               SPACE   jump, then hold in the air to jetpack
 Mouse     look               Arrows  look, without the mouse
@@ -66,7 +72,7 @@ T         lay a glue board (sandbox)
 In the sandbox, key 5 is the plasma cutter: hold fire on drywall or wood to cut a way through.
 
 Controller  8BitDo SN30 Pro (in the menu, press a button to see what it does)
-Left stick  move                 Right stick  look
+Left stick  move                 Right stick  look   (Mode 4)
 R2          shoot                L2   grapple hook (with the rifle: scope)
 R1 / L1     next / previous weapon (d-pad right / left too)
 B (bottom)  jump, hold in the air to jetpack
