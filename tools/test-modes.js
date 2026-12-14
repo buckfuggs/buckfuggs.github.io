@@ -130,13 +130,13 @@ const page = body => PRE + '(() => {' + body + '})()', sound = body => PRE + AUD
 const clean = v => v.err && !v.err.length;
 
 // ================= hunt =================
-test('hunt: a nest at each of the 4 sites, 2 guards by each, 7 loose in the house, none of those within 240 cm of the player', HUNT + '&god', page(`
+test('hunt: a nest at each of the 4 sites, 2 guards by each, 10 loose in the house, none of those within 240 cm of the player', HUNT + '&god', page(`
   const t = TUNE.hunt, ns = nests(), bs = bugs(), g = G();
   return { name: GAME.name, nests: ns.length, total: g.total, left: g.left, sites: ns.map(n => L.nests.findIndex(s => dist(s, n) < 12)).sort().join(),
     guards: ns.map(n => bs.filter(b => guard(b, n, t.guardRad)).length), bugs: bs.length, clear: t.clear,
     close: bs.filter(b => dist(b, p) < t.clear - 15 && !ns.some(n => guard(b, n, t.guardRad))).length, nearest: Math.round(Math.min(...bs.map(b => dist(b, p)))),
     kinds: [...new Set(bs.map(b => b.type))].sort(), tools: [p.gloves, p.grapple, p.jet, p.weapons.length - (WEAPONS.cutter ? 1 : 0)], says: msg && [msg.title, msg.sub], pickups: [...new Set(pickups.map(k => k.kind))].join(), err: ERRORS };`),
-  v => clean(v) && v.name === 'Sandbox: hunt' && v.nests === 4 && v.total === 4 && v.left === 4 && v.sites === '0,1,2,3' && v.guards.every(n => n >= 2) && v.bugs === 15 && v.clear === 240 && !v.close
+  v => clean(v) && v.name === 'Sandbox: hunt' && v.nests === 4 && v.total === 4 && v.left === 4 && v.sites === '0,1,2,3' && v.guards.every(n => n >= 2) && v.bugs === 18 && v.clear === 240 && !v.close
     && v.kinds.every(k => SANDBOX.includes(k)) && v.tools.join() === 'true,true,true,5' && v.says[0] === 'THE HOUSE AT NIGHT' && /^4 nests are hidden.*destroy them all\.$/.test(v.says[1]) && v.pickups === 'health');
 
 test('hunt: 4, 5 or 6 nests by difficulty, well apart, another choice each game', HUNT + '&god', page(`
@@ -157,7 +157,7 @@ test('hunt: 4, 5 or 6 nests by difficulty, well apart, another choice each game'
   }
   return out;`),
   v => clean(v) && v.sites >= 12 && v.easy.nests === '4' && v.normal.nests === '5' && v.hard.nests === '6' && [v.easy, v.normal, v.hard].every(d => d.apart >= 100 && d.games >= 5)
-    && v.easy.guards >= 2 && v.normal.guards >= 2 && v.hard.guards >= 3 && v.easy.loose === '5' && v.normal.loose === '7' && v.hard.loose === '9');
+    && v.easy.guards >= 2 && v.normal.guards >= 2 && v.hard.guards >= 3 && v.easy.loose === '8' && v.normal.loose === '10' && v.hard.loose === '12');
 
 test('hunt: the nest sites close to where the player starts are taken last', HUNT + '&god', page(`
   // four sites within 65 cm of the start; four well away from it and from each other (a nest needs no floor)
@@ -234,13 +234,13 @@ test('hunt: a vent the player is looking at stays shut; they turn away and it op
   return { watched, turned: born.length, seen: born.filter(b => b.seen).length, from: Math.round(Math.max(...born.map(b => Math.hypot(b.x - 300, b.z - 140)))), err: ERRORS };`),
   v => clean(v) && v.watched === 0 && v.turned >= 4 && v.seen === 0 && v.from <= 30);
 
-test('hunt: never more than 40 bugs alive, and none come once the nests are gone', HUNT + '&god', page(`
+test('hunt: never more than 56 bugs alive, and none come once the nests are gone', HUNT + '&god', page(`
   const t = TUNE.hunt; t.low = t.fill = [99, 99, 99]; t.every = [0.1, 0.1, 0.1]; deg(0, -85); AI.brood = 0; watch();
   let most = 0; for (let f = 0; f < 60 * 40; f++) { st(1); const n = bugs().length; if (n > most) most = n; }
   for (const e of nests().slice(1)) squash(e); for (const e of bugs()) squash(e); st(60 * 5); const still = bugs().length;          // one nest left: they still come
   squash(nests()[0]); for (const e of bugs()) squash(e); st(60 * 5);
   return { cap: t.cap, most, still, after: bugs().filter(e => !e.kid).length, state, err: ERRORS };`),
-  v => clean(v) && v.cap === 40 && v.most === 40 && v.still > 10 && v.after === 0 && v.state === 'win');
+  v => clean(v) && v.cap === 56 && v.most === 56 && v.still > 10 && v.after === 0 && v.state === 'win');
 
 test('hunt: a restart starts clean', HUNT, page(`
   st(120); squash(nests()[0]); for (const e of bugs().slice(0, 3)) squash(e); p.inv = 0; p.hp = 1; hurt(5, p.x + 1, p.z); st(5);

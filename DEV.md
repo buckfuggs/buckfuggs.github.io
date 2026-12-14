@@ -1,6 +1,6 @@
 # Tiny Bug Hunter: how the code is laid out
 
-A first-person game in the browser: you are 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
+A first-person game in the browser: you are Buck Fugs (its working title too), 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
 step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. The pictures, textures
 and sounds are all made by the code.
 
@@ -203,6 +203,9 @@ obvious from there:
   and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
+  The Hunt puts its loose bugs a room at a time, and small bugs feeding at a share of the level's old food (`L.food`: `{ x, y, z, zone, what, kinds }`,
+  laid by the clutter parts `levels/house-clutter-*.js`; `tune.hunt.feed`): a bug with `bug.food` goes back to it whenever it is minding its own
+  business (js/ai.js `feed`), and a small bug that comes out later goes to the nearest food. tools/test-feed.js tests it.
   The Hunt keeps points (`tune.hunt.points`: kills by `tune.cost`, nests, secrets found, a quick finish, less for being squished),
   shown by the nests on the HUD with what was just earned under them; the best for each difficulty is kept in `S.huntBest`.
 * **The night's sounds** (`js/audio.js`): the hum, the clock, creaks and drips in the floor and ceiling round the player, the heartbeat;

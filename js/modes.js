@@ -33,12 +33,16 @@
       nests: [4, 5, 6], apart: 150,               // nests in a game, and how far apart they are kept while the level has room
       guards: [2, 2, 3], guardRad: 30,            // bugs standing by each nest, within this of it (twice this, the far side of a wall, where it is walled in tight)
       guard: [2, 2],                              // their level: [at the nest nearest the start, more for each nest further off]. The first guard of a nest is the nastiest kind of its level that has room there.
-      roamers: [5, 7, 9], roamRad: 45,            // bugs loose in the house at the start, within roamRad of a vent or an unused nest site
+      roamers: [8, 10, 12], roamRad: 45,          // bugs loose in the house at the start, within roamRad of a vent or an unused nest site, spread room by room
       clear: 240,                                 // times D.aggro: a game starts quietly. No loose bug is nearer the player than this, and no nest while the level has sites enough further off.
       roam: 2, heat: 2,                           // level of the loose bugs and of those that come later, plus `heat` for each nest destroyed
-      low: [4, 6, 8], fill: [9, 12, 16],          // while a nest lives: fewer bugs than `low` and more come out, until there are `fill`
+      // the level's old food (L.food): a share of it, a new deal each game, has small bugs feeding at it, this many to a place, within
+      // rad of it and no nearer the player than near. They scatter when they notice him and come back to it when it is quiet (js/ai.js).
+      // A small bug that comes out later goes to the nearest food within lure of where it came out.
+      feed: { share: 0.6, bugs: [2, 3, 3], rad: 16, near: 100, lure: 300, kinds: ['roach', 'ant', 'fly'] },
+      low: [20, 26, 32], fill: [30, 38, 46],      // while a nest lives: fewer bugs than `low` and more come out, until there are `fill`
       every: [4, 3, 2],                           // seconds between those arrivals
-      cap: 40,                                    // never more bugs alive than this
+      cap: 56,                                    // never more bugs alive than this
       ventMin: 60, ventPick: 3,                   // they come out of one of the `ventPick` nearest vents that are out of sight and at least ventMin from the player
       // points: per unit of a kind's cost (maggots none), a nest, a secret found, being squished; when the house is quiet, quick[1]
       // for every second under quick[0]. The best is kept for each difficulty.
@@ -251,6 +255,35 @@
         if (apart < 1 || out.every(o => Math.hypot(o.x - pool[i].x, o.y - pool[i].y, o.z - pool[i].z) >= apart)) out.push(pool.splice(i--, 1)[0]);
     return out.sort((a, b) => far(a) - far(b));
   }
+  // The old food (L.food): small bugs feeding at a share of it. A bug with bug.food goes back to it whenever it is minding its own
+  // business (js/ai.js). Without js/ai.js they just stand there.
+  const meal = f => ({ x: f.x, y: f.y, z: f.z, what: f.what });
+  function feeders() {
+    const F = T.hunt.feed, food = shuffle((L.food || []).filter(f => far(f) >= F.near * D.aggro));
+    let made = 0;
+    for (const f of food.slice(0, Math.round(food.length * F.share))) {
+      const kinds = (f.kinds || F.kinds).filter(k => DEFS[k]);
+      let at = null;                              // standing places on the crawl map round it, those on the food's own surface first (and on the food itself)
+      if (Nav.spotsNear) try { at = Nav.spotsNear(f.x, f.y + 2, f.z, F.rad, 8, { size: 1, apart: 3 }).sort((a, b) => (Math.abs(a.y - f.y) > 4) - (Math.abs(b.y - f.y) > 4)); } catch (e) { oops('Nav.spotsNear', e); }
+      for (let n = pick3(F.bugs); n > 0 && kinds.length; n--) {
+        const k = kinds[rnd(kinds.length)], air = k === 'fly' || k === 'moth';
+        const s = air ? [f.x + (Math.random() - 0.5) * F.rad, f.y + 9 + Math.random() * 6, f.z + (Math.random() - 0.5) * F.rad] : at ? (at.length ? at.shift() : null) : spot(k, f, F.rad);
+        if (!s) continue;
+        const e = Array.isArray(s) ? put(k, s[0], s[1], s[2]) : put(k, s.x, s.y, s.z);
+        if (e && e !== true) { e.food = meal(f); made++; }
+      }
+    }
+    return made;
+  }
+  // a bug that just came out, if it is a small one and food lies near: off it goes to feed
+  function lure(e, v) {
+    if (!e || e === true || !T.hunt.feed.kinds.concat(T.small).includes(e.type)) return;
+    let best = null, bd = T.hunt.feed.lure;
+    for (const f of L.food || []) { const d = Math.hypot(f.x - v.x, f.y - v.y, f.z - v.z); if (d < bd) { bd = d; best = f; } }
+    if (!best) return;
+    e.food = meal(best);
+    if (e.type === 'fly' || e.type === 'moth') { e.hx = best.x; e.hy = best.y + 10; e.hz = best.z; }      // (a flyer minding its own business hovers there)
+  }
   // the Hunt's points: what was earned, and a line of it by the score for a moment
   function gain(n, why) { if (!H || !n) return; H.pts += n; H.pop.push({ n, why, t: 2.2 }); }
   const score = () => Math.max(0, H.pts);
@@ -265,6 +298,7 @@
   }
   // the secrets found this game (js/secrets.js), said at the end and when paused
   const secrets = () => window.Secrets && Secrets.total ? ' Secrets found: ' + Secrets.found.length + ' of ' + Secrets.total + '.' : '';
+  const BUCK = 'You are Buck Fugs, exterminator, 6 cm tall. ';      // (the hero's name, in every mode's opening words)
   const shared = { level: 'house', allTools: true, tune: T, tracker: TR, inView, zone };
 
   MODES.hunt = {
@@ -282,9 +316,12 @@
         const nest = put('nest', s.x, s.y, s.z), level = t.guard[0] + t.guard[1] * i;
         for (let g = 0; g < pick3(t.guards); g++) { const b = stand(g ? orSmall(pick(level)) : worst(level), s, t.guardRad, true); if (b && b !== true) b.home = nest; }      // (it keeps the nest: js/ai.js)
       });
-      // the loose ones: by the vents and the unused nest sites far enough from the player (where none is, by the farthest)
+      // the loose ones: by the vents and the unused nest sites far enough from the player (where none is, by the farthest), a place of
+      // each zone in turn, so that every room has its share
       const by = (L.vents || []).concat((L.nests || []).filter(s => !sites.includes(s))).sort((a, b) => far(b) - far(a)).filter((a, i) => !i || far(a) >= t.clear * D.aggro + t.roamRad);
-      for (let i = pick3(t.roamers), tries = i * 4; i > 0 && tries > 0 && by.length; tries--) if (stand(orSmall(pick(t.roam)), by[rnd(by.length)], t.roamRad)) i--;
+      const turn = {}, order = shuffle(by).map(a => ({ a, k: turn[a.zone] = (turn[a.zone] || 0) + 1 })).sort((u, v) => u.k - v.k).map(u => u.a);
+      for (let i = pick3(t.roamers), j = 0, tries = i * 4; i > 0 && tries > 0 && order.length; tries--, j++) if (stand(orSmall(pick(t.roam)), order[j % order.length], t.roamRad)) i--;
+      feeders();
       const key = p.weapons.indexOf('cutter') + 1;
       say('THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.'
         + (finding() ? ' Your fists will not get you far: the hook, the jetpack and the weapons are lying about the house.' : ''), 9);
@@ -305,7 +342,7 @@
       if ((H.cd -= dt) > 0 || !H.more || bugs >= t.cap) return;
       H.cd = pick3(t.every);
       const v = vents(t.ventMin).filter(c => !c.seen).slice(0, t.ventPick);
-      if (v.length) emerge(pick(t.roam + t.heat * (H.total - nests)), v[rnd(v.length)].v, true);
+      if (v.length) { const c = v[rnd(v.length)].v; lure(emerge(pick(t.roam + t.heat * (H.total - nests)), c, true), c); }
     },
     onKill(e) {
       if (e.type !== 'nest') { H.kills[e.type] = (H.kills[e.type] || 0) + 1; if (!e.maggot) gain((T.cost[e.type] || 2) * T.hunt.points.kill); return; }
@@ -325,7 +362,7 @@
           + ' ' + score() + ' points' + (H.quick ? ', ' + H.quick + ' of them for being quick' : '') + '.' + (score() > H.old ? ' A new best on ' + S.diff + '!' : ' Best on ' + S.diff + ': ' + H.old + '.'), 'Hunt again'];
       }
       const b = huntBest(), was = b ? ' Best on ' + S.diff + ': ' + b + ' points.' : '';
-      return kind === 'title' ? ['The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + was, 'Hunt']
+      return kind === 'title' ? [BUCK + 'The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + was, 'Hunt']
         : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
     }
   };
@@ -454,7 +491,7 @@
     text(kind) {
       const b = best(), was = b.round ? ' Best on ' + S.diff + ': round ' + b.round + ', ' + b.score + ' points.' : '';
       if (!W) kind = 'title';
-      return kind === 'title' ? ['The house at night, and they know you are here. They come out of the walls in waves, each worse than the last. ' + kitText() + '. You have one life.' + was, 'Play']
+      return kind === 'title' ? [BUCK + 'The house at night, and they know you are here. They come out of the walls in waves, each worse than the last. ' + kitText() + '. You have one life.' + was, 'Play']
         : kind === 'over' ? ['OVERRUN in round ' + W.round + ' with ' + W.score + ' points.' + (W.score > W.old.score || W.round > W.old.round ? ' A new best!' : '') + was, 'Try again']
         : kind === 'pause' ? ['Paused in round ' + W.round + ', ' + W.score + ' points.', 'Carry on'] : ['The house is quiet.', 'Play again'];
     }

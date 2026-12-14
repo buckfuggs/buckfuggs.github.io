@@ -257,11 +257,24 @@
     if (a.awake) return false;
     const sp = SPEED[e.type] * D.espd;
     if (a.inv > time) { if (Nav.goTo(e, a.gx, a.gy, a.gz, sp * 0.8, dt) !== 1) a.inv = 0; return true; }
+    if (e.food && feed(e, a, dt, sp)) return true;
     if ((a.it -= dt) <= 0) { a.it = rnd(1.5, 5); a.roam = !a.roam && Math.random() < 0.5; a.wa = rnd(0, 6.28); }
     if (!a.roam) { e.moving = false; return true; }
     WX = Math.cos(a.wa); WZ = Math.sin(a.wa); weights(0, 0, 0, 0, 12, 0, 0, 1);
     if (!steer(e, a, dt, sp * 0.3, 0.5)) a.roam = false;
     return true;
+  }
+  // A bug with bug.food ({ x, y, z }: old food, put there by js/modes.js) goes back to it whenever it is minding its own business, and
+  // feeds there: standing, strolling a little round it. True while it is on its way; false at the food (its usual idling then), or
+  // when it knows no way there (it tries again in a few seconds). (A flyer asleep hovers round bug.hx, hy, hz: js/modes.js puts
+  // those over the food.)
+  const FEED = { near: 14, walk: 0.55, again: 5 };
+  function feed(e, a, dt, sp) {
+    const f = e.food;
+    if (len(e.x - f.x, e.y - f.y, e.z - f.z) < FEED.near || time < a.ft) return false;
+    if (Nav.goTo(e, f.x, f.y, f.z, sp * FEED.walk, dt) === 1) return true;
+    a.ft = time + FEED.again;
+    return false;
   }
   // hurt, or done biting: off into the dark for a moment. True while that lasts.
   function retreat(e, a, dt, sp) {
@@ -745,7 +758,7 @@
     if (a.d > 250 || (a.t -= dt * (2.5 - 1.5 * e.hp / e.maxhp)) > 0) return;
     a.t = rnd(5, 8) * D.spit;
     const kids = a.kids = a.kids.filter(k => !k.dead);
-    if (kids.length >= AI.brood || enemies.filter(k => !k.maggot).length >= 46) return;      // (js/signs.js's maggots do not count)
+    if (kids.length >= AI.brood || enemies.filter(k => !k.maggot).length >= 70) return;      // (js/signs.js's maggots do not count)
     const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(Math.random() < 0.7 ? 'larva' : 'ant', s.x, s.y, s.z, { emerging: 0.6 });
     if (k.ai) k.ai.es = true;
     k.home = e;                       // (in the Hunt's temper it keeps the nest: see above)
