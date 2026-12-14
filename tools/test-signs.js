@@ -106,4 +106,10 @@ test('the signs draw: droppings and skins near the camera only', HUNT, run(`
   return { near, far, err: ERRORS };`),
   v => clean(v) && v.near > v.far);
 
+test('a maggot killed in Waves scores nothing and drops nothing', '?mode=waves&noe&god', run(`
+  st(2); const g = GAME.game, score = g.score, n = pickups.length, out = [];
+  for (let i = 0; i < 12; i++) { const e = spawn('larva', 300 + i * 6, 0, 245, { brain: 'maggot' }); e.maggot = true; e.noTouch = true; dmgEnemy(e, 99); out.push(e.dead); }
+  st(2); return { dead: out.every(Boolean), score: g.score - score, drops: pickups.length - n, err: ERRORS };`),
+  v => clean(v) && v.dead && v.score === 0 && v.drops === 0);
+
 done();

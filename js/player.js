@@ -50,7 +50,7 @@ function updPlayer(dt) {
     if (!p.onGround) {
       if (!K.jump) p.jetArmed = true;
       else if (p.jetArmed && p.jet && p.fuel > 0) {
-        p.vy = Math.min(p.vy + 460 * dt, 65); p.fuel -= dt; p.jetting = true;
+        p.vy = Math.min(p.vy + 460 * dt, 65); p.fuel -= dt; p.jetting = true; p.jbuf = 0;      // (a press that fires the jetpack is not a jump waiting to land)
         if (Math.random() < 0.5) parts.push({ x: p.x - Fx * 1.5, y: p.y + 1, z: p.z - Fz * 1.5, vx: (Math.random() - 0.5) * 8, vy: -30, vz: (Math.random() - 0.5) * 8, life: 0.3, color: [1, 0.7, 0.2], size: 0.5, g: 0 });
         if (Math.random() < 0.3) sfx(90 + Math.random() * 30, 0.05, 'sawtooth', 0.015);
       }

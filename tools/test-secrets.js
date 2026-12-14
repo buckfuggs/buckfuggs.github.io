@@ -118,4 +118,11 @@ test('a new deal each game: the secrets hold as many hearts, packs and jars in a
   return { totals: totals.every(Boolean), differ: new Set(deals).size > 1, hearts, places, err: ERRORS };`),
   v => clean(v) && v.totals && v.differ && v.hearts.every(n => n === Math.round(v.places * 0.7)));
 
+test('starting over with a mover open tells the world it changed (the bugs\' map, the blueprint): where it stood open and where it is back', HUNT, run(`
+  const b = L.movers.find(m => m.name === 'the bookcase').parts[0].boxes, h0 = [Math.min(...b.map(q => q.x0)), Math.min(...b.map(q => q.z0)), Math.max(...b.map(q => q.x1)), Math.max(...b.map(q => q.z1))];
+  put(364, 0, 344, 0, 10); use(); st(90); const open = mv('the bookcase').state, seen = []; on('world', h => seen.push(h)); reset(); st(3);
+  const covers = seen.some(h => h[0] <= h0[0] && h[3] >= h0[2] && h[2] <= h0[1] && h[5] >= h0[3] + 22);      // the shut place and the open one, 22 out
+  return { open, events: seen.length, covers, state: mv('the bookcase').state, err: ERRORS };`),
+  v => clean(v) && v.open === 2 && v.covers && v.state === 0);
+
 done();

@@ -442,7 +442,7 @@
       }
       if (W.queue.length || bugs) W.calm = 0; else if (W.size <= W.gone || (W.calm += dt) >= t.settle) endRound();
     },
-    onKill(e) { W.score += (T.cost[e.type] || 2) * T.waves.kill; W.quiet = 0; },
+    onKill(e) { if (e.maggot) return; W.score += (T.cost[e.type] || 2) * T.waves.kill; W.quiet = 0; },      // (maggots and trail ants are scenery)
     onDeath() {
       // fell out of the world with hearts to spare: that costs some, and is not the end
       const cost = params.has('god') ? 0 : T.waves.fall;

@@ -100,4 +100,11 @@ test('the landing spot: off the ground a dark spot lies on what is under the pla
   return { ground, low, high, err: ERRORS };`),
   v => clean(v) && v.ground === null && v.low && Math.abs(v.low.y - 0.2) < 0.05 && v.high && v.high.y < 50 && v.high.size < v.low.size && v.high.alpha < v.low.alpha);
 
+test('a jump pressed in the air that fires the jetpack is not kept for the landing: the player lands, and stays down', HUNT, run(`
+  put(500, 0, 260); p.jet = true; p.fuel = 5; p.y = 4; p.onGround = false; p.vy = -60; p.jetArmed = true; p.coyote = -1;
+  J.jump = true; K.jump = true; st(1); K.jump = false; const jetted = p.fuel < 5;
+  let landed = -1; for (let i = 0; i < 30 && landed < 0; i++) { st(1); if (p.onGround) landed = i; }
+  st(6); return { jetted, landed, y: +p.y.toFixed(2), vy: +p.vy.toFixed(1), err: ERRORS };`),
+  v => clean(v) && v.jetted && v.landed >= 0 && v.landed <= 8 && v.y < 0.5 && v.vy <= 0);
+
 done();

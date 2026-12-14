@@ -98,18 +98,20 @@
     land(m, 1); order(); R.rebuildWorld();
     m.parts.forEach((q, i) => { const a = was[i], b = hull(q, [0, 0, 0]); fire('world', [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]); });
   }
-  // a game starts over: every mover back where it was built
+  // a game starts over: every mover back where it was built, and the bugs' map told (where it stood open and where it is now)
   function shut() {
-    let any = false;
+    let any = false; const was = [];
     for (const m of movers) {
       if (!m.state) continue;
       any = true;
+      for (const q of m.parts) was.push([q, hull(q, [0, 0, 0])]);
       if (m.state === 1) for (const q of m.parts) q.at = [0, 0, 0];      // (out of the world, not moved yet)
       else { out(m); for (const q of m.parts) for (const b of q.boxes) { const o = q.at; b.x0 -= o[0]; b.x1 -= o[0]; b.y0 -= o[1]; b.y1 -= o[1]; b.z0 -= o[2]; b.z1 -= o[2]; } for (const q of m.parts) q.at = [0, 0, 0]; }
       land(m, 0); m.state = 0; m.t = 0;
     }
     if (!any) return;
     order(); R.rebuildWorld();
+    for (const [q, a] of was) { const b = hull(q, [0, 0, 0]); fire('world', [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]); }
   }
 
   // ================= knocking =================
