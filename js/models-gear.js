@@ -6,11 +6,12 @@
 //
 // HOW IT IS PUT TOGETHER
 //  * ONE texture for everything (an atlas): four painted reflections along the top (chrome, brass, red enamel, black: see
-//    `shiny`), the bottle's and the can's labels under them, then glove, sleeve, toast and heart, then small squares of plain materials.
+//    `shiny`), the bottle's and the can's labels under them, then the gauntlet (Buck's badge in a corner of its square), the sleeve,
+//    toast and heart, then small squares of plain materials.
 //  * GUN SPACE. Every weapon is built round the same grip, about eight times life size: the grip stands through the origin,
-//    leaning forward, the barrel runs along -z a couple of units above it, x is the gun's right side. The right hand (HAND, ARM) is
-//    built round that grip once and fits them all. GUNS[key] = { pose, mid, size, shake, draw(M) }: draw(M) puts the weapon's
-//    meshes at the matrix M of gun space, reading G (firing, how much of the reload is left, the time) for its moving parts;
+//    leaning forward, the barrel runs along -z a couple of units above it, x is the gun's right side. The right hand (HAND, the
+//    gauntlet, tinted; ARM, its plates, strap and sleeve) is built round that grip once and fits them all.
+//    GUNS[key] = { pose, mid, size, shake, draw(M) }: draw(M) puts the weapon's meshes at the matrix M of gun space, reading G (firing, how much of the reload is left, the time) for its moving parts;
 //    pose is where gun space sits in front of the camera; mid and size are its middle and scale as a floating pickup.
 //  * In hand and as a pickup a weapon is drawn by the same draw(M): `put` sends each mesh to R.viewMesh or R.mesh.
 //  * A new weapon: add GUNS[key] with pose: POSE and its barrel 2.5 to 3.2 above the grip: the shots, which player.js starts
@@ -72,14 +73,45 @@
       return leg || pow(X / 0.3, 2) + pow((Y - 0.1) / 0.5, 2) < 1 || hypot(X, Y + 0.5) < 0.2 ? BLACK : WHITE;
     }
     if (qy === 2) {
-      if (qx === 0) { const b = (0.92 + grain * 0.06 + 0.08 * R.fbm(x, y, 6, 6, 13)) * (abs(fr(y * 3 + 0.5) - 0.5) < 0.03 ? 0.74 : 1); return [b, b, b]; }      // glove: light cloth (the tint colors it), creased at the knuckles
-      if (qx === 1) {                                            // the suit's sleeve: ribbed, an orange band next to the cuff
+      if (qx === 0) {
+        if (x > 0.5 && y > 0.5) {                                // the gauntlet's plates (the square at the bottom right): gunmetal, brushed, scratched, worn bright at the edges
+          const sx = x * 2 - 1, sy = y * 2 - 1, e = Math.min(sx, 1 - sx, sy, 1 - sy);
+          let b = 0.17 + 0.1 * R.fbm(sx, sy, 2, 24, 91) + 0.06 * R.fbm(sx, sy, 4, 4, 93) + 0.28 * step(0.07, 0.01, e);
+          const s1 = abs(fr(sx * 3 + sy * 1.4 + 0.3 * R.vnoise(sx, sy, 3, 3, 95)) - 0.5), s2 = abs(fr(sx * 2.2 - sy * 3.3) - 0.5), s3 = abs(fr(sx * 5.1 + sy * 0.6) - 0.5);
+          if ((s1 < 0.012 && R.vnoise(sx, sy, 5, 5, 97) > 0.55) || (s2 < 0.01 && R.vnoise(sx, sy, 4, 6, 99) > 0.6) || (s3 < 0.009 && R.vnoise(sx, sy, 6, 4, 101) > 0.68)) b = 0.66;
+          return [b * 0.94, b * 0.97, b * 1.05];
+        }
+        if (x < 0.5) {                                           // the gauntlet (the left half; the tint colors it): thick rubbered hide, pebbled,
+          const gx = (x - 0.03) / 0.44, n = R.fbm(gx, y, 3, 6, 13), sp = R.h2(px, py, 7);      // creased at the bends, scuffed pale and scratched
+          let b = 0.66 + 0.2 * n + 0.1 * (sp - 0.5);
+          const c = abs(fr(y * 3 + 0.5 + 0.03 * sin(gx * TAU * 2)) - 0.5);                      // the creases, a third and two thirds of the way along a part
+          b *= c < 0.025 ? 0.5 : c < 0.05 ? 1.1 : 1;
+          b += 0.2 * step(0.58, 0.72, R.fbm(gx, y, 2, 4, 71));                                  // worn pale where it rubs
+          const s1 = abs(fr(gx * 5 + y * 2.2 + 0.4 * R.vnoise(gx, y, 3, 3, 75)) - 0.5), s2 = abs(fr(gx * 4 - y * 3.1) - 0.5);
+          if ((s1 < 0.018 && R.vnoise(gx, y, 4, 9, 77) > 0.66) || (s2 < 0.015 && R.vnoise(gx, y, 5, 7, 79) > 0.72)) b = 0.97;      // scratches
+          b = sat(b);
+          return [b, b, b];
+        }
+        // Buck's badge (the square at the top right): a bug squashed flat on a red splat, on hazard yellow, worn. X, Y -1..1, Y up the badge.
+        const X = (x - 0.75) * 4, Y = (y - 0.25) * 4, r = hypot(X, Y), a = Math.atan2(Y, X), ax = abs(X);
+        if (r > 0.9) return [0.12, 0.11, 0.1];
+        const seg = (x0, y0, x1, y1, w) => { const dx = x1 - x0, dy = y1 - y0, t = sat(((ax - x0) * dx + (Y - y0) * dy) / (dx * dx + dy * dy)); return hypot(ax - x0 - dx * t, Y - y0 - dy * t) < w; };
+        const bug = pow(X / 0.25, 2) + pow((Y + 0.06) / 0.33, 2) < 1 || hypot(X, Y - 0.34) < 0.14 ||                          // body and head
+          seg(0.15, 0.1, 0.42, 0.3, 0.05) || seg(0.42, 0.3, 0.52, 0.58, 0.045) || seg(0.2, -0.03, 0.56, -0.05, 0.05) || seg(0.56, -0.05, 0.7, -0.2, 0.045) ||
+          seg(0.15, -0.2, 0.36, -0.42, 0.05) || seg(0.36, -0.42, 0.38, -0.7, 0.045) || seg(0.06, 0.44, 0.17, 0.62, 0.035) || seg(0.17, 0.62, 0.32, 0.66, 0.035);
+        const worn = R.h2(px, py, 83) > 0.975 || (abs(fr(X * 1.3 + Y * 2.1 + 0.3) - 0.5) < 0.025 && R.vnoise(x, y, 8, 8, 85) > 0.68);
+        if (bug) return worn ? [0.3, 0.3, 0.3] : [0.06, 0.05, 0.05];
+        if (r < 0.6 + 0.13 * cos(a * 7 + 0.5) + 0.07 * sin(a * 13 + 2) || hypot(X - 0.6, Y + 0.45) < 0.07 || hypot(X + 0.55, Y - 0.5) < 0.06) return worn ? [0.6, 0.45, 0.4] : [0.86, 0.1, 0.05];
+        return worn ? [0.62, 0.6, 0.55] : mix(YEL, [1, 0.88, 0.35], grain + 0.5);
+      }
+      if (qx === 1) {                                            // the sleeve: padded vinyl, quilted in diamonds, scuffed, an orange band
         // (the sleeve is the same all the way across, so it only needs the left of its square: the right is the salt
         // shaker's paper label, the word running down the square with the tops of the letters to the right)
         if (x > 0.44) return mix([0.97, 0.94, 0.82], [0.08, 0.14, 0.42], ink('SALT', (y - 0.03) / 0.94 * 1.3 - 0.15, (0.98 - x) / 0.52 * 1.6 - 0.3));
-        if (y > 0.04 && y < 0.11) return [1, 0.42 + grain * 0.05, 0.06];
-        const b = 0.8 + 0.12 * sin(y * TAU * 9) + grain * 0.05;
-        return [b, b, b * 1.03];
+        if (y > 0.3 && y < 0.36) return [0.95, 0.42 + grain * 0.05, 0.06];
+        const sx = (x - 0.03) / 0.37, q = Math.min(abs(fr(sx * 3 + y * 5) - 0.5), abs(fr(sx * 3 - y * 5) - 0.5));
+        const b = (q < 0.035 ? 0.55 : 0.8 + 0.5 * q) * (0.85 + 0.25 * R.fbm(sx, y, 4, 8, 81)) + 0.25 * step(0.62, 0.75, R.fbm(sx, y, 3, 6, 87)) + grain * 0.04;
+        return [0.2 * b, 0.25 * b, 0.33 * b];
       }
       if (qx === 2) {                                            // toast: pale and full of holes, one end toasted
         const n = R.fbm(x, y, 5, 5, 61), crust = step(0.36, 0.22, y), c = mix(mix([0.98, 0.84, 0.52], [0.84, 0.6, 0.28], n), [0.4, 0.22, 0.07], step(0.62, 0.8, R.vnoise(x, y, 13, 13, 67)) * (1 - crust));
@@ -116,10 +148,12 @@
     return WHITE;
   }
   const TEX = R.addTexture((u, v, px, py) => { const c = paint(u, v, px, py); return [sat(c[0]), sat(c[1]), sat(c[2])]; }, 512);
-  // sending a mesh to its part of the texture: a big square of the third row (the sleeve and the shaker's label share one), or
-  // small square n (a mesh of one plain color keeps well clear of the square's edges)
+  // sending a mesh to its part of the texture: a big square of the third row (the sleeve and the shaker's label share one; the
+  // gauntlet's is the glove down its left half, the badge and the plates' gunmetal down its right), or small square n (a mesh of
+  // one plain color keeps well clear of the square's edges)
   const big = col => m => K.cell(m, col, 2, 4, 0.03), sq = (n, pad) => m => K.cell(m, n % 8, 6 + (n >> 3), 8, pad === undefined ? 0.3 : pad);
-  const gloveC = big(0), sleeveC = m => K.uv(m, 0.2575, 0.5075, 0.35, 0.7425), tagC = m => K.uv(m, 0.365, 0.5075, 0.495, 0.7425), toastC = big(2), heartC = big(3);
+  const gloveC = m => K.uv(m, 0.0075, 0.5075, 0.1175, 0.7425), badgeC = m => K.uv(m, 0.1285, 0.5035, 0.2465, 0.6215), steelC = m => K.uv(m, 0.1285, 0.6285, 0.2465, 0.7465);
+  const sleeveC = m => K.uv(m, 0.2575, 0.5075, 0.35, 0.7425), tagC = m => K.uv(m, 0.365, 0.5075, 0.495, 0.7425), toastC = big(2), heartC = big(3);
   const whiteC = sq(0), saltC = sq(1, 0.05), glassC = sq(2, 0.0625), sauceC = sq(3, 0.05), ropeC = sq(4, 0.04), flameC = sq(5, 0.08), cyanC = sq(6), rubberC = sq(7, 0.05);
   const orangeC = sq(8), gripC = sq(9, 0.05), leatherC = sq(10, 0.05), dialC = sq(11, 0.03), hazardC = sq(12, 0.04), cupC = sq(13, 0.04), holeC = sq(14), woodC = sq(15, 0.05);
   // Chrome, brass and enamel are painted, not mirrored: each corner finds its color in one of the four reflections by the way
@@ -155,34 +189,100 @@
   const BALL = R.addMesh(whiteC(K.ellipsoid(1, 1, 1, { around: 10, along: 6 })));                   // a ball of light, for glows
 
   // ================= the hands =================
+  // Buck's gauntlets: thick rubbered work gloves, flared up the forearm, with gunmetal plates riveted on where a bug would bite (the
+  // back of the hand, his badge in the middle of it; the thumb; the finger tips) and a leather strap with a brass buckle round the
+  // wrist. Each hand is two meshes: the glove, which the tint colors (GREEN: the suction gloves, which the sandbox starts with; WORK:
+  // plain work gloves; the fists go POISON), and its gear, the metal and leather that keep their own colors, with the sleeve.
   const SL = 0.26, lean = m => K.turn(m, 0, -SL, 0);          // the grip leans: its top is further forward
-  const SUIT = [0.93, 0.95, 1], GREEN = [0.24, 0.86, 0.42];
+  const WORK = [0.95, 0.74, 0.5], GREEN = [0.28, 0.58, 0.28], TH = 1.12;      // TH: how much fatter a gloved finger is than a bare one
+  // A plate on an egg-shaped part of the hand (middle C, half sizes S, the plate on its +z side): m is built flat, x and y across
+  // the surface and z out of it (0 on it). Each corner is put on the egg under it and lifted along the egg's normal there, so the
+  // plate bends round the hand.
+  function onEgg(m, C, S) {
+    const out = new Float32Array(m);
+    for (let i = 0; i < m.length; i += 8) {
+      const u = (m[i] - C[0]) / S[0], v = (m[i + 1] - C[1]) / S[1], w = Math.sqrt(max(0.04, 1 - u * u - v * v)), nx = u / S[0], ny = v / S[1], nz = w / S[2], h = m[i + 2] / hypot(nx, ny, nz);
+      out[i] = m[i] + nx * h; out[i + 1] = m[i + 1] + ny * h; out[i + 2] = C[2] + S[2] * w + nz * h;
+    }
+    return K.smooth(out, 0.7);
+  }
+  // the flat pieces for onEgg: an eight-sided plate (middle x, y, half sizes w, h, t thick, sunk a little), rivets standing on a
+  // surface z out, the badge (its face and a chrome rim) lying on it
+  function plate(x, y, w, h, t) {
+    const c = Math.min(w, h) * 0.34, o = [[-w + c, -h], [w - c, -h], [w, -h + c], [w, h - c], [w - c, h], [-w + c, h], [-w, h - c], [-w, -h + c]];
+    return K.move(K.turn(K.extrude(o.map(q => [q[0], -q[1]]), t), 0, PI / 2, 0), x, y, t / 2 - 0.03);
+  }
+  const rivets = (list, z) => K.join(list.map(q => K.move(K.ellipsoid(0.08, 0.08, 0.065, { lo: true }), q[0], q[1], z)));
+  const badgeFace = (x, y, z, r) => badgeC(K.uvFlat(K.move(K.ellipsoid(r, r, 0.03, { around: 16, along: 2 }), x, y, z), 'z'));
+  const badgeRim = (x, y, z, r) => K.move(K.lathe([[r * 0.95, -0.03], [r * 1.16, 0.01], [r * 1.16, 0.045], [r, 0.07]], { axis: 'z', sides: 16, cap: false }), x, y, z);
+  // a plate curved round a finger: a half pipe over the side of the path that faces `side`
+  const shell = (path, r, side) => K.tube(path, r, { arc: [0.17, 0.83], up: side, sides: 8 });
+  // a buckle's frame, lying flat (x across the strap, z along it, y out of it), and its prong
+  const frame = K.join(K.move(K.box(0.1, 0.09, 0.62, 0.02), -0.27, 0, 0), K.move(K.box(0.1, 0.09, 0.62, 0.02), 0.27, 0, 0), K.move(K.box(0.64, 0.09, 0.1, 0.02), 0, 0, -0.26), K.move(K.box(0.64, 0.09, 0.1, 0.02), 0, 0, 0.26));
+  const prong = K.move(K.box(0.07, 0.06, 0.5, 0.02), 0, 0.03, 0);
+  const strap = (r, z0, z1) => leatherC(K.lathe([[r - 0.04, z0], [r, z0 + 0.04], [r, z1 - 0.04], [r - 0.04, z1]], { axis: 'z', sides: 14, cap: false }));
+
   // The right hand, closed round the grip (built round an upright grip, then leaned with it): three fingers round the front,
   // the thumb over the back and along the left side, the first finger on the trigger. The wrist is at WR, the forearm runs
-  // from there down and back to the right, out of the picture.
-  const finger = (y, r) => K.tube([[0.98, y + 0.05, 0.55], [0.96, y, -0.5], [0.6, y - 0.02, -1.25], [-0.25, y - 0.05, -1.38], [-0.85, y - 0.09, -0.95], [-0.97, y - 0.12, -0.2]], [r * 1.08, r * 1.05, r, r * 0.97, r * 0.92, r * 0.85], { sides: 7, sub: 3 });
+  // from there down and back to the right, out of the picture. What the player sees most of is the heel of the hand behind the
+  // grip (HC, HR): the plate and the badge go there.
+  const FINGERS = [[0.5, 0.37], [-0.25, 0.36], [-1.0, 0.31]];                                       // the three round the front: height, thickness
+  const finger = (y, r) => K.tube([[0.98, y + 0.05, 0.55], [0.96, y, -0.5], [0.6, y - 0.02, -1.25], [-0.25, y - 0.05, -1.38], [-0.85, y - 0.09, -0.95], [-0.97, y - 0.12, -0.2]], [1.08, 1.05, 1, 0.97, 0.92, 0.85].map(k => k * r * TH), { sides: 7, sub: 3 });
+  const THUMB = [[0.75, 0.4, 0.95], [0.3, 1.05, 1.15], [-0.5, 1.25, 0.7], [-0.92, 1.3, -0.2], [-0.9, 1.28, -1.0]], INDEX = [[0.98, 1.39, 0.15], [0.95, 1.4, -0.9], [0.6, 1.38, -1.7], [0.12, 1.3, -2.0]];
+  const HC = [0.35, -0.1, 1.05], HR = [0.93, 1.6, 0.64];
   const WR = [0.5, -0.86, 1.63], DIR = [0.42, -0.52, 0.74], arm = t => [WR[0] + DIR[0] * t, WR[1] + DIR[1] * t, WR[2] + DIR[2] * t];
+  const fore = m => K.aim(m, WR, arm(-1));                    // a shape round the forearm: its z (a lathe's heights) lands at arm(z)
   const handMesh = gloveC(K.join(
-    lean(K.join(finger(0.5, 0.37), finger(-0.25, 0.36), finger(-1.0, 0.31),
-      K.tube([[0.75, 0.4, 0.95], [0.3, 1.05, 1.15], [-0.5, 1.25, 0.7], [-0.92, 1.3, -0.2], [-0.9, 1.28, -1.0]], [0.52, 0.47, 0.42, 0.38, 0.33], { sides: 7, sub: 3 }),
-      K.move(K.ellipsoid(0.5, 1.75, 0.95, { around: 10, along: 6 }), 1.05, 0.15, 0.45),              // the back of the hand
-      K.move(K.ellipsoid(0.9, 1.55, 0.62, { around: 10, along: 6 }), 0.35, -0.1, 1.05))),            // its heel, behind the grip
-    K.tube([[0.98, 1.39, 0.15], [0.95, 1.4, -0.9], [0.6, 1.38, -1.7], [0.12, 1.3, -2.0]], [0.4, 0.38, 0.35, 0.3], { sides: 7, sub: 3 }),
-    K.tube([arm(-0.6), arm(1.0)], [0.7, 0.88], { sides: 10, caps: 0 })));                             // the glove's cuff
-  const ringMesh = chrome(K.aim(K.lathe([[0.88, -0.3], [1.02, -0.2], [1.02, 0.2], [0.88, 0.3]], { axis: 'z', sides: 12, cap: false }), arm(1.15), arm(0)));
-  const HAND = R.addMesh(handMesh), ARM = R.addMesh(K.join(sleeveC(K.tube([arm(1.3), arm(10)], [0.84, 1.3], { sides: 10, caps: 0 })), ringMesh));
-  // An open LEFT hand: wrist at the origin, fingers up, palm ahead (-z) with a suction cup on it and on every finger tip.
-  // It reaches up the wall when climbing, and two of them make the gloves pickup.
+    lean(K.join(FINGERS.map(f => finger(f[0], f[1])),
+      K.tube(THUMB, [0.52, 0.47, 0.42, 0.38, 0.33].map(k => k * TH), { sides: 7, sub: 3 }),
+      K.move(K.ellipsoid(0.55, 1.8, 1.0, { around: 10, along: 6 }), 1.05, 0.15, 0.45),              // the back of the hand
+      K.move(K.ellipsoid(HR[0], HR[1], HR[2], { around: 12, along: 7 }), HC[0], HC[1], HC[2]))),     // its heel, behind the grip
+    K.tube(INDEX, [0.4, 0.38, 0.35, 0.3].map(k => k * TH), { sides: 7, sub: 3 }),
+    fore(K.lathe([[0.72, -0.75], [0.8, 0.2], [0.98, 1.2], [1.3, 2.5], [1.38, 3.1]], { axis: 'z', sides: 12, sub: 2, cap: false }))));     // the cuff, flaring
+  const PX = HC[0] - 0.08, PY = HC[1] + 0.12, PW = 0.52, PH = 0.74, PT = 0.12, heel = m => lean(onEgg(m, HC, HR));            // the plate on the heel
+  const NB = [-0.255, 0.716, 0.649], BC = arm(0.14).map((v, i) => v + NB[i] * 0.99);       // which way round the wrist the buckle sits (towards the eye), and where
+  const buckle = m => K.aim(m, BC, [BC[0] - DIR[0], BC[1] - DIR[1], BC[2] - DIR[2]], NB);
+  const gearMesh = K.join(
+    heel(steelC(K.uvFlat(plate(PX, PY, PW, PH, PT), 'z'))),
+    chrome(heel(rivets([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(s => [PX + s[0] * (PW - 0.17), PY + s[1] * (PH - 0.17)]), PT - 0.03))),
+    heel(badgeFace(PX, PY + 0.04, PT - 0.02, 0.3)), chrome(heel(badgeRim(PX, PY + 0.04, PT - 0.03, 0.3))),
+    steelC(lean(K.join(                                        // the thumb's two plates and a cap on each finger tip
+      shell([[0.3, 1.05, 1.15], [-0.1, 1.17, 0.95], [-0.45, 1.24, 0.72]], [0.47, 0.445, 0.42].map(k => k * TH + 0.07), [-0.6, 1, 0.3]),
+      shell([[-0.62, 1.27, 0.46], [-0.92, 1.3, -0.2], [-0.91, 1.29, -0.8]], [0.41, 0.38, 0.345].map(k => k * TH + 0.07), [-0.6, 1, 0.3]),
+      FINGERS.map(f => shell([[-0.78, f[0] - 0.085, -1.08], [-0.95, f[0] - 0.11, -0.5], [-0.97, f[0] - 0.12, -0.2]], [0.95, 0.9, 0.85].map(k => k * f[1] * TH + 0.06), [-1, 0.25, 0.3]))))),
+    steelC(shell([[0.98, 1.39, 0.0], [0.97, 1.4, -0.5], [0.93, 1.4, -0.95]], [0.4, 0.385, 0.375].map(k => k * TH + 0.06), [0.2, 1, 0.1])),      // the first finger's plate
+    fore(strap(0.95, -0.12, 0.4)), brass(buckle(frame)), chrome(buckle(prong)));
+  const HAND = R.addMesh(handMesh), ARM = R.addMesh(K.join(gearMesh, sleeveC(K.tube([arm(2.2), arm(10)], [1.06, 1.48], { sides: 12, caps: 0 }))));
+  // An open LEFT hand: wrist at the origin, fingers up, palm ahead (-z) with a suction cup on it and on every finger tip, its back
+  // (+z) plated like the right's, the forearm running from W2 along D2. It reaches up the wall when climbing, and two of them make
+  // the gloves pickup.
   const FING = [[-0.92, 1.45, 0.26, -0.22], [-0.33, 1.95, 0.3, -0.08], [0.28, 2.15, 0.31, 0.03], [0.88, 1.9, 0.3, 0.2]];      // where each finger starts, its length, thickness, lean
+  const PC = [0, 1.2, 0], PR = [1.22, 1.3, 0.46], W2 = [0, 0.3, 0], D2 = [-0.118, -0.912, 0.392], arm2 = t => [W2[0] + D2[0] * t, W2[1] + D2[1] * t, W2[2] + D2[2] * t];
+  const fore2 = m => K.aim(m, W2, arm2(-1));
   const cup = (x, y, z, r) => cupC(K.uvFlat(K.move(K.lathe([[r, -0.14], [r * 0.4, 0.04]], { axis: 'z', sides: 8 }), x, y, z), 'z'));
+  const fpath = f => [[f[0], 2.15, 0], [f[0] + f[3] * 0.5, 2.15 + f[1] * 0.55, -0.06], [f[0] + f[3], 2.15 + f[1], -0.32]];
+  const fpt = (f, k) => { const q = fpath(f), a = k < 0.55 ? 0 : 1, t = a ? (k - 0.55) / 0.45 : k / 0.55; return [0, 1, 2].map(i => q[a][i] + (q[a + 1][i] - q[a][i]) * t); };      // a point k of the way along a finger
   const openHand = K.join(gloveC(K.join(
-      K.move(K.ellipsoid(1.22, 1.3, 0.46, { around: 10, along: 6 }), 0, 1.2, 0),
-      FING.map(f => K.tube([[f[0], 2.15, 0], [f[0] + f[3] * 0.5, 2.15 + f[1] * 0.55, -0.06], [f[0] + f[3], 2.15 + f[1], -0.32]], [f[2], f[2] * 0.96, f[2] * 0.82], { sides: 6, sub: 2 })),
-      K.tube([[0.9, 0.7, 0.05], [1.7, 1.3, -0.1], [2.1, 2.05, -0.28]], [0.44, 0.37, 0.28], { sides: 6, sub: 2 }),
-      K.tube([[0, 0.5, 0], [0, -0.5, 0], [0, -1.5, 0]], [0.78, 0.74, 0.86], { sides: 10, caps: 0 }))),
+      K.move(K.ellipsoid(PR[0], PR[1], PR[2], { around: 10, along: 6 }), PC[0], PC[1], PC[2]),
+      FING.map(f => K.tube(fpath(f), [1, 0.96, 0.82].map(k => k * f[2] * TH), { sides: 6, sub: 2 })),
+      K.tube([[0.9, 0.7, 0.05], [1.7, 1.3, -0.1], [2.1, 2.05, -0.28]], [0.44, 0.37, 0.28].map(k => k * TH), { sides: 6, sub: 2 }),
+      fore2(K.lathe([[0.8, -0.3], [0.84, 0.5], [1.02, 1.6], [1.32, 2.8], [1.4, 3.4]], { axis: 'z', sides: 12, sub: 2, cap: false })))),
     FING.map(f => cup(f[0] + f[3], 1.95 + f[1], -0.32 - f[2], 0.3)), cup(2.1, 1.9, -0.6, 0.3), cup(-0.5, 1.55, -0.5, 0.36), cup(0.5, 1.55, -0.5, 0.36), cup(0, 0.75, -0.5, 0.36));
+  const OX = 0, OY = 1.02, OW = 0.62, OH = 0.6, palm = m => onEgg(m, PC, PR);
+  const NB2 = [0.05, 0.389, 0.92], BC2 = arm2(0.4).map((v, i) => v + NB2[i] * 0.99), buckle2 = m => K.aim(m, BC2, [BC2[0] - D2[0], BC2[1] - D2[1], BC2[2] - D2[2]], NB2);
+  const gear2 = K.join(
+    palm(steelC(K.uvFlat(plate(OX, OY, OW, OH, PT), 'z'))),
+    chrome(palm(rivets([[-1, -1], [1, -1], [-1, 1], [1, 1]].map(s => [OX + s[0] * (OW - 0.17), OY + s[1] * (OH - 0.17)]), PT - 0.03))),
+    palm(badgeFace(OX, OY, PT - 0.02, 0.3)), chrome(palm(badgeRim(OX, OY, PT - 0.03, 0.3))),
+    steelC(K.warp(K.box(2.3, 0.36, 0.16, 0.06), q => { q[1] += 2.2; q[2] += 0.4 - 0.1 * q[0] * q[0]; }, 0.7)),                   // a bar across the knuckles,
+    chrome(K.join(FING.map(f => K.move(K.ellipsoid(0.1, 0.1, 0.08, { lo: true }), f[0], 2.2, 0.48 - 0.1 * f[0] * f[0])))),        // a stud on each
+    steelC(K.join(FING.map(f => K.join(                        // a plate down the back of each finger, a cap on its tip
+      shell([fpt(f, 0.1), fpt(f, 0.4)], [1, 0.97].map(k => k * f[2] * TH + 0.06), [0, 0, 1]),
+      shell([fpt(f, 0.62), fpt(f, 0.97)], [0.92, 0.84].map(k => k * f[2] * TH + 0.06), [0, 0.3, 1]))),
+      shell([[1.35, 1.0, -0.02], [1.75, 1.35, -0.11], [2.02, 1.85, -0.24]], [0.4, 0.36, 0.31].map(k => k * TH + 0.06), [0.3, -0.2, 1]))),
+    fore2(strap(0.95, 0.15, 0.66)), brass(buckle2(frame)), chrome(buckle2(prong)));
   const OPEN = R.addMesh(openHand);
-  const ARM2 = R.addMesh(K.join(sleeveC(K.tube([[0, -1.9, 0], [-1.2, -9, 4]], [0.84, 1.3], { sides: 10, caps: 0 })), chrome(K.lathe([[0.9, -1.95], [1.04, -1.85], [1.04, -1.5], [0.9, -1.4]], { sides: 12, cap: false }))));
+  const ARM2 = R.addMesh(K.join(gear2, sleeveC(K.tube([arm2(2.6), arm2(10.5)], [1.06, 1.48], { sides: 12, caps: 0 }))));
 
   // ================= the weapons =================
   const GUNS = {}, G = { k: 0, fire: false, t: 0 };            // G: how much of the reload is left (1 just fired .. 0 ready), fire held, seconds
@@ -409,25 +509,25 @@
     const M = at(R.mat(), null, q[0] + sw + 0.006 * sin(t * 1.3) + sh * 0.004 * sin(t * 71), q[1] + abs(sw) + 0.008 * sin(t * 1.9 + 1) + kick * 0.12 + sh * 0.004 * sin(t * 93 + 2), q[2] + kick,
       q[3] + sw * 0.6, q[4] + kick * 0.45 + 0.008 * sin(t * 1.1), q[5] + sw * 1.2 + sh * 0.015 * sin(t * 57), q[6]);
     g.draw(M);
-    put(HAND, M, 0.25, ctx.gloves ? GREEN : SUIT);
-    put(ARM, M, 0.35);
+    put(HAND, M, 0.3, ctx.gloves ? GREEN : WORK);
+    put(ARM, M, 0.15);
     if (ctx.cling) {                                             // climbing: the other hand reaches up the wall, moving with the climb
       const M2 = at(R.mat(), null, -0.74, -0.7 + 0.14 * sin(p.bob), -1.38, 0.25, -0.3, 0.15, POSE[6]);
-      put(OPEN, M2, 0.25, ctx.gloves ? GREEN : SUIT);
-      put(ARM2, M2, 0.35);
+      put(OPEN, M2, 0.3, ctx.gloves ? GREEN : WORK);
+      put(ARM2, M2, 0.15);
     }
   }
   for (const key in GUNS) VIEWMODELS[key] = { draw: inHand };
 
   // ================= bare hands =================
   // Two fists (js/hands.js punches with them). The right is the hand that holds every weapon, closed on nothing (the grip's place
-  // filled with glove), the left its mirror image. At rest they are up either side of the view, knuckles ahead; a punch
+  // filled with glove), with its gear, the left its mirror image. At rest they are up either side of the view, knuckles ahead; a punch
   // (Hands.punch: which side, seconds since) drives one forward and in, and brings it back. Poisoned, they are wet and green.
   {
-    const fist = K.join(handMesh, gripOf(gloveC)), FIST = [R.addMesh(K.mirror(fist)), R.addMesh(fist)], RING = [R.addMesh(K.mirror(ringMesh)), R.addMesh(ringMesh)];
-    // The sleeve is drawn on its own, stretched from the wrist back to where the shoulder is (off the bottom of the view), so a
-    // punch reaches out from the shoulder instead of the whole arm sliding forward. A tube along +z from 0 to 1.
-    const TUBE = R.addMesh(sleeveC(K.tube([[0, 0, 0], [0, 0, 1]], [0.84, 1.3], { sides: 10, caps: 0 }))), W0 = arm(1.3), W1 = arm(10);
+    const fist = K.join(handMesh, gripOf(gloveC)), FIST = [R.addMesh(K.mirror(fist)), R.addMesh(fist)], GEAR = [R.addMesh(K.mirror(gearMesh)), R.addMesh(gearMesh)];
+    // The sleeve is drawn on its own, stretched from inside the cuff back to where the shoulder is (off the bottom of the view), so
+    // a punch reaches out from the shoulder instead of the whole arm sliding forward. A tube along +z from 0 to 1.
+    const TUBE = R.addMesh(sleeveC(K.tube([[0, 0, 0], [0, 0, 1]], [1.06, 1.48], { sides: 12, caps: 0 }))), W0 = arm(2.2), W1 = arm(10);
     const pt = (M, v, out) => { for (let r = 0; r < 3; r++) out[r] = M[r] * v[0] + M[4 + r] * v[1] + M[8 + r] * v[2] + M[12 + r]; return out; };
     const A = [0, 0, 0], B = [0, 0, 0];
     function sleeve(M, Mrest, s) {
@@ -450,8 +550,8 @@
         const e = side === pu.side ? out : 0, i = side > 0 ? 1 : 0;
         const M = at(R.mat(), null, side * (q[0] - 0.3 * e) + sw * 0.8 + 0.006 * sin(t * 1.3 + side), q[1] + abs(sw) + 0.03 * e + 0.008 * sin(t * 1.9 + side), q[2] - 0.5 * e,
           side * (q[3] - 0.25 * e), q[4] - 0.5 * e, side * q[5], q[6]);
-        put(FIST[i], M, pz ? 0.9 : 0.25, pz ? shade(POISON, 0.85 + 0.15 * sin(t * 5)) : ctx.gloves ? GREEN : SUIT);
-        put(RING[i], M, 0.35);
+        put(FIST[i], M, pz ? 0.9 : 0.3, pz ? shade(POISON, 0.85 + 0.15 * sin(t * 5)) : ctx.gloves ? GREEN : WORK);
+        put(GEAR[i], M, 0.15);
         sleeve(M, e ? at(R.mat(), null, side * q[0], q[1], q[2], side * q[3], q[4], side * q[5], q[6]) : M, q[6]);
         if (pz) for (let d = 0; d < 2; d++) {             // poison drips off the knuckles
           const f = fr(t * 1.6 + d * 0.5 + i * 0.3), x = M[12] - M[8] * 1.2 + side * 0.02 * d, y = M[13] - M[9] * 1.2 - 0.06 - 0.3 * f * f, z = M[14] - M[10] * 1.2;
@@ -494,9 +594,10 @@
       g.draw(at(R.mat(), at(R.mat(), null, x, y, z, spin, 0.35, 0, g.size), -c[0], -c[1], -c[2], 0, 0, 0, 1));
     });
   }
-  {   // ---- gloves: a pair of suction gloves, palms and cups to the front
-    const PAIR = R.addMesh(K.join(K.move(K.turn(openHand, -0.6, 0, -0.2), -1.3, -1.6, 0), K.move(K.turn(K.mirror(openHand), 0.6, 0, 0.2), 1.3, -1.6, 0)));
-    pickup('gloves', 4.5, 0, (x, y, z, spin) => put(PAIR, at(R.mat(), null, x, y, z, spin, 0.1, 0, 0.55), 0.3, GREEN));
+  {   // ---- gloves: a pair of the suction gauntlets, palms and cups to the front (each cuff's mouth dark inside)
+    const pair = m => K.join(K.move(K.turn(m, -0.6, 0, -0.2), -1.3, -0.9, 0), K.move(K.turn(K.mirror(m), 0.6, 0, 0.2), 1.3, -0.9, 0));
+    const PAIR = R.addMesh(pair(openHand)), GEARS = R.addMesh(pair(K.join(gear2, holeC(fore2(K.lathe([[1.36, 3.0], [0, 3.02]], { axis: 'z', sides: 12 }))))));
+    pickup('gloves', 4.5, 0, (x, y, z, spin) => { const M = at(R.mat(), null, x, y, z, spin, 0.1, 0, 0.5); put(PAIR, M, 0.3, GREEN); put(GEARS, M, 0.2); });
   }
   {   // ---- grapple: a three-pronged hook standing in a coil of line
     const prong = K.tube([[0, 1.45, 0], [0.5, 1.9, 0], [1.1, 1.65, 0], [1.35, 0.95, 0]], [0.15, 0.14, 0.12, 0], { sides: 6, sub: 3, caps: [2, 0] }), eye = [], line = [];
