@@ -187,7 +187,7 @@ A bug is a plain object in `enemies`:
   boxes stay square (walls, floors, the frame); the renderer bevels the edges of the other boxes of the level as baked (12% of the least
   size, at most 0.9) and draws upright posts eight-sided (`bevOf`, kept as `box.bev`). The shapes are cut the way the old map compilers
   made brushes (`boxPlanes`, `bevelPlanes`, `brushPolys`: planes `[nx, ny, nz, d, kind]`, each face a big square clipped by the others),
-  their vertices kept on the box (`box.blk`) until it moves; the bevel faces take light from the baked faces beside them. A cut piece is
+  their vertices kept (`BLK`, by box) until the box or its src moves; the bevel faces take light from the baked faces beside them. A cut piece is
   its src's shape clipped to the piece. Real slopes (ramps, wedges, a sloping roof) are not built: they would touch collision, the baker,
   the cutter and the bugs' map.
 

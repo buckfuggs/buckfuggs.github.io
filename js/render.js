@@ -429,10 +429,11 @@ function brushPolys(b, planes) {
   }
   return polys;
 }
-// a bevelled box's vertices, kept on the box (blk) until it moves or the lightmap arrives (LGEN)
+// a bevelled box's vertices, kept (BLK) until it or its src moves or the lightmap arrives (LGEN)
+const BLK = new WeakMap();
 function brushBlock(b, s, e) {
-  const key = b.x0 + ',' + b.y0 + ',' + b.z0 + ',' + b.x1 + ',' + b.y1 + ',' + b.z1 + ',' + LGEN;
-  if (b.blkKey === key) return b.blk;
+  const key = b.x0 + ',' + b.y0 + ',' + b.z0 + ',' + b.x1 + ',' + b.y1 + ',' + b.z1 + ',' + (s === b ? '' : s.x0 + ',' + s.y0 + ',' + s.z0 + ',' + s.x1 + ',' + s.y1 + ',' + s.z1) + ',' + e + ',' + LGEN;
+  const kept = BLK.get(b); if (kept && kept.key === key) return kept.a;
   const planes = []; boxPlanes(b, planes); bevelPlanes(s, Math.abs(e), e < 0, planes);
   const baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, trim = s.trim && s.trimY === s.y0 ? s.trim : trimOf(s), col = b.color;
   const slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1], sd = [s.x1, -s.x0, s.y1, -s.y0, -s.z0, s.z1], out = [];
@@ -454,8 +455,8 @@ function brushBlock(b, s, e) {
       } else out.push(0, 0, own && trim[f] ? trim[f] + y : 0);
     }
   }
-  b.blkKey = key;
-  return (b.blk = new Float32Array(out));
+  const fa = new Float32Array(out); BLK.set(b, { key, a: fa });
+  return fa;
 }
 function buildWorld() {
   const tOf = trimOf, bOf = bevOf, blk = brushBlock, boxes = L.boxes.slice().sort((b1, b2) => b1.pat - b2.pat), blocks = new Array(boxes.length);
