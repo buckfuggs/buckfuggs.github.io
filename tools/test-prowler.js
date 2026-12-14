@@ -1,5 +1,6 @@
-// Tests for the big one loose in the house (js/prowler.js): it is there only when asked for (the menu's box, or ?stalker), roams, hunts
-// the player and bites him; its armour and its head; brought down to each floor it runs home through the house's ways down, bleeding a
+// Tests for the big one loose in the house (js/prowler.js): it is there only when asked for (the menu's box, or ?stalker), one of three
+// at random; it roams, hunts the player and bites him (the Mother from where she lies in wait, the Jumper by leaps); its armour and its
+// weak spot (the Long One's head, the Mother's hind body, the Jumper in the air); brought down to each floor it runs home through the house's ways down, bleeding a
 // glowing trail, heals there and comes out again; the third time it stays home, and only there can it be killed; it tears free of a glue
 // board; the modes do not wait on it and the tracker shows it big; the model draws, near, far and dead.
 // Run:  node tools/test-prowler.js
@@ -21,9 +22,15 @@ const clean = v => v.err && !v.err.length;
 
 test('off unless asked for: a plain Hunt has none, and with noe (an empty house) the menu box adds none', '?mode=hunt&noe', run(`
   const plain = !!Prowler.bug;
-  S.loose = true; reset(); const menu = !!Prowler.bug && Prowler.bug.type === 'longone'; S.loose = false;
+  S.loose = true; reset(); const menu = !!Prowler.bug; S.loose = false;
   return { plain, menu, err: ERRORS };`), v => clean(v) && !v.plain && !v.menu);       // (with noe the menu's box adds nothing: an empty house to look round)
-test('the menu box puts one in a Hunt', '?mode=hunt', run(`S.loose = true; reset(); const ok = !!Prowler.bug; S.loose = false; return { ok, err: ERRORS };`), v => clean(v) && v.ok);
+test('the menu box puts one in a Hunt, each game one of the three at random', '?mode=hunt', run(`
+  S.loose = true; const kinds = {};
+  for (let i = 0; i < 24; i++) { reset(); if (Prowler.bug) kinds[Prowler.bug.type] = (kinds[Prowler.bug.type] || 0) + 1; }
+  S.loose = false;
+  return { kinds, err: ERRORS };`), v => clean(v) && Object.keys(v.kinds).sort().join() === 'jumper,longone,mother');
+test('?stalker=spider and ?stalker=cricket ask for the Mother and the Jumper', '?mode=hunt&noe&stalker=spider', run(`return { a: e.type, name: BUGNAME[e.type], err: ERRORS };`), v => clean(v) && v.a === 'mother' && v.name === 'The Mother');
+test('?stalker=cricket asks for the Jumper', '?mode=hunt&noe&stalker=cricket', run(`return { a: e.type, err: ERRORS };`), v => clean(v) && v.a === 'jumper');
 test('?stalker=off keeps it out even with the box ticked', '?mode=hunt&stalker=off', run(`S.loose = true; reset(); const ok = !Prowler.bug; S.loose = false; return { ok, err: ERRORS };`), v => clean(v) && v.ok);
 test('?stalker in the Campaign does nothing', '?stalker', run(`return { none: !Prowler.bug, err: ERRORS };`), v => clean(v) && v.none);
 test('?stalker in Waves: it starts in one of the lairs, roaming', '?mode=waves&stalker', run(`
@@ -35,10 +42,32 @@ test('sent hunting, it comes through the walls to the player and bites him withi
   for (; t < 30 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); }
   return { bit: p.hp < hp, secs: t / 60, moods: [...moods].join(' '), err: ERRORS };`), v => clean(v) && v.bit && v.secs < 30 && /stalk/.test(v.moods) && /strike/.test(v.moods));
 
+test('the Mother, sent hunting, lies in wait near him, rears and pounces, and bites him within 45 s', '?mode=hunt&noe&stalker=mother,now', run(`
+  const hp = p.hp, moods = new Set(); let t = 0, waited = false, reared = false, leapt = false;
+  for (; t < 45 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); waited = waited || !!e.ai.amb; reared = reared || e.cd < 0.5; leapt = leapt || e.ai.air; }
+  return { bit: p.hp < hp, secs: t / 60, moods: [...moods].join(' '), waited, reared, leapt, err: ERRORS };`), v => clean(v) && v.bit && v.secs < 45 && v.reared && v.leapt);
+test('the Jumper goes about by leaps, and sent hunting it bites him within 45 s', '?mode=hunt&noe&stalker=jumper', run(`
+  let hops = 0, was = false;
+  for (let t = 0; t < 25 * 60 && e.mood === 'roam'; t++) { st(1); if (e.ai.air && !was) hops++; was = e.ai.air; }
+  e.ai.hunger = 0;
+  const hp = p.hp, moods = new Set(); let t = 0;
+  for (; t < 45 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); }
+  return { bit: p.hp < hp, secs: t / 60, moods: [...moods].join(' '), hops, err: ERRORS };`), v => clean(v) && v.bit && v.secs < 45 && v.hops >= 2);
+
 test('armour: a shot on its body does a fifth, on its head 1.6 times', NOW, run(`
   wait('strike', 20); e.ai.back = 9;
   const head = shoot(e.segs[0].slice()), tail = shoot(e.segs[5].slice());
-  return { head, tail, err: ERRORS };`), v => clean(v) && v.head === 16 && v.tail === 2);
+  return { head, tail, said: msg && msg.title, err: ERRORS };`), v => clean(v) && v.head === 16 && v.tail === 2 && v.said === 'IT SHRUGS THAT OFF');
+test('the Mother: her front is armoured, her hind body is not', '?mode=hunt&noe&god&stalker=mother,now', run(`
+  wait('strike', 20); e.ai.back = 9;
+  const f = e.fwd, at = k => { p.x = e.x + f[0] * k; p.y = e.y + f[1] * k; p.z = e.z + f[2] * k; };      // (shots from in front of her, then from behind)
+  at(40); const front = shoot(e.segs[0].slice()); at(-40); const hind = shoot(e.segs[1].slice());
+  return { front, hind, err: ERRORS };`), v => clean(v) && v.front === 2 && v.hind === 16);
+test('the Jumper: armoured standing, not in the air', '?mode=hunt&noe&god&stalker=jumper,now', run(`
+  wait('strike', 20); e.ai.back = 9;
+  const ground = e.ai.air ? null : shoot(e.segs[0].slice());
+  e.ai.air = true; e.ground = false; const air = shoot(e.segs[0].slice()); e.ai.air = false; e.ground = true;
+  return { ground, air, err: ERRORS };`), v => clean(v) && v.ground === 2 && v.air === 16);
 
 test('brought to 70% it runs home through the plumbing chase bleeding a glowing trail, heals there and comes out again; it cannot be brought lower meanwhile', NOW, run(`
   wait('strike', 20);
@@ -77,13 +106,15 @@ test('Waves do not wait on it, and the tracker shows it from further off than ot
   for (let i = 0; i < 120 && !seen; i++) { e.x = 576 + 220 * Math.cos(i * 0.05); e.z = 252; e.y = 0; e.up = [0, 1, 0]; GAME.update(1 / 60); seen = T.list.includes(e); }
   return { ended, seen, err: ERRORS };`), v => clean(v) && v.ended && v.seen);
 
-test('the Long One draws near, far and dead without trouble', NOW, run(`
+const BUGNAME_T = { longone: 'the Long One', mother: 'the Mother', jumper: 'the Jumper' };
+for (const [k, name] of [['longone', 'THE LONG ONE'], ['mother', 'THE MOTHER'], ['jumper', 'THE JUMPER']])
+  test(BUGNAME_T[k] + ' draws near, far and dead without trouble', '?mode=hunt&noe&god&stalker=' + k + ',now', run(`
   wait('strike', 20); stDraw(30);
   p.x = e.x + 200; stDraw(5); p.x = e.x + 20;
   e.ai.back = 9; beat(); stDraw(60);
   const near = enemies.includes(e);
   for (let i = 0; i < 400 && !e.dead; i++) { e.mood = 'lair'; e.wounds = 3; dmgEnemy(e, 10); }
   stDraw(30);
-  return { dead: e.dead, corpse: corpses.includes(e), near, err: ERRORS };`), v => clean(v) && v.dead && v.corpse && v.near);
+  return { dead: e.dead, corpse: corpses.includes(e), near, said: msg && msg.title, err: ERRORS };`), v => clean(v) && v.dead && v.corpse && v.near && v.said === name + ' IS DEAD');
 
 done();

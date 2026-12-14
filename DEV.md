@@ -160,7 +160,7 @@ A bug is a plain object in `enemies`:
   touch, unless `bug.noTouch` or its `dmg` is 0. No `brain`: the original thinking in `bugs.js` (it only runs
   within 280 cm of the player; brains always run). To kill: `dmgEnemy(bug, d)`; to remove silently `bug.dead = true`.
 * Kinds (`DEFS`): roach, brute, fly, spitter, larva, ant, spider, queen (campaign and sandbox);
-  centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put); longone (js/prowler.js: the big one).
+  centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put); longone, mother, jumper (js/prowler.js: the big ones).
 * A long bug may carry `segs` (`[[x, y, z], ...]`, each a box `segR` every way): rays, shots and blasts hit those too (`inBug(e, x, y, z, pad)`).
   Whatever hits a bug leaves `bug.struck = [x, y, z, time]` (where). `bug.onDmg(bug, d)`, if set, is asked first by `dmgEnemy` and gives
   back the damage to take (js/prowler.js's armour, and the floors it cannot be brought below).
@@ -264,8 +264,9 @@ obvious from there:
   supplies bring them for a gun under half. tools/test-ammo.js tests it and the Bottle Rocket Launcher.
 * **Something loose in the house** (`js/prowler.js`, the sandbox only): the menu's "Something's loose in the house" (`S.loose`), or the address, puts
   one big bug in the house, in one of the level's `L.lairs` (`{ x, y, z, zone, via }`: via, the ways to it from the house's own floor, places to go by
-  in turn, because the bugs' way-finding gives up on long ways between floors). For now the only kind is the Long One (`longone`: the house centipede's
-  model at 2.6 times, `MODELS.longone` in js/models-crawlers.js). Its header has the whole of how it behaves; `Prowler.tune` every number. It hunts by
+  in turn, because the bugs' way-finding gives up on long ways between floors). One of three kinds, at random: the Long One (`longone`: the house
+  centipede's model at 2.6 times, `MODELS.longone`), the Mother (`mother`: the wolf spider's at 2.4, `MODELS.mother`, both in js/models-crawlers.js),
+  the Jumper (`jumper`: a camel cricket, `MODELS.jumper` in js/models-insects.js). Its header has the whole of how it behaves; `Prowler.tune` every number. It hunts by
   itself, not on a schedule; the modes do not count it, the tracker shows it as a big red blip from further off. `tools/test-prowler.js`.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`. `AI.kit`: the pieces of
   js/ai.js's brains for another part's brain (js/prowler.js).
@@ -294,4 +295,4 @@ obvious from there:
   somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
-  `stalker=longone` that kind, `stalker=longone,now` hunting at once instead of after half a minute or more, `stalker=off` none).
+  `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none).

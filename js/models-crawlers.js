@@ -1,5 +1,6 @@
-// Tiny Bug Hunter — how the crawlers and the big ones look: the wolf spider, the black widow, the house centipede (and the Long One,
-// js/prowler.js's big one: the same centipede, 2.6 times as big and darker), the roach queen and the egg sac. Meshes built with MeshKit, walked by Rig, drawn with R.mesh: js/models-insects.js has the
+// Tiny Bug Hunter — how the crawlers and the big ones look: the wolf spider (and the Mother, one of js/prowler.js's big ones: the
+// same spider 2.4 times as big, greyer, her eyes shining), the black widow, the house centipede (and the Long One, another: the
+// same centipede, 2.6 times as big and darker), the roach queen and the egg sac. Meshes built with MeshKit, walked by Rig, drawn with R.mesh: js/models-insects.js has the
 // worked example (the roach) and the steps of making a model; this file follows them.
 //
 // Beyond what the Rig reads from a bug, these models read:
@@ -78,10 +79,10 @@
   }
   // Eyes that shine back out of the dark, however many: mesh holds the points of light round (x, y, z) of M. Like
   // Rig.eyes they are drawn only alive and in low light, and bigger when further off than grow, so they show first.
-  function shine(b, mesh, M, x, y, z, color, grow, dim) {
-    const k = Rig.glint(b) * dim;
+  function shine(b, mesh, M, x, y, z, color, grow, dim, least) {
+    const k = max(Rig.glint(b), least || 0) * dim;                   // (least: they shine that much even in light)
     if (!(k > 0.01) || b.corpse !== undefined) return;
-    O.tex = 4; O.tint = color; O.glow = true; O.alpha = k;            // (texture 4 is the renderer's plain white)
+    O.tex = 4; O.tint = color; O.glow = true; O.alpha = min(1, k);    // (texture 4 is the renderer's plain white)
     R.mesh(mesh, Rig.at(R.mat(), M, x, y, z, 0, 0, 0, max(1, Rig.dist / grow)), O);
   }
 
@@ -177,23 +178,29 @@
     // where the lifted front legs are held when it rears (right side, in the body's space), and where the feet reach as it comes down from a leap
     const REAR = [[2.5, 5.3, -6.3], [4.9, 3.7, -5.2]];
 
-    MODELS.spider = {
-      corpse: 7,
+    // make(Z, look): the spider at Z times the size (its reach and the distances it reacts at too); look (null for the wolf spider)
+    // its own colours: look.tint over the texture (not while it flashes, hit), look.glow its eyes, look.shine how much they
+    // shine even in light. The Mother (js/prowler.js's big one) is this spider at 2.4 times.
+    const make = (Z, look) => {
+    const paint = (b, shade) => { Rig.solid(O, b, TEX, shade); if (look && !(b.flash > (b.corpse || 0))) O.tint = look.tint; };
+    const GL = look ? look.glow : GLOW, LEAST = look ? look.shine : 0;
+    return {
+      corpse: look ? look.corpse : 7,
       draw(b) {
-        const lod = Rig.lod(b, 16);
+        const lod = Rig.lod(b, 16 * Z, 250 * Z);
         if (!lod) return;
         if (lod === 1) {
-          const M = Rig.place(R.mat(), b, BACK);
-          Rig.solid(O, b, TEX); O.gloss = 0.25;
+          const M = Rig.place(R.mat(), b, BACK, Z);
+          paint(b); O.gloss = 0.25;
           R.mesh(FAR[b.corpse === undefined && b.moving && (b.t * 9 & 1) ? 1 : 0], M, O);
-          shine(b, GLINTS, M, EYE_AT[0], EYE_AT[1], EYE_AT[2], GLOW, 40, 1);
+          shine(b, GLINTS, M, EYE_AT[0], EYE_AT[1], EYE_AT[2], GL, 40, 1, LEAST);
           return;
         }
-        const left = b.corpseT - b.corpse, rg = Rig.update(b, LEGS, left < 0.4 ? max(0.02, left / 0.4) : 1), M = rg.M, T = rg.T, s = rg.s, live = 1 - rg.curl, air = rg.mode === 1;
+        const left = b.corpseT - b.corpse, rg = Rig.update(b, LEGS, Z * (left < 0.4 ? max(0.02, left / 0.4) : 1)), M = rg.M, T = rg.T, s = rg.s, live = 1 - rg.curl, air = rg.mode === 1;
         const A = b.anim || (b.anim = { rear: 0, pitch: 0 }), ease = 1 - exp(-rg.dt * 11);
         // It rears before it leaps: in the last half second before its brain lets it, while it faces you within reach.
         // In the air its nose follows its flight, up and then down.
-        const toYou = atan2(rg.tx, -rg.tz), near = step(115, 80, rg.td) * live, vy = b.vy || 0;
+        const toYou = atan2(rg.tx, -rg.tz), near = step(115 * Z, 80 * Z, rg.td) * live, vy = b.vy || 0;
         A.rear += ((rg.mode || !(b.cd < 0.5) ? 0 : sat((0.5 - b.cd) / 0.22) * near * step(1, 0.5, abs(toYou))) - A.rear) * ease;
         A.pitch += ((air ? max(-0.45, min(0.5, vy / 130)) : A.rear * 0.4) - A.pitch) * ease;
         const rear = A.rear, breath = sin(T * 2.3);
@@ -202,14 +209,14 @@
         const lift = (breath * 0.05 - rear * 0.25) * live * s;      // (as it rears it sinks on its hind legs)
         M[12] += M[4] * lift; M[13] += M[5] * lift; M[14] += M[6] * lift;
 
-        Rig.solid(O, b, TEX, 0.9 + rg.seed * 0.2); O.gloss = 0.22;
+        paint(b, 0.9 + rg.seed * 0.2); O.gloss = 0.22;
         R.mesh(FRONT, M, O);
         O.gloss = 1; R.mesh(EYEBALLS, M, O);
         // the hind body rises and falls as it breathes, lifts when it rears, and hangs behind in the air
         O.gloss = 0.18;
         R.mesh(HIND, Rig.at(R.mat(), M, WAIST[0], WAIST[1], WAIST[2], sin(T * 0.7) * 0.04 * live, (breath * 0.035 - A.pitch * 0.75) * live - rg.curl * 0.25, 0), O);
         // jaws: they work slowly all the time; rearing (and dying) they spread and the fangs swing out
-        const bare = max(rear, step(30, 14, rg.td) * live, rg.curl * 0.7), chew = (0.5 + 0.5 * sin(T * 3.1)) * 0.1 * live;
+        const bare = max(rear, step(30 * Z, 14 * Z, rg.td) * live, rg.curl * 0.7), chew = (0.5 + 0.5 * sin(T * 3.1)) * 0.1 * live;
         for (let sd = -1; sd <= 1; sd += 2) {
           const JM = Rig.at(R.mat(), M, sd * JAW_AT[0], JAW_AT[1], JAW_AT[2], sd * (chew + bare * 0.3), bare * 0.55, 0);
           const FM = Rig.at(R.mat(), JM, sd * FANG_AT[0], FANG_AT[1], FANG_AT[2], 0, 0, -sd * (0.15 + bare * 1.25 + chew));
@@ -247,9 +254,12 @@
           O.gloss = 0.3;
           R.mesh(THIGH[k], Rig.bone(R.mat(), P, 0, sd, s), O); R.mesh(SHIN[k], Rig.bone(R.mat(), P, 1, sd, s), O); R.mesh(TOE[k], toe(R.mat(), M, P, sd, s, flat), O);
         }
-        shine(b, GLINTS, M, EYE_AT[0], EYE_AT[1], EYE_AT[2], GLOW, 40, 0.45 + 0.55 * step(1.6, 0.5, abs(toYou)));
+        shine(b, GLINTS, M, EYE_AT[0], EYE_AT[1], EYE_AT[2], GL, 40, 0.45 + 0.55 * step(1.6, 0.5, abs(toYou)), LEAST);
       }
     };
+    };
+    MODELS.spider = make(1, null);
+    MODELS.mother = make(2.4, { corpse: 120, tint: [0.78, 0.7, 0.66], glow: [0.6, 1, 0.55], shine: 0.35 });
   }
 
   // ================= the black widow: body 8 long, 13 across the legs, the globe of her hind body 5 across =================

@@ -1,37 +1,44 @@
 // Tiny Bug Hunter — js/prowler.js: something big loose in the house (the sandbox modes, when the menu's "Something's loose in the
-// house" is ticked or the address says ?stalker). One big bug a game, picked from Prowler.kinds (for now only the Long One, a house
-// centipede grown huge: js/models-crawlers.js draws it). It is never on a schedule:
+// house" is ticked or the address says ?stalker). One big bug a game, picked at random from Prowler.kinds:
+//   longone  the Long One, a house centipede grown huge: the fastest; it runs over ceilings and drops on him. Weak spot: its head.
+//   mother   the Mother, a wolf spider grown huge: heavy and slower; near him she picks a dark place from where she can see him and
+//            waits there, eyes shining, then rears and pounces from far off. Weak spot: her soft hind body (hit her as she turns).
+//   jumper   the Jumper, a camel cricket grown huge: it goes about by long leaps across rooms (a thump as it lands is how it is
+//            heard), lands right by him, kicks and is off again. Its shell turns everything while it stands: hit it in the air.
+// (js/models-crawlers.js draws the first two, js/models-insects.js the third.) It is never on a schedule:
 //   roam    it wanders the house on the crawl map (walls, ceilings, ducts), from vent to nest site to lair, now and then pausing. A
 //           hunger counts down meanwhile (tune.first, then tune.again); a loud noise near it, or the player blundering into it, ends that.
 //   stalk   it comes for the player, keeping out of his sight and his light, the scratching of its legs in the walls louder the nearer
 //           it gets, and a big red blip on the motion tracker. Far off by the crawl, it goes through the walls (unseen) to somewhere
-//           near him. Seen close, it either charges at once or slips away and comes on again.
+//           near him. Seen close, it either charges at once or slips away and comes on again. (The Mother lies in wait instead, the
+//           Jumper leaps nearer.)
 //   strike  when he is busy (looking elsewhere, on the hook, climbing, in the air, shooting) and it is near: it drops from the ceiling
-//           onto him, or leaps off a wall, or runs him down on the floor, faster than he can run.
+//           onto him, or leaps at him, or runs him down on the floor, faster than he can run.
 //   fight   hit and run for a few seconds: in, a bite, back, in again. Then it is gone into the walls, and hungry again later.
-//   flee    armoured but for its head (hits elsewhere do tune.armor of their damage, on the head tune.weak), it cannot be killed out
+//   flee    armoured but for its weak spot (hits elsewhere do tune.armor of their damage, there tune.weak), it cannot be killed out
 //           in the house: each time it is brought down to the next of tune.floors it runs for its lair, bleeding ichor that glows in
 //           the dark (a trail to follow, for tune.dripLife seconds).
 //   lair    there it heals what it lost past that floor, and comes out again angrier (quicker, hungrier sooner). Caught in its lair it
 //           fights there and does not run. The third time it is brought down it crawls home and stays: only there can it be killed.
 // It tears free of a glue board in tune.tear seconds (js/traps.js), and loses hp while it is stuck, as any bug does.
-// The modes do not count it (a Hunt is still won by the nests, a Waves round does not wait on it); a kill is worth T.cost.longone.
+// The modes do not count it (a Hunt is still won by the nests, a Waves round does not wait on it); a kill is worth T.cost[kind].
 // Address: ?stalker forces it on (even with the menu's box clear, and with noe), ?stalker=off off; a kind's name picks that kind
-// (?stalker=longone), and `now` sends it hunting at once (?stalker=longone,now). DEV.md lists these.
-// Prowler.tune the numbers; Prowler.bug the one in play (null: none); Prowler.lair { x, y, z, zone }; Prowler.drips the trail.
+// (?stalker=mother; centipede, spider and cricket do too), and `now` sends it hunting at once (?stalker=jumper,now). DEV.md lists these.
+// Prowler.tune the numbers (tune.kinds: each kind's own); Prowler.bug the one in play (null: none); Prowler.lair { x, y, z, zone };
+// Prowler.drips the trail.
 // Bug fields for tests: bug.prowler (true), bug.mood ('roam' 'stalk' 'strike' 'fight' 'flee' 'lair'), bug.wounds (0..3), bug.segs.
 (function () {
   'use strict';
   if (!AI.kit || !Nav.attach) return;
   const KIT = AI.kit;
-  DEFS.longone = { r: 6, h: 5, hp: 150, dmg: 2 };
-  BUGNAME.longone = 'The Long One';
+  DEFS.longone = { r: 6, h: 5, hp: 150, dmg: 2 }; BUGNAME.longone = 'The Long One';
+  DEFS.mother = { r: 8, h: 7, hp: 180, dmg: 2 }; BUGNAME.mother = 'The Mother';
+  DEFS.jumper = { r: 6, h: 7, hp: 130, dmg: 2 }; BUGNAME.jumper = 'The Jumper';
 
   const T = {
     first: [35, 65], again: [25, 50],             // seconds of roaming before it hunts: at the start, and after each fight or heal (less by `hungrier` per wound)
     hungrier: 0.2,
-    speed: { roam: 34, stalk: 48, rush: 92, flee: 105 },      // cm/s, times D.espd, and `angrier` more per wound. The player walks at 55.
-    angrier: 0.12,
+    angrier: 0.12,                                // speeds (each kind's own, below) are cm/s, times D.espd, and this much more per wound. The player walks at 55.
     hear: 300,                                    // a noise this near (times its loudness, at least a third of it) brings it at once
     strike: 80, close: 26,                        // it strikes when he is busy within `strike` cm (more by a fifth per wound), and whatever he does within `close`
     charge: [0.45, 0.15],                         // seen close while stalking: the chance it charges at once [at first, more per wound]; else it slips away
@@ -39,42 +46,79 @@
                                                   // from coming on (by his light) this long within twice `strike`, it strikes anyway
     sneak: [550, 170, 290, 15],                   // further than [0] by the crawl, and unseen: it goes through the walls to [1]..[2] cm from him; at most every [3] seconds
     fight: [7, 11], back: [0.6, 1.3], bite: 4,    // seconds of hit and run; backing off after a bite; at most this long rushing in for one
-    drop: [55, 50],                               // on a ceiling it lets go onto him within [0] cm across; off a wall within [1] cm
+    drop: [55, 50],                               // the Long One: on a ceiling it lets go onto him within [0] cm across; off a wall within [1] cm
     floors: [0.7, 0.4, 0.15],                     // shares of its hp it is brought down to, each time to run for its lair
-    armor: 0.2, weak: 1.6, weakR: 5.5,            // damage taken on its armour, and on its head (within weakR cm of it)
+    armor: 0.2, weak: 1.6, weakR: 5.5,            // damage taken on its armour, and on its weak spot (within weakR cm of it)
     bleed: [0.1, 0.012],                          // running home it bleeds: down to this share of its hp below the floor it was brought to, this share a second
     heal: 0.008, rest: 4, stay: 12,               // in its lair it heals this share of its hp a second, back to that floor; it leaves when healed, he has been away
                                                   // `rest` seconds and it has been there `stay` seconds at least
     lairNear: 75, lairKeep: 110,                  // in its lair, it fights him within lairNear and does not follow further than lairKeep from it
     tear: 2.5,                                    // seconds on a glue board
     drip: 5, drips: 500, dripLife: 240,           // the trail: a drop every `drip` cm while it runs home; at most `drips`; seconds each one glows
-    wall: [0.7, 3.2, 380]                         // the scratching in the walls while it stalks: every [0] s when on him, [1] s at [2] cm and further
+    wall: [0.7, 3.2, 380],                        // the scratching in the walls while it stalks: every [0] s when on him, [1] s at [2] cm and further
+    // Each kind: speed by mood; leap, how far (cm) it leaps at him (0: only the Long One's drops); pounce, how fast it flies at him
+    // (cm/s); wind, seconds it rears or crouches first; cool, seconds between leaps at him.
+    //   Mother: wait [far, near] she waits at her place from [0] to [1] cm off him, at most `wait[2]` seconds before she comes anyway.
+    //   Jumper: hop, how fast it flies in a leap from place to place; rest [roaming, hunting], seconds between those leaps.
+    kinds: {
+      longone: { speed: { roam: 34, stalk: 48, rush: 92, flee: 105 }, leap: 0, pounce: 150, wind: 0, cool: 3 },
+      mother: { speed: { roam: 26, stalk: 36, rush: 72, flee: 90 }, leap: 150, pounce: 190, wind: 0.5, cool: 3.5, wait: [140, 60, 14] },
+      jumper: { speed: { roam: 24, stalk: 30, rush: 55, flee: 80 }, leap: 200, pounce: 230, wind: 0.3, cool: 2.5, hop: 220, rest: [[1.2, 3], [0.5, 1.2]] }
+    }
   };
   const pick = a => a[0] + Math.random() * (a[1] - a[0]);
   const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
   const ICHOR = [0.62, 1, 0.38];
-  const PR = window.Prowler = { tune: T, kinds: ['longone'], bug: null, lair: null, drips: [], on: false };
+  const PR = window.Prowler = { tune: T, kinds: ['longone', 'mother', 'jumper'], bug: null, lair: null, drips: [], on: false };
+  const ALIAS = { centipede: 'longone', spider: 'mother', cricket: 'jumper' };
 
-  // ---- the body: where its lengths are (for hits), and where its head is ----
+  // ---- the body: where its parts are (for hits), and where its weak spot is ----
   // The Long One is drawn as the centipede at 2.6 times: its head 3.4 x 2.6 ahead of its own place, its body 15 lengths of 1.15 x 2.6
-  // behind along the way it came, held 1.15 x 2.6 off the surface.
-  const BODY = { longone: { lead: 8.8, high: 3, segs: [0, 9, 18, 27, 36], segR: 3 } };
+  // behind along the way it came, held 1.15 x 2.6 off the surface. The Mother is the wolf spider at 2.4 times: the front body
+  // about 5.5 ahead, the hind body 5.5 behind, both 5 up. The Jumper is the camel cricket at 2.2 times: a front and a back half.
+  // parts: [ahead, up] of each ball the shots hit, segR their size; weak: which part is the weak spot (-1: none, the Jumper's
+  // is its being in the air).
+  const BODY = {
+    longone: { lead: 8.8, high: 3, segs: [0, 9, 18, 27, 36], segR: 3, weak: 0 },
+    mother: { parts: [[5.5, 5.5], [-5.5, 5]], segR: 5, weak: 1 },
+    jumper: { parts: [[6, 5.5], [-6, 5.5]], segR: 4.5, weak: -1 }
+  };
+  const fwdOf = e => e.fwd || [Math.sin(e.yaw), 0, -Math.cos(e.yaw)];
   function headAt(e) {
-    const B = BODY[e.type], u = e.up || [0, 1, 0], f = e.fwd || [Math.sin(e.yaw), 0, -Math.cos(e.yaw)];
+    const B = BODY[e.type], u = e.up || [0, 1, 0], f = fwdOf(e);
+    if (B.parts) { const q = B.parts[0]; return [e.x + f[0] * q[0] + u[0] * q[1], e.y + f[1] * q[0] + u[1] * q[1], e.z + f[2] * q[0] + u[2] * q[1]]; }
     return [e.x + f[0] * B.lead + u[0] * B.high, e.y + f[1] * B.lead + u[1] * B.high, e.z + f[2] * B.lead + u[2] * B.high];
   }
-  // the way it came, a point every 2 cm, newest first, and from it the boxes the shots hit (bug.segs: the head first)
+  // the way it came, a point every 2 cm, newest first (its trail of drips comes from there), and the balls the shots hit (bug.segs)
   function body(e) {
     const B = BODY[e.type], tr = e.trail || (e.trail = []), u = e.up || [0, 1, 0];
     if (!tr.length || len(e.x - tr[0][0], e.y - tr[0][1], e.z - tr[0][2]) >= 2) { tr.unshift([e.x, e.y, e.z, u[0], u[1], u[2]]); if (tr.length > 24) tr.pop(); }
+    e.segR = B.segR;
+    if (B.parts) {
+      const f = fwdOf(e), segs = e.segs || (e.segs = B.parts.map(() => [0, 0, 0]));
+      for (let i = 0; i < B.parts.length; i++) { const q = B.parts[i], s = segs[i]; s[0] = e.x + f[0] * q[0] + u[0] * q[1]; s[1] = e.y + f[1] * q[0] + u[1] * q[1]; s[2] = e.z + f[2] * q[0] + u[2] * q[1]; }
+      return;
+    }
     const segs = e.segs || (e.segs = B.segs.map(() => [0, 0, 0]).concat([[0, 0, 0]]));
     const h = headAt(e); segs[0][0] = h[0]; segs[0][1] = h[1]; segs[0][2] = h[2];
     for (let i = 0; i < B.segs.length; i++) {
       const q = tr[Math.min(tr.length - 1, Math.round(B.segs[i] / 2))], s = segs[i + 1];
       s[0] = q[0] + q[3] * B.high; s[1] = q[1] + q[4] * B.high; s[2] = q[2] + q[5] * B.high;
     }
-    e.segR = B.segR;
   }
+  // is a hit at `at` (s: a shot's own place, else a blast's) on its weak spot
+  function weakHit(e, at, s) {
+    const B = BODY[e.type];
+    if (B.weak < 0) return e.ground === false || !!(e.ai && e.ai.air);           // the Jumper: in the air
+    if (!at) return false;
+    const w = B.weak === 0 ? headAt(e) : (body(e), e.segs[B.weak]);
+    return len(at[0] - w[0], at[1] - w[1], at[2] - w[2]) < T.weakR * (s ? 1 : 2);
+  }
+  const HINT = {
+    longone: 'Its armour turns your shots. Go for its head.',
+    mother: 'Her armour turns your shots. Go for her soft hind body: hit her as she turns away.',
+    jumper: 'Its shell turns your shots while it stands. Hit it in the air, as it leaps.'
+  };
 
   // ---- armour, the floors it is brought down to, and wounds ----
   // the least hp it may be brought to now: out in the house the next floor; in its lair the next one too, and once it has run home
@@ -85,22 +129,22 @@
     return F[Math.min(w, 2)] * e.maxhp;
   }
   function onDmg(e, d) {
-    const s = e.struck && e.struck[3] === time ? e.struck : null, at = s || e.blastAt, h = headAt(e);
+    const s = e.struck && e.struck[3] === time ? e.struck : null, at = s || e.blastAt;
     e.struck = null;      // used once: a trap's tick the same frame is not judged by this hit's place
-    const weak = !!at && len(at[0] - h[0], at[1] - h[1], at[2] - h[2]) < T.weakR * (s ? 1 : 2);
+    const weak = weakHit(e, at, s);
     d *= weak ? T.weak : T.armor;
     e.hitT = time; e.weakT = weak ? time : e.weakT;
     if (at) {
       if (weak) puff(at[0], at[1], at[2], 8, ICHOR, 30, 0.5, 90, 0.5);
       else { puff(at[0], at[1], at[2], 4, [1, 0.85, 0.5], 40, 0.18, 0, 0.3); Snd.at('tick', at[0], at[1], at[2], 0.8, 2); }
     }
+    if (!weak && at && !PR.hinted && d > 0) { PR.hinted = true; say('IT SHRUGS THAT OFF', HINT[e.type], 4); }       // once a game: where to hit it
     const f = floorOf(e);
     if (e.hp - d <= f + 1e-6 && f > 0) { d = Math.max(0, e.hp - f); wound(e); }
     return d;
   }
   // brought down to a floor: out in the house it runs for its lair (once: hits on the way home do no more); in its lair it fights on
   function wound(e) {
-    const a = e.ai;
     if (e.mood === 'flee') return;
     if (e.mood === 'lair') { if (e.wounds < 3) { e.wounds++; hurtFx(e); } return; }
     e.wounds = Math.min(3, e.wounds + 1);
@@ -118,18 +162,20 @@
   }
 
   // ---- moods ----
-  const speed = (e, k) => T.speed[k] * D.espd * (1 + T.angrier * e.wounds);
+  const kind = e => T.kinds[e.type];
+  const speed = (e, k) => kind(e).speed[k] * D.espd * (1 + T.angrier * e.wounds);
+  const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump' };      // the sound of it setting off
   function to(e, mood) {
     const a = e.ai; e.mood = mood;
     if (!a) return;
-    a.pt = time; a.has = false; a.back = 0; a.cw = false;
+    a.pt = time; a.has = false; a.back = 0; a.cw = false; a.wu = 0; a.amb = false; e.cd = 9;
     if (a.lg > 0) { a.lg = 0; Nav.attach(e); }       // (in the middle of a lunge: back onto the map where it is)
     if (mood === 'roam') { a.hunger = pick(T.again) * Math.max(0.3, 1 - T.hungrier * e.wounds); a.back = pick([2.5, 4]); }
     if (mood === 'fight') a.ft = time + pick(T.fight);
     if (mood === 'stalk') a.sT = time;
     if (mood === 'lair') a.nearL = -99;
-    if (mood === 'strike') { a.st = 0; const m = mid(e); Snd.at('screech', m[0], m[1], m[2], 1, 0.55); Snd.at('legs', m[0], m[1], m[2], 1, 0.8); }
-    if (mood === 'flee') { a.route = null; a.best = Infinity; a.bestT = time; Snd.at('legs', e.x, e.y, e.z, 1, 1.1); }
+    if (mood === 'strike') { a.st = 0; const m = mid(e); Snd.at('screech', m[0], m[1], m[2], 1, 0.55); Snd.at(RUN[e.type], m[0], m[1], m[2], 1, 0.8); }
+    if (mood === 'flee') { a.route = null; a.best = Infinity; a.bestT = time; Snd.at(RUN[e.type], e.x, e.y, e.z, 1, 1.1); }
   }
   // is the player busy: looking elsewhere, on the hook, climbing, in the air, shooting
   function busy(e, a) {
@@ -137,13 +183,27 @@
     const m = mid(e), dx = m[0] - p.x, dy = m[1] - p.y - EYE, dz = m[2] - p.z, d = len(dx, dy, dz) || 1, l = lookDir();
     return (dx * l[0] + dy * l[1] + dz * l[2]) / d < 0.5 || !!p.hook || !!p.cling || !p.onGround || p.fireCd > 0 || !!K.fire;
   }
-  // off its surface at the player: a leap whose middle comes down on his chest
-  function pounce(e, a) {
-    const m = mid(e), u = e.up, dx = p.x + p.vx * 0.15 - m[0], dy = p.y + 3 - m[1], dz = p.z + p.vz * 0.15 - m[2], T2 = clamp(len(dx, dy, dz) / 150, 0.22, 0.6);
+  // off its surface in an arc, flying at sp cm/s: to the spot q, or (q null) at the player, its middle coming down on his chest
+  function leap(e, a, q, sp) {
+    const m = mid(e), u = e.up;
+    const x = q ? q[0] + q[3] * e.h * 0.5 : p.x + p.vx * 0.15, y = q ? q[1] + q[4] * e.h * 0.5 : p.y + 3, z = q ? q[2] + q[5] * e.h * 0.5 : p.z + p.vz * 0.15;
+    const dx = x - m[0], dy = y - m[1], dz = z - m[2], T2 = clamp(len(dx, dy, dz) / sp, 0.22, 1);
     a.mx = m[0] + u[0]; a.my = m[1] + u[1]; a.mz = m[2] + u[2];
     e.vx = dx / T2; e.vz = dz / T2; e.vy = dy / T2 + 0.5 * GRAV * T2;
     e.nv = null; a.air = a.off = true; e.leap = T2 + 0.2; e.ground = false;
-    Snd.at('hiss', m[0], m[1], m[2], 1, 0.6);
+  }
+  function pounce(e, a) {
+    const m = mid(e);
+    a.pcd = time + kind(e).cool;
+    leap(e, a, null, kind(e).pounce);
+    Snd.at('hiss', m[0], m[1], m[2], 1, e.type === 'mother' ? 0.45 : 0.6);
+  }
+  // first the Mother rears, the Jumper crouches (the models read bug.cd: seconds until it goes); then it leaps, at him (q null) or to q
+  function windup(e, a, q) {
+    const w = kind(e).wind;
+    if (!q) a.pcd = time + kind(e).cool;
+    if (w <= 0) { if (q) leap(e, a, q, kind(e).hop); else pounce(e, a); return; }
+    a.wu = w; a.wq = q || null; e.cd = w;
   }
   // through the walls, unseen, to a spot from where it can come at him: between sneak[1] and sneak[2] from him, out of his sight
   function sneak(e, a) {
@@ -170,16 +230,80 @@
       a.has = true; a.gx = v.x; a.gy = v.y; a.gz = v.z; return;
     }
   }
+  // The Jumper: a floor spot it can reach in one leap (a clear line from its middle to there), as near to `want` cm from
+  // (gx, gy, gz) as it can find and nearer to there than it is now by 30 cm (or, away, as far from there as it can). [x, y, z, up...] or null.
+  function hopSpot(e, gx, gy, gz, want, away) {
+    const m = mid(e), now = len(e.x - gx, e.y - gy, e.z - gz);
+    let best = null, bs = Infinity;
+    for (const s of Nav.spotsNear(e.x, e.y + 20, e.z, kind(e).leap, 10, { size: 2, side: 'floor', apart: 20 })) {
+      const dx = s.x - m[0], dy = s.y + e.h * 0.5 - m[1], dz = s.z - m[2], d = len(dx, dy, dz);
+      if (d < 30) continue;
+      // nothing in the way of its flight: an arc that rises GRAV T² / 8 over the straight line at the middle (looked at as two lines, up and down)
+      const T2 = clamp(d / kind(e).hop, 0.22, 1), ax = m[0] + dx / 2, ay = m[1] + dy / 2 + GRAV * T2 * T2 / 8 + e.h * 0.5, az = m[2] + dz / 2;
+      const l1 = len(ax - m[0], ay - m[1], az - m[2]), l2 = len(m[0] + dx - ax, m[1] + dy - ay, m[2] + dz - az);
+      if (raycast(m[0], m[1], m[2], (ax - m[0]) / l1, (ay - m[1]) / l1, (az - m[2]) / l1, l1) || raycast(ax, ay, az, (m[0] + dx - ax) / l2, (m[1] + dy - ay) / l2, (m[2] + dz - az) / l2, l2)) continue;
+      const g = len(s.x - gx, s.y - gy, s.z - gz);
+      if (away ? g < 80 : g > now - 30 && g > want + 30) continue;
+      const v = (away ? -g : Math.abs(g - want)) + (KIT.exposed(s.x, s.y, s.z, s.up) ? 40 : 0);
+      if (v < bs) { bs = v; best = [s.x, s.y, s.z, s.up[0], s.up[1], s.up[2]]; }
+    }
+    return best;
+  }
+  // The Mother: a place near him to lie in wait, dark, out of his sight, from where she sees him; true while she has one
+  function ambush(e, a, dt) {
+    const K2 = kind(e), W = K2.wait;
+    if (a.amb) {
+      if (len(e.x - a.ax, e.y - a.ay, e.z - a.az) > 6 && a.aw <= 0) {          // on her way there
+        if (len(e.x - a.px, e.y - a.py, e.z - a.pz) > 3) { a.px = e.x; a.py = e.y; a.pz = e.z; a.pT = time; }
+        Nav.shun = KIT.exposed;
+        const r = Nav.goTo(e, a.ax, a.ay, a.az, speed(e, 'stalk'), dt);
+        Nav.shun = null;
+        if (r === 2) a.aw = 0.01;
+        else if (!r || time - a.pT > 3 || len(p.x - a.ax, p.y - a.ay, p.z - a.az) > W[0] + 40) { a.amb = false; a.ambT = time + 4; }      // no way there (or held back): she comes on as the others do for a while
+        return a.amb;
+      }
+      a.aw += dt;
+      KIT.face(e, dt); Nav.hold(e, dt);
+      if (time > (a.pcd || 0) && a.los && a.d > 20 && a.d < K2.leap && (a.d < W[1] || busy(e, a) || a.aw > W[2])) { windup(e, a, null); return true; }
+      if (a.d > W[0] + 60 || (a.seen && a.d > K2.leap) || a.aw > W[2] + 6) a.amb = false;      // he has gone on, or seen her too far to pounce, or never came: a new place
+      return a.amb;
+    }
+    if (a.d > W[0] + 120 || time < (a.ambT || 0)) return false;
+    a.ambT = time + 1.5;
+    let best = null, bs = Infinity;
+    for (const s of Nav.spotsNear(p.x, p.y + 20, p.z, W[0], 14, { size: 2, apart: 15 })) {
+      const u = s.up, x = s.x + u[0] * 4, y = s.y + u[1] * 4, z = s.z + u[2] * 4, d = len(s.x - p.x, s.y - p.y, s.z - p.z);
+      if (d < W[1] || d > W[0] || u[1] < -0.5 || KIT.exposed(s.x, s.y, s.z, u) || !KIT.clear(x, y, z)) continue;
+      const v = len(s.x - e.x, s.y - e.y, s.z - e.z) + Math.abs(d - (W[0] + W[1]) / 2) - (u[1] < 0.5 ? 25 : 0);      // (a wall for choice: she can drop from it)
+      if (v < bs) { bs = v; best = s; }
+    }
+    if (!best) return false;
+    a.amb = true; a.aw = 0; a.ax = best.x; a.ay = best.y; a.az = best.z; a.px = e.x; a.py = e.y; a.pz = e.z; a.pT = time;
+    return true;
+  }
 
   function think(e, a, dt) {
-    const mood = e.mood, sp = k => speed(e, k);
+    const mood = e.mood, sp = k => speed(e, k), K2 = kind(e);
     if ((mood === 'roam' || mood === 'stalk') && time - a.hurt < 0.1) return to(e, 'strike');        // hurt: it comes for him
+    if (a.wu > 0) {                                // rearing or crouching, then off
+      a.wu -= dt; e.cd = Math.max(0, a.wu);
+      if (!a.wq) KIT.face(e, dt);
+      Nav.hold(e, dt);
+      if (a.wu <= 0) { e.cd = 9; if (a.wq) leap(e, a, a.wq, K2.hop); else pounce(e, a); a.wq = null; }
+      return;
+    }
+    const hops = !!K2.hop && e.up[1] > 0.7;        // the Jumper, standing on a floor: it may leap from here
     if (mood === 'roam') {
       if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush'), dt); return; }      // just after a fight: off into the walls
       if ((a.hunger -= dt) <= 0 || a.d < 40 || (a.seen && a.d < 120)) return to(e, a.d < 40 ? 'fight' : 'stalk');
       if (a.wait > 0) { a.wait -= dt; Nav.hold(e, dt); return; }
       if (!a.has) wander(e, a);
       if (!a.has) return Nav.hold(e, dt);
+      if (hops && time > (a.pcd || 0) && len(a.gx - e.x, a.gy - e.y, a.gz - e.z) > 70) {
+        a.pcd = time + pick(K2.rest[0]);
+        const q = hopSpot(e, a.gx, a.gy, a.gz, 0);
+        if (q) return windup(e, a, q);
+      }
       const r = Nav.goTo(e, a.gx, a.gy, a.gz, sp('roam'), dt);
       if (r !== 1) { a.has = false; a.wait = r === 2 ? pick([1.5, 6]) : 0.5; }
       return;
@@ -187,12 +311,18 @@
     if (mood === 'stalk') {
       const t = time - a.pt, reach = T.strike * (1 + 0.2 * e.wounds) * (t > T.patience ? 2 : 1);
       if (t > T.giveUp) return to(e, 'roam');
-      if (a.d < T.close || (a.d < reach && busy(e, a))) return to(e, 'strike');
+      if (a.d < T.close || (a.d < reach && busy(e, a) && !a.amb)) return to(e, 'strike');
       if (a.seen && a.d < 150) {                  // spotted: it charges, or it slips away and comes on again
-        if (!a.cw) { a.cw = true; a.slip = Math.random() < T.charge[0] + T.charge[1] * e.wounds ? 0 : pick([1, 2]); if (!a.slip) return to(e, 'strike'); }
+        if (!a.cw) { a.cw = true; a.amb = false; a.slip = Math.random() < T.charge[0] + T.charge[1] * e.wounds ? 0 : pick([1, 2]); if (!a.slip) return to(e, 'strike'); }
       } else if (!a.seen && a.slip <= 0) a.cw = false;
       if (a.slip > 0) { a.slip -= dt; Nav.flee(e, sp('rush'), dt); return; }
       if (a.d > 200 && !a.seen && time - (a.snk || -99) > T.sneak[3] && Nav.crawl(e) > T.sneak[0] && sneak(e, a)) return;
+      if (K2.wait && ambush(e, a, dt)) { if (a.aw > 0) a.sT = time; else if (time - a.sT > T.stall && a.d < 2 * T.strike) return to(e, 'strike'); return; }      // the Mother lies in wait (and while waiting is not held back)
+      if (hops && time > (a.pcd || 0)) {          // the Jumper leaps nearer: to land right by him
+        a.pcd = time + pick(K2.rest[1]);
+        const q = hopSpot(e, p.x, p.y, p.z, 40);
+        if (q) { a.sT = time; return windup(e, a, q); }
+      }
       if (len(e.x - (a.sx0 || 0), e.y - (a.sy0 || 0), e.z - (a.sz0 || 0)) > 3) { a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time; }
       if (time - a.sT > T.stall && a.d < 2 * T.strike * (1 + 0.2 * e.wounds)) return to(e, 'strike');     // held back by his light this long, near: it comes anyway
       Nav.shun = a.seen ? null : KIT.exposed;
@@ -206,10 +336,16 @@
       if (a.d > 260) { if ((a.far = (a.far || 0) + dt) > 5) return to(e, 'roam'); } else a.far = 0;
       if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush'), dt); return; }
       if (mood === 'strike' && time - a.pt > T.bite) return to(e, 'fight');
-      const u = e.up, dh = Math.hypot(p.x - e.x, p.z - e.z);
-      if (time > (e.cd || 0) && a.los && ((u[1] < -0.7 && p.y < e.y - 6 && dh < T.drop[0]) || (Math.abs(u[1]) < 0.3 && a.d < T.drop[1] && a.d > 14))) { e.cd = time + 3; pounce(e, a); a.back = 0; return; }
+      const u = e.up, dh = Math.hypot(p.x - e.x, p.z - e.z), ready = time > (a.pcd || 0) && a.los;
+      if (ready && (K2.leap ? a.d > 20 && a.d < K2.leap && (!K2.hop || u[1] > 0.7)
+        : (u[1] < -0.7 && p.y < e.y - 6 && dh < T.drop[0]) || (Math.abs(u[1]) < 0.3 && a.d < T.drop[1] && a.d > 14))) { a.back = 0; return windup(e, a, null); }
       const l = KIT.lunge(e, a, dt, sp('rush') * 1.2);
-      if (l === 2 || KIT.touches(e)) { if (mood === 'strike') to(e, 'fight'); a.back = pick(T.back); return; }
+      if (l === 2 || KIT.touches(e)) {
+        if (mood === 'strike') to(e, 'fight');
+        const q = hops && hopSpot(e, p.x, p.y, p.z, 0, true);                   // the Jumper kicks off, away
+        if (q) { leap(e, a, q, K2.hop); a.pcd = time + K2.cool * 0.6; a.back = pick(T.back) * 0.6; } else a.back = pick(T.back);      // (landed, it keeps off a moment)
+        return;
+      }
       if (!l) Nav.chase(e, sp('rush'), dt);
       return;
     }
@@ -231,6 +367,7 @@
       if (time - a.nearL < 1.5 && him < T.lairKeep) {     // cornered at home: it fights, and does not run
         if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush') * 0.6, dt); return; }
         if (me > T.lairKeep) { Nav.goTo(e, L2.x, L2.y, L2.z, sp('rush'), dt); return; }
+        if (K2.leap && time > (a.pcd || 0) && a.los && a.d > 20 && a.d < Math.min(K2.leap, T.lairNear) && (!K2.hop || e.up[1] > 0.7)) return windup(e, a, null);
         const l = KIT.lunge(e, a, dt, sp('rush') * 1.2);
         if (l === 2 || KIT.touches(e)) { a.back = pick(T.back) * 0.6; return; }
         if (!l) Nav.chase(e, sp('rush'), dt);
@@ -259,7 +396,7 @@
   }
 
   // ---- putting it in the house ----
-  const ARG = params.has('stalker') ? params.get('stalker').split(',') : null;
+  const ARG = params.has('stalker') ? params.get('stalker').split(',').map(k => ALIAS[k] || k) : null;
   const sandbox = () => GAME === MODES.hunt || GAME === MODES.waves;
   function wanted() { return sandbox() && !(ARG && ARG.includes('off')) && (!!ARG || (!!S.loose && !params.has('noe'))); }
   // its lair: one of the level's L.lairs where it has room (none: the nest site furthest from where the player comes in)
@@ -269,29 +406,31 @@
     const far = (L.nests || []).slice().sort((a, b) => len(b.x - L.spawn.x, b.y - L.spawn.y, b.z - L.spawn.z) - len(a.x - L.spawn.x, a.y - L.spawn.y, a.z - L.spawn.z));
     return far.find(l => Nav.nearest(l.x, l.y + 2, l.z, 30, 2)) || null;
   }
-  function put(kind) {
+  function put(type) {
     const lair = PR.lair = lairFor();
     if (!lair) return null;
     const s = Nav.nearest(lair.x, lair.y + 2, lair.z, 30, 2);
-    const e = spawn(kind, s.x, s.y, s.z, { brain: 'prowler', prowler: true, up: s.up.slice(), tear: T.tear, onDmg, wounds: 0, mood: 'roam' });
+    const e = spawn(type, s.x, s.y, s.z, { brain: 'prowler', prowler: true, up: s.up.slice(), tear: T.tear, onDmg, wounds: 0, mood: 'roam' });
     const a = KIT.init(e);
     a.awake = a.keen = true;
     to(e, 'roam'); a.back = 0;
     a.hunger = ARG && ARG.includes('now') ? 1 : pick(T.first);
-    husks(lair);
+    husks(lair, type);
     return e;
   }
   on('start', () => {
-    PR.bug = null; PR.lair = null; PR.drips = []; PR.husks = [];
+    PR.bug = null; PR.lair = null; PR.drips = []; PR.husks = []; PR.hinted = false;
     if (!(PR.on = wanted())) return;
-    const kind = (ARG && ARG.find(k => PR.kinds.includes(k))) || PR.kinds[Math.random() * PR.kinds.length | 0];
-    try { PR.bug = put(kind); } catch (err) { oops('prowler put', err); }
+    const type = (ARG && ARG.find(k => PR.kinds.includes(k))) || PR.kinds[Math.random() * PR.kinds.length | 0];
+    try { PR.bug = put(type); } catch (err) { oops('prowler put', err); }
     if (PR.bug && msg) msg.sub += ' And something big is loose in the house.';
   });
-  on('reset', () => { PR.bug = null; PR.drips = []; PR.husks = []; });
+  on('reset', () => { PR.bug = null; PR.drips = []; PR.husks = []; PR.hinted = false; });
 
   // ---- every frame: its body, its floor, its trail, its noise ----
   let wallT = 0, px0 = 0, py0 = 0, pz0 = 0;
+  // the sounds while it roams and stalks: [names, how loud, how much less often than tune.wall]; the Jumper has none: its landings are heard
+  const WALLS = { longone: [['scratch', 'scratch', 'scratch', 'legs', 'legs'], 1, 1], mother: [['scratch', 'scratch', 'scratch', 'hiss'], 0.6, 1.6], jumper: null };
   on('update', dt => {
     const e = PR.bug;
     if (!e) return;
@@ -303,6 +442,16 @@
     // the player was sent back to where he came in (squished): it lets him be for a while
     if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight')) to(e, 'roam');
     px0 = p.x; py0 = p.y; pz0 = p.z;
+    // coming down from a leap: a thump (and, near, the floor shakes)
+    if (a.air) a.was = true;
+    else if (a.was) {
+      a.was = false;
+      if (e.type !== 'longone') {
+        const m = mid(e);
+        Snd.at('thump', m[0], m[1], m[2], e.type === 'jumper' ? 1 : 0.8, e.type === 'jumper' ? 0.7 : 0.5);
+        if (a.d < 90) shake = Math.max(shake, 0.1 * (1 - a.d / 90));
+      }
+    }
     // the trail home: a drop of glowing ichor every few cm while it runs, and where it is hurt
     const tr = e.trail;
     if ((e.mood === 'flee' || (e.mood === 'lair' && e.wounds)) && tr && tr.length && (!a.dl || len(tr[0][0] - a.dl[0], tr[0][1] - a.dl[1], tr[0][2] - a.dl[2]) >= T.drip)) {
@@ -310,10 +459,11 @@
       if (e.mood === 'flee' || Math.random() < 0.08) drip(tr[0][0], tr[0][1], tr[0][2], tr[0].slice(3));
     }
     // the scratching of its legs in the walls, the closer the more often; and a rolling of many legs now and then as it runs
-    if ((wallT -= dt) <= 0 && (e.mood === 'stalk' || e.mood === 'roam')) {
+    const Wl = WALLS[e.type];
+    if (Wl && (wallT -= dt) <= 0 && (e.mood === 'stalk' || e.mood === 'roam')) {
       const W = T.wall, k = clamp(a.d / W[2], 0, 1), m = mid(e);
-      wallT = (e.mood === 'roam' ? 1.6 : 1) * (W[0] + (W[1] - W[0]) * k) * (0.7 + 0.6 * Math.random());
-      Snd.at(Math.random() < 0.6 ? 'scratch' : 'legs', m[0], m[1], m[2], e.mood === 'roam' ? 0.6 : 1, 0.55 + 0.15 * Math.random());
+      wallT = Wl[2] * (e.mood === 'roam' ? 1.6 : 1) * (W[0] + (W[1] - W[0]) * k) * (0.7 + 0.6 * Math.random());
+      if (!a.amb || Math.random() < 0.3) Snd.at(Wl[0][Math.random() * Wl[0].length | 0], m[0], m[1], m[2], (e.mood === 'roam' ? 0.6 : 1) * Wl[1], 0.55 + 0.15 * Math.random());     // (lying in wait she is quieter)
     }
   });
   on('noise', (x, y, z, loud) => {
@@ -346,15 +496,21 @@
     PR.drips.push({ x, y, z, t: time, M: flat(x + (Math.random() - 0.5) * 2, y, z + (Math.random() - 0.5) * 2, n, [s, s * (1 + Math.random())], 0.04, Math.random() * 6.28) });
     if (PR.drips.length > T.drips) PR.drips.shift();
   }
-  // its lair: the shed skins of the one that lives there, long pale husks, and the dark of what it has eaten
-  function husks(lair) {
-    const out = PR.husks = [];
+  // its lair: what is left of what lives there (the Long One's long pale shed skins; the Mother's sheets of silk; the Jumper's
+  // short shed skins), and the dark of what it has eaten. Each kind: [how many, size across, along, thickness, colour, how clear].
+  const HUSK = {
+    longone: [5, 1.6, 9, 0.9, [0.78, 0.7, 0.55], 0.85],
+    mother: [4, 7, 9, 0.12, [0.9, 0.9, 0.88], 0.55],
+    jumper: [5, 2.6, 4.5, 1.3, [0.72, 0.6, 0.45], 0.8]
+  };
+  function husks(lair, type) {
+    const out = PR.husks = [], Hk = HUSK[type] || HUSK.longone;
     for (const s of Nav.spotsNear(lair.x, lair.y + 4, lair.z, 32, 10, { size: 1, apart: 5 })) {
-      const skin = out.length < 5, k = 0.7 + Math.random() * 0.6;
-      out.push({ x: s.x, y: s.y, z: s.z, skin, M: flat(s.x, s.y, s.z, s.up, skin ? [1.6 * k, 9 * k] : [2.2 * k, 2.2 * k], skin ? 0.9 * k : 0.06, Math.random() * 6.28), lit: R.lightAt ? R.lightAt(s.x, s.y + 1, s.z) : null });
+      const skin = out.length < Hk[0], k = 0.7 + Math.random() * 0.6;
+      out.push({ x: s.x, y: s.y, z: s.z, skin, tint: skin ? Hk[4] : STAIN, alpha: skin ? Hk[5] : 1, M: flat(s.x, s.y, s.z, s.up, skin ? [Hk[1] * k, Hk[2] * k] : [2.2 * k, 2.2 * k], skin ? Hk[3] * k : 0.06, Math.random() * 6.28), lit: R.lightAt ? R.lightAt(s.x, s.y + 1, s.z) : null });
     }
   }
-  const SKIN = [0.78, 0.7, 0.55], STAIN = [0.12, 0.08, 0.06], H = { tex: 4, tint: SKIN, lit: null, gloss: 0.4, glow: false, alpha: 0.85 };
+  const STAIN = [0.12, 0.08, 0.06], H = { tex: 4, tint: STAIN, lit: null, gloss: 0.4, glow: false, alpha: 0.85 };
   on('draw', () => {
     const ds = PR.drips;
     for (let i = 0; i < ds.length; i++) {
@@ -365,7 +521,7 @@
     }
     for (const h of PR.husks || []) {
       if (!R.visible(h.x, h.y, h.z, 10, 600)) continue;
-      H.tint = h.skin ? SKIN : STAIN; H.lit = h.lit; H.alpha = h.skin ? 0.85 : 1; H.gloss = h.skin ? 0.4 : 0.8;
+      H.tint = h.tint; H.lit = h.lit; H.alpha = h.alpha; H.gloss = h.skin ? 0.4 : 0.8;
       R.mesh(BLOB, h.M, H);
     }
   });

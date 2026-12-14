@@ -1,5 +1,5 @@
 // Tiny Bug Hunter — how the insects look: roach, ant, brute (a stag beetle), spitter (a bombardier beetle), fly, larva,
-// moth and silverfish. Meshes built with MeshKit, walked by Rig, drawn with R.mesh.
+// moth, silverfish, and the Jumper (a camel cricket, one of js/prowler.js's big ones). Meshes built with MeshKit, walked by Rig, drawn with R.mesh.
 //
 // HOW TO MAKE A MODEL (the roach below is the worked example; read it top to bottom)
 //  1. Size. The bug's box is DEFS[type]: r is half its width, h its height, its feet are at y = 0 and it faces -z.
@@ -1005,6 +1005,124 @@
         O.gloss = 0.5;
         for (let i = 0; i < 6; i++) R.mesh(LIMB[i >> 1], Rig.elbow(R.mat(), Rig.leg(rg, i), LEGS.side[i], rg.s), O);
         Rig.eyes(O, b, M, EYE, GLOW);
+      }
+    };
+  }
+
+  // ================= the camel cricket (the Jumper, js/prowler.js's big one): built 10 long, drawn 2.2 times that =================
+  // Humpbacked, wingless, pale brown banded darker; huge hind legs whose knees stand up over its back; feelers three times
+  // its length and long mouth feelers that tap the ground. It reads bug.cd: in its last 0.4 s before a leap it crouches.
+  {
+    const Z = 2.2;
+    const DARK = [0.2, 0.12, 0.07], BROWN = [0.45, 0.3, 0.17], TAN = [0.7, 0.55, 0.36], PALE = [0.86, 0.76, 0.58], HIDE = [DARK, BROWN, TAN, PALE];
+    // The texture: (0,0) the back, front to back, a dark band at the hind edge of each plate; (1,0) the head; (0,1) legs,
+    // ringed; (1,1) cut in four: eye, feeler rings, belly, claws.
+    const TEX = R.addTexture((u, v, px, py) => {
+      const cx = u * 2 | 0, cy = v * 2 | 0, x = u * 2 - cx, y = v * 2 - cy, grain = R.h2(px, py, 91) - 0.5, side = abs(x - 0.5) * 2;
+      if (!cx && !cy) {
+        const seg = fr(y * 9), mott = R.fbm(x, y, 7, 9, 93) - 0.5;
+        return ramp(HIDE, 0.55 + mott * 0.6 + grain * 0.12 - (seg > 0.78 ? 0.35 : 0) - step(0.6, 1, side) * 0.15 + (1 - side) * 0.08);
+      }
+      if (!cy) return ramp(HIDE, 0.5 + (R.fbm(x, y, 5, 5, 95) - 0.5) * 0.6 + grain * 0.12);
+      if (!cx) return ramp(HIDE, 0.6 + (R.fbm(x, y, 3, 16, 97) - 0.5) * 0.5 + grain * 0.1 - (fr(y * 5) < 0.18 ? 0.35 : 0));
+      const a = fr(x * 2), c = fr(y * 2);
+      if (y < 0.5 && x < 0.5) return [0.03, 0.02, 0.02];
+      if (y < 0.5) return fr(c * 24) < 0.5 ? BROWN : TAN;
+      if (x < 0.5) return mix(TAN, PALE, 0.5 + grain * 0.3);
+      return DARK;
+    }, 256);
+    const backC = m => K.cell(m, 0, 0, 2), headC = m => K.cell(m, 1, 0, 2), legC = m => K.cell(m, 0, 1, 2), eyeC = m => K.cell(m, 2, 2, 4), feelC = m => K.cell(m, 3, 2, 4), bellyC = m => K.cell(m, 2, 3, 4), clawC = m => K.cell(m, 3, 3, 4);
+
+    // the legs of the right side, front to back: the hind pair long and thick, knees high over the back
+    const LEG = [
+      { hip: [0.8, 1.9, -2.9], foot: [2.4, 0.1, -5.0], a: 2.0, b: 2.3, toe: 1.0, w: 0.7 },
+      { hip: [1.0, 1.9, -1.6], foot: [3.6, 0.1, -1.0], a: 2.4, b: 2.7, toe: 1.1, w: 0.75 },
+      { hip: [1.1, 2.0, -0.3], foot: [2.8, 0.1, 5.8], a: 4.8, b: 5.0, toe: 1.4, w: 1.3 }];
+    const KNEE = [1, 0.25], BACK = 4.4, HEAD_AT = [0, 2.1, -3.7];
+    const LEGS = Rig.legs(LEG, { step: 3.2, lift: 1.0, bob: 0.08, sway: 0.02, back: BACK, flinch: 0.6, knee: KNEE, air: [1.05, 0.5], curl: [0.4, 0.3, 0.3] });
+    // the body, each row [z, half width, height above the middle, depth below, the middle's y]: a hump over the front legs
+    const trunk = [[-3.6, 0, 0, 0, 2.3], [-3.4, 0.9, 0.9, 0.8, 2.4], [-2.6, 1.3, 1.3, 1.0, 2.6], [-1.4, 1.45, 1.55, 1.05, 2.75], [0, 1.5, 1.6, 1.1, 2.8],
+      [1.5, 1.45, 1.45, 1.1, 2.7], [3.0, 1.2, 1.15, 0.95, 2.45], [4.3, 0.75, 0.75, 0.65, 2.1], [5.0, 0, 0, 0, 1.9]];
+    const body = lo => K.join(backC(K.loft(trunk, { arc: [0.18, 0.82], around: lo ? 5 : 10, lo })), bellyC(K.loft(trunk, { arc: [-0.18, 0.18], around: lo ? 3 : 5, lo })),
+      lo ? [] : K.both(legC(K.tube([[0.35, 2.2, 4.7], [0.7, 2.3, 5.9], [1.0, 2.2, 6.8]], [0.16, 0.1, 0], { sides: 4, caps: 0 }))));       // the two prongs at the tail
+    // the head hangs face down under the front of the hump, built round its neck
+    const head = lo => K.join(headC(K.uvFlat(K.move(K.ellipsoid(0.95, 1.15, 0.85, lo ? { lo } : { around: 10, along: 6 }), 0, -0.4, -0.15), 'z')),
+      K.both(eyeC(K.move(K.ellipsoid(0.26, 0.36, 0.22, { lo: true }), 0.72, 0.2, -0.25))));
+    const BODY = R.addMesh(K.join(body(false), LEG.map(l => K.both(legC(K.move(K.ellipsoid(0.5 * l.w, 0.4 * l.w, 0.6 * l.w, { lo: true }), l.hip[0] - 0.2, l.hip[1] - 0.1, l.hip[2]))))));
+    const HEAD = R.addMesh(head(false));
+    // a feeler: four long pieces hinged one to the next; a mouth feeler (palp) in two
+    const FEEL_LEN = 3.8, FEEL = [[0.1, 0.08], [0.08, 0.06], [0.06, 0.04], [0.04, 0.015]].map(r => R.addMesh(feelC(K.tube([[0, 0, 0.04], [0, 0, -FEEL_LEN]], r, { sides: 3, caps: 0 }))));
+    const PALP = R.addMesh(legC(K.join(K.tube([[0, 0, 0], [0.1, -0.6, -0.5]], [0.13, 0.11], { sides: 4 }), K.tube([[0.1, -0.6, -0.5], [0.15, -1.5, -0.4]], [0.11, 0.09], { sides: 4 }))));
+    const THIGH = LEG.map((l, i) => R.addMesh(legC(K.tube([[0, 0, 0.1], [0, 0.12 * l.w, -l.a * (i === 2 ? 0.3 : 0.45)], [0, 0, -l.a]], i === 2 ? [0.45, 0.62, 0.22] : [0.22 * l.w, 0.26 * l.w, 0.16 * l.w], { sides: 6, sub: 2 }))));
+    const SHIN = LEG.map(l => {
+      const parts = [K.tube([[0, 0, 0], [0, 0, -l.b]], [0.16 * l.w, 0.1 * l.w], { sides: 5 })];
+      for (let i = 1; i <= 6; i++) { const z = -l.b * (0.1 + i * 0.13), s = i & 1 ? 1 : -1; parts.push(K.spike([0.08 * s, 0.1, z], [0.25 * s, 0.45 * l.w, z - 0.3], 0.05 * l.w)); }
+      return R.addMesh(legC(K.join(parts)));
+    });
+    const TOE = LEG.map(l => R.addMesh(clawC(K.join(K.tube([[0, 0, 0], [0, -0.04, -l.toe]], [0.09 * l.w, 0.05], { sides: 4 }), K.spike([0.02, -0.05, -l.toe], [0.14, -0.1, -l.toe - 0.25], 0.04), K.spike([-0.02, -0.05, -l.toe], [-0.14, -0.1, -l.toe - 0.25], 0.04)))));
+    const EYE = [0.72, 0.2, -0.3, 0.16], EYE_FAR = [0.72, 2.3, -4.0, 0.16], GLOW = [1, 0.7, 0.3];
+    const FAR = [0, 1].map(k => R.addMesh(K.join(body(true), K.move(head(true), HEAD_AT[0], HEAD_AT[1], HEAD_AT[2]),
+      K.both(feelC(K.tube([[0.35, 2.6, -4.3], [2.5, 4.5, -9], [5, 4, -14]], [0.1, 0.06, 0.02], { sides: 3, caps: 0 }))),
+      LEG.map((l, i) => [1, -1].map(s => {
+        const hip = [l.hip[0] * s, l.hip[1], l.hip[2]], foot = [l.foot[0] * s, 0.1, l.foot[2] + ((i + (s < 0) + k) & 1 ? 0.9 : -0.9)], out = hypot(foot[0] - hip[0], foot[2] - hip[2]);
+        return legC(K.tube([hip, Rig.knee(hip, foot, l.a, l.b, s, KNEE), foot, [foot[0] + (foot[0] - hip[0]) / out * l.toe, 0.05, foot[2] + (foot[2] - hip[2]) / out * l.toe]], [0.3 * l.w, 0.22 * l.w, 0.1, 0.05], { sides: 3, caps: 0 }));
+      })))));
+
+    MODELS.jumper = {
+      corpse: 120,
+      draw(b) {
+        const lod = Rig.lod(b, 16 * Z, 250 * Z);
+        if (!lod) return;
+        if (lod === 1) {
+          const M = Rig.place(R.mat(), b, BACK, Z);
+          Rig.solid(O, b, TEX); O.gloss = 0.5;
+          R.mesh(FAR[b.corpse === undefined && b.moving && (b.t * 7 & 1) ? 1 : 0], M, O);
+          Rig.eyes(O, b, M, EYE_FAR, GLOW);
+          return;
+        }
+        const left = b.corpseT - b.corpse, rg = Rig.update(b, LEGS, Z * (left < 0.4 ? max(0.02, left / 0.4) : 1)), M = rg.M, T = rg.T, live = 1 - rg.curl, air = rg.mode === 1;
+        // the crouch before it leaps: down on its legs, the hind knees folding higher
+        const A = b.anim || (b.anim = { cr: 0 }), ease = 1 - Math.exp(-rg.dt * 14);
+        A.cr += ((!rg.mode && b.cd < 0.4 ? 1 : 0) - A.cr) * ease;
+        const sink = -(A.cr * 0.9 + sin(T * 2.1) * 0.04 * live) * rg.s;
+        M[12] += M[4] * sink; M[13] += M[5] * sink; M[14] += M[6] * sink;
+        if (air) Rig.at(M, M, 0, 0, 0, 0, max(-0.4, min(0.4, (b.vy || 0) / 150)), 0);        // nose up rising, down falling
+        Rig.solid(O, b, TEX, 0.9 + rg.seed * 0.2); O.gloss = 0.55;
+        R.mesh(BODY, M, O);
+        const near = step(90 * Z, 40 * Z, rg.td) * live, toYou = atan2(rg.tx, -rg.tz);
+        const HM = Rig.at(R.mat(), M, HEAD_AT[0], HEAD_AT[1], HEAD_AT[2], max(-0.5, min(0.5, toYou)) * near * 0.6, -0.15 + sin(T * 1.3) * 0.05 * live, 0);
+        O.gloss = 0.7; R.mesh(HEAD, HM, O);
+        // the mouth feelers tap the ground in turn
+        O.gloss = 0.4;
+        for (let s = -1; s <= 1; s += 2) {
+          const tp = max(0, sin(T * 4 + (s > 0 ? 0 : PI))) * 0.35 * live;
+          const PM = Rig.at(R.mat(), HM, s * 0.4, -1.2, -0.6, s * 0.15, tp - rg.curl * 0.5, 0);
+          if (s < 0) Rig.mirror(PM);
+          R.mesh(PALP, PM, O);
+        }
+        // the feelers: long, slow sweeps, a wave running out along them; laid back in a leap; near you, they reach for you
+        O.gloss = 0.3;
+        for (let s = -1; s <= 1; s += 2) {
+          const ph = s > 0 ? 0 : 2.3;
+          let yaw = s * 0.45 + sin(T * 0.7 + ph) * 0.35, pitch = 0.5 + sin(T * 1.1 + ph) * 0.15;
+          yaw += (max(-1.2, min(1.2, toYou)) + s * 0.15 - yaw) * near * 0.7;
+          if (air) { yaw = s * 0.25; pitch = 0.35; }
+          yaw += (s * 1.2 - yaw) * rg.curl; pitch += (0.1 - pitch) * rg.curl;
+          Rig.pt(S, 0, HM, s * 0.35, 0.5, -0.7);
+          let F = Rig.at(R.mat(), M, 0, 0, 0, yaw, pitch, 0);
+          F[12] = S[0]; F[13] = S[1]; F[14] = S[2];
+          R.mesh(FEEL[0], F, O);
+          for (let j = 1; j < 4; j++) {
+            F = Rig.at(R.mat(), F, 0, 0, -FEEL_LEN, (s * 0.05 + sin(T * 0.7 + ph - j * 0.5) * 0.18) * live, -0.12 + sin(T * 1.1 + ph - j * 0.6) * 0.1 * live, 0);
+            R.mesh(FEEL[j], F, O);
+          }
+        }
+        O.gloss = 0.45;
+        for (let i = 0; i < 6; i++) {
+          const J = Rig.leg(rg, i), sd = LEGS.side[i], k = i >> 1;
+          R.mesh(THIGH[k], Rig.bone(R.mat(), J, 0, sd, rg.s), O); R.mesh(SHIN[k], Rig.bone(R.mat(), J, 1, sd, rg.s), O); R.mesh(TOE[k], Rig.toe(R.mat(), rg, J, sd, rg.s), O);
+        }
+        Rig.eyes(O, b, HM, EYE, GLOW);
       }
     };
   }

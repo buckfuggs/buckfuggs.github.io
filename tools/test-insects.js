@@ -383,7 +383,7 @@ test('the Campaign: one of each of its kinds is killed, lies on its back, and is
 // ---- the paint ----
 // The renderer does not clip what a texture's paint returns: a number over 1 comes out black. The page under test paints
 // a single pixel, so the model file is run once more here with R.addTexture watched, and every pixel is painted.
-test('all eight textures are painted inside 0..1, every pixel', '?play&noe', `
+test('all nine textures (the camel cricket too) are painted inside 0..1, every pixel', '?play&noe', `
   var PAINTS = []; { const add0 = R.addTexture; R.addTexture = (paint, size) => { PAINTS.push([paint, size || 256]); return add0(paint, size); }; }
   ${SRC}
   PAINTS.map(([paint, n]) => {
@@ -391,6 +391,6 @@ test('all eight textures are painted inside 0..1, every pixel', '?play&noe', `
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = paint(x / n, y / n, x, y), a = typeof c === 'number' ? [c] : c; if (!a) { bad++; continue; } for (let i = 0; i < a.length; i++) { if (!isFinite(a[i])) bad++; lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } }
     return { size: n, lo: +lo.toFixed(3), hi: +hi.toFixed(3), bad };
   })`,
-  v => v.length === 8 && v.every(t => !t.bad && t.lo >= 0 && t.hi <= 1));
+  v => v.length === 9 && v.every(t => !t.bad && t.lo >= 0 && t.hi <= 1));
 
 done();

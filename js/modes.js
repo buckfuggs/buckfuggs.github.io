@@ -17,7 +17,7 @@
   // Every number of the sandbox modes. A [a, b, c] triple is easy / normal / hard. Distances are cm, times seconds.
   const T = {
     // what a kind is worth: its bite out of a round's budget in Waves, and (times waves.kill) the points for killing it
-    cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40, longone: 250 },      // (longone: js/prowler.js's big one)
+    cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40, longone: 250, mother: 250, jumper: 250 },      // (longone, mother, jumper: js/prowler.js's big ones)
     // kind: [how often it is drawn, the level it first shows up at]. In Waves the level is the round; in Hunt see hunt.roam and hunt.guard
     mix: { roach: [3, 1], ant: [4, 1], larva: [2, 2], silverfish: [2, 2], fly: [2, 3], spider: [2, 3], moth: [1, 4], spitter: [2, 4], centipede: [2, 6], widow: [1, 8], brute: [1, 11] },
     small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
