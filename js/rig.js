@@ -66,6 +66,7 @@
 //   rg.turn    how fast it is turning, radians/s, positive to its right.
 //   rg.mode    0 on its feet, 1 in the air (bug.ground === false; or, if its brain sets no .ground, bug.leap > 0), 2 dead.
 //   rg.curl    0..1 as a dead bug's legs fold in.  rg.hit  1 just after a hit, fading to 0.
+//   rg.squirm  0..1, how hard a dead bug with bug.squirm (seconds) is still writhing: it fades out over those seconds.
 //   rg.tx, rg.ty, rg.tz   where the player's head is, in the model's own space (so atan2(tx, -tz) is the yaw that
 //              turns a head or antenna towards the player); rg.td: how far away, cm.
 //   rg.f       8 numbers a foot: f[i * 8 .. + 2] is where foot i is in the world, f[i * 8 + 6] is under 1 while it
@@ -254,12 +255,20 @@
 
     // ---- the body's matrix: bobbing with the steps, jolted by a hit, rolled onto its back when dead ----
     let roll = mode ? 0 : sp.sway * rg.walk * sin(rg.ph * 2 * PI), rise = mode ? 0 : sp.bob * rg.walk * sin(rg.ph * 4 * PI), cu = 0;
+    let sq = 0;                                   // how hard a dying bug still squirms (bug.squirm: seconds it goes on, js/rifle.js), 1 .. 0
     if (dead) {
       const q = min(1, b.corpse / 0.3), c = min(1, b.corpse / 0.55);
       if (sp.back) { roll = PI * q * q * (3 - 2 * q) * (rg.seed < 0.5 ? 1 : -1); rise = sin(PI * q) * sp.back * 0.6; }
       cu = c * c * (3 - 2 * c);
+      if (b.squirm > 0 && b.corpse < b.squirm) {
+        // it writhes in fits, each weaker than the last: the body rocks about its length, the legs half open and pedal
+        const t = b.corpse, k = 1 - t / b.squirm, fit = 0.55 + 0.45 * sin(t * 1.7 + rg.seed * 20) * sin(t * 0.9 + rg.seed * 7);
+        sq = k * k * min(1, t / 0.4) * max(0, fit);
+        roll += sq * 0.32 * sin(t * 8.5 + rg.seed * 30) * (0.6 + 0.4 * sin(t * 3.1));
+        cu *= 1 - 0.55 * sq;
+      }
     }
-    rg.curl = cu; rg.hit = max(0, min(1, (b.flash - (b.corpse || 0)) * 10)) || 0;      // (nothing counts a corpse's flash down: its time dead does)
+    rg.squirm = sq; rg.curl = cu; rg.hit = max(0, min(1, (b.flash - (b.corpse || 0)) * 10)) || 0;      // (nothing counts a corpse's flash down: its time dead does)
     const cr = cos(roll), sr = sin(roll), mid = sp.back * 0.5, fl = sp.flinch * rg.hit, up2 = mid + rise - fl * 0.4;
     const Ax = Xx * cr - Yx * sr, Ay = Xy * cr - Yy * sr, Az = Xz * cr - Yz * sr, Bx = Xx * sr + Yx * cr, By = Xy * sr + Yy * cr, Bz = Xz * sr + Yz * cr;
     M[0] = Ax * s; M[1] = Ay * s; M[2] = Az * s; M[3] = 0; M[4] = Bx * s; M[5] = By * s; M[6] = Bz * s; M[7] = 0; M[8] = -Fx * s; M[9] = -Fy * s; M[10] = -Fz * s; M[11] = 0;
@@ -280,9 +289,9 @@
         const o = i * 8, q = i * 3, hx = HP[q], hy = HP[q + 1], hz = HP[q + 2], rx = FT[q], rz = FT[q + 2];
         let gx, gy, gz;
         if (dead) {
-          const tw = twitch(b.corpse, i + rg.seed * 9) * 0.3;
+          const tw = twitch(b.corpse, i + rg.seed * 9) * 0.3 + sq * 0.6 * sin(b.corpse * (11 + 4 * hash(i, rg.seed)) + i * 1.9);      // (and its pedalling, squirming)
           gx = hx * cv[0]; gy = hy * cv[1]; gz = hz + (rz - hz) * cv[2];
-          gx += (rx - gx) * tw; gz += (rz - gz) * tw;
+          gx += (rx - gx) * tw; gz += (rz - gz) * tw; gy += sq * 0.5 * abs(hy) * sin(b.corpse * 9 + i * 2.3);
         } else { gx = hx + (rx - hx) * sp.airOut; gy = hy * sp.airUp + sin(rg.T * 21 + i * 2.4) * hy * 0.12; gz = hz + (rz - hz) * sp.airOut; }
         if (snap) { f[o + 3] = dead ? rx : gx; f[o + 4] = dead ? FT[q + 1] : gy; f[o + 5] = dead ? rz : gz; }
         gx = f[o + 3] + (gx - f[o + 3]) * e; gy = f[o + 4] + (gy - f[o + 4]) * e; gz = f[o + 5] + (gz - f[o + 5]) * e;

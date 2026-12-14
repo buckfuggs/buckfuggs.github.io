@@ -6,7 +6,8 @@
 //                   js/render.js narrows the view by it and hides the gun, js/core.js and js/player.js slow the turning.
 //   a pinned kill   a bug killed with a wall, floor, ceiling or piece of furniture no more than P.carry cm behind it is carried
 //                   there by the pin and left on it, on its back (bug.pinned: js/main.js leaves it where it is, js/kills.js does not
-//                   throw it). A pin that hits something solid stays in it. The last P.keep pins stay.
+//                   throw it). A pin that hits something solid stays in it. The last P.keep pins stay. A bug a pin kills, pinned
+//                   or not, goes on squirming for a while (bug.squirm, P.squirm seconds: js/rig.js rocks it and works its legs).
 //   Rifle.pins: the pins stuck about, for tests: { x, y, z (its point), d (the way it flew), len, bug (the bug on it, or null) }.
 //   Rifle.tune: the numbers below.
 // Sounds: Snd 'pin' (the shot: a spring's whack and the pin's whine), 'bolt' (the bolt worked: the next pin in), 'tick' where one lands.
@@ -18,6 +19,7 @@
     spread: 0.02,                                 // from the hip, how far off the line it may go (about this many radians)
     zoom: 4, zoomRate: 14,                        // the scope: how far in, and how fast it gets there (per second)
     carry: 45, keep: 60,                          // cm behind a bug a surface may be for the pin to carry the body to it; pins kept
+    squirm: [16, 26],                             // seconds a bug killed by a pin goes on squirming (between these), weaker and weaker
     noise: 0.45, strike: 0.15,                    // how loud the shot is to the bugs (the Zapper is 0.6), and the pin striking
     bolt: 0.42,                                   // seconds after a shot that the bolt is worked
     len: 3.6                                      // cm a pin is long (a bigger one through a bigger bug)
@@ -49,6 +51,7 @@
     if (hit) {
       const e = hit.e;
       dmgEnemy(e, P.dmg);
+      if (e.dead) e.squirm = P.squirm[0] + Math.random() * (P.squirm[1] - P.squirm[0]);
       if (e.dead && wall && wall.ax >= 0 && tw - t < P.carry) pin(e, d, wall, ex + dx * tw, ey + dy * tw, ez + dz * tw);
       else puff(hx, hy, hz, 6, [0.5, 0.58, 0.12], 25, 0.35, 60, 0.4);
     } else if (wall) {

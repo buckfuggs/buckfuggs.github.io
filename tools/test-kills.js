@@ -108,4 +108,17 @@ test('the rifle is found in the house at a far-off place; bodies, splats, chips 
   return { rifles: l.length, tier: at && at.tier, bodies: corpses.length, err: ERRORS };`),
   v => clean(v) && v.rifles === 1 && v.tier === 3 && v.bodies === 2);
 
+test('a bug a pin kills goes on squirming, weaker and weaker, then lies still; one the Zapper kills does not', HUNT, run(`
+  stand(); rifle(); wall(450); const e = bug('roach', 100); st(2); aimAt(e); shot();
+  const S = e.squirm, rs = [], ax = () => e.rig.M[0] + e.rig.M[1] * 2 + e.rig.M[2] * 3;
+  while (e.corpse < 2) update(1 / 60);
+  const M0 = []; for (let i = 0; i < 30; i++) { update(1 / 60); draw(); M0.push(ax()); }
+  for (const t of [3, 6, 10, 14]) { while (e.corpse < t) { update(1 / 60); } draw(); rs.push(+(e.rig.squirm || 0).toFixed(2)); }
+  while (e.corpse < S + 1) update(1 / 60);
+  const M1 = []; for (let i = 0; i < 30; i++) { update(1 / 60); draw(); M1.push(ax()); }
+  stand(); p.wi = p.weapons.indexOf('blaster'); const z = bug('roach', 40); st(2); dmgEnemy(z, 99); st(30); draw();
+  const spread = a => Math.max(...a) - Math.min(...a);
+  return { S: +S.toFixed(1), pinned: !!e.pinned, rs, moving: +spread(M0).toFixed(3), still: +spread(M1).toFixed(4), zapped: z.squirm === undefined && !(z.rig && z.rig.squirm), err: ERRORS };`),
+  v => clean(v) && v.S >= 16 && v.S <= 26 && v.pinned && v.rs.some(r => r > 0.2) && v.rs[3] < v.rs.slice(0, 3).reduce((a, b) => Math.max(a, b), 0) && v.moving > 0.02 && v.still === 0 && v.zapped);
+
 done();
