@@ -12,6 +12,7 @@
 //     player, out of the light, behind him. (A widow's drop from the ceiling asks nobody: he can step aside.)
 //   * The last few cm to the player's feet are walked straight (lunge). The bite itself is the engine's touch().
 //   * Hurt, a bug backs off into the dark for a moment and comes again.
+//   * In the Hunt (a mode with `temper`) they are not all after the player: see "the Hunt's temper" below.
 // For the models a brain only sets fields on the bug: up, fwd, yaw, moving; leap and ground while in the air; thread
 // ([x, y, z], where a widow's thread is fixed while she hangs: the bug's own place is then where the thread meets her, her
 // body below it); aim (0..1 while a spitter winds up); emerging (seconds left of coming out of a surface).
@@ -36,6 +37,7 @@
 
   let frame = 0, viewF = -1, seq = 0, pickF = -1;
   let pressing = 0, charging = null;  // the director: how many stalkers are pressing the attack; the one brute that is charging
+  let hunting = 0;                    // the Hunt's temper: how many of the big ones are hunting the player
   let NT = -9, NX = 0, NY = 0, NZ = 0, NL = 0;      // the last noise: when, where, how loud
   const quiet = {};                   // per sound: not again before this time
 
@@ -78,11 +80,105 @@
   function take(a) { if (a.tok) return true; if (pressing >= limit() || time < a.cool) return false; a.tok = true; pressing++; return true; }
   function drop(a) { if (a.tok) { a.tok = false; pressing--; a.cool = time + rnd(2, 4); a.since = time; } }
 
+  // ---- the Hunt's temper ----
+  // In a mode that asks for it (GAME.temper; AI.temper = false turns it off, for tests of the plain ways) the bugs are not
+  // all after the player. A bug minds its own business until it NOTICES him: he comes within feel of it; or it has a clear
+  // line to him within sight and he can be seen (he stands in the light, or his beam is on it); or he hurts it; or a noise
+  // goes off near it (a small one near him runs from it, any other goes to look). Then:
+  //   * The small ones (PREY) run for the dark, and calm down once he has been far for a few seconds. They bite only when he
+  //     has them cornered.
+  //   * The big ones (HUNTER) hunt him with their own brain, at most AI.hunters of them at once (1, and 2 on hard); one he
+  //     hurts comes whatever the count. Out of its sight for `lose` seconds, or after `chase` (unless it is on him), it gives
+  //     it up, and for `rest` heeds him only if he walks into it or hurts it. One that notices him while the hunt is full
+  //     stands and watches him.
+  //   * A bug that keeps a nest (bug.home: the Hunt's guards, a nest's own brood) fights him whenever he is within `guard` of
+  //     it, small or big, and goes back to it when he has gone.
+  //   * The rest (moth, silverfish) notice him the same way, then go their own way.
+  // Bugs born awake (bug.ai.keen: out of a burst nest) are after him whatever the temper.
+  const PREY = { roach: 1, ant: 1, larva: 1, fly: 1 }, HUNTER = { spider: 1, widow: 1, centipede: 1, spitter: 1, brute: 1, queen: 1 };
+  const TM = { feel: [22, 35], sight: [110, 170], guard: 110, chase: 30, lose: 8, rest: 20, calm: 150 };      // feel, sight: [small, big], cm (sight times D.aggro)
+  const FLEE = 1, WATCH = 2, HOME = 3;      // a.mood, while awake; 0: its own brain
+  const tame = () => !!(GAME && GAME.temper) && AI.temper !== false;
+  const hunters = () => AI.hunters || (S.diff === 'hard' ? 2 : 1);
+  function hunt(a, force) { if (a.ht) return true; if (!force && hunting >= hunters()) return false; a.ht = true; hunting++; return true; }
+  function unhunt(a) { if (a.ht) { a.ht = false; hunting--; } }
+  // can it see him: near enough, he can be seen, and nothing solid between
+  function notice(e, a, d, mx, my, mz) {
+    const k = PREY[e.type] ? 0 : 1;
+    if (d < TM.feel[k]) return true;
+    if (d > TM.sight[k] * D.aggro * (time < a.alert ? 1.5 : 1) || (Nav.lum(p.x, p.y + 3, p.z) <= 0.35 && beam(mx, my, mz, Nav.lum(mx, my, mz)) <= 0.12)) return false;
+    return !raycast(mx, my, mz, (EX - mx) / d, (EY - my) / d, (EZ - mz) / d, d - 1);
+  }
+  function rouse(e, a) {
+    wake(e, a);
+    if (PREY[e.type]) { a.mood = FLEE; a.far = time; a.cn = 0; drop(a); }
+    else if (HUNTER[e.type]) { a.mood = hunt(a, time - a.hurt < 0.5) ? 0 : WATCH; a.chase = a.saw = time; }
+    else a.mood = 0;
+  }
+  function calm(e, a, rest) { a.awake = false; a.mood = 0; a.back = 0; a.inv = 0; a.calmT = time + rest; drop(a); unhunt(a); }
+  // what sense() makes of the temper; false: the bug is (now) minding its own business
+  function temper(e, a, d, mx, my, mz) {
+    const n = e.home && !e.home.dead ? e.home : (e.home = null);
+    if (n) {
+      const g = len(p.x - n.x, p.y - n.y, p.z - n.z);
+      if (g < TM.guard || time - a.hurt < 3) { if (!a.awake) wake(e, a); a.mood = 0; return true; }
+      if (!a.awake) return false;
+      if (g > TM.guard * 1.4) { a.mood = HOME; drop(a); }
+      return true;
+    }
+    if (!a.awake) {
+      if (time < a.calmT ? d >= TM.feel[PREY[e.type] ? 0 : 1] : !notice(e, a, d, mx, my, mz)) return false;
+      rouse(e, a);
+      return true;
+    }
+    if (a.mood === FLEE) {
+      if (d < TM.calm) a.far = time; else if (time - a.far > 3) { calm(e, a, 4); return false; }
+      return true;
+    }
+    if (HUNTER[e.type]) {
+      if (a.mood === WATCH) {
+        if (hunt(a, time - a.hurt < 0.5)) { a.mood = 0; a.chase = a.saw = time; }
+        else if (d > TM.sight[1] * 1.5 * D.aggro || time - a.since > 20) { calm(e, a, 6); return false; }
+        return true;
+      }
+      if (!a.ht && !hunt(a, time - a.hurt < 0.5)) { a.mood = WATCH; a.since = time; return true; }
+      if (a.los) a.saw = time;
+      if (time - a.saw > TM.lose || (time - a.chase > TM.chase && d > 60)) { calm(e, a, TM.rest); return false; }
+      return true;
+    }
+    if (d < NOTICE[e.type] * D.aggro * 2.5 || time < a.alert) a.near = time; else if (time - a.near > 12) { calm(e, a, 0); return false; }
+    return true;
+  }
+  // a mood that is not its own brain's: true if it moved the bug (its brain is not asked this frame)
+  function moody(e, a, dt) {
+    const sp = SPEED[e.type] * D.espd;
+    if (a.mood === FLEE) {
+      if (time < a.bite) return false;          // cornered: it bites, for a moment
+      if (a.tok) drop(a);
+      a.back = 0;
+      if (a.d < e.r + 12) { if ((a.cn += dt) > 1) { a.bite = time + 2; a.cn = 0; } } else a.cn = 0;
+      if (FLYER[e.type]) { Nav.fly(e, e.x * 2 - p.x, p.y + 40, e.z * 2 - p.z, sp * 1.3, dt); return true; }
+      weights(0, 0, 1, 0.6, 40, 6, 0, 0);
+      steer(e, a, dt, sp * 1.4, 0);
+      return true;
+    }
+    if (a.mood === WATCH) { if (FLYER[e.type] || a.off) return false; face(e, dt); Nav.hold(e, dt); return true; }
+    if (a.mood === HOME) {
+      const n = e.home;
+      if (!n) { a.mood = 0; return false; }
+      const r = FLYER[e.type] ? (Nav.fly(e, n.x, n.y + 12, n.z, sp, dt), 1) : Nav.goTo(e, n.x, n.y, n.z, sp, dt);
+      if (r !== 1 || len(e.x - n.x, e.y - n.y, e.z - n.z) < 25) calm(e, a, 0);
+      return true;
+    }
+    return false;
+  }
+
   // ---- what every brain keeps on its bug (bug.ai), and what is done for all of them ----
   function init(e) {
     if (e.type === 'silverfish' || e.type === 'nest') e.noTouch = true;
     const a = e.ai = { n: seq++, hp: e.hp, awake: false, keen: false, alert: 0, heard: time, near: time, inv: 0, hurt: -9, it: rnd(0, 3), roam: false, wa: 0,
       d: 1e9, dh: 1e9, view: false, lit: false, seen: false, los: false, glow: 0,                     // the player: how far (from his eye, and across the floor), and whether he sees it
+      mood: 0, ht: false, calmT: 0, chase: 0, saw: 0, far: 0, cn: 0, bite: 0,                         // the Hunt's temper
       st: 0, t: 0, n2: 0, tok: false, cool: 0, since: time, back: 0, cw: false, fz: 0, d0: 0, cv: false, cvT: 0, hx: 0, hy: 0, hz: 0, shy: 0, wt: 0, lg: 0, lgT: 0, bit: -9,
       air: false, off: false, stuck: 0, mx: 0, my: 0, mz: 0, v: 0, low: 0, cx: 0, cz: 0, left: 0,   // off the map: in the air (its middle), on a thread, charging
       has: false, via: false, next: 0, gx: 0, gy: 0, gz: 0, side: rnd(-2.3, 2.3), ring: rnd(58, 100), ang: rnd(0, 6.28), rad: rnd(38, 66),
@@ -106,7 +202,7 @@
       if (e.hp < a.hp) {              // hurt
         const f = FLINCH[e.type];
         a.hurt = time; a.alert = time + 10;
-        if (!a.awake) wake(e, a);
+        if (!a.awake) { if (tame() && !a.keen) rouse(e, a); else wake(e, a); }
         if (f && !a.off) { a.back = rnd(f[0], f[1]); if (a.lg > 0) { a.lg = 0; Nav.attach(e); } }
       }
       a.hp = e.hp;
@@ -115,7 +211,7 @@
       else if (FLYER[e.type] || e.nv || a.off || footing(e, a)) {
         BR = e.r; BK = e.h * 0.5;
         Nav.shun = time < a.shy && !a.seen && a.back <= 0 ? exposed : null;       // just out of his sight: no step that takes it back in
-        think(e, a, dt);
+        if (!(a.awake && a.mood && moody(e, a, dt))) think(e, a, dt);
         Nav.shun = null;
       } else e.moving = false;
       if (e.x === e.x && e.y === e.y && e.z === e.z) { a.lx = e.x; a.ly = e.y; a.lz = e.z; } else { e.x = a.lx; e.y = a.ly; e.z = a.lz; }       // never a bad number
@@ -126,16 +222,23 @@
   function sense(e, a, flags) {
     const m = mid(e), mx = m[0], my = m[1], mz = m[2], dx = mx - EX, dy = my - EY, dz = mz - EZ, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3, hx = e.x - p.x, hz = e.z - p.z;
     a.d = d; a.dh = Math.sqrt(hx * hx + hz * hz);
-    if (NT > a.heard) {               // a noise since it last listened
+    const t = tame() && !a.keen;
+    if (NT > a.heard) {               // a noise since it last listened (in the Hunt a small one near him runs; any other goes to look)
       const r = 120 + 280 * NL;
       a.heard = NT;
-      if ((mx - NX) * (mx - NX) + (my - NY) * (my - NY) + (mz - NZ) * (mz - NZ) < r * r) { a.alert = time + 8; if (!a.awake) { a.inv = time + 12; a.gx = NX; a.gy = NY; a.gz = NZ; } }
+      if ((mx - NX) * (mx - NX) + (my - NY) * (my - NY) + (mz - NZ) * (mz - NZ) < r * r) {
+        a.alert = time + 8;
+        if (!a.awake) { if (t && PREY[e.type] && !e.home) { if (d < 2 * TM.sight[0]) rouse(e, a); } else { a.inv = time + 12; a.gx = NX; a.gy = NY; a.gz = NZ; } }
+      }
     }
-    const n = NOTICE[e.type] * D.aggro;
-    if (!a.awake) { if (d < n * (time < a.alert ? 1.5 : 1)) wake(e, a); else return; }
-    else if (a.keen || a.off || d < n * 2.5 || time < a.alert) a.near = time;
-    else if (time - a.near > 12) { a.awake = false; a.back = 0; drop(a); return; }       // lost him: back to minding its own business
-    if (!flags) return;
+    if (t) { if (!temper(e, a, d, mx, my, mz)) return; flags |= LOS; }
+    else {
+      const n = NOTICE[e.type] * D.aggro;
+      if (!a.awake) { if (d < n * (time < a.alert ? 1.5 : 1)) wake(e, a); else return; }
+      else if (a.keen || a.off || d < n * 2.5 || time < a.alert) a.near = time;
+      else if (time - a.near > 12) { a.awake = false; a.back = 0; drop(a); return; }       // lost him: back to minding its own business
+      if (!flags) return;
+    }
     const lum = Nav.lum(mx, my, mz), was = a.seen;
     a.glow = beam(mx, my, mz, lum);
     a.lit = lum > 0.35 || a.glow > 0.12;
@@ -645,6 +748,7 @@
     if (kids.length >= AI.brood || enemies.filter(k => !k.maggot).length >= 46) return;      // (js/signs.js's maggots do not count)
     const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(Math.random() < 0.7 ? 'larva' : 'ant', s.x, s.y, s.z, { emerging: 0.6 });
     if (k.ai) k.ai.es = true;
+    k.home = e;                       // (in the Hunt's temper it keeps the nest: see above)
     kids.push(k); snd('squelch', e, 0.8, 0.3);
   }, 0);
   function burst(e) {
@@ -671,6 +775,7 @@
     const a = e.ai;
     if (!a) return;
     if (a.tok) { a.tok = false; pressing--; }
+    unhunt(a);
     if (charging === e) charging = null;
     e.thread = undefined;
     if (e.brain === 'nest' && !(e.hp > 0)) burst(e);
@@ -678,15 +783,19 @@
   on('update', () => {
     if (++frame % 30) return;
     let n = 0;                        // (counted afresh now and then: a bug taken away without dying must not keep its leave)
-    for (const e of enemies) if (e.ai && e.ai.tok && !e.dead) n++;
-    pressing = n;
+    let h = 0;
+    for (const e of enemies) if (e.ai && !e.dead) { if (e.ai.tok) n++; if (e.ai.ht) h++; }
+    pressing = n; hunting = h;
     if (charging && (charging.dead || !enemies.includes(charging))) charging = null;
   });
-  on('reset', () => { pressing = 0; charging = null; NT = -9; NL = 0; pickF = -1; for (const k in quiet) quiet[k] = 0; });
+  on('reset', () => { pressing = 0; hunting = 0; charging = null; NT = -9; NL = 0; pickF = -1; for (const k in quiet) quiet[k] = 0; });
 
   Object.assign(AI, {
     dark: null,         // for tests: true says it is dark everywhere, false lit everywhere; null asks the lightmap
     limit: null,        // how many stalkers may press the attack at once (null: 2, and 3 on hard)
+    temper: null,       // false: the plain ways, even in a mode that asks for the Hunt's temper (for tests)
+    hunters: null,      // the Hunt's temper: how many big ones may hunt the player at once (null: 1, and 2 on hard)
+    tune: TM,           // the Hunt's temper's numbers
     brood: 4,           // how many of its own hatchlings a nest keeps alive at once
     // brainFor(kind) or brainFor[kind] -> the name of the kind's brain in BRAINS
     brainFor: Object.assign(kind => KIND[kind], KIND),
@@ -697,11 +806,12 @@
       return e;
     },
     // emerge(type, x, y, z, opts) -> the bug. It is there at once but sunk in the surface, cannot bite and has bug.emerging
-    // seconds to go (opts.emerging, or a second and a bit): scratching and dust, then it comes out, awake and after the player.
+    // seconds to go (opts.emerging, or a second and a bit): scratching and dust, then it comes out, awake and after the player
+    // (in the Hunt's temper: minding its own business).
     emerge(type, x, y, z, opts) {
       const e = AI.spawn(type, x, y, z, opts), a = e.ai, u = e.nv && e.up;
       if (!a) return e;
-      a.awake = a.keen = true;
+      a.awake = a.keen = !tame();
       e.emerging = e.emerging || (FLYER[type] ? 0.5 : rnd(1.1, 1.6)); e.noTouch = true;
       if (u) {
         const b = pointSolid(e.x - u[0] * 0.5, e.y - u[1] * 0.5, e.z - u[2] * 0.5), ax = Math.abs(u[0]) > 0.5 ? 0 : Math.abs(u[1]) > 0.5 ? 1 : 2;
@@ -713,4 +823,5 @@
     }
   });
   Object.defineProperty(AI, 'pressing', { get: () => pressing });       // how many stalkers are pressing the attack now
+  Object.defineProperty(AI, 'hunting', { get: () => hunting });         // how many big ones are hunting the player now (the Hunt's temper)
 })();

@@ -198,6 +198,10 @@ obvious from there:
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`.
+  A mode with `temper: true` (the Hunt) gets the Hunt's temper (js/ai.js has the whole of it): the small bugs run from the
+  player once they notice him, the big ones hunt him `AI.hunters` at a time and give it up, and a bug with `bug.home` (a nest)
+  guards it. `AI.temper = false` turns it off (tools/test-ai.js tests the plain ways, which Waves keeps); `AI.tune` holds its
+  numbers, `AI.hunting` how many are hunting now; tools/test-temper.js tests it.
   The map is built only when somebody asks, so the Campaign never pays for it.
 * **Models** (`js/rig.js` header, and the roach in `js/models-insects.js` as the worked example). Keep paint
   values inside 0..1.

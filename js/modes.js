@@ -135,9 +135,10 @@
   }
   if (!BRAINS.nest) BRAINS.nest = () => {};
   // Stand a bug by a place: the first of these kinds that has room within rad of it, in plain view of it. wide: where none of them
-  // has (a nest walled in tight), the first with room anywhere within twice that. False: no room for any of them.
+  // has (a nest walled in tight), the first with room anywhere within twice that. Gives back the bug (true where there is
+  // none to give); false: no room for any of them.
   function stand(kinds, c, rad, wide) {
-    for (const apart of wide ? [false, true] : [false]) for (const k of kinds) { const q = spot(k, c, apart ? rad * 2 : rad, false, apart); if (q) { put(k, q[0], q[1], q[2]); return true; } }
+    for (const apart of wide ? [false, true] : [false]) for (const k of kinds) { const q = spot(k, c, apart ? rad * 2 : rad, false, apart); if (q) return put(k, q[0], q[1], q[2]) || true; }
     return false;
   }
   const orSmall = type => [type].concat(T.small);
@@ -243,6 +244,7 @@
 
   MODES.hunt = {
     ...shared, name: 'Sandbox: hunt',
+    temper: true,                                 // js/ai.js: the small bugs run from the player, the big ones hunt him now and then, the guards keep their nests
     get game() { return H; },
     setup() {
       const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
@@ -251,9 +253,8 @@
       arm();
       if (!n) return;
       sites.forEach((s, i) => {
-        put('nest', s.x, s.y, s.z);
-        const level = t.guard[0] + t.guard[1] * i;
-        for (let g = 0; g < pick3(t.guards); g++) stand(g ? orSmall(pick(level)) : worst(level), s, t.guardRad, true);
+        const nest = put('nest', s.x, s.y, s.z), level = t.guard[0] + t.guard[1] * i;
+        for (let g = 0; g < pick3(t.guards); g++) { const b = stand(g ? orSmall(pick(level)) : worst(level), s, t.guardRad, true); if (b && b !== true) b.home = nest; }      // (it keeps the nest: js/ai.js)
       });
       // the loose ones: by the vents and the unused nest sites far enough from the player (where none is, by the farthest)
       const by = (L.vents || []).concat((L.nests || []).filter(s => !sites.includes(s))).sort((a, b) => far(b) - far(a)).filter((a, i) => !i || far(a) >= t.clear * D.aggro + t.roamRad);
