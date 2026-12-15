@@ -3,6 +3,7 @@
 // lightmap that bake.js works out ahead of time, a flashlight, and two ways to draw the things that move:
 //   boxes and lumps written into a buffer every frame   (R.box, R.blob: particles, pickups, the old box bugs)
 //   meshes kept on the graphics card, placed by a matrix (R.addMesh, R.mesh: modelled bugs, weapons, props)
+// The room itself (L.boxes) is kept on the graphics card in chunks, each re-made only when its boxes change ("the room itself", below).
 // Everything other files should call is on R, at the bottom, and written up in DEV.md.
 
 const HEADLESS = typeof Image === 'undefined';       // under tools/harness.js nothing is really drawn
@@ -259,7 +260,7 @@ if (LMAP && !HEADLESS) {
     const cv = document.createElement('canvas'); cv.width = cv.height = LMAP.size;
     const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0); lmPix = c2.getImageData(0, 0, LMAP.size, LMAP.size).data;
     for (const pr of props) if (!pr.lit) pr.lit = lightAt(pr.x, pr.y, pr.z);
-    LGEN++; buildWorld();                 // the bevels' faces take their light from the lightmap, here at last
+    LGEN++; rebuildWorld(true);           // the bevels' faces take their light from the lightmap, here at last
     fire('light');
   };
   im.src = LMAP.png;
@@ -359,9 +360,22 @@ function emitBlob(m, cx, cy, cz, hx, hy, hz, ax, az, col, lit) {
 }
 
 // ---- the room itself: built from L.boxes, grouped by texture, each face pointing at its patch of the lightmap ----
-// Built again by R.rebuildWorld() whenever the boxes change. A piece left by a cut (it has .src) keeps the lightmap of the box it came
-// from on its original faces; its freshly cut faces, and boxes that were never baked, carry their light in each corner instead.
-const world = { a: null, n: 0 }, batches = [], worldBuf = gl.createBuffer(), ct = [0, 0, 0];
+// A piece left by a cut (it has .src) keeps the lightmap of the box it came from on its original faces; its freshly cut faces, and
+// boxes that were never baked, carry their light in each corner instead.
+// The world is cut into chunks: a cell CHUNK cm square on x and z, and a storey (L.floors, the lines js/modes.js's storey() uses: the
+// crawl space, the house, the attic). A box belongs to the chunk of its centre (box.chunk). A storey of its own because a cut in a floor
+// or the furniture of one room should not re-make the room over it or under it, and a view along a floor sees little of the others.
+// Each chunk keeps its bounding box (its boxes' together: the bevels lie inside them). R.rebuildWorld() re-makes only the chunks whose
+// boxes changed (core.js's boxChanged, filled by addBox and removeBox) and writes only their part of the vertex buffer; it re-makes them
+// all when the lightmap has come (LGEN), when it is told nothing changed, or with R.rebuildWorld(true).
+// The vertex buffer (world.a is a copy of it): for each texture in turn, a slot per chunk that has some, with room to spare (a cut adds
+// pieces); then free room at the end, where a slot that outgrows its room moves (its old room is left zeroed: a triangle of zeros is
+// never drawn). With no free room left everything is laid out afresh (only copied: no chunk is re-made for it). A frame draws each
+// texture's slots in runs: the slots of chunks that may be in view, joined over gaps of up to BRIDGE vertices (one draw call costs more
+// than drawing that much off screen; wruns, worldRuns).
+const CHUNK = 200, BRIDGE = 2048, FLOORS = L.floors || [-1, 240];
+const chunks = new Map(), slotsOf = new Map(), wruns = [], worldBuf = gl.createBuffer(), ct = [0, 0, 0];
+const world = { a: new Float32Array(0), cap: 0, end: 0, pats: [], stat: { made: 0, full: false, moved: 0, layouts: 0 } };
 // Grime and baseboards, painted by the shader by height over the floor (looks only: no boxes are added). Worked out once a box (kept as
 // box.trim; a piece left by a cut uses its src's), for its
 // four upright faces: 0 nothing, else (10000 grime, or 30000 grime and a baseboard) less the floor's height, to which a corner adds its
@@ -481,52 +495,160 @@ function brushBlock(b, s, e) {
   const fa = new Float32Array(out); BLK.set(b, { key, a: fa });
   return fa;
 }
-function buildWorld() {
-  const tOf = trimOf, bOf = bevOf, blk = brushBlock, boxes = L.boxes.slice().sort((b1, b2) => b1.pat - b2.pat), blocks = new Array(boxes.length);
-  let need = 0;
-  for (let j = 0; j < boxes.length; j++) {
-    const b = boxes[j], s = b.src || b, e = bOf(s);
-    if (e || s.planes) { blocks[j] = blk(b, s, e); need += blocks[j].length; } else need += 36 * STRIDE;
-  }
-  if (!world.a || world.a.length < need) world.a = new Float32Array(Math.ceil(need * 1.2));
-  const a = world.a; let n = 0; batches.length = 0;
-  for (let j = 0; j < boxes.length; j++) {
-    const b = boxes[j];
-    if (!batches.length || batches[batches.length - 1].pat !== b.pat) batches.push({ pat: b.pat, start: n / STRIDE, count: 0 });
-    if (blocks[j]) { a.set(blocks[j], n); n += blocks[j].length; batches[batches.length - 1].count += blocks[j].length / STRIDE; continue; }
-    const s = b.src || b, baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, glow = b.pat === 4;
-    const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
-    const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1];
-    let unbaked = null;
-    const trim = glow ? null : s.trim && s.trimY === s.y0 ? s.trim : tOf(s);
-    for (let f = 0; f < 6; f++) {
-      const i = f >> 1, sg = f & 1 ? -1 : 1, ua = (i + 1) % 3, va = (i + 2) % 3;
-      const high = i === 2 ? sg < 0 : sg > 0;                                            // the face on the high side of world axis i (the box's third axis is -z)
-      const own = Math.abs((high ? hi[i] : lo[i]) - (high ? shi[i] : slo[i])) < 1e-4;    // an original face of the baked box, not a cut one
-      const r = baked && own ? LMAP.rects : null, o = (s.bi * 6 + f) * 4;
-      const lmFlag = glow ? 4 : r || !LMAP || BRIGHT ? 0 : 10, k = own ? 1 : 1.12;
-      for (const [u, v] of CORN) {
-        const P = [0, 0, 0], Nn = [0, 0, 0]; P[i] = h[i] * sg; P[ua] = h[ua] * u; P[va] = h[va] * v; Nn[i] = sg;
-        const x = c[0] + P[0], y = c[1] + P[1], z = c[2] - P[2], w = [x, y, z];
-        a[n++] = x; a[n++] = y; a[n++] = z; a[n++] = Nn[0]; a[n++] = Nn[1]; a[n++] = -Nn[2];
-        a[n++] = Math.min(1, b.color[0] * k); a[n++] = Math.min(1, b.color[1] * k); a[n++] = Math.min(1, b.color[2] * k); a[n++] = lmFlag;
-        a[n++] = (i === 0 ? z : x) / rep; a[n++] = (i === 1 ? z : y) / rep;
-        if (r) {
-          const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
-          a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size; a[n++] = trim && trim[f] ? trim[f] + y : 0;
-        } else if (lmFlag === 10) {
-          if (baked && lmPix) cutLight(s, x, y, z, ct);
-          else { if (!unbaked) unbaked = lightAt(c[0], b.y1 + 2, c[2]); ct[0] = unbaked[0]; ct[1] = unbaked[1]; ct[2] = unbaked[2]; }
-          a[n++] = ct[0]; a[n++] = ct[1]; a[n++] = ct[2];
-        } else { a[n++] = 0; a[n++] = 0; a[n++] = lmFlag === 0 && own && trim && trim[f] ? trim[f] + y : 0; }
-      }
+// a plain box's 36 vertices into a at n (a bevelled box or a slope comes from brushBlock instead): the new n
+function emitWorldBox(b, a, n) {
+  const s = b.src || b, baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, glow = b.pat === 4;
+  const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
+  const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1];
+  let unbaked = null;
+  const trim = glow ? null : s.trim && s.trimY === s.y0 ? s.trim : trimOf(s);
+  for (let f = 0; f < 6; f++) {
+    const i = f >> 1, sg = f & 1 ? -1 : 1, ua = (i + 1) % 3, va = (i + 2) % 3;
+    const high = i === 2 ? sg < 0 : sg > 0;                                            // the face on the high side of world axis i (the box's third axis is -z)
+    const own = Math.abs((high ? hi[i] : lo[i]) - (high ? shi[i] : slo[i])) < 1e-4;    // an original face of the baked box, not a cut one
+    const r = baked && own ? LMAP.rects : null, o = (s.bi * 6 + f) * 4;
+    const lmFlag = glow ? 4 : r || !LMAP || BRIGHT ? 0 : 10, k = own ? 1 : 1.12;
+    for (const [u, v] of CORN) {
+      const P = [0, 0, 0], Nn = [0, 0, 0]; P[i] = h[i] * sg; P[ua] = h[ua] * u; P[va] = h[va] * v; Nn[i] = sg;
+      const x = c[0] + P[0], y = c[1] + P[1], z = c[2] - P[2], w = [x, y, z];
+      a[n++] = x; a[n++] = y; a[n++] = z; a[n++] = Nn[0]; a[n++] = Nn[1]; a[n++] = -Nn[2];
+      a[n++] = Math.min(1, b.color[0] * k); a[n++] = Math.min(1, b.color[1] * k); a[n++] = Math.min(1, b.color[2] * k); a[n++] = lmFlag;
+      a[n++] = (i === 0 ? z : x) / rep; a[n++] = (i === 1 ? z : y) / rep;
+      if (r) {
+        const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
+        a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size; a[n++] = trim && trim[f] ? trim[f] + y : 0;
+      } else if (lmFlag === 10) {
+        if (baked && lmPix) cutLight(s, x, y, z, ct);
+        else { if (!unbaked) unbaked = lightAt(c[0], b.y1 + 2, c[2]); ct[0] = unbaked[0]; ct[1] = unbaked[1]; ct[2] = unbaked[2]; }
+        a[n++] = ct[0]; a[n++] = ct[1]; a[n++] = ct[2];
+      } else { a[n++] = 0; a[n++] = 0; a[n++] = lmFlag === 0 && own && trim && trim[f] ? trim[f] + y : 0; }
     }
-    batches[batches.length - 1].count += 36;
   }
-  world.n = n;
-  gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); gl.bufferData(gl.ARRAY_BUFFER, a.subarray(0, n), gl.DYNAMIC_DRAW);
+  return n;
 }
-buildWorld();
+// the chunk a box belongs to, made if it is not there yet
+function chunkFor(b) {
+  const ix = Math.floor((b.x0 + b.x1) / 2 / CHUNK), iz = Math.floor((b.z0 + b.z1) / 2 / CHUNK), cy = (b.y0 + b.y1) / 2, iy = cy < FLOORS[0] ? 0 : cy < FLOORS[1] ? 1 : 2, key = ix + ',' + iz + ',' + iy;
+  let c = chunks.get(key);
+  if (!c) chunks.set(key, c = { key, ix, iy, iz, boxes: new Set(), bb: [0, 0, 0, 0, 0, 0], slots: new Map(), tmp: null, dirty: true, vis: true });
+  return c;
+}
+const byPatSeq = (p, q) => p.pat - q.pat || p.seq - q.seq;
+// A chunk's vertices made afresh: c.tmp = { a, parts: pat -> { from, n } (in vertices) }, its boxes in the order the whole world was
+// once built in (by texture, then as added). Its bounding box too.
+function makeChunk(c) {
+  const list = Array.from(c.boxes).sort(byPatSeq), blocks = new Array(list.length), bb = c.bb;
+  let need = 0;
+  bb[0] = bb[1] = bb[2] = Infinity; bb[3] = bb[4] = bb[5] = -Infinity;
+  for (let j = 0; j < list.length; j++) {
+    const b = list[j], s = b.src || b, e = bevOf(s);
+    if (e || s.planes) { blocks[j] = brushBlock(b, s, e); need += blocks[j].length; } else need += 36 * STRIDE;
+    if (b.x0 < bb[0]) bb[0] = b.x0; if (b.y0 < bb[1]) bb[1] = b.y0; if (b.z0 < bb[2]) bb[2] = b.z0;
+    if (b.x1 > bb[3]) bb[3] = b.x1; if (b.y1 > bb[4]) bb[4] = b.y1; if (b.z1 > bb[5]) bb[5] = b.z1;
+  }
+  const a = new Float32Array(need), parts = new Map();
+  let n = 0, cur = null;
+  for (let j = 0; j < list.length; j++) {
+    const b = list[j], n0 = n;
+    if (!cur || cur.pat !== b.pat) parts.set(b.pat, cur = { pat: b.pat, from: n / STRIDE, n: 0 });
+    if (blocks[j]) { a.set(blocks[j], n); n += blocks[j].length; } else n = emitWorldBox(b, a, n);
+    cur.n += (n - n0) / STRIDE;
+  }
+  c.tmp = { a, parts }; c.dirty = false; world.stat.made++;
+  return c.tmp;
+}
+// a slot's room for n vertices: some to spare, never so much that a run cannot bridge it, and whole triangles (a run joined over a gap
+// must still meet each slot on a triangle's first vertex)
+const roomFor = n => 3 * Math.ceil((n + Math.min(n >> 3, 1024) + 72) / 3);
+function slotList(pat) {
+  let l = slotsOf.get(pat);
+  if (!l) { slotsOf.set(pat, l = []); world.pats.push(pat); world.pats.sort((p, q) => p - q); }
+  return l;
+}
+function upload(off, n) { if (n > 0) gl.bufferSubData(gl.ARRAY_BUFFER, off * STRIDE * 4, world.a.subarray(off * STRIDE, (off + n) * STRIDE)); }
+// A re-made chunk's vertices into its slots, or into new ones at the end of the buffer. False when the end has no room left for them
+// (then nothing is changed: layoutWorld() takes it from c.tmp).
+function placeChunk(c) {
+  const t = c.tmp, A = world.a;
+  let need = 0;
+  for (const [pat, q] of t.parts) { const s = c.slots.get(pat); if (!s || q.n > s.cap) need += roomFor(q.n); }
+  if (world.end + need > world.cap) return false;
+  gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf);
+  for (const [pat, s] of c.slots) {
+    const q = t.parts.get(pat);
+    if (q && q.n <= s.cap) continue;
+    if (s.n) { A.fill(0, s.off * STRIDE, (s.off + s.n) * STRIDE); upload(s.off, s.n); s.n = 0; }
+    if (q) { const l = slotsOf.get(pat); l.splice(l.indexOf(s), 1); c.slots.delete(pat); world.stat.moved++; }      // outgrown: it moves to the end
+  }
+  for (const [pat, q] of t.parts) {
+    let s = c.slots.get(pat);
+    if (!s) { s = { c, pat, off: world.end, cap: roomFor(q.n), n: 0 }; world.end += s.cap; c.slots.set(pat, s); slotList(pat).push(s); }
+    A.set(t.a.subarray(q.from * STRIDE, (q.from + q.n) * STRIDE), s.off * STRIDE);
+    const was = s.n;
+    if (was > q.n) A.fill(0, (s.off + q.n) * STRIDE, (s.off + was) * STRIDE);
+    s.n = q.n; upload(s.off, Math.max(was, q.n));
+  }
+  c.tmp = null;
+  return true;
+}
+// Everything laid out afresh, texture by texture, the chunks in order of storey, x and z (neighbours side by side, so that the chunks in
+// view lie in few runs), each from its c.tmp or from where its slots lie now; then the whole buffer is sent at once.
+function layoutWorld() {
+  const old = world.a, list = Array.from(chunks.values()).sort((p, q) => p.iy - q.iy || p.ix - q.ix || p.iz - q.iz), pats = new Set();
+  for (const c of list) { if (c.tmp) for (const pat of c.tmp.parts.keys()) pats.add(pat); else for (const [pat, s] of c.slots) if (s.n) pats.add(pat); }
+  const order = Array.from(pats).sort((p, q) => p - q), fresh = [];
+  let end = 0;
+  for (const pat of order) for (const c of list) {
+    const q = c.tmp ? c.tmp.parts.get(pat) : c.slots.get(pat);
+    if (!q || !q.n) continue;
+    fresh.push({ c, pat, off: end, cap: roomFor(q.n), n: q.n, from: q }); end += roomFor(q.n);
+  }
+  const cap = end + (end >> 3) + 8192, A = new Float32Array(cap * STRIDE);
+  for (const s of fresh) {
+    const q = s.from, src = s.c.tmp ? s.c.tmp.a : old, at = s.c.tmp ? q.from : q.off;
+    A.set(src.subarray(at * STRIDE, (at + s.n) * STRIDE), s.off * STRIDE);
+  }
+  slotsOf.clear(); world.pats = order;
+  for (const c of list) { c.slots.clear(); c.tmp = null; }
+  for (const pat of order) slotsOf.set(pat, []);
+  for (const s of fresh) { delete s.from; s.c.slots.set(s.pat, s); slotsOf.get(s.pat).push(s); }
+  world.a = A; world.cap = cap; world.end = end; world.stat.layouts++;
+  gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); gl.bufferData(gl.ARRAY_BUFFER, A, gl.DYNAMIC_DRAW);
+}
+// R.rebuildWorld(all): the chunks whose boxes were added or taken out since last time re-made and sent; all of them when asked (all
+// true), when nothing was noted, and the first time. world.stat: made (chunks made since the counter was zeroed), full (this one was).
+function rebuildWorld(all) {
+  const full = all === true || !boxChanged.size || !world.cap;
+  world.stat.full = full;
+  if (full) {
+    for (const c of chunks.values()) { for (const b of c.boxes) b.chunk = null; c.boxes.clear(); }
+    for (const b of L.boxes) { const c = chunkFor(b); c.boxes.add(b); b.chunk = c; }
+    for (const c of chunks.values()) c.dirty = true;
+  } else for (const [b, inWorld] of boxChanged) {
+    if (b.chunk) { b.chunk.boxes.delete(b); b.chunk.dirty = true; b.chunk = null; }
+    if (inWorld) { const c = chunkFor(b); c.boxes.add(b); c.dirty = true; b.chunk = c; }
+  }
+  boxChanged.clear();
+  let fits = !full;
+  for (const c of chunks.values()) if (c.dirty) { makeChunk(c); if (fits) fits = placeChunk(c); }
+  if (!fits) layoutWorld();
+}
+// The runs of the world to draw, three numbers each: texture, first vertex, how many. Only the chunks marked vis count.
+function worldRuns(out) {
+  out.length = 0;
+  for (const pat of world.pats) {
+    let s0 = -1, e0 = -1;
+    for (const s of slotsOf.get(pat)) {
+      if (!s.n || !s.c.vis) continue;
+      if (e0 >= 0 && s.off - e0 <= BRIDGE) { e0 = s.off + s.n; continue; }
+      if (e0 >= 0) out.push(pat, s0, e0 - s0);
+      s0 = s.off; e0 = s.off + s.n;
+    }
+    if (e0 >= 0) out.push(pat, s0, e0 - s0);
+  }
+  return out;
+}
+rebuildWorld(true);
 const dyn = { a: new Float32Array(4000 * 36 * STRIDE), n: 0 }, dynBuf = gl.createBuffer();
 function bindAttrs() {
   const B = 4 * STRIDE;      // locations as given to program(): 0 pos, 1 normal, 2 uv, 3 color, 4 how lit, 5 light
@@ -643,7 +765,8 @@ const R = {
   // mat(): a spare 16-number matrix that is yours until the end of this frame
   mat() { return matPool[matN] || (matPool[matN] = new Float32Array(16)), matPool[matN++]; },
   lightAt,
-  rebuildWorld: buildWorld,
+  // rebuildWorld(): after boxes were added or taken out (addBox, removeBox): their chunks are made again. rebuildWorld(true): all of them
+  rebuildWorld,
   // the camera this frame: where the eye is, and unit vectors ahead (F), right (R) and up (U)
   cam: { E: [0, 0, 0], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0], tanX: 1, tanY: 1, handTan: 1 },
   // could a ball of this radius at this spot be on screen, and nearer than maxDist? (it may still be behind a wall)
@@ -690,7 +813,12 @@ function draw() {
   gl.uniformMatrix4fv(loc.VP, false, vp);
   gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
-  for (const bt of batches) { gl.bindTexture(gl.TEXTURE_2D, TEX[bt.pat] || TEX[0]); gl.uniform1f(loc.DetScale, (REP[bt.pat] || 16) / 5); gl.drawArrays(gl.TRIANGLES, bt.start, bt.count); }
+  const ru = worldRuns(wruns);
+  for (let i = 0, cur = -1; i < ru.length; i += 3) {
+    const pat = ru[i];
+    if (pat !== cur) { cur = pat; gl.bindTexture(gl.TEXTURE_2D, TEX[pat] || TEX[0]); gl.uniform1f(loc.DetScale, (REP[pat] || 16) / 5); }
+    gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]);
+  }
 
   dyn.n = 0;
   for (const pr of props) queueMesh(mq, pr.id, pr.m, pr);

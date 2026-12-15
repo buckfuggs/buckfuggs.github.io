@@ -27,7 +27,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
-| `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
+| `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
 | `js/rig.js` | legs that step, body frames, for the models | `Rig` |
 | `js/bugs.js` | the original bug thinking (campaign: a bug notices the player before it comes, a few come at a time, they give up; `LEGACY` holds the numbers) and the original box look (fallback) | `BRAINS.pose`, `LEGACY` |
 | `js/models-insects.js` `js/models-crawlers.js` | how the bugs look | `MODELS` |
@@ -133,7 +133,8 @@ says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
 * `params` (the address bar's options), `S` (settings), `D` (the difficulty's numbers: `ehp, espd, aggro, spit,
   drop, inv, php`), `MODE`, `LEVELNAME`, `L`, `GAME` (the mode in force), `ERRORS`, `oops(where, err)`.
 * Boxes: `solids` (all but `'D'`), `addBox(b)`, `removeBox(b)` (then call `R.rebuildWorld()` and
-  `fire('world', [x0,y0,z0,x1,y1,z1])`), `nearQ(x0,y0,z0,x1,y1,z1)` (boxes that may touch that space: one shared
+  `fire('world', [x0,y0,z0,x1,y1,z1])`; both note the box in `boxChanged`, box -> in the world now, which tells the renderer what to
+  re-make: change a box's corners or looks only while it is out of the world), `nearQ(x0,y0,z0,x1,y1,z1)` (boxes that may touch that space: one shared
   list, use it before asking again; `near()` gives a copy), `overlap(e, b)`, `moveEnt(e, dx, dy, dz)` (move a box
   `{x,y,z,r,h}` and stop at solids; returns what it hit), `pointSolid(x,y,z)` (the box there, or null),
   `raycast(ox,oy,oz, dx,dy,dz, max)` → `{ t, b, ax, s }` or null (direction must be a unit vector; `ax` 0/1/2 is
@@ -217,6 +218,13 @@ A bug is a plain object in `enemies`:
   right after a frame was drawn; game logic should work from `p` and `lookDir()` instead).
 * `R.rebuildWorld()` after boxes change. A piece left by a cut keeps `src` (the baked box it came from) so its
   old faces keep their baked light.
+* Chunks (render.js, above `rebuildWorld`): the world's boxes are drawn in chunks, a cell `CHUNK` (200) cm square on x and z and one
+  storey (`L.floors`, as `GAME.storey`), each box in the chunk of its centre (`box.chunk`). `R.rebuildWorld()` re-makes only the chunks
+  whose boxes were added or taken out (core.js's `boxChanged`) and sends only their part of the vertex buffer (a cut: one or two chunks,
+  about a tenth of a whole rebuild); `R.rebuildWorld(true)`, a call with nothing noted, and the lightmap's arrival re-make them all. In the
+  buffer each texture's chunks lie side by side with room to spare (a slot outgrowing it moves to the free room at the end; when that is
+  full the buffer is laid out afresh), and a frame draws a texture's slots in runs (`worldRuns`: with every chunk in view, one draw call a
+  texture, as before). `tools/test-chunks.js` tests it.
 * The flashlight is always on: a cone along the view, strongest where the baked light is dim.
 * The look (after the old Half-Life engine, Greg's ask): each surface has its own painted texture (`PAINT` in render.js, the level's
   `textures`), about 2 to 4 pixels a cm, every texture (the bugs' and the gear's too) cut to its own 256 colours by `quantise`, smooth

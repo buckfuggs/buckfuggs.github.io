@@ -83,22 +83,27 @@ const Pad = {};                  // js/pad.js: a game controller. Pad.inUse: pla
 //   planes  a slope (a ramp, a leaning board, the roof): [[nx, ny, nz, d], ...], each n a unit vector pointing out of the solid. The
 //        solid is only the part of the box where n.p <= d for every one. Never on a box that can be cut. slopePlane() makes one.
 //   pj   (set here) on a box with planes: its first plane's number among all the planes of the level as baked (the lightmap's charts)
-// To change the world while the game runs use addBox / removeBox, then R.rebuildWorld() and fire('world', [..]).
+// To change the world while the game runs use addBox / removeBox, then R.rebuildWorld() and fire('world', [..]). Change a box's
+// corners or looks only while it is out of the world (removeBox, change it, addBox: js/secrets.js's movers).
 const solids = [], GC = 32, grid = new Map();
 const gkey = (ix, iy, iz) => (ix + 512) + (iy + 512) * 1024 + (iz + 512) * 1048576;
 function gridCells(b, fn) {
   const x1 = Math.floor(b.x1 / GC), y1 = Math.floor(b.y1 / GC), z1 = Math.floor(b.z1 / GC);
   for (let ix = Math.floor(b.x0 / GC); ix <= x1; ix++) for (let iy = Math.floor(b.y0 / GC); iy <= y1; iy++) for (let iz = Math.floor(b.z0 / GC); iz <= z1; iz++) fn(gkey(ix, iy, iz));
 }
+// The boxes added or taken out since the renderer last caught up: box -> true (in the world now) or false (taken out). R.rebuildWorld()
+// (js/render.js) reads it, re-makes only the chunks of the world those boxes were in or are in now, and empties it.
+const boxChanged = new Map();
 let seqN = 0;
 function addBox(b, listed) {
   b.seq = seqN++; if (b.bi === undefined) b.bi = -1;
   if (!listed) L.boxes.push(b);
   if (b.mat !== 'D') { solids.push(b); gridCells(b, k => { let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(b); }); }
+  boxChanged.set(b, true);
   return b;
 }
 function removeBox(b) {
-  let i = L.boxes.indexOf(b); if (i >= 0) L.boxes.splice(i, 1);
+  let i = L.boxes.indexOf(b); if (i >= 0) { L.boxes.splice(i, 1); boxChanged.set(b, false); }
   i = solids.indexOf(b);
   if (i >= 0) { solids.splice(i, 1); gridCells(b, k => { const a = grid.get(k), j = a ? a.indexOf(b) : -1; if (j >= 0) a.splice(j, 1); }); }
 }
