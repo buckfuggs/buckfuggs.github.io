@@ -164,10 +164,11 @@ function updPlayer(dt) {
       }
     }
     // the suction gloves grab only while the grab button is held (Shift, the pad's L1): the wood he faces, within reach, standing or
-    // in the air. (Not on the ground while backing away: climbing down onto the floor with S lets go, and he stays down.)
-    if (p.gloves && p.clingCd <= 0 && K.grab && !(p.onGround && fw < 0)) {
+    // in the air. (Not on the ground while backing away: climbing down onto the floor with S lets go, and he stays down. Not while
+    // pulling himself over a top. On the hook, only a fresh press: grab held does not undo a hook just fired.)
+    if (p.gloves && p.clingCd <= 0 && K.grab && !(p.onGround && fw < 0) && !(p.mantle > 0) && (!p.hook || J.grab)) {
       const c = grabWall(Fx, Fz);
-      if (c) { p.cling = c; p.hook = null; K.hook = false; sfx(500, 0.03, 'triangle'); }
+      if (c) { p.cling = c; p.hook = null; if (!WEAPONS[p.weapons[p.wi]].scope) K.hook = false; sfx(500, 0.03, 'triangle'); }      // (the rifle's scope stays up)
     }
   }
   if (p.y < KILLY) die();
