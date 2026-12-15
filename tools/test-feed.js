@@ -32,7 +32,9 @@ test('left alone for half a minute, the feeders stay by their food', HUNT, page(
 
 test('the player walks up: the feeders scatter; he goes away: they come back to the food', HUNT, page(`
   lay(10); reset(); st(2);
-  const crawl = feeders().filter(e => e.type !== 'fly'), f = crawl[0].food, mine = crawl.filter(e => e.food.what === f.what);
+  const crawl = feeders().filter(e => e.type !== 'fly'), by = {};      // (the food with the most crawling feeders: which one that is turns on the game's dice)
+  for (const e of crawl) (by[e.food.what] = by[e.food.what] || []).push(e);
+  const mine = Object.values(by).sort((a, b) => b.length - a.length)[0], f = mine[0].food;
   p.x = f.x + 8; p.y = f.y; p.z = f.z; p.vx = p.vy = p.vz = 0; st(60 * 3);
   const fled = Math.round(Math.min(...mine.map(e => fd(e, f))));
   away(); st(60 * 40);

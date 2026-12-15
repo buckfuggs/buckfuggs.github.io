@@ -349,7 +349,7 @@
       if (state !== 'play' || !H) return;
       if (H.tell && !msg) { say(H.tell[0], H.tell[1], 7); H.tell = null; }
       const t = T.hunt, es = enemies; let bugs = 0, nests = 0;
-      for (let i = 0; i < es.length; i++) if (!es[i].dead && !es[i].maggot && !es[i].prowler) { if (es[i].type === 'nest') nests++; else bugs++; }      // (js/signs.js's maggots are scenery; js/prowler.js's big one is its own)
+      for (let i = 0; i < es.length; i++) if (!es[i].dead && !es[i].maggot && !es[i].prowler && !es[i].huddled) { if (es[i].type === 'nest') nests++; else bugs++; }      // (js/signs.js's maggots are scenery; js/prowler.js's big one is its own; js/huddles.js's sleepers are extra)
       H.left = nests;
       for (const g of H.pop) g.t -= dt;
       H.pop = H.pop.filter(g => g.t > 0);

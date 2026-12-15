@@ -8,7 +8,7 @@
 //   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
 //   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)   stick zap spark (js/traps.js)
-//   legs (something big: js/prowler.js)
+//   legs (something big: js/prowler.js)   rush (a huddle bursting out: js/huddles.js)
 //   and the night's own: creak drip clock heart hum, and the house's: furnace duct moan pipes shift
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip in the floor or the ceiling round the player)
@@ -117,6 +117,12 @@
 
   def('skitter', 0.2, (v, t, k) => ticks(v, t, 7 + (rnd() * 4 | 0), 0.034, 4200 * k, 1.6, 0.007, 0.45));
   def('legs', 0.4, (v, t, k) => { ticks(v, t, 22 + (rnd() * 10 | 0), 0.019, 1500 * k, 1.1, 0.011, 0.35, true); ticks(v, t + 0.009, 14, 0.031, 3300 * k, 2, 0.006, 0.4, true); }, 0.3);      // a great many legs drumming, falling away (js/prowler.js)
+  def('rush', 0.45, (v, t, k) => {           // a huddle bursting out of its hiding place (js/huddles.js): a sudden scrabble of many small legs, spreading and thinning
+    ticks(v, t, 26 + (rnd() * 8 | 0), 0.016, 3800 * k, 1.8, 0.006, 0.5, true);
+    ticks(v, t + 0.006, 18, 0.024, 2600 * k, 2.2, 0.007, 0.45, true);
+    ticks(v, t + 0.03, 12, 0.03, 5200 * k, 1.4, 0.005, 0.5, true);
+    line(amp(v, band(v, noise(v, t, 0.6), 'bandpass', 3000 * k, 0.9)), t, [[0, 0], [0.04, 0.35], [0.25, 0.18], [0.6, 0]]);
+  }, 0.4);
   def('scratch', 0.3, (v, t, k) => {          // claws in a wall: a few strokes, each a rasp of quick ticks that swells and dies, with uneven waits
     const ev = []; let u = t;
     for (let s = 3 + (rnd() * 3 | 0); s > 0; s--) {

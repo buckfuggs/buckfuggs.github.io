@@ -767,7 +767,7 @@
     if (a.d > 250 || (a.t -= dt * (2.5 - 1.5 * e.hp / e.maxhp)) > 0) return;
     a.t = rnd(5, 8) * D.spit;
     const kids = a.kids = a.kids.filter(k => !k.dead);
-    if (kids.length >= AI.brood || enemies.filter(k => !k.maggot).length >= 70) return;      // (js/signs.js's maggots do not count)
+    if (kids.length >= AI.brood || enemies.filter(k => !k.maggot && !k.huddled).length >= 70) return;      // (js/signs.js's maggots and js/huddles.js's sleepers do not count)
     const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(AI.hatch || (Math.random() < 0.7 ? 'larva' : 'ant'), s.x, s.y, s.z, { emerging: 0.6 });
     if (k.ai) k.ai.es = true;
     k.home = e;                       // (in the Hunt's temper it keeps the nest: see above)
@@ -826,6 +826,13 @@
     spawn(type, x, y, z, opts) {
       const e = spawn(type, x, y, z, Object.assign({ brain: KIND[type] }, opts));
       if (e.brain === KIND[type] && BRAINS[e.brain]) init(e);
+      return e;
+    },
+    // rouse(bug) -> the bug, which has its kind's brain: awake now, as if it had just noticed the player (in the Hunt's temper a
+    // small one runs for the dark, a big one hunts or watches; in the plain ways it comes for him). js/huddles.js
+    rouse(e) {
+      const a = e.ai || init(e);
+      if (tame() && !a.keen) rouse(e, a); else wake(e, a);
       return e;
     },
     // emerge(type, x, y, z, opts) -> the bug. It is there at once but sunk in the surface, cannot bite and has bug.emerging
