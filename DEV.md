@@ -27,7 +27,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
-| `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
+| `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes (drawn instanced) | `R`, `M4` |
 | `js/rig.js` | legs that step, body frames, for the models | `Rig` |
 | `js/bugs.js` | the original bug thinking (campaign: a bug notices the player before it comes, a few come at a time, they give up; `LEGACY` holds the numbers) and the original box look (fallback) | `BRAINS.pose`, `LEGACY` |
 | `js/models-insects.js` `js/models-crawlers.js` | how the bugs look | `MODELS` |
@@ -209,6 +209,14 @@ A bug is a plain object in `enemies`:
 * `R.mesh(id, M, { tex, tint, lit, gloss, glow, alpha })`: draw it this frame at matrix `M` (16 numbers). `lit`
   is the light on it (pass `bug.lit`), `gloss` 0..1 a wet shine, `glow` unlit, `alpha` < 1 see-through.
   `R.viewMesh(...)`: the same in front of the camera (x right, y up, `-z` ahead) for the weapon in hand.
+  Both only queue it (the matrix and the rest are copied at once: js/kills.js hands R.mesh pressed copies of a stomped body's matrices).
+  At the end of the frame the queue is drawn instanced (WebGL 1's `ANGLE_instanced_arrays`, program 3 in render.js): one draw call for
+  all the copies of one mesh with one texture, each copy's matrix, tint, light, gloss, glow and alpha read from a buffer filled each
+  frame; the solid ones first (by texture and mesh, each mesh's copies in the order queued), then the see-through ones in the order
+  queued. The shading is the one-at-a-time program's own. Without the extension, with fewer than 10 vertex attributes, or with `?noinst`
+  in the address, each mesh is drawn by its own call, as before. 40 roaches in view: about 1300 calls one at a time, 43 instanced.
+  Attribute locations 3-5 are both the room's and program 3's (with a divisor): a flush puts every divisor back to 0 and disables them.
+  `tools/test-instancing.js` checks it on a stand-in context that records the calls.
 * `R.mat()` a spare matrix for this frame. `M4.yaw(out, x,y,z, yaw, scale)`, `M4.frame(out, x,y,z, fwd, up, scale)`,
   `M4.basis(out, x,y,z, X,Y,Z, scale)`, `M4.mul(out, a, b)`. A mesh model faces `-z` with `+y` up.
 * `R.lightAt(x,y,z)` → `[r,g,b]` light on the surface under a point (about 0.1 in the dark, 1 and up in bright
@@ -339,7 +347,8 @@ obvious from there:
 * Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
   Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
   catches models that throw. Put `process.env.TBH_ONLY = '<your parts>'` first, so that a part somebody else is
-  writing cannot break your tests.
+  writing cannot break your tests. `boot(query, { gl })` hands the game your own stand-in WebGL context (one that records the calls:
+  `tools/test-instancing.js`).
 * Pictures: `tools/shot.sh out.png '?play&all&at=300,0,215&look=-60,8' 800,450` (software rendering: up to a
   minute each, so take few, small, at most two at a time; write them to your scratch folder, not the project).
 * Address options: `play` (no menu, runs without the mouse), `all` (every tool and weapon; in the sandbox, every weapon from the start instead of finding them), `noe` (no campaign
@@ -349,4 +358,5 @@ obvious from there:
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
   `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none),
-  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js).
+  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js),
+  `noinst` (the meshes drawn one call each, not instanced: to compare).

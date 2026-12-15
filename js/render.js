@@ -2,14 +2,15 @@
 // Tiny Bug Hunter — renderer. Plain WebGL in the manner of the late-90s engines: textured surfaces lit by a
 // lightmap that bake.js works out ahead of time, a flashlight, and two ways to draw the things that move:
 //   boxes and lumps written into a buffer every frame   (R.box, R.blob: particles, pickups, the old box bugs)
-//   meshes kept on the graphics card, placed by a matrix (R.addMesh, R.mesh: modelled bugs, weapons, props)
+//   meshes kept on the graphics card, placed by a matrix (R.addMesh, R.mesh: modelled bugs, weapons, props): queued through the frame,
+//   then drawn one call for all the copies of a mesh with one texture (instancing, program 3), or one call each where that is missing
 // Everything other files should call is on R, at the bottom, and written up in DEV.md.
 
 const HEADLESS = typeof Image === 'undefined';       // under tools/harness.js nothing is really drawn
 const BRIGHT = params.has('bright');                 // ?bright: no shadows, everything evenly lit (for looking at a dark place while building it)
 const gl = glc.getContext('webgl', { antialias: true, alpha: false });
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
-function program(vs, fs, attribs) {
+function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole in the list leaves that location to the one before: a mat4 takes four)
   const pr = gl.createProgram(); gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
   attribs.forEach((a, i) => gl.bindAttribLocation(pr, i, a));
   gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(pr));
@@ -45,9 +46,8 @@ gl.uniform1i(loc.Tex, 0); gl.uniform1i(loc.LM, 1); gl.uniform1i(loc.Det, 2);
 // ---- program 2: meshes. Same flashlight, plus a shine for wet-looking shells (gloss) ----
 const MVS = `attribute vec3 aPos,aNor;attribute vec2 aUv;uniform mat4 uVP,uM;varying vec3 vPos,vNor;varying vec2 vUv;
 void main(){vec4 w=uM*vec4(aPos,1.0);vPos=w.xyz;vNor=(uM*vec4(aNor,0.0)).xyz;vUv=aUv;gl_Position=uVP*w;}`;
-const MFS = `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
-uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha;
-void main(){
+// (MFS_MAIN is shared with program 3 below, which draws the same meshes many at a time: one shading for both)
+const MFS_MAIN = `void main(){
  float gs=uGloss*0.65;
  vec3 c=texture2D(uTex,vUv).rgb*uTint;
  if(uGlow>0.5){gl_FragColor=vec4(c,uAlpha);return;}
@@ -59,6 +59,9 @@ void main(){
  l+=vec3(1.0,0.96,0.85)*fl*max(dot(n,-d),0.3);
  sp+=vec3(1.0,0.96,0.85)*fl*pow(max(dot(n,-d),0.0),28.0)*gs;
  gl_FragColor=vec4(c*l+sp,uAlpha);}`;
+const MFS = `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
+uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha;
+` + MFS_MAIN;
 const mprog = program(MVS, MFS, ['aPos', 'aNor', 'aUv']);
 const mloc = {};
 for (const u of ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha']) mloc[u] = gl.getUniformLocation(mprog, 'u' + u);
@@ -543,7 +546,8 @@ function addMesh(verts) {
   meshData.set(v, meshLen); meshes.push({ start: meshLen / 8, count: v.length / 8 }); meshLen += v.length; meshDirty = true;
   return meshes.length - 1;
 }
-// the queues of meshes to draw this frame: mq in the world, vq in front of the camera (the weapon in hand)
+// the queues of meshes to draw this frame: mq in the world, vq in front of the camera (the weapon in hand). An entry is QS numbers:
+// 0 mesh, 1 texture, 2 glow (0 or 1), 3 alpha, 4 gloss, 5-7 tint, 8-10 light, 11 unused, 12-27 the matrix (as program 3 reads them too)
 const QS = 28, QMAX = 8192;
 const mq = { a: new Float32Array(QMAX * QS), n: 0, alpha: 0 }, vq = { a: new Float32Array(1024 * QS), n: 0, alpha: 0 };
 function queueMesh(q, id, M, o) {
@@ -555,14 +559,104 @@ function queueMesh(q, id, M, o) {
   if (al < 1) q.alpha++;
   q.n++;
 }
-const mscratch = new Float32Array(16);
+// ---- program 3: the same meshes, drawn many at a time (WebGL 1's ANGLE_instanced_arrays). The queued meshes are put in groups of
+// one mesh and one texture, and each group is one draw call: each copy's matrix, tint, light, gloss, glow and alpha come as
+// attributes that step once a copy (divisor 1), read straight from a copy of the queue's entries, in place of program 2's uniforms.
+// The shading is program 2's own (MFS_MAIN, its uniforms' names turned into this one's varyings). Order: the solid groups first, by
+// texture and mesh, each group's copies in the order queued (which keeps who wins between two meshes on exactly the same spot); then
+// the see-through ones in the order queued, as before, only a run of the same mesh and texture going as one call.
+// Locations: 0 aPos, 1 aNor, 2 aUv (the mesh buffer), 3-6 aM (its four columns), 7 aTint, 8 aLit, 9 aMisc (glow, alpha, gloss).
+// Locations 3-5 are the room's too (bindAttrs): every location given a divisor is put back to 0 and disabled at the end of a flush,
+// before anything else is drawn. Without the extension, with fewer than 10 vertex attributes, or with ?noinst in the address, the
+// meshes are drawn one call each by program 2 (flushOne), as they always were.
+const IVS = `attribute vec3 aPos,aNor;attribute vec2 aUv;attribute mat4 aM;attribute vec3 aTint,aLit,aMisc;uniform mat4 uVP;
+varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
+void main(){vec4 w=aM*vec4(aPos,1.0);vPos=w.xyz;vNor=(aM*vec4(aNor,0.0)).xyz;vUv=aUv;vTint=aTint;vLit=aLit;vMisc=aMisc;gl_Position=uVP*w;}`;
+const IFS = `precision highp float;varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
+uniform sampler2D uTex;uniform vec3 uEye,uLook;uniform float uFl;
+#define uTint vTint
+#define uLit vLit
+#define uGlow vMisc.x
+#define uAlpha vMisc.y
+#define uGloss vMisc.z
+` + MFS_MAIN;
+const INST = (() => {
+  if (params.has('noinst')) return null;
+  const x = gl.getExtension('ANGLE_instanced_arrays');
+  if (!x || !(gl.getParameter(gl.MAX_VERTEX_ATTRIBS) >= 10)) return null;
+  const pr = program(IVS, IFS, ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']);      // (aM takes 3 to 6)
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+  const loc = {};
+  for (const u of ['VP', 'Tex', 'Eye', 'Look', 'Fl']) loc[u] = gl.getUniformLocation(pr, 'u' + u);
+  gl.useProgram(pr); gl.uniform1i(loc.Tex, 0); gl.useProgram(prog);
+  // a: the copies, group after group (the queue's own layout); keys: the solid ones' sort keys; gs, gn: each group's first copy and how many
+  return { x, pr, loc, buf: gl.createBuffer(), a: new Float32Array(QMAX * QS), keys: new Float64Array(QMAX), gs: new Int32Array(QMAX), gn: new Int32Array(QMAX), groups: 0, solid: 0 };
+})();
+// where each of program 3's per-copy attributes lies in a queue entry: [location, size, offset in numbers]
+const IATTR = [[3, 4, 12], [4, 4, 16], [5, 4, 20], [6, 4, 24], [7, 3, 5], [8, 3, 8], [9, 3, 2]];
+const MATTR = [[0, 3, 0], [1, 3, 12], [2, 2, 24]];      // the mesh buffer's: [location, size, offset in bytes]
+// Put queue q's entries in INST.a, grouped (see program 3 above): pure arithmetic, no drawing (tools/test-instancing.js runs it).
+// Afterwards INST.groups groups, the first INST.solid of them solid; group g is INST.gn[g] copies from copy INST.gs[g].
+function groupMeshes(q) {
+  const I = INST, a = q.a, ia = I.a, keys = I.keys, gs = I.gs, gn = I.gn, nm = meshes.length, qn = q.n;
+  let ns = 0;
+  for (let i = 0; i < qn; i++) { const k = i * QS; if (!(a[k + 3] < 1)) keys[ns++] = (a[k + 1] * nm + a[k]) * QMAX + i; }
+  if (ns > 1) keys.subarray(0, ns).sort();
+  let g = 0, n = 0, last = -1;
+  for (let j = 0; j < ns; j++) {
+    const key = keys[j], i = key % QMAX, gk = (key - i) / QMAX;
+    if (gk !== last) { gs[g] = n; gn[g] = 0; g++; last = gk; }
+    const k = i * QS, o = n * QS;
+    for (let c = 0; c < QS; c++) ia[o + c] = a[k + c];
+    gn[g - 1]++; n++;
+  }
+  I.solid = g;
+  if (q.alpha) for (let i = 0; i < qn; i++) {
+    const k = i * QS;
+    if (!(a[k + 3] < 1)) continue;
+    const o = n * QS, p0 = o - QS;
+    if (g > I.solid && ia[p0] === a[k] && ia[p0 + 1] === a[k + 1]) gn[g - 1]++; else { gs[g] = n; gn[g] = 1; g++; }
+    for (let c = 0; c < QS; c++) ia[o + c] = a[k + c];
+    n++;
+  }
+  I.groups = g;
+  return n;
+}
+function flushInst(q, vp, eye, look, fl) {
+  const I = INST, x = I.x, ia = I.a, n = groupMeshes(q), B = QS * 4;
+  gl.useProgram(I.pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf);
+  if (meshDirty) { gl.bufferData(gl.ARRAY_BUFFER, meshData.subarray(0, meshLen), gl.STATIC_DRAW); meshDirty = false; }
+  for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, I.buf); gl.bufferData(gl.ARRAY_BUFFER, ia.subarray(0, n * QS), gl.STREAM_DRAW);
+  for (let j = 0; j < IATTR.length; j++) { const l = IATTR[j][0]; gl.enableVertexAttribArray(l); x.vertexAttribDivisorANGLE(l, 1); }
+  gl.uniformMatrix4fv(I.loc.VP, false, vp); gl.uniform3fv(I.loc.Eye, eye); gl.uniform3fv(I.loc.Look, look); gl.uniform1f(I.loc.Fl, fl);
+  gl.activeTexture(gl.TEXTURE0);
+  let cur = -1;
+  for (let g = 0; g < I.groups; g++) {
+    if (g === I.solid) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }      // the see-through ones on top
+    const s = I.gs[g], k = s * QS, m = meshes[ia[k]], tex = ia[k + 1];
+    if (tex !== cur) { gl.bindTexture(gl.TEXTURE_2D, TEX[tex] || TEX[0]); cur = tex; }
+    for (let j = 0; j < IATTR.length; j++) { const t = IATTR[j]; gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, B, k * 4 + t[2] * 4); }
+    x.drawArraysInstancedANGLE(gl.TRIANGLES, m.start, m.count, I.gn[g]);
+  }
+  if (I.groups > I.solid) { gl.disable(gl.BLEND); gl.depthMask(true); }
+  for (let j = 0; j < IATTR.length; j++) { const l = IATTR[j][0]; x.vertexAttribDivisorANGLE(l, 0); gl.disableVertexAttribArray(l); }
+  q.n = 0; q.alpha = 0;
+  gl.useProgram(prog);
+}
 function flushMeshes(q, vp, eye, look, fl) {
   if (!q.n) return;
+  if (INST) flushInst(q, vp, eye, look, fl); else flushOne(q, vp, eye, look, fl);
+}
+// the fallback: one draw call a mesh, its matrix and the rest as program 2's uniforms
+const mscratch = new Float32Array(16);
+function flushOne(q, vp, eye, look, fl) {
   gl.useProgram(mprog);
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf);
   if (meshDirty) { gl.bufferData(gl.ARRAY_BUFFER, meshData.subarray(0, meshLen), gl.STATIC_DRAW); meshDirty = false; }
-  for (const [l, size, off] of [[0, 3, 0], [1, 3, 12], [2, 2, 24]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 32, off); }
-  for (const l of [3, 4, 5]) gl.disableVertexAttribArray(l);
+  for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
+  for (let l = 3; l <= 5; l++) gl.disableVertexAttribArray(l);
   gl.uniformMatrix4fv(mloc.VP, false, vp); gl.uniform3fv(mloc.Eye, eye); gl.uniform3fv(mloc.Look, look); gl.uniform1f(mloc.Fl, fl);
   gl.activeTexture(gl.TEXTURE0);
   const a = q.a; let cur = -1;

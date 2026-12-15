@@ -16,6 +16,8 @@
 // somebody else is in the middle of writing cannot break your tests. { only: '' } loads none of them.
 // An address that names neither tonight= nor twist= gets tonight=none&twist=none added: a plain night and no twists (js/tonight.js),
 // and so no random number drawn for them. Name either to test them.
+// boot(query, { gl }) (or test(..., { gl })) hands the game that object as its WebGL context, in place of the stand-in that swallows
+// every call: a stand-in of your own that records the calls (tools/test-instancing.js has one).
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -37,7 +39,10 @@ function boot(query = '', opts = {}) {
   const page = path.join(ROOT, opts.page || process.env.TBH_PAGE || 'index.html'), dir = path.dirname(page), html = fs.readFileSync(page, 'utf8');
   const noop = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : noop, apply: () => noop, construct: () => noop, set: () => true });
   const quiet = opts.quiet !== false, con = quiet ? { log() {}, warn() {}, info() {}, error: console.error } : console;
-  const w = { document: noop, location: { search: query, pathname: '/index.html' }, addEventListener() {}, requestAnimationFrame() {}, performance: { now: () => 0 },
+  // with opts.gl: the canvas named 'gl' gives that as its context (and keeps its width and height); everything else is the stand-in
+  const canvas = opts.gl && new Proxy({ width: 960, height: 540 }, { get: (t, k) => k === 'getContext' ? () => opts.gl : k in t ? t[k] : noop, set: (t, k, v) => { t[k] = v; return true; } });
+  const doc = opts.gl ? new Proxy(noop, { get: (t, k) => k === 'getElementById' ? id => id === 'gl' ? canvas : noop : noop }) : noop;
+  const w = { document: doc, location: { search: query, pathname: '/index.html' }, addEventListener() {}, requestAnimationFrame() {}, performance: { now: () => 0 },
     innerWidth: 960, innerHeight: 540, URLSearchParams, setTimeout() {}, console: con, __rnd: seeded(opts.seed || 1) };
   w.window = w; vm.createContext(w);
   vm.runInContext('Math.random = __rnd;', w);
