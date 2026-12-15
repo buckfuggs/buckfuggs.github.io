@@ -170,7 +170,14 @@ function overlap(e, b, ox = 0, oz = 0) {
     (!b.planes || spaceIn(b, e.x + ox - e.r, e.y, e.z + oz - e.r, e.x + ox + e.r, e.y + e.h, e.z + oz + e.r));
 }
 const bySeq = (a, b) => a.seq - b.seq;
-function touching(e) { const q = nearQ(e.x - e.r, e.y, e.z - e.r, e.x + e.r, e.y + e.h, e.z + e.r); if (q.length > 1) q.sort(bySeq); return q; }
+// the boxes that may touch e, in the order they were added (by seq: the same order every time). A short list is put in order in place
+// (sort makes a copy each call, and this is called for every move of everything); a long one by sort
+function touching(e) {
+  const q = nearQ(e.x - e.r, e.y, e.z - e.r, e.x + e.r, e.y + e.h, e.z + e.r), n = q.length;
+  if (n > 24) q.sort(bySeq);
+  else for (let i = 1; i < n; i++) { const b = q[i], s = b.seq; let j = i - 1; while (j >= 0 && q[j].seq > s) { q[j + 1] = q[j]; j--; } q[j + 1] = b; }
+  return q;
+}
 // move an entity (x,z centre, y bottom, half-width r, height h) one axis at a time, stopping at boxes
 function moveEnt(e, dx, dy, dz) {
   const f = { bx: null, sx: 0, bz: null, sz: 0, by: null, sy: 0 };

@@ -70,6 +70,9 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
   console, once) and the game carries on. Tests should end by checking `ERRORS` is empty.
 * Inside hot loops keep to local variables (copy globals into locals at the top of the function): under the test
   harness global lookups are slow.
+* What runs every frame or every step should not make new arrays or objects it can do without (a spare kept in the file, written
+  into: js/render.js's matrices and `emitBox`, `lightAt` given an array to fill), so the garbage collector has less to do. The lists `enemies`, `corpses`,
+  `shots`, `spits`, `parts` are thinned in place each step (js/main.js `sweep`), so one held across a step is the live list, not a copy.
 * No network, no files to download, no libraries. Sounds and pictures are made in code.
 
 ## The world
@@ -220,9 +223,12 @@ A bug is a plain object in `enemies`:
 * `R.mat()` a spare matrix for this frame. `M4.yaw(out, x,y,z, yaw, scale)`, `M4.frame(out, x,y,z, fwd, up, scale)`,
   `M4.basis(out, x,y,z, X,Y,Z, scale)`, `M4.mul(out, a, b)`. A mesh model faces `-z` with `+y` up.
 * `R.lightAt(x,y,z)` → `[r,g,b]` light on the surface under a point (about 0.1 in the dark, 1 and up in bright
-  light; a constant 0.8 before the lightmap loads, with `?bright`, and under the test harness).
+  light; a constant 0.8 before the lightmap loads, with `?bright`, and under the test harness): a new array each call, yours to keep
+  (but the constant one is shared: do not change it). `R.lightAt(x,y,z, out)` writes into `out` instead (an array of your own) and
+  returns it, or the constant. A bug's own `bug.lit` is one array per bug, filled in again each frame.
 * `R.visible(x,y,z, radius, maxDist)`: could it be on screen. `R.cam`: `E` eye, `F` ahead, `R` right, `U` up (only
-  right after a frame was drawn; game logic should work from `p` and `lookDir()` instead).
+  right after a frame was drawn; game logic should work from `p` and `lookDir()` instead). The same arrays every frame, filled in by
+  each frame: copy them to keep them.
 * `R.rebuildWorld()` after boxes change. A piece left by a cut keeps `src` (the baked box it came from) so its
   old faces keep their baked light.
 * The flashlight is always on: a cone along the view, strongest where the baked light is dim.
