@@ -112,7 +112,14 @@
     if (B.weak < 0) return e.ground === false || !!(e.ai && e.ai.air);           // the Jumper: in the air
     if (!at) return false;
     const w = B.weak === 0 ? headAt(e) : (body(e), e.segs[B.weak]);
-    return len(at[0] - w[0], at[1] - w[1], at[2] - w[2]) < T.weakR * (s ? 1 : 2);
+    if (len(at[0] - w[0], at[1] - w[1], at[2] - w[2]) < T.weakR * (s ? 1 : 2)) return true;
+    // a shot on the hind half of a body whose weak spot is a hind part (the Mother) counts too: her body's box stands square to the
+    // world, so turned across it its corner stands out past her hind part and would take the shot
+    if (s && B.parts && B.parts[B.weak][0] < 0 && e.fwd) {
+      const m = mid(e), f = e.fwd;
+      return (at[0] - m[0]) * f[0] + (at[1] - m[1]) * f[1] + (at[2] - m[2]) * f[2] < B.parts[B.weak][0] * 0.4;
+    }
+    return false;
   }
   const HINT = {
     longone: 'Its armour turns your shots. Go for its head.',

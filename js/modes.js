@@ -240,7 +240,7 @@
     for (const k of T2.tools) p[k] = !deal(k, s => s.foot);
     for (const k in T2.tier) if (WEAPONS[k] && left.length) deal(k, () => true);
     if (window.Hands) for (let n = pick3(T2.poison); n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
-    if (window.Ammo) Ammo.scatter(pick3(Ammo.tune.lying));          // and ammo lying about, by the hearts' places (js/ammo.js)
+    if (window.Ammo) Ammo.scatter(pick3(Ammo.tune.lying), left);    // and ammo lying about, and stashes of it at far places left over (js/ammo.js)
   }
   // the first thing of the deal not yet found (none: undefined)
   const missing = () => finding() ? Object.keys(T.finds.tier).find(k => (WEAPONS[k] || tool(k)) && !have(k)) : undefined;

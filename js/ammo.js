@@ -5,25 +5,35 @@
 //   p.ammo          { weapon key: count } in the sandbox (arm() in js/modes.js fills it through Ammo.start), else null
 //   spend(key, n)   (core.js) takes n from the count before a shot; at 0 it says no and fires 'dry'
 //   'dry'           here: a click, and the next gun that has ammo (else the fists) goes in hand
-//   kills           a bug killed may leave a pack (Ammo.tune.drop by kind, for a gun the player has, the emptiest first)
+//   kills           a bug killed may leave a pack (Ammo.tune.drop by kind, for a gun the player has, the emptiest first); the lower
+//                   the guns in hand run, the likelier (tune.low), and with every one of them empty a kill always leaves one (unless
+//                   one a kill left still lies within 2 m); the big ones leave several (tune.many). A kind with no chance never does.
 //   Ammo.pack(of, x, y, z)   a pack lying there (a pickup: kind 'ammo-' + of; full up, it stays lying)
-//   Ammo.scatter(n)          n packs at the level's heart places (beside them), for the start of a Hunt
+//   Ammo.scatter(n, left)    n packs beside the level's heart places, find places and old food (L.food), spread round them, for the
+//                            start of a Hunt; and with left (the find places the deal left over) the stashes: tune.stashOf packs
+//                            of different kinds together at the farthest of them (stash: true)
 // Sounds: Snd 'click' (dry), 'ammo' (a pack taken).
 (function () {
   'use strict';
   const A = {
-    blaster: { max: 200, found: 60, pack: 40, what: 'batteries' },
-    scatter: { max: 40, found: 12, pack: 8, what: 'salt packets' },
-    spray: { max: 400, found: 160, pack: 100, what: 'spray refill' },
-    plasma: { max: 20, found: 6, pack: 4, what: 'hot sauce sachets' },
-    rifle: { max: 30, found: 8, pack: 6, what: 'pins' },
+    blaster: { max: 200, found: 80, pack: 50, what: 'batteries' },
+    scatter: { max: 40, found: 16, pack: 10, what: 'salt packets' },
+    spray: { max: 400, found: 200, pack: 120, what: 'spray refill' },
+    plasma: { max: 20, found: 8, pack: 5, what: 'hot sauce sachets' },
+    rifle: { max: 30, found: 10, pack: 8, what: 'pins' },
     rocket: { max: 8, found: 3, pack: 2, what: 'bottle rockets' }
   };
   const T = {
     guns: A,
     weight: { blaster: 3, scatter: 2, spray: 2, plasma: 2, rifle: 2, rocket: 1 },        // how often each kind of pack is laid out at a Hunt's start
-    lying: [16, 14, 12],                          // packs lying about at a Hunt's start: easy / normal / hard
-    drop: { roach: 0.12, ant: 0.04, larva: 0.03, fly: 0.06, moth: 0.08, silverfish: 0.1, spider: 0.3, centipede: 0.3, spitter: 0.3, widow: 0.5, brute: 0.7, queen: 1, nest: 1 },
+    lying: [28, 24, 20],                          // loose packs lying about at a Hunt's start: easy / normal / hard
+    stash: [4, 3, 2], stashOf: 3,                 // and stashes: so many, of this many packs together, at far find places the deal left over
+    // the chance a kill leaves a pack, by kind; how many the big ones leave (others: one); and how much likelier when low: the chance
+    // times (1 + low x the share of the guns in hand that is empty). With every gun in hand empty a kill always leaves one, unless
+    // one a kill left is still lying within 2 m.
+    drop: { roach: 0.25, ant: 0.08, larva: 0.06, fly: 0.12, moth: 0.16, silverfish: 0.16, spider: 0.5, centipede: 0.5, spitter: 0.5, widow: 0.8, brute: 1, queen: 1, nest: 1, longone: 1, mother: 1, jumper: 1 },
+    many: { brute: 2, nest: 3, queen: 3, longone: 4, mother: 4, jumper: 4 },
+    low: 2,
     toast: 1.6                                    // seconds the HUD says what was picked up
   };
   for (const k in A) PICK_COLOR['ammo-' + k] = [0.85, 0.85, 0.85].map((v, i) => v * 0.4 + 0.6 * (k === 'rocket' ? [1, 0.45, 0.2] : WEAPONS[k] ? WEAPONS[k].color : [1, 1, 1])[i]);
@@ -49,27 +59,52 @@
   }
   // the guns the player has that use ammo and are not full, the emptiest (for its size) first
   const hungry = () => (p.weapons || []).filter(k => A[k] && (p.ammo[k] || 0) < A[k].max).sort((a, b) => (p.ammo[a] || 0) / A[a].max - (p.ammo[b] || 0) / A[b].max);
-  function weighted() {
-    const ks = Object.keys(A).filter(k => WEAPONS[k]); let s = 0;
+  // how full the guns in hand are, 0 (all empty) to 1 (all full; no guns: 1)
+  function fill() {
+    let s = 0, n = 0;
+    for (const k of p.weapons || []) if (A[k]) { s += Math.min(1, (p.ammo[k] || 0) / A[k].max); n++; }
+    return n ? s / n : 1;
+  }
+  // a kind of pack, the commoner kinds more often; not one of `not` while there are others
+  function weighted(not) {
+    let ks = Object.keys(A).filter(k => WEAPONS[k]);
+    if (not && ks.some(k => !not.includes(k))) ks = ks.filter(k => !not.includes(k));
+    let s = 0;
     for (const k of ks) s += T.weight[k] || 1;
     let r = Math.random() * s;
     for (const k of ks) if ((r -= T.weight[k] || 1) < 0) return k;
     return ks[0];
   }
-  // a place on the floor beside (x, y, z): y 3 over what is there, with room; null where there is none within reach
-  function beside(x, y, z) {
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0, t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  // a place on the floor beside (x, y, z): y 3 over what is there, with room; null where there is none within reach (fall: how far
+  // below y it may be, 26 if not said; a stash keeps to its own surface)
+  function beside(x, y, z, fall) {
     for (let i = 0; i < 8; i++) {
-      const a = Math.random() * 6.283, d = 5 + Math.random() * 7, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, f = raycast(px, y + 4, pz, 0, -1, 0, 30);
+      const a = Math.random() * 6.283, d = 5 + Math.random() * 7, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, f = raycast(px, y + 4, pz, 0, -1, 0, 4 + (fall === undefined ? 26 : fall));
       if (f && f.ax === 1 && f.t > 0.5) { const py = y + 4 - f.t + 3; if (!pointSolid(px, py, pz) && !pointSolid(px, py - 1.5, pz)) return [px, py, pz]; }
     }
     return null;
   }
-  function scatter(n) {
-    const heart = (L.pickups || []).filter(k => k.kind === 'health'), out = [];
-    for (let i = 0, tries = n * 4; out.length < n && i < tries; i++) {
-      const h = heart[Math.random() * heart.length | 0]; if (!h) break;
-      const s = beside(h.x, h.y - 3, h.z); if (!s) continue;
-      const k = pack(weighted(), s[0], s[1], s[2]); out.push(k); pickups.push(k);
+  function scatter(n, left) {
+    const out = [], put = (of, s, o) => { const k = Object.assign(pack(of, s[0], s[1], s[2]), o); out.push(k); pickups.push(k); };
+    // the loose packs: round the places in a shuffled order, one to a place before any gets a second (each place as its surface's height)
+    const at = shuffle([].concat((L.pickups || []).filter(k => k.kind === 'health').map(k => [k.x, k.y - 3, k.z]),
+      (L.finds || []).map(f => [f.x, f.y - 3, f.z]), (L.food || []).map(f => [f.x, f.y, f.z])));
+    for (let i = 0, got = 0, tries = n * 4; got < n && i < tries && at.length; i++) {
+      const h = at[i % at.length], s = beside(h[0], h[1], h[2]); if (!s) continue;
+      put(weighted(), s); got++;
+    }
+    // the stashes: at the find places left over, the farthest tier first
+    const far = shuffle((left || []).slice()).sort((a, b) => (b.tier || 0) - (a.tier || 0));
+    // (spots on the find place's own surface; the find place itself will do for one; a place with room for fewer than two is passed over)
+    for (let m = level(T.stash); m > 0 && far.length;) {
+      const f = far.shift(), at2 = [];
+      for (let j = 0; j < T.stashOf * 3 && at2.length < T.stashOf; j++) { const s = beside(f.x, f.y - 3, f.z, 2); if (s) at2.push(s); }
+      if (at2.length < T.stashOf && !pointSolid(f.x, f.y, f.z)) at2.push([f.x, f.y, f.z]);
+      if (at2.length < 2) continue;
+      const kinds = [];
+      for (const s of at2) { const of = weighted(kinds); kinds.push(of); put(of, s, { stash: true }); }
+      m--;
     }
     return out;
   }
@@ -88,12 +123,22 @@
     const h = ws.indexOf('hands'); if (h >= 0) p.wi = h;
   });
   on('died', e => {
-    if (!p.ammo || e.maggot || !(e.hp <= 0) || Math.random() >= (T.drop[e.type] || 0)) return;
+    if (!p.ammo || e.maggot || !(e.hp <= 0)) return;
     const ks = hungry(); if (!ks.length) return;
-    const k = Math.random() < 0.7 ? ks[0] : ks[Math.random() * ks.length | 0], m = mid(e), f = raycast(m[0], m[1], m[2], 0, -1, 0, 300);
-    const y = (f ? m[1] - f.t : m[1]) + 3;
-    if (pointSolid(m[0], y, m[2])) return;
-    pickups.push(Object.assign(pack(k, m[0], y, m[2]), { loot: true }));
+    const base = T.drop[e.type] || 0, m = mid(e), mx = m[0], my = m[1], mz = m[2];
+    if (!base) return;
+    // all empty: certain, unless a pack a kill left is still lying near (then no likelier than at its emptiest)
+    const full = fill(), lying = full <= 0 && pickups.some(k => k.loot && k.ammo && !k.taken && Math.hypot(k.x - mx, k.y - my, k.z - mz) < 200);
+    const chance = full <= 0 && !lying ? 1 : Math.min(1, base * (1 + T.low * (1 - full)));
+    if (Math.random() >= chance) return;
+    const f = raycast(mx, my, mz, 0, -1, 0, 300), y = (f ? my - f.t : my) + 3;
+    // the first where it died, for the emptiest gun mostly; the others beside it, for the next guns along
+    for (let i = 0, n = T.many[e.type] || 1, given = []; i < n; i++) {
+      const k = i ? ks.find(g => !given.includes(g)) || ks[i % ks.length] : Math.random() < 0.7 ? ks[0] : ks[Math.random() * ks.length | 0];
+      given.push(k);
+      const s = i ? beside(mx, y - 3, mz) : pointSolid(mx, y, mz) ? null : [mx, y, mz];
+      if (s) pickups.push(Object.assign(pack(k, s[0], s[1], s[2]), { loot: true }));
+    }
   });
   on('update', dt => { if (toast && (toast.t -= dt) <= 0) toast = null; });
   // the count, at the right of the hearts; the toast under the panel
@@ -107,5 +152,5 @@
   });
   on('reset', () => { toast = null; });
 
-  window.Ammo = { tune: T, give, pack, scatter, start, hungry, get toast() { return toast; } };
+  window.Ammo = { tune: T, give, pack, scatter, start, hungry, fill, get toast() { return toast; } };
 })();

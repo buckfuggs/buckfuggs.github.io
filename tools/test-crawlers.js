@@ -166,6 +166,7 @@ test('spider: it rears in the last half second before it may leap, facing the pl
 test('spider: the Campaign\'s spider rears, leaps (nose up, legs gathered), comes down (nose down, legs spread) and lands on its feet', '?mode=campaign&god&at=500,0,250', run(`
   deg(0, -5);
   const e = enemies.filter(q => q.type === 'spider').sort((a, b) => Math.hypot(a.x - 500, a.z - 190) - Math.hypot(b.x - 500, b.z - 190))[0];
+  enemies.length = 0; enemies.push(e); Object.assign(e, { aware: true, mad: true });      // (it alone, already after him: js/bugs.js would have the ants come first, and none of them in the level's first seconds)
   const reach = () => { const c = LAST.get(e); let s = 0; for (let i = 0; i < 8; i++) s += far(org(c[9 + i * 3]), org(c[11 + i * 3])) / (e.rig.sp.a[i] + e.rig.sp.b[i]) / 8; return s; };
   let leaps = 0, rearAtLeap = [], air = 0, noseUp = 0, noseDown = 0, tight = 9, wide = 0, landed = 0, was = 0, frames = 0, stood = 0;
   while (frames < 900 && leaps < 3) {

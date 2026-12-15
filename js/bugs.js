@@ -2,6 +2,86 @@
 // Tiny Bug Hunter — the bugs as first built: how they think (the campaign still runs on this) and how they look when no model exists.
 
 // ================= enemies =================
+// How the campaign's bugs come at the player (Greg 12-14: "in the campaign, I get mobbed by bugs immediately, they shouldn't be
+// quite so aggressive"). A bug has to notice him first: he is in its reach (`reach`, times D.aggro) and it can see him (a ray from
+// it to him, every `look` seconds), for a moment (a random time within `notice`, divided by D.aggro); nothing notices him in the
+// first `grace` seconds of a level. A hit, or a noise near it (within `hear` cm for a noise of loudness 1: his shots, a blast),
+// and it knows at once. Knowing, it rears and faces him (`rear` seconds, a chitter or a hiss), then comes at him, but only `mob`
+// of them at a time (by the difficulty; ants and grubs count half): the others that know hold where they are, facing him, and one
+// takes the place of any that gives up. One that is hit comes whatever the others do. Once after him it follows to `keep` times
+// its reach; out of sight it goes to where it last saw him. It gives up after `lose` seconds without sight of him, or when he has drawn it `leash` (`swarmLeash` for ants and
+// grubs; twice that for one he hit) from where it started; then it goes home and lets him be for `calm` seconds.
+// The roach queen and her brood (bug.brood) keep the old way: everything at once. tools/test-campaign.js tests it.
+//   bug.aware (knows), bug.chasing (one of the `mob`), bug.mad (hit: comes anyway), bug.calm (seconds it lets him be),
+//   bug.sus (seconds it has seen him, not yet sure), bug.homing (going back to where it started), bug.see (sees him now),
+//   bug.lx, ly, lz (where it last saw him: out of sight, one coming at him goes there and waits)
+const LEGACY = {
+  reach: { roach: 55, brute: 70, spider: 75, ant: 70, larva: 100, fly: 85, spitter: 105 },     // (it was roach 65, brute 80, spider 90, ant 120, grub 160, fly 110, spitter 120)
+  notice: [0.6, 1.4], rear: 0.35, look: 0.25, grace: 4, hear: 70,
+  keep: 1.5, lose: 3, leash: 170, swarmLeash: 80, calm: 4,
+  mob: { easy: 2, normal: 3, hard: 4 }, half: ['ant', 'larva']
+};
+let mobT = -1, mobN = 0, wakeT = -9;
+const mobW = e => LEGACY.half.includes(e.type) ? 0.5 : 1;
+// how many are coming at the player now (counted once a frame; one more than 280 cm off, where the old thinking stops, forgets him)
+function mobNow() {
+  if (mobT === time) return mobN;
+  mobT = time; mobN = 0;
+  for (const q of enemies) {
+    if (q.dead || q.brain || !q.chasing) continue;
+    if (Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) >= 280) { forget(q, 0); continue; }
+    mobN += mobW(q);
+  }
+  return mobN;
+}
+function forget(e, calm) { e.aware = e.chasing = e.mad = false; e.sus = 0; e.calm = calm; e.homing = 10; }
+// a clear line from the bug's middle to the player's?
+function clearTo(e) {
+  const m = mid(e), x = m[0], y = m[1], z = m[2], dx = p.x - x, dy = p.y + 3 - y, dz = p.z - z, d = Math.hypot(dx, dy, dz);
+  if (d < 2) return true;
+  const h = raycast(x, y, z, dx / d, dy / d, dz / d, d);
+  return !h || h.t >= d - 2;
+}
+function wake(e) {
+  e.aware = true; e.sus = 0; e.lost = 0; e.rear = LEGACY.rear; e.homing = 0; e.cd = Math.max(e.cd || 0, 0.6);
+  e.lx = p.x; e.ly = p.y; e.lz = p.z;      // (where he is as it wakes: a hit or a shot tells it that much)
+  if (time - wakeT > 0.4 && e.type !== 'fly') { wakeT = time; const m = mid(e); Snd.at(e.type === 'brute' ? 'screech' : e.type === 'spider' ? 'hiss' : 'chitter', m[0], m[1], m[2], 0.6); }
+}
+// does it know the player is there (and is done rearing)? inReach: he is in its reach (for a walker, on its floor too)
+function knows(e, inReach, dt) {
+  const G = LEGACY, hit = e.flash > 0;
+  if (hit) { if (!e.aware) wake(e); e.mad = true; e.calm = 0; }
+  if (e.calm > 0) { e.calm -= dt; e.heard = false; return false; }
+  if (e.heard) { e.heard = false; if (!e.aware && time > G.grace) wake(e); }
+  if (inReach && time >= (e.lookAt || 0)) { e.lookAt = time + G.look * (0.7 + Math.random() * 0.6); e.los = clearTo(e); }
+  if (!inReach) e.los = false;
+  const see = e.see = inReach && e.los;
+  if (see) { e.lx = p.x; e.ly = p.y; e.lz = p.z; }
+  if (!e.aware) {
+    if (e.need === undefined) e.need = (G.notice[0] + Math.random() * (G.notice[1] - G.notice[0])) / D.aggro;
+    e.sus = see && time > G.grace ? (e.sus || 0) + dt : Math.max(0, (e.sus || 0) - dt * 0.5);
+    if (e.sus >= e.need) wake(e); else return false;
+  }
+  e.lost = see ? 0 : (e.lost || 0) + dt;
+  const far = (G.half.includes(e.type) ? G.swarmLeash : G.leash) * D.aggro * (e.mad ? 2 : 1);
+  if (e.lost > G.lose || Math.hypot(e.x - e.hx, e.z - e.hz) > far) { forget(e, G.calm); return false; }
+  if (e.rear > 0) { e.rear -= dt; return false; }
+  return true;
+}
+// may it come at him now? (one of the `mob`, or hit)
+function charge(e) {
+  if (e.chasing) return true;
+  const cap = LEGACY.mob[S.diff] || LEGACY.mob.normal, w = mobW(e);
+  if (!e.mad && mobNow() + w > cap) return false;
+  mobNow(); e.chasing = true; mobN += w;
+  return true;
+}
+on('reset', () => { mobT = -1; mobN = 0; wakeT = -9; });
+on('noise', (x, y, z, loud) => {
+  const r = LEGACY.hear * (loud || 0);
+  if (!(r > 0) || !enemies) return;
+  for (const e of enemies) if (!e.brain && !e.dead && !e.aware && Math.abs(e.x - x) < r && Math.abs(e.z - z) < r && Math.hypot(e.x - x, e.y - y, e.z - z) < r) e.heard = true;
+});
 // the original thinking, used by the campaign: walk, chase, leap, spit
 function updLegacy(e, dt) {
   const dx = p.x - e.x, dy = p.y + 3 - (e.y + e.h / 2), dz = p.z - e.z, dh = Math.hypot(dx, dz), d = Math.hypot(dh, dy);
@@ -19,29 +99,32 @@ function updLegacy(e, dt) {
       for (const o of [-0.22, 0, 0.22]) { const a = e.yaw + o, hs = 70 * dh / (d || 1); spits.push({ x: e.x, y: e.y + 6, z: e.z, vx: Math.sin(a) * hs, vy: 70 * dy / (d || 1), vz: -Math.cos(a) * hs, g: 0, life: 4 }); }
       sfx(220, 0.15, 'sawtooth', 0.04, 100);
     }
-    if (e.cd2 <= 0) { e.cd2 = (rage ? 4 : 6) * D.spit; if (enemies.filter(q => q.type === 'larva').length < 6) for (const o of [-6, 6]) spawn('larva', e.x + o, e.y - 3, e.z); }
+    if (e.cd2 <= 0) { e.cd2 = (rage ? 4 : 6) * D.spit; if (enemies.filter(q => q.type === 'larva').length < 6) for (const o of [-6, 6]) spawn('larva', e.x + o, e.y - 3, e.z, { brood: true }); }
   } else if (e.type === 'fly') {
-    let tx, ty, tz; const v = 38 * D.espd;
-    if (d < 110 * D.aggro) { tx = p.x; ty = p.y + 2; tz = p.z; } else { tx = e.hx + Math.sin(e.t) * 14; ty = e.hy + Math.cos(e.t * 1.3) * 5; tz = e.hz + Math.cos(e.t * 0.8) * 14; }
+    let tx, ty, tz; const v = 38 * D.espd, near = d < LEGACY.reach.fly * D.aggro * (e.aware ? LEGACY.keep : 1);
+    if (e.brood ? near : knows(e, near, dt) && charge(e)) { const k = e.brood || e.see || e.lx === undefined; tx = k ? p.x : e.lx; ty = (k ? p.y : e.ly) + 2; tz = k ? p.z : e.lz; } else { tx = e.hx + Math.sin(e.t) * 14; ty = e.hy + Math.cos(e.t * 1.3) * 5; tz = e.hz + Math.cos(e.t * 0.8) * 14; }
     e.vx = clamp(e.vx + Math.sign(tx - e.x) * 110 * dt, -v, v); e.vy = clamp(e.vy + Math.sign(ty - e.y) * 110 * dt, -30, 30); e.vz = clamp(e.vz + Math.sign(tz - e.z) * 110 * dt, -v, v);
     const f = moveEnt(e, e.vx * dt, e.vy * dt, e.vz * dt);
     if (f.bx) e.vx *= -0.6; if (f.by) e.vy *= -0.6; if (f.bz) e.vz *= -0.6;
     e.yaw = Math.atan2(e.vx, -e.vz); e.moving = true;
   } else {
     const T = e.type, walker = T !== 'spitter', swarm = T === 'larva' || T === 'ant';
-    const chase = swarm ? d < (T === 'ant' ? 120 : 160) * D.aggro : (dh < (T === 'brute' ? 80 : T === 'spider' ? 90 : 65) * D.aggro && Math.abs(dy) < 12);
-    if (chase || !walker) e.yaw = Math.atan2(dx, -dz);
-    else { e.turn -= dt; if (e.turn <= 0) { e.yaw += (Math.random() - 0.5) * 2.4; e.turn = 1 + Math.random() * 2.5; } }
+    const reach = (LEGACY.reach[T] || 65) * D.aggro * (e.aware ? LEGACY.keep : 1), near = swarm || !walker ? d < reach : dh < reach && Math.abs(dy) < 12;
+    const know = e.brood ? near : knows(e, near, dt), chase = walker && know && (e.brood || charge(e)), held = know || !!e.aware;      // (held: it knows, rearing or waiting its turn)
+    const at = e.brood || e.see || e.lx === undefined, gx = at ? dx : e.lx - e.x, gz = at ? dz : e.lz - e.z, there = chase && !at && Math.hypot(gx, gz) < 4;
+    if (chase || held) e.yaw = Math.atan2(gx, -gz);      // (at him, or where it last saw him; knowing but not one of those coming at him yet: it holds there, facing him)
+    else if (e.homing > 0 && Math.hypot(e.hx - e.x, e.hz - e.z) > 12) { e.homing -= dt; e.turn -= dt; if (e.turn <= 0) { e.yaw = Math.atan2(e.hx - e.x, -(e.hz - e.z)) + (Math.random() - 0.5) * 0.6; e.turn = 0.5 + Math.random(); } }
+    else { e.homing = 0; e.turn -= dt; if (e.turn <= 0) { e.yaw += (Math.random() - 0.5) * 2.4; e.turn = 1 + Math.random() * 2.5; } }
     const fx = Math.sin(e.yaw), fz = -Math.cos(e.yaw);
-    let sp = !walker ? 0 : (T === 'larva' ? 34 : T === 'ant' ? 40 : T === 'brute' ? (chase ? 40 : 10) : T === 'spider' ? (chase ? 30 : 12) : (chase ? 36 : 14)) * D.espd;
+    let sp = !walker || (held && !chase) || there ? 0 : (T === 'larva' ? 34 : T === 'ant' ? 40 : T === 'brute' ? (chase ? 40 : 10) : T === 'spider' ? (chase ? 30 : 12) : (chase ? 36 : 14)) * D.espd;
     if (walker && !swarm && e.ground) {
       const g = pointSolid(e.x + fx * (e.r + 2), e.y - 1.5, e.z + fz * (e.r + 2));
-      if (!g || g.mat === 'H') { sp = 0; if (!chase) { e.yaw += 1.6 + Math.random() * 1.5; e.turn = 0.8; } }
+      if (!g || g.mat === 'H') { sp = 0; if (!chase && !held) { e.yaw += 1.6 + Math.random() * 1.5; e.turn = 0.8; } }
     }
     let mvx = fx * sp, mvz = fz * sp;
     if (T === 'spider') {
       e.cd -= dt; e.leap -= dt;
-      if (chase && e.ground && e.cd <= 0 && dh < 75 && dh > 10) { e.cd = 2.4 * D.spit; e.vy = 62; const v = Math.min(95, dh / 0.72); e.lvx = dx / dh * v; e.lvz = dz / dh * v; e.leap = 0.9; e.ground = false; sfx(500, 0.12, 'sawtooth', 0.04, -300); }
+      if (chase && (e.brood || e.see) && e.ground && e.cd <= 0 && dh < 75 && dh > 10) { e.cd = 2.4 * D.spit; e.vy = 62; const v = Math.min(95, dh / 0.72); e.lvx = dx / dh * v; e.lvz = dz / dh * v; e.leap = 0.9; e.ground = false; sfx(500, 0.12, 'sawtooth', 0.04, -300); }
       if (e.leap > 0 && !e.ground) { mvx = e.lvx; mvz = e.lvz; }
     }
     e.vy = Math.max(e.vy - GRAV * dt, -200);
@@ -51,7 +134,7 @@ function updLegacy(e, dt) {
     e.moving = sp > 0 || !e.ground;
     if (T === 'spitter') {
       e.cd -= dt;
-      if (d < 120 * D.aggro && e.cd <= 0) { e.cd = 2.2 * D.spit; const t = clamp(d / 75, 0.5, 1.6), g = 120; spits.push({ x: e.x, y: e.y + e.h, z: e.z, vx: dx / t, vy: (p.y + 3 - e.y - e.h) / t + 0.5 * g * t, vz: dz / t, g, life: 4 }); sfx(180, 0.1, 'sawtooth', 0.03, 150); }
+      if (know && e.see && e.cd <= 0) { e.cd = 2.2 * D.spit; const t = clamp(d / 75, 0.5, 1.6), g = 120; spits.push({ x: e.x, y: e.y + e.h, z: e.z, vx: dx / t, vy: (p.y + 3 - e.y - e.h) / t + 0.5 * g * t, vz: dz / t, g, life: 4 }); sfx(180, 0.1, 'sawtooth', 0.03, 150); }
     }
     if (e.y < KILLY) e.dead = true;
   }

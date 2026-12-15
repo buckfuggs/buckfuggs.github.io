@@ -274,7 +274,7 @@ for (const type in KIND) {
 // peak: the furthest it wound up; lifted: how high its front feet were then; nose: how far its nose was up; glow: the
 // charge and its haze; kicks: spits it was thrown forward by; rest, feet, planted: a second after a spit it is down again.
 test('spitter, the original thinking: it rears as bug.cd runs out, front feet up, the charge glowing; spits; comes down', '?play&noe&god&at=300,0,250&look=0,-5', run(`
-  const e = spawn('spitter', 300, 0, 190); e.cd = 1.5; stDraw(2);
+  const e = spawn('spitter', 300, 0, 190, { aware: true }); e.cd = 1.5; stDraw(2);      // (it knows he is there already: js/bugs.js would keep it quiet in the level's first seconds)
   const f = e.rig.f, front = () => Math.min(f[1], f[9]) - e.y;
   let peak = 0, lifted = 0, nose = 0, glow = 0, most = 0, spat = 0, kicks = 0, rest = 0, feet = 0, planted = true;
   for (let j = 0; j < 330; j++) {
@@ -371,7 +371,8 @@ test('the Campaign: 1080 drawn frames, each of its kinds seen close up', '?mode=
   v => fine(v) && CAMPAIGN.every(t => v.count[t] > 0 && v.near[t] >= 100 && v.most[t] >= KIND[t].least && v.most[t] <= KIND[t].most && v.drew[t] >= 120));
 
 test('the Campaign: one of each of its kinds is killed, lies on its back, and is gone', '?mode=campaign&all&god&at=200,0,200&look=0,-10', run(`
-  enemies.length = 0; const es = [spawn('brute', 180, 0, 150), spawn('spitter', 205, 0, 155), spawn('fly', 222, 12, 160), spawn('larva', 212, 0, 172)];
+  enemies.length = 0; const k = { aware: true, mad: true };      // (each after him from the start, as the Campaign's bugs all were before js/bugs.js's LEGACY)
+  const es = [spawn('brute', 180, 0, 150, { ...k }), spawn('spitter', 205, 0, 155, { ...k }), spawn('fly', 222, 12, 160, { ...k }), spawn('larva', 212, 0, 172, { ...k })];
   for (let j = 0; j < 90; j++) { p.x = 200; p.y = 0; p.z = 200; p.vx = p.vy = p.vz = 0; stDraw(1); es.forEach(legs); }
   const rigs = es.filter(e => e.rig).length; for (const e of es) dmgEnemy(e, 999);
   stDraw(1);

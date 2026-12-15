@@ -29,7 +29,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
 | `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
 | `js/rig.js` | legs that step, body frames, for the models | `Rig` |
-| `js/bugs.js` | the original bug thinking (campaign) and the original box look (fallback) | `BRAINS.pose` |
+| `js/bugs.js` | the original bug thinking (campaign: a bug notices the player before it comes, a few come at a time, they give up; `LEGACY` holds the numbers) and the original box look (fallback) | `BRAINS.pose`, `LEGACY` |
 | `js/models-insects.js` `js/models-crawlers.js` | how the bugs look | `MODELS` |
 | `js/models-gear.js` | the weapon in hand, the pickups | `VIEWMODELS`, `PICKMODELS` |
 | `js/nav.js` | where bugs can crawl (floors, walls, ceilings, cracks) and how to reach the player | `Nav` |
@@ -171,7 +171,11 @@ A bug is a plain object in `enemies`:
 * `spawn(type, x, y, z, { brain: 'name', ... })`: each frame `BRAINS[name](bug, dt)` moves it, and nothing else
   does (no gravity, no collision: the brain does all of it). After the brain, the bug bites the player if they
   touch, unless `bug.noTouch` or its `dmg` is 0. No `brain`: the original thinking in `bugs.js` (it only runs
-  within 280 cm of the player; brains always run). To kill: `dmgEnemy(bug, d)`; to remove silently `bug.dead = true`.
+  within 280 cm of the player; brains always run). There a bug must notice the player before it comes at him (in its reach and in
+  sight for a moment; a hit or a nearby shot at once; nothing in a level's first seconds), only `LEGACY.mob` come at once (the others
+  that know hold, facing him), and one gives up when it loses him or is drawn too far from home; the queen's brood (`brood`) keeps the
+  old all-at-once way. The comment above `LEGACY` in js/bugs.js has the whole of it; `tools/test-calm.js` tests it.
+  To kill: `dmgEnemy(bug, d)`; to remove silently `bug.dead = true`.
 * Kinds (`DEFS`): roach, brute, fly, spitter, larva, ant, spider, queen (campaign and sandbox);
   centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put); longone, mother, jumper (js/prowler.js: the big ones).
 * A long bug may carry `segs` (`[[x, y, z], ...]`, each a box `segR` every way): rays, shots and blasts hit those too (`inBug(e, x, y, z, pad)`).
@@ -285,8 +289,9 @@ obvious from there:
 * **Ammo** (`js/ammo.js`): in the sandbox `p.ammo` holds each gun's count (`Ammo.tune.guns`: most, found with, a pack); the
   Campaign leaves it null and nothing runs out. A weapon fires only if `spend(key)` (core.js) says yes; one with no count (the
   fists, the cutter) always may. Out of ammo fires the `dry` hook (a click, the next gun with ammo in hand). `Ammo.pack(of, x, y, z)`
-  is a pack; the Hunt lays some out by the hearts' places (`Ammo.scatter`), kills drop them (`Ammo.tune.drop`), and Waves'
-  supplies bring them for a gun under half. tools/test-ammo.js tests it and the Bottle Rocket Launcher.
+  is a pack; the sandbox lays some out at its start (`Ammo.scatter`: loose ones by the heart places, the find places and the old food,
+  and stashes of three at far find places the deal left over), kills drop them (`Ammo.tune.drop`, likelier the emptier the guns in hand,
+  always with every one empty; `tune.many` for the big ones and nests), and Waves' supplies bring them for a gun under half. tools/test-ammo.js tests it and the Bottle Rocket Launcher.
 * **Something loose in the house** (`js/prowler.js`, the sandbox only): the menu's "Something's loose in the house" (`S.loose`), or the address, puts
   one big bug in the house, in one of the level's `L.lairs` (`{ x, y, z, zone, via }`: via, the ways to it from the house's own floor, places to go by
   in turn, because the bugs' way-finding gives up on long ways between floors). One of three kinds, at random: the Long One (`longone`: the house
@@ -307,7 +312,7 @@ obvious from there:
 
 * `tools/test-all.sh` runs every `tools/test-*.js` (about five minutes). A few tests time themselves, so run it
   with nothing else heavy going on: a busy machine can fail one of them.
-* `node tools/test-campaign.js` must keep printing `all 25 passed`; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
+* `node tools/test-campaign.js` must keep printing `all 25 passed`; `node tools/test-calm.js` checks how the campaign's bugs come at you; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
 * Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
   Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
   catches models that throw. Put `process.env.TBH_ONLY = '<your parts>'` first, so that a part somebody else is

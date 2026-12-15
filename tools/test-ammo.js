@@ -23,21 +23,26 @@ const clean = v => v.err && !v.err.length;
 
 test('a Hunt where the guns are found: fists in hand, no ammo; packs of it lie about the house, each on something, and the launcher is a far-off find', FIND, run(`
   const at = k => { const s = L.finds.find(s => s.x === k.x && s.z === k.z); return s && s.tier; };
-  const ps = packs(), r = pickups.find(k => k.kind === 'rocket' && k.find);
+  const ps = packs(), r = pickups.find(k => k.kind === 'rocket' && k.find), st3 = ps.filter(k => k.stash);
   const onFloor = ps.filter(k => { const f = raycast(k.x, k.y, k.z, 0, -1, 0, 10); return f && f.t > 2 && f.t < 4 && !pointSolid(k.x, k.y, k.z); }).length;
   return { weapons: p.weapons.join(), ammo: Object.values(p.ammo).every(n => n === 0), keys: Object.keys(p.ammo).sort().join(), packs: ps.length, onFloor,
-    kinds: [...new Set(ps.map(k => k.of))].every(k => WEAPONS[k]), rocket: !!r, tier: r && at(r), err: ERRORS };`),
-  v => clean(v) && v.weapons === 'hands' && v.ammo && v.keys === 'blaster,plasma,rifle,rocket,scatter,spray' && v.packs >= 10 && v.packs <= 14 && v.onFloor === v.packs && v.kinds && v.rocket && v.tier === 3);
+    kinds: [...new Set(ps.map(k => k.of))].every(k => WEAPONS[k]), rocket: !!r, tier: r && at(r),
+    // the stashes: three packs of three kinds together (within 25 cm of each other), none on a find place still holding a find
+    stash: st3.length, groups: (() => { const g = []; for (const k of st3) { const h = g.find(q => Math.hypot(q[0].x - k.x, q[0].z - k.z) < 25 && Math.abs(q[0].y - k.y) < 8); h ? h.push(k) : g.push([k]); } return g.map(q => new Set(q.map(k => k.of)).size + '/' + q.length).join(); })(),
+    // spread: no place nearer than 4 cm to another loose pack, mostly (two packs may share a spot's ring only when the places run out)
+    places: new Set(ps.filter(k => !k.stash).map(k => Math.round(k.x / 30) + ',' + Math.round(k.y / 30) + ',' + Math.round(k.z / 30))).size, err: ERRORS };`),
+  v => clean(v) && v.weapons === 'hands' && v.ammo && v.keys === 'blaster,plasma,rifle,rocket,scatter,spray' && v.packs >= 28 && v.packs <= 33 && v.onFloor === v.packs && v.kinds && v.rocket && v.tier === 3
+    && v.stash >= 7 && v.stash <= 9 && v.groups.split(',').every(g => g === '3/3' || g === '2/2') && v.places >= 18);
 
 test('a gun found comes with a little ammo; a pack walked over tops it up to its most, and one walked over full up is left lying', FIND, run(`
   stand(); const b = pickups.find(k => k.kind === 'blaster'); p.x = b.x; p.y = b.y - 3; p.z = b.z; st(3);
-  const found = { held: p.weapons[p.wi], n: p.ammo.blaster, hud: hudText().includes('60 / 200') };
+  const found = { held: p.weapons[p.wi], n: p.ammo.blaster, hud: hudText().includes('80 / 200') };
   stand(); const k = Ammo.pack('blaster', p.x, 3, p.z); pickups.push(k); st(2);
   const took = { taken: k.taken, n: p.ammo.blaster, toast: Ammo.toast && Ammo.toast.text };
   p.ammo.blaster = 195; const k2 = Ammo.pack('blaster', p.x, 3, p.z); pickups.push(k2); st(2); const k3 = Ammo.pack('blaster', p.x, 3, p.z); pickups.push(k3); st(2);
   const k4 = Ammo.pack('rocket', p.x, 3, p.z); pickups.push(k4); st(2);
   return { found, took, top: p.ammo.blaster, k2: k2.taken, k3: k3.taken, notYet: { taken: k4.taken, n: p.ammo.rocket, has: p.weapons.includes('rocket') }, err: ERRORS };`),
-  v => clean(v) && v.found.held === 'blaster' && v.found.n === 60 && v.found.hud && v.took.taken && v.took.n === 100 && v.took.toast === '+40 batteries'
+  v => clean(v) && v.found.held === 'blaster' && v.found.n === 80 && v.found.hud && v.took.taken && v.took.n === 130 && v.took.toast === '+50 batteries'
     && v.top === 200 && v.k2 && !v.k3 && v.notYet.taken && v.notYet.n === 2 && !v.notYet.has);
 
 test('each shot spends one; run dry, a click and the next gun with ammo goes in hand (it keeps firing); all dry, the fists', FIND, run(`
@@ -61,14 +66,33 @@ test('with every gun handed out (all) every gun comes full, the launcher too', A
   v => clean(v) && v.weapons.includes('rocket') && v.full && v.rocket === 8);
 
 test('a bug killed may leave a pack, for the gun in hand that is emptiest; a maggot never does, nor any bug when no gun takes ammo', FIND, run(`
-  stand(); gun('blaster', 10); gun('scatter', 40); Ammo.tune.drop.brute = 1; Ammo.tune.drop.roach = 1;
+  stand(); gun('blaster', 10); gun('scatter', 40); Ammo.tune.drop.spider = 1; Ammo.tune.drop.roach = 1;
   const before = packs().length;
-  const e = bug('brute', 60); st(2); dmgEnemy(e, 99); st(2); const dropped = packs().filter(k => k.loot);
+  const e = bug('spider', 60); st(2); dmgEnemy(e, 99); st(2); const dropped = packs().filter(k => k.loot);
   const m = bug('roach', 40); m.maggot = true; st(2); dmgEnemy(m, 99); st(2); const afterMaggot = packs().filter(k => k.loot).length;
   p.weapons = ['hands']; p.wi = 0; const r = bug('roach', 40); st(2); dmgEnemy(r, 99); st(2);
   const d = dropped[0];
   return { n: dropped.length, of: d && d.of, y: d && +d.y.toFixed(1), near: d && Math.hypot(d.x - (576 - 60), d.z - 252) < 12, afterMaggot, noGun: packs().filter(k => k.loot).length, err: ERRORS };`),
   v => clean(v) && v.n === 1 && v.of === 'blaster' && v.y === 3 && v.near && v.afterMaggot === 1 && v.noGun === 1);
+
+test('the big ones leave several packs (a stag beetle two, a nest three), for the guns along; the lower the guns run the likelier a drop, and all empty a kill always leaves one (while none lies near)', FIND, run(`
+  stand(); gun('blaster', 10); gun('scatter', 4); gun('spray', 50); Ammo.tune.drop.brute = 1;
+  const e = bug('brute', 60); st(2); dmgEnemy(e, 99); st(2); const two = packs().filter(k => k.loot);
+  for (const k of two) k.taken = true;
+  const n = spawn('nest', 576 - 60, 0, 252, { brain: 'pose' }); st(2); dmgEnemy(n, 1e6); st(2); const three = packs().filter(k => k.loot);
+  for (const k of three) k.taken = true;
+  // all empty: twenty roaches (a 5% chance, for this) each leave one, each taken before the next kill
+  Ammo.tune.drop.roach = 0.05; p.ammo.blaster = p.ammo.scatter = p.ammo.spray = 0; let empty = 0;
+  for (let i = 0; i < 20; i++) { const r = bug('roach', 40); st(1); dmgEnemy(r, 99); st(1); const ls = packs().filter(k => k.loot); empty += ls.length; for (const k of ls) k.taken = true; p.ammo.blaster = p.ammo.scatter = p.ammo.spray = 0; }
+  // all empty but a pack a kill left still lying near: no pile of them, only the emptiest odds (5% x 3)
+  const left = Ammo.pack('blaster', 576 - 40, 3, 260); left.loot = true; pickups.push(left); let piled = 0;
+  for (let i = 0; i < 20; i++) { const r = bug('roach', 40); st(1); dmgEnemy(r, 99); st(1); const ls = packs().filter(k => k.loot && k !== left); piled += ls.length; for (const k of ls) k.taken = true; p.ammo.blaster = p.ammo.scatter = p.ammo.spray = 0; }
+  left.taken = true;
+  // the odds: at 0.25 a roach, half full gives 0.5, full up (one gun not quite) about 0.25
+  Ammo.tune.drop.roach = 0.25; const odds = f => { let got = 0; for (let i = 0; i < 300; i++) { p.ammo.blaster = Math.round(200 * f); p.ammo.scatter = Math.round(40 * f); p.ammo.spray = Math.round(400 * f) - (f === 1 ? 1 : 0); const r = bug('roach', 40); dmgEnemy(r, 99); st(1); const ls = packs().filter(k => k.loot); got += ls.length ? 1 : 0; for (const k of ls) k.taken = true; enemies.length = 0; } return got / 300; };
+  const half = odds(0.5), full = odds(1);
+  return { two: two.map(k => k.of).sort().join(), three: three.map(k => k.of).sort().join(), empty, piled, half, full, fill: Ammo.fill(), err: ERRORS };`),
+  v => clean(v) && v.two.split(',').length === 2 && new Set(v.two.split(',')).size === 2 && v.three === 'blaster,scatter,spray' && v.empty === 20 && v.piled < 10 && v.half > 0.4 && v.half < 0.6 && v.full > 0.17 && v.full < 0.33);
 
 test('Waves: the supplies bring ammo for a gun in hand that is under half full (and none for one that is full)', '?mode=waves&god', run(`
   const g = GAME.game; st(60 * 6 + 2); let f = 0; while (g.queue.length && f++ < 4000) st(1);

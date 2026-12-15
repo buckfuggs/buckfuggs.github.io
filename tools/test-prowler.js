@@ -15,6 +15,8 @@ var e = Prowler.bug;
 var secs = s => st(Math.round(s * 60));
 var wait = (m, s) => { for (let i = 0; i < s * 60 && e.mood !== m; i++) st(1); return e.mood === m; };
 var beat = () => { for (let i = 0; i < 300 && e.mood !== 'flee' && !e.dead; i++) dmgEnemy(e, 10); return e.mood; };
+// a shot at q from 30 cm off it the way the bug's back points (shots meet bugs, not walls: nothing else of it is in the way, whatever its pose)
+var over = q => { const u = e.up || [0, 1, 0]; p.x = q[0] + u[0] * 30; p.y = q[1] + u[1] * 30 - EYE; p.z = q[2] + u[2] * 30; return shoot(q); };
 var shoot = q => { const dx = q[0] - p.x, dy = q[1] - p.y - EYE, dz = q[2] - p.z, d = Math.hypot(dx, dy, dz), h = rayBug(p.x, p.y + EYE, p.z, [dx / d, dy / d, dz / d], 400, 0), hp = e.hp; if (h && h.e === e) dmgEnemy(e, 10); return +(hp - e.hp).toFixed(2); };
 `;
 const run = body => PRE + '(() => {' + body + '})()';
@@ -51,17 +53,19 @@ test('the Jumper goes about by leaps, and sent hunting it bites him within 45 s'
   for (let t = 0; t < 25 * 60 && e.mood === 'roam'; t++) { st(1); if (e.ai.air && !was) hops++; was = e.ai.air; }
   e.ai.hunger = 0;
   const hp = p.hp, moods = new Set(); let t = 0;
-  for (; t < 45 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); }
+  for (; t < 45 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); if (e.ai.air && !was) hops++; was = e.ai.air; }      // (its leaps counted while it hunts too)
   return { bit: p.hp < hp, secs: t / 60, moods: [...moods].join(' '), hops, err: ERRORS };`), v => clean(v) && v.bit && v.secs < 45 && v.hops >= 2);
 
 test('armour: a shot on its body does a fifth, on its head 1.6 times', NOW, run(`
   wait('strike', 20); e.ai.back = 9;
-  const head = shoot(e.segs[0].slice()), tail = shoot(e.segs[5].slice());
+  const head = over(e.segs[0].slice()), tail = over(e.segs[5].slice());
   return { head, tail, said: msg && msg.title, err: ERRORS };`), v => clean(v) && v.head === 16 && v.tail === 2 && v.said === 'IT SHRUGS THAT OFF');
 test('the Mother: her front is armoured, her hind body is not', '?mode=hunt&noe&god&stalker=mother,now', run(`
   wait('strike', 20); e.ai.back = 9;
-  const f = e.fwd, at = k => { p.x = e.x + f[0] * k; p.y = e.y + f[1] * k; p.z = e.z + f[2] * k; };      // (shots from in front of her, then from behind)
-  at(40); const front = shoot(e.segs[0].slice()); at(-40); const hind = shoot(e.segs[1].slice());
+  // shots along her own length (front part to hind part, as her segs lie now, whatever her pose): at the front from ahead of her, at the hind from behind
+  const F = e.segs[0].slice(), H = e.segs[1].slice(), l = Math.hypot(H[0] - F[0], H[1] - F[1], H[2] - F[2]), a = [(H[0] - F[0]) / l, (H[1] - F[1]) / l, (H[2] - F[2]) / l];
+  const from = (q, k) => { p.x = q[0] + a[0] * k; p.y = q[1] + a[1] * k - EYE; p.z = q[2] + a[2] * k; return shoot(q); };
+  const front = from(F, -30), hind = from(H, 30);
   return { front, hind, err: ERRORS };`), v => clean(v) && v.front === 2 && v.hind === 16);
 test('the Jumper: armoured standing, not in the air', '?mode=hunt&noe&god&stalker=jumper,now', run(`
   wait('strike', 20); e.ai.back = 9;
