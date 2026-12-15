@@ -135,6 +135,8 @@
     plate('z', 75.5, 77, 247.5, 264, 0, 12, [[250, 259, 2, 9.5]], 'W', c);                                // the instep, the laces out of it
     box(231.5, 0, 99, 233.5, 12.5, 101, 'W', c); box(246, 0, 99, 248, 12.5, 101, 'W', c); box(233.5, 10.5, 99, 246, 12.5, 101, 'W', c);   // the top of the shaft
     box(229, 4, 94, 231.5, 8, 98, 'D', c);                                                               // the pull strap
+    for (const y of [3, 5.5, 8]) { box(248.5, y, 77, 249.5, y + 1, 77.3, 'D', 'hfNail'); box(259.5, y, 77, 260.5, y + 1, 77.3, 'D', 'hfNail'); }   // eyelets
+    for (const z of [81, 86, 91, 96]) { box(247.5, 2.5, z, 247.8, 3.5, z + 1, 'D', 'hfNail'); box(247.5, 8.5, z, 247.8, 9.5, z + 1, 'D', 'hfNail'); }   // hooks up the shaft
     box(250, 0, 77, 259, 1, 83, 'W', c);                                                                 // the tongue, flopped out
     box(252.5, 0, 83, 253, 0.4, 104, 'D', 'hfLace');                                                     // a lace, trailing
     box(257, 1.5, 68, 261.5, 6, 74.5, 'W', 'hfSock');                                                    // a wool sock, balled in the toe

@@ -67,7 +67,7 @@
   paint('holCard', [0.70, 0.54, 0.34], T.plain, 1); paint('holTape', [0.80, 0.72, 0.50], T.plain); paint('holBookA', [0.60, 0.20, 0.16], T.plain, 1);
   paint('holBookB', [0.20, 0.36, 0.52], T.plain, 1); paint('holBookC', [0.86, 0.80, 0.62], T.plain, 1); paint('holShirt', [0.30, 0.44, 0.32], T.weave, 1);
   paint('holPaper', [0.66, 0.50, 0.32], T.plain, 1); paint('holCereal', [0.88, 0.64, 0.16], T.plain, 1); paint('holBread', [0.74, 0.52, 0.26], T.plain, 1);
-  paint('holCrumb', [0.82, 0.66, 0.40], T.plain, 1); paint('holReceipt', [0.94, 0.93, 0.90], T.plain, 1); paint('holLeather', [0.46, 0.30, 0.16], T.plain, 1);
+  paint('holCrumb', [0.82, 0.66, 0.40], T.plain, 1); paint('holReceipt', [0.94, 0.93, 0.90], T.plain, 1); paint('holLeather', [0.30, 0.18, 0.10], T.plain, 1); paint('holEyelet', [0.66, 0.62, 0.52], T.metal);
   paint('holSole', [0.13, 0.11, 0.10], T.plain); paint('holLace', [0.78, 0.68, 0.48], T.plain, 1); paint('holSock', [0.86, 0.84, 0.80], T.weave, 1);
   paint('holJeans', [0.24, 0.32, 0.50], T.weave, 1); paint('holTowel', [0.80, 0.38, 0.30], T.weave, 1); paint('holHoodie', [0.40, 0.42, 0.46], T.weave, 1);
   paint('holSockDark', [0.20, 0.20, 0.22], T.weave, 1); paint('holTee', [0.92, 0.88, 0.70], T.weave, 1);
@@ -124,6 +124,8 @@
     plate('z', 551.5, 553, 55.5, 72, 0, 12, [[58, 67, 2, 9.5]], 'W', c);                                  // the instep, the laces out of it
     box(39.5, 0, 575, 41.5, 12.5, 577, 'W', c); box(54, 0, 575, 56, 12.5, 577, 'W', c); box(41.5, 10.5, 575, 54, 12.5, 577, 'W', c);   // the padded collar
     box(37, 4, 570, 39.5, 8, 574, 'D', c);                                                               // the pull tab
+    for (const y of [3, 5.5, 8]) { box(56.5, y, 553, 57.5, y + 1, 553.3, 'D', 'holEyelet'); box(67.5, y, 553, 68.5, y + 1, 553.3, 'D', 'holEyelet'); }   // eyelets
+    for (const z of [557, 562, 567, 572]) { box(55.5, 2.5, z, 55.8, 3.5, z + 1, 'D', 'holEyelet'); box(55.5, 8.5, z, 55.8, 9.5, z + 1, 'D', 'holEyelet'); }   // hooks up the shaft
     box(58, 0, 553, 67, 1, 559, 'W', c);                                                                 // the tongue, flopped out
     box(60.5, 0, 559, 61, 0.4, 590, 'D', 'holLace'); box(61, 0, 589.5, 70, 0.4, 590, 'D', 'holLace');    // a lace, trailing
     box(65, 1.5, 544, 69.5, 6, 550.5, 'W', 'holSock');                                                   // a sock, balled in the toe
