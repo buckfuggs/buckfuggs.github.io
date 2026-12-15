@@ -12,10 +12,11 @@
 // Random numbers are seeded, so a test gives the same answer every run.
 //
 // test(name, query, code, ok, { only: 'nav,ai' }) or the environment's TBH_ONLY=nav,ai leaves out the optional part files
-// (rig, models-*, nav, audio, ai, carve, modes, tonight, kills, rifle, rocket, ammo, signs, the house level) other than the ones named: use it so that a part
+// (rig, models-*, nav, audio, ai, carve, modes, tonight, huddles, kills, rifle, rocket, ammo, signs, the house level) other than the ones named: use it so that a part
 // somebody else is in the middle of writing cannot break your tests. { only: '' } loads none of them.
 // An address that names neither tonight= nor twist= gets tonight=none&twist=none added: a plain night and no twists (js/tonight.js),
-// and so no random number drawn for them. Name either to test them.
+// and so no random number drawn for them. Name either to test them. One that does not name huddles= gets huddles=none: no huddles
+// asleep in the hollow things (js/huddles.js), and no random number drawn for them.
 'use strict';
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -34,6 +35,7 @@ function seeded(seed) {
 // boot(query, { page, seed, quiet }) loads every <script> of the page, in order, and returns { run(code), errors, w }
 function boot(query = '', opts = {}) {
   if (!/[?&](tonight|twist)=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'tonight=none&twist=none';
+  if (!/[?&]huddles=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'huddles=none';
   const page = path.join(ROOT, opts.page || process.env.TBH_PAGE || 'index.html'), dir = path.dirname(page), html = fs.readFileSync(page, 'utf8');
   const noop = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : noop, apply: () => noop, construct: () => noop, set: () => true });
   const quiet = opts.quiet !== false, con = quiet ? { log() {}, warn() {}, info() {}, error: console.error } : console;
@@ -45,7 +47,7 @@ function boot(query = '', opts = {}) {
   let m;
   // TBH_ONLY=nav,ai (or opts.only) loads, of the optional part files, only those whose path contains one of these words.
   // The parts every test needs (levels/kitchen, core, render, bugs, player, hud, main, meshkit) always load.
-  const OPTIONAL = /js\/(rig|models-|nav|audio|ai|carve|modes|tonight|kills|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
+  const OPTIONAL = /js\/(rig|models-|nav|audio|ai|carve|modes|tonight|huddles|kills|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
   const keep = only === undefined ? null : String(only).split(',').filter(Boolean);
   while ((m = re.exec(html))) {
     const name = m[1] || 'inline script';

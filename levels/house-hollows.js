@@ -107,7 +107,7 @@
     for (const [x, z] of [[120, 501], [125.5, 496], [125, 503]]) box(x, 0.5, z, x + 1.5, 1.5, z + 1.5, 'W', 'holCrumb');
     box(129, 0, 497, 135, 2, 503, 'W', 'holReceipt');                                                     // the receipt, crumpled
     L.food.push({ x: 121, y: 0.5, z: 496, zone: 'In the grocery bag', what: 'a heel of bread' });
-    hollow('the grocery bag', 'In the grocery bag', [84, 0, 490, 127, 17, 520], [86, 0.5, 505, 108, 10.5, 519],
+    hollow('the grocery bag', 'In the grocery bag', [84, 0, 490, 127, 17, 520], [85, 0.5, 503.5, 108, 10.5, 519],
       [[97, 0.5, 512], [122, 0.5, 512], [133, 0, 512]], [1, 0]);
   }
 
@@ -163,7 +163,7 @@
     box(933, 30, 466, 942, 32, 474, 'S', 'holIron');                                                     // a transformer
     box(900, 0, 434, 926, 1.5, 476, 'W', 'holBaffle');                                                   // the back panel, on the floor
     L.finds.push({ x: 933, y: 5, z: 475, tier: 3, foot: true });                                          // by the south side
-    hollow('the guitar amp', 'Inside the amp', [928, 0, 430, 950, 42, 480], [930, 2, 433, 946, 8, 446],
+    hollow('the guitar amp', 'Inside the amp', [928, 0, 430, 950, 42, 480], [930, 2, 432.5, 946, 8, 450],
       [[938, 2, 440], [931, 2, 440], [920, 0, 440]], [-1, 0]);
   }
 

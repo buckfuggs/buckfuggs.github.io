@@ -169,7 +169,7 @@
     box(196, y + 1.5, 66, 222, y + 2, 76, 'W', 'hfShirt'); box(196, y, 76, 222, y + 0.5, 92, 'W', 'hfShirt');   // a shirt, half out
     box(217, y + 2, 70, 221, y + 4, 74, 'W', 'hfSock');
     L.pickups.push({ kind: 'health', x: 186.5, y: y + 11, z: 59 });                                     // on the overalls
-    hollow('the laundry basket', 'In the laundry basket', [175, y, 46, 225, y + 34, 77], [198, y + 1.5, 48, 222, y + 7.5, 62],
+    hollow('the laundry basket', 'In the laundry basket', [175, y, 46, 225, y + 34, 77], [198, y + 1.5, 48, 222, y + 7.5, 64],
       [[210, y + 1.5, 55], [210, y + 2, 70], [210, y, 86]], [0, 1]);
   }
 })();
