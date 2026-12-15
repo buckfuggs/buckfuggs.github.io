@@ -40,18 +40,23 @@
 //             A window is a flat rectangle [x0,y0,z0, x1,y1,z1], thin along one axis: put it on the room side of
 //             the wall, or in the opening. What is behind it does not matter: wall or hole, light comes through.
 //             The short form [x0,y0, x1,y1] lies on the back wall, z = 0. window: one of them; windows: a list.
-//   bake      { lm, rays, ambient, tight }: this level's lumel size (4 if not given: smaller is finer and slower),
+//   bake      { lm, rays, ambient, tight, small }: this level's lumel size (4 if not given: smaller is finer and slower),
 //             bounce rays for each lumel (32; rounded to a square number, so 36), the light every surface gets
 //             anyway (0.012), and tight: true for a new level. Without it a lumel that lies exactly on another
 //             box's surface (the floor where a wall stands on it) looks through that box when it gathers bounced
 //             light and sky: that is how the first baker worked and the kitchen's look is built on it, but along
 //             such a seam light can leak from a lit room into a dark one.
+//             small (cm, SMALL if not given; 0: none): a box whose largest side is no more than this, and that is not a
+//             slope, gets no charts (the clutter: screws, coins, pills, crumbs). It still casts its shadow; a bounce
+//             ray that meets it takes the light of the lumel it left from. The game lights it from the baked surfaces
+//             under its corners (js/render.js, plainLight).
 //   parts     ['house-attic', ...]: after levels/<name>.js, levels/<part>.js for each one is run too, in this order
 //             (they add to LEVELS.<name>).
 // A level may use js/meshkit.js: it is loaded first.
 //
-// The lightmap file (js/render.js reads it): LIGHTMAPS.<name> = { size, lm, boxes, planes, rects, png }. rects holds x, y,
-// width, height in the atlas for every face, in the order box * 6 + face (faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z),
+// The lightmap file (js/render.js reads it): LIGHTMAPS.<name> = { size, lm, boxes, planes, small, rects, png }. rects holds x, y,
+// width, height in the atlas for every face (0, 0, 0, 0 for the faces of a small box, which have no chart; small: how many such
+// boxes), in the order box * 6 + face (faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 -z, 5 +z),
 // then one for each slope plane, in the order of the boxes and their planes: a plane's chart lies along the axis its
 // normal is nearest (a), over the box's extent on the other two, lumel (iu, iv) at lo + (hi - lo) * i / (n - 1) on each;
 // png is the atlas, a square that grows by itself up to 4096 (past that the baker stops and says which lumel size
@@ -60,6 +65,9 @@
 const fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path'), os = require('os');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const CHUNK = 2048;                      // lumels a thread takes at a time
+// cm: a box no bigger than this every way gets no charts (bake.small). 4 takes the screws, coins, pills, crumbs and knobs and leaves
+// every leg and foot of the furniture (the kitchen's table legs are 4 x 8 x 4, the farmhouse's feet 4 x 4 x 6): the player is 6 tall.
+const SMALL = 4;
 const shared = (T, n) => new T(new SharedArrayBuffer(n * T.BYTES_PER_ELEMENT));
 function fail(msg) { console.error('bake.js: ' + msg); process.exit(1); }
 
@@ -187,7 +195,7 @@ function openPlane(j) {
   UX = NY * 0 - NZ * hy; UY = NZ * hx - NX * 0; UZ = NX * hy - NY * hx; const ul = Math.hypot(UX, UY, UZ); UX /= ul; UY /= ul; UZ /= ul;
   VX = NY * UZ - NZ * UY; VY = NZ * UX - NX * UZ; VZ = NX * UY - NY * UX;
 }
-// the lumel on box bi where a ray travelling along `axis` (dir: its sign that way) hit it at (hx, hy, hz)
+// the lumel on box bi where a ray travelling along `axis` (dir: its sign that way) hit it at (hx, hy, hz); -1 on a small box (no charts)
 function lumelAt(bi, axis, dir, hx, hy, hz) {
   if (axis >= 3) {                       // on a slope's plane
     const j = axis - 3, n = NB6 + j, a = PA[j], ua = (a + 1) % 3, va = (a + 2) % 3, o = bi * 6, nu = NU[n], nv = NV[n], h = [hx, hy, hz];
@@ -196,6 +204,7 @@ function lumelAt(bi, axis, dir, hx, hy, hz) {
     return OFF[n] + (iv < 0 ? 0 : iv > nv - 1 ? nv - 1 : iv) * nu + (iu < 0 ? 0 : iu > nu - 1 ? nu - 1 : iu);
   }
   const n = bi * 6 + (axis === 2 ? (dir > 0 ? 4 : 5) : axis * 2 + (dir > 0 ? 1 : 0)), o = bi * 6, ua = (axis + 1) % 3, va = (axis + 2) % 3, nu = NU[n], nv = NV[n];
+  if (!nu) return -1;
   const hu = (BX[o + ua + 3] - BX[o + ua]) / 2, hv = (BX[o + va + 3] - BX[o + va]) / 2;
   const cu = hu > 0 ? ((ua === 0 ? hx : ua === 1 ? hy : hz) - BX[o + ua] - hu) * SG[ua] / hu : 0, cv = hv > 0 ? ((va === 0 ? hx : va === 1 ? hy : hz) - BX[o + va] - hv) * SG[va] / hv : 0;
   const iu = Math.round((cu + 1) / 2 * (nu - 1)), iv = Math.round((cv + 1) / 2 * (nv - 1));
@@ -264,7 +273,7 @@ function gatherAt(k, src, out, first) {
     if (first && SKY && (SKY.wins ? outWindow(SKY.wins, dx, dy, dz, 0.05, t) : !hit)) { r += SKY.cr; g += SKY.cg; b += SKY.cb; nSky++; continue; }
     if (!hit) continue;
     if (first && HOT[bi]) { r += 3; g += 0.9; b += 0.25; continue; }
-    const m = lumelAt(bi, ax, ax === 0 ? dx : ax === 1 ? dy : dz, PX + dx * t, PY + dy * t, PZ + dz * t) * 3;
+    const q = lumelAt(bi, ax, ax === 0 ? dx : ax === 1 ? dy : dz, PX + dx * t, PY + dy * t, PZ + dz * t), m = (q < 0 ? k : q) * 3;      // a small box: lit about as this lumel is
     r += src[m] * ALB[bi * 3]; g += src[m + 1] * ALB[bi * 3 + 1]; b += src[m + 2] * ALB[bi * 3 + 2];
   }
   out[k * 3] = r / (G * G); out[k * 3 + 1] = g / (G * G); out[k * 3 + 2] = b / (G * G);
@@ -363,6 +372,11 @@ async function main() {
   });
   const NS = solid.length, sb = shared(Float64Array, NS * 6), sbox = shared(Int32Array, NS);
   solid.forEach((bi, k) => { sbox[k] = bi; sb.set(bx.subarray(bi * 6, bi * 6 + 6), k * 6); });
+  // the small boxes: no charts (bake.small)
+  const SM = bake.small === undefined ? SMALL : bake.small;
+  if (!(SM >= 0)) fail('bake.small must be a number of cm, 0 or more');
+  const small = new Uint8Array(NB); let nSmall = 0;
+  boxes.forEach((b, i) => { if (!b.planes && Math.max(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0) <= SM) { small[i] = 1; nSmall++; } });
 
   // ---- lights, checked and made plain ----
   const num = (o, keys, what) => { for (const k of keys) if (!Number.isFinite(o[k])) fail(`${what}: ${k} is missing or not a number`); };
@@ -405,6 +419,7 @@ async function main() {
     let total = 0, size = 64;
     for (let n = 0; n < NC; n++) {
       const o = n < NB * 6 ? ((n / 6) | 0) * 6 : planeBox[n - NB * 6] * 6, i = n < NB * 6 ? (n % 6) >> 1 : pa[n - NB * 6], ua = (i + 1) % 3, va = (i + 2) % 3;
+      if (n < NB * 6 && small[o / 6]) { nu[n] = nv[n] = 0; continue; }
       nu[n] = Math.max(2, Math.ceil((bx[o + ua + 3] - bx[o + ua]) / lm) + 1); nv[n] = Math.max(2, Math.ceil((bx[o + va + 3] - bx[o + va]) / lm) + 1); total += nu[n] * nv[n];
     }
     order.sort((a, b) => nv[b] - nv[a] || a - b);
@@ -451,7 +466,7 @@ async function main() {
       if (ok && !inSolid(PX, PY, PZ)) { VALID[cOff + q] = 1; nValid++; }
     }
   }
-  console.log(`${name}: ${NB} boxes (${NS} solid${NP ? ', ' + NP + ' slope planes' : ''}), ${NC} faces, ${N} lumels (${nValid} can be seen), lumel ${LM}, ${GR * GR} rays${scene.tight ? ', tight' : ''}${QUICK ? ', quick' : ''}`);
+  console.log(`${name}: ${NB} boxes (${NS} solid${NP ? ', ' + NP + ' slope planes' : ''}; ${nSmall} small, ${SM} cm or less, with no charts), ${NC} faces, ${N} lumels (${nValid} can be seen), lumel ${LM}, ${GR * GR} rays${scene.tight ? ', tight' : ''}${QUICK ? ', quick' : ''}`);
   console.log(`atlas ${SIZE}x${SIZE}, ${Math.round(100 * N / (SIZE * SIZE))}% full${hint}; grid ${gn.join('x')} cells of ${+cs.toFixed(1)}, ${(item.length / Math.max(NS, 1)).toFixed(1)} cells a solid; ${workers.length} threads; ready in ${secs(t0)}`);
 
   // ---- the passes ----
@@ -512,10 +527,10 @@ async function main() {
   const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(td) >>> 0); return Buffer.concat([len, td, crc]); };
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(SIZE, 0); ihdr.writeUInt32BE(SIZE, 4); ihdr[8] = 8; ihdr[9] = 2;
   const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(px, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
-  const rects = []; for (let n = 0; n < NC; n++) rects.push(AX[n], AY[n], nu[n], nv[n]);
+  const rects = []; for (let n = 0; n < NC; n++) if (nu[n]) rects.push(AX[n], AY[n], nu[n], nv[n]); else rects.push(0, 0, 0, 0);
   const out = inLevels ? path.join(dir, '..', 'lightmaps', name + '.js') : path.join(dir, name + '.lightmap.js');
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, `// Baked by bake.js from ${rel(file)}${QUICK ? ' (a quick preview)' : ''}. Do not edit: re-run the baker.\n(window.LIGHTMAPS = window.LIGHTMAPS || {})[${JSON.stringify(name)}] = { size: ${SIZE}, lm: ${LM}, boxes: ${NB}${NP ? `, planes: ${NP}` : ''}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
+  fs.writeFileSync(out, `// Baked by bake.js from ${rel(file)}${QUICK ? ' (a quick preview)' : ''}. Do not edit: re-run the baker.\n(window.LIGHTMAPS = window.LIGHTMAPS || {})[${JSON.stringify(name)}] = { size: ${SIZE}, lm: ${LM}, boxes: ${NB}${NP ? `, planes: ${NP}` : ''}${nSmall ? `, small: ${nSmall}` : ''}, rects: [${rects.join(',')}], png: "data:image/png;base64,${png.toString('base64')}" };\n`);
   fs.writeFileSync(out.replace(/\.js$/, '.png'), png);
   console.log(`wrote ${rel(out)} (${Math.round(png.length / 1024)} KB of PNG), ${secs(t0)} in all`);
 }

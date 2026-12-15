@@ -26,7 +26,7 @@ function load(file, name) {
   }
   const raw = zlib.inflateSync(Buffer.concat(idat)), px = Buffer.alloc(w * h * 3);
   for (let y = 0; y < h; y++) raw.copy(px, y * w * 3, y * (w * 3 + 1) + 1, (y + 1) * (w * 3 + 1));      // the baker writes plain rows
-  return { size: m.size, lm: m.lm, boxes: m.boxes, rects: Array.from(m.rects), w, h, px, text };
+  return { size: m.size, lm: m.lm, boxes: m.boxes, small: m.small || 0, rects: Array.from(m.rects), w, h, px, text };
 }
 // bake(name, level, args): writes the level (plain data) as <name>.js and bakes it -> { status, text, lm: what it wrote }
 function bake(name, level, args = []) {
@@ -46,11 +46,12 @@ function chart(b, f, lm) {
   return { nu, nv, normal, pos(iu, iv) { const p = [0, 0, 0]; p[i] = c(i) + SG[i] * (h(i) + 0.1) * s; p[ua] = along(ua, iu, nu); p[va] = along(va, iv, nv); return p; } };
 }
 const inside = (b, p, g = 0) => p[0] > b.x0 - g && p[0] < b.x1 + g && p[1] > b.y0 - g && p[1] < b.y1 + g && p[2] > b.z0 - g && p[2] < b.z1 + g;
-// every lumel that is not inside a box: fn(where it is, its normal, what is stored [r, g, b], box number, face)
+// every lumel that is not inside a box: fn(where it is, its normal, what is stored [r, g, b], box number, face). A small box has no charts (bake.small).
 function eachLumel(level, lm, fn) {
   level.boxes.forEach((b, bi) => {
     for (let f = 0; f < 6; f++) {
       const ch = chart(b, f, lm.lm), r = lm.rects.slice((bi * 6 + f) * 4, (bi * 6 + f) * 4 + 4);
+      if (!r[2]) continue;
       for (let iv = 0; iv < ch.nv; iv++) for (let iu = 0; iu < ch.nu; iu++) {
         const p = ch.pos(iu, iv); if (level.boxes.some(q => inside(q, p))) continue;
         const o = ((r[1] + iv) * lm.w + r[0] + iu) * 3; fn(p, ch.normal, [lm.px[o], lm.px[o + 1], lm.px[o + 2]], bi, f);
@@ -228,6 +229,25 @@ const meanLight = (L, lm) => {      // over the room's walls, each lumel counted
   check('tight: no light leaks into the dark room next door (brightest value there: tight, not tight)', [brightest('two-tight', two(WALL, true)), brightest('two-old', two(WALL, false))], v => v[0] === 0 && v[1] > 20);
   // the same with the wall built of four boxes that meet in a cross, and the lamp exactly level with both joints: so are a row and a column of lumels next door
   check('nor between the boxes of a wall built of four, the lamp level with their joints (brightest value next door: a point lamp, a bulb)', [brightest('four-point', two(FOUR, true)), brightest('four-bulb', two(FOUR, true, 1.5))], v => v[0] === 0 && v[1] === 0);
+}
+
+// ---- small boxes (bake.small): no charts, but a shadow all the same, and the light bounced off them taken from where the ray left ----
+{
+  const sunL = small => ({ boxes: [box(0, -10, 0, 200, 0, 200), box(90, 0, 90, 110, 20, 110)], bake: { lm: 2, rays: 4, ambient: 0, small }, lights: [{ type: 'sun', dir: [0.6, -1, 0.3], color: [0.5, 0.6, 0.7] }] });
+  const S = sunL(20), s = bake('small', S), n = bake('small-not', sunL(0)), t = S.lights[0], d = unit(t.dir.map(v => -v)), lumels = r => +(/(\d+) lumels/.exec(r.text) || [])[1];
+  const cubeLumels = [0, 1, 2, 3, 4, 5].reduce((a, f) => { const c = chart(S.boxes[1], f, 2); return a + c.nu * c.nv; }, 0);
+  check('a box no bigger than bake.small every way gets no charts (its rects all 0, small: 1 in the file), and its lumels are saved (lumels: small, not small, its charts)',
+    s.lm && n.lm && { rects: s.lm.rects.slice(24, 48).join(), small: s.lm.small, lumels: [lumels(s), lumels(n), cubeLumels], not: n.lm.small },
+    v => v && /^0(,0){23}$/.test(v.rects) && v.small === 1 && v.not === 0 && v.lumels[1] - v.lumels[0] === v.lumels[2]);
+  let shade = 0; if (s.lm) eachLumel(S, s.lm, (p, nrm, c, bi, f) => { if (bi === 0 && f === 2 && free(S.boxes, p, p.map((v, a) => v + d[a] * 1000), 1.5, 0) === 0) shade++; });
+  check('and it still casts its shadow (every lumel: wrong, then floor lumels in its shadow)', s.lm && [compare(S, s.lm, (p, nrm, bi) => {
+    const f = dot(nrm, d) > 0 ? free(S.boxes, p, p.map((v, a) => v + d[a] * 1000), 1.5, bi) : 0;
+    return f < 0 ? null : t.color.map(c => c * dot(nrm, d) * f);
+  }, 0.04).wrong, shade], v => v && v[0] === 0 && v[1] > 20);
+  const boxRoom = small => { const L = cube(GRAY, true); L.boxes.push(box(30, 0, 30, 50, 20, 50, GRAY)); L.bake.small = small; return L; };
+  const walls = small => { const L = boxRoom(small), lm = bake('small-room-' + small, L).lm; let sum = 0, k = 0; if (lm) eachLumel(L, lm, (p, nrm, c, bi) => { if (bi < 6 && !p.some(v => v < 0 || v > 140)) { sum += dec(c[0]); k++; } }); return sum / k; };
+  check('in a gray room with a lamp and a gray box, small or not, the walls get about the same light (mean: small, not small)', [walls(20), walls(0)].map(v => +v.toFixed(4)),
+    v => v.every(Number.isFinite) && Math.abs(v[0] / v[1] - 1) < 0.03);
 }
 
 // ---- the file the game reads ----

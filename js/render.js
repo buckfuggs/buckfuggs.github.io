@@ -266,7 +266,10 @@ if (LMAP && !HEADLESS) {
   im.src = LMAP.png;
 }
 const LIT0 = [0.8, 0.8, 0.8], FLASH = [1.6, 1.6, 1.6], WHITE = [1, 1, 1];
-// The baked light at a point on face f of a baked box s. Faces: 0 +x, 1 -x, 2 +y (top), 3 -y, 4 -z, 5 +z.
+// Has box s charts of its own in the lightmap? Not if it was added in play (bi -1), nor if it is small: bake.js gives no charts to the
+// clutter (bake.small), and LMAP.rects holds 0, 0, 0, 0 for its faces. Such a box is lit from what lies under it (plainLight).
+const charted = s => !!LMAP && s.bi >= 0 && LMAP.rects[s.bi * 24 + 2] > 0;
+// The baked light at a point on face f of a box s that has charts (charted). Faces: 0 +x, 1 -x, 2 +y (top), 3 -y, 4 -z, 5 +z.
 function faceLight(s, f, x, y, z, out) {
   const r = LMAP.rects, o = (s.bi * 6 + f) * 4, i = f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
   const c = [x, y, z], lo = [s.x0, s.y0, s.z0], hi = [s.x1, s.y1, s.z1];
@@ -285,14 +288,15 @@ function planeLight(s, j, x, y, z, out) {
   out[0] = lmPix[q] / 127.5; out[1] = lmPix[q + 1] / 127.5; out[2] = lmPix[q + 2] / 127.5;
   return out;
 }
-// the light falling on the surface under a point, for things that move (the way the old engines lit their models)
+// the light falling on the surface under a point, for things that move (the way the old engines lit their models). The boxes
+// with no charts (charted) are looked past, down to the first one that has them; none within 3 m: LIT0.
 function lightAt(x, y, z) {
   if (!lmPix || BRIGHT) return LIT0;
   const q = nearQ(x, y - 300, z, x, y + 1, z);
   let best = null, top = -1e9;
-  for (let i = 0; i < q.length; i++) { const b = q[i], t = b.planes ? topAt(b, x, z) : b.y1; if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && t <= y + 1 && t > top) { top = t; best = b; } }
+  for (let i = 0; i < q.length; i++) { const b = q[i], t = b.planes ? topAt(b, x, z) : b.y1; if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && t <= y + 1 && t > top && charted(b.src || b)) { top = t; best = b; } }
   const s = best && (best.src || best);
-  if (!s || s.bi < 0) return LIT0;
+  if (!s) return LIT0;
   let o = null;
   if (s.planes && top < s.y1 - 1e-6) {          // on a slope: the plane that is its top there
     const P = s.planes; let j = -1;
@@ -312,6 +316,22 @@ function cutLight(s, x, y, z, out) {
   for (let k = 0; k < 6; k++) { if (d[k] < d[kmin]) kmin = k; if (d[k] < 0.02) { faceLight(s, CUTF[k], x, y, z, cl); out[0] += cl[0]; out[1] += cl[1]; out[2] += cl[2]; n++; } }
   if (n) { out[0] /= n; out[1] /= n; out[2] /= n; }
   else { faceLight(s, CUTF[kmin], x, y, z, cl); const f = Math.max(0.2, 1 - d[kmin] / 24); out[0] = cl[0] * f; out[1] = cl[1] * f; out[2] = cl[2] * f; }
+  return out;
+}
+// The light on a box with no charts (charted): what lightAt finds under each of its eight corners (plainCorners, once for the box),
+// blended by where the point lies between them (plainLight).
+function plainCorners(b) {
+  const pl = new Float32Array(24);
+  for (let k = 0; k < 8; k++) { const l = lightAt(k & 1 ? b.x1 : b.x0, k & 2 ? b.y1 : b.y0, k & 4 ? b.z1 : b.z0); pl[k * 3] = l[0]; pl[k * 3 + 1] = l[1]; pl[k * 3 + 2] = l[2]; }
+  return pl;
+}
+function plainLight(pl, b, x, y, z, out) {
+  const fx = b.x1 > b.x0 ? clamp((x - b.x0) / (b.x1 - b.x0), 0, 1) : 0, fy = b.y1 > b.y0 ? clamp((y - b.y0) / (b.y1 - b.y0), 0, 1) : 0, fz = b.z1 > b.z0 ? clamp((z - b.z0) / (b.z1 - b.z0), 0, 1) : 0;
+  out[0] = out[1] = out[2] = 0;
+  for (let k = 0; k < 8; k++) {
+    const w = (k & 1 ? fx : 1 - fx) * (k & 2 ? fy : 1 - fy) * (k & 4 ? fz : 1 - fz);
+    out[0] += pl[k * 3] * w; out[1] += pl[k * 3 + 1] * w; out[2] += pl[k * 3 + 2] * w;
+  }
   return out;
 }
 
@@ -414,7 +434,8 @@ function trimOf(s) {
 // Any other box of the level as baked, at least 2 every way and 6 one way, has its edges bevelled by 12% of its least size (0.9 at
 // most; under 0.25 none); an upright post (at most 12 across, near square, 2.5 times as tall as wide) has its four upright edges cut instead, which
 // makes it eight-sided. A piece left by a cut is drawn as its src's shape clipped to the piece, so a hole's edges are square and the
-// rest stays as it was. The bevel's faces take their light from the baked faces beside them (cutLight), corner by corner.
+// rest stays as it was. The bevel's faces take their light from the baked faces beside them (cutLight), corner by corner (a box with
+// no charts: plainLight).
 // The shapes are made the way the old map compilers made brushes: every face is a big square on its plane, clipped by all the others.
 let SQUARE = null, LGEN = 0;
 function bevOf(s) {                    // 0 square, e > 0 every edge cut by e, e < 0 only the upright edges, by -e (kept as box.bev)
@@ -469,7 +490,7 @@ function brushBlock(b, s, e) {
   const kept = BLK.get(b); if (kept && kept.key === key) return kept.a;
   const planes = []; boxPlanes(b, planes); if (e) bevelPlanes(s, Math.abs(e), e < 0, planes);
   if (s.planes) s.planes.forEach((q, j) => planes.push([q[0], q[1], q[2], q[3], 7 + j]));
-  const baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, trim = s.trim && s.trimY === s.y0 ? s.trim : trimOf(s), col = b.color;
+  const baked = charted(s), rep = REP[b.pat] || 16, trim = s.trim && s.trimY === s.y0 ? s.trim : trimOf(s), col = b.color;
   const slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1], sd = [s.x1, -s.x0, s.y1, -s.y0, -s.z0, s.z1], out = [];
   let unbaked = null;
   for (const { pl, pts } of brushPolys(b, planes)) {
@@ -488,7 +509,7 @@ function brushBlock(b, s, e) {
         out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size, trim[f] ? trim[f] + y : 0);
       } else if (lmFlag === 10) {
         if (baked && lmPix) cutLight(s, x, y, z, ct);
-        else { if (!unbaked) unbaked = lightAt((b.x0 + b.x1) / 2, b.y1 + 2, (b.z0 + b.z1) / 2); ct[0] = unbaked[0]; ct[1] = unbaked[1]; ct[2] = unbaked[2]; }
+        else plainLight(unbaked || (unbaked = plainCorners(b)), b, x, y, z, ct);
         out.push(ct[0], ct[1], ct[2]);
       } else out.push(0, 0, own && trim[f] ? trim[f] + y : 0);
     }
@@ -498,7 +519,7 @@ function brushBlock(b, s, e) {
 }
 // a plain box's 36 vertices into a at n (a bevelled box or a slope comes from brushBlock instead): the new n
 function emitWorldBox(b, a, n) {
-  const s = b.src || b, baked = !!LMAP && s.bi >= 0, rep = REP[b.pat] || 16, glow = b.pat === 4;
+  const s = b.src || b, baked = charted(s), rep = REP[b.pat] || 16, glow = b.pat === 4;
   const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
   const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1];
   let unbaked = null;
@@ -520,7 +541,7 @@ function emitWorldBox(b, a, n) {
         a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size; a[n++] = trim && trim[f] ? trim[f] + y : 0;
       } else if (lmFlag === 10) {
         if (baked && lmPix) cutLight(s, x, y, z, ct);
-        else { if (!unbaked) unbaked = lightAt(c[0], b.y1 + 2, c[2]); ct[0] = unbaked[0]; ct[1] = unbaked[1]; ct[2] = unbaked[2]; }
+        else plainLight(unbaked || (unbaked = plainCorners(b)), b, x, y, z, ct);
         a[n++] = ct[0]; a[n++] = ct[1]; a[n++] = ct[2];
       } else { a[n++] = 0; a[n++] = 0; a[n++] = lmFlag === 0 && own && trim && trim[f] ? trim[f] + y : 0; }
     }

@@ -213,7 +213,13 @@ A bug is a plain object in `enemies`:
 * `R.mat()` a spare matrix for this frame. `M4.yaw(out, x,y,z, yaw, scale)`, `M4.frame(out, x,y,z, fwd, up, scale)`,
   `M4.basis(out, x,y,z, X,Y,Z, scale)`, `M4.mul(out, a, b)`. A mesh model faces `-z` with `+y` up.
 * `R.lightAt(x,y,z)` → `[r,g,b]` light on the surface under a point (about 0.1 in the dark, 1 and up in bright
-  light; a constant 0.8 before the lightmap loads, with `?bright`, and under the test harness).
+  light; a constant 0.8 before the lightmap loads, with `?bright`, and under the test harness). It looks past the boxes
+  with no charts of their own (`charted` in render.js: the small clutter, below) to the first surface under them that has some.
+* Small clutter (a box 4 cm or less every way, not a slope: `SMALL` in bake.js, a level's `bake.small` to change it) gets no lightmap
+  charts: its faces' rectangles in `LMAP.rects` are 0 0 0 0, so the table stays indexed by `bi * 6 + face`, and `LMAP.small` counts them.
+  The room draws such a box lit by its vertices (flag 10), the light under each of its eight corners (`lightAt`) blended
+  (`plainCorners`, `plainLight`); every reader of the charts (`faceLight`, `cutLight`, `planeLight`, the bevels) asks `charted` first.
+  `tools/test-small.js` tests it.
 * `R.visible(x,y,z, radius, maxDist)`: could it be on screen. `R.cam`: `E` eye, `F` ahead, `R` right, `U` up (only
   right after a frame was drawn; game logic should work from `p` and `lookDir()` instead).
 * `R.rebuildWorld()` after boxes change. A piece left by a cut keeps `src` (the baked box it came from) so its
@@ -248,8 +254,8 @@ Each part documents its own names in the comment at the top of its file; read th
 obvious from there:
 
 * **Baker** (`bake.js`, header lists every field): `node bake.js <name> [lumel] [rays] [--quick] [--threads=N]`.
-  A level may set `bake: { lm, rays, ambient, tight }` (`tight: true` stops light leaking through seams: the house
-  uses it, the kitchen does not) and `parts: ['house-attic', ...]` (further `levels/<part>.js` files, run in that
+  A level may set `bake: { lm, rays, ambient, tight, small }` (`tight: true` stops light leaking through seams: the house
+  uses it, the kitchen does not; `small`: the clutter with no charts, 4 cm if not given) and `parts: ['house-attic', ...]` (further `levels/<part>.js` files, run in that
   order; the page must load them in the same order). Level files run bare in the baker: no game globals.
 * **Cutter** (`js/carve.js`): only what lies inside `L.rooms` and has `cut` 1 or 2 can be cut, and a hole may touch
   the edge of the rooms only where something solid stands behind it. So `rooms` must cover every wall and floor
