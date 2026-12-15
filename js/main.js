@@ -13,6 +13,14 @@ function slide(c, dt) {
   if (m.bx) f[0] *= -0.3; if (m.bz) f[2] *= -0.3;
   if (pointSolid(c.x, c.y - 0.3, c.z)) { const k = Math.exp(-dt * 5); f[0] *= k; f[2] *= k; if (Math.abs(f[0]) + Math.abs(f[2]) < 1) c.fling = null; }
 }
+// keep, in order and in the same array, the items of list a that pass keep (no new array a step; the list's name is set to it all the same)
+function sweep(a, keep) {
+  let n = 0;
+  for (let i = 0; i < a.length; i++) { const x = a[i]; if (keep(x)) a[n++] = x; }
+  a.length = n;
+  return a;
+}
+const ALIVE = e => !e.dead, LYING = c => c.corpse < c.corpseT, LIVE = s => s.life > 0;
 function update(dt) {
   if (state === 'play') { time += dt; updPlayer(dt); }
   if (state !== 'title') {
@@ -30,14 +38,14 @@ function update(dt) {
         e.corpse = 0; e.corpseT = Math.max(md.corpse, e.stay || 0); e.vy = e.fling && !e.pinned ? e.fling[1] : 0; corpses.push(e);
       }
     }
-    enemies = enemies.filter(e => !e.dead);
+    enemies = sweep(enemies, ALIVE);
     for (const c of corpses) {
       c.corpse += dt;
       if (c.pinned) continue;
       if (c.fling) slide(c, dt);
       if (!pointSolid(c.x, c.y - 0.3, c.z)) { c.vy -= GRAV * dt; const ny = c.y + c.vy * dt, b = pointSolid(c.x, ny, c.z); if (b) { c.y = topAt(b, c.x, c.z); c.vy = 0; } else c.y = ny; if (c.y < KILLY) c.corpse = 1e9; }
     }
-    if (corpses.length) corpses = corpses.filter(c => c.corpse < c.corpseT);
+    if (corpses.length) corpses = sweep(corpses, LYING);
     for (const s of shots) {
       for (let i = 0; i < 3 && s.life > 0; i++) {
         const h = dt / 3; s.vy -= s.g * h; s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h; s.life -= h;
@@ -46,16 +54,16 @@ function update(dt) {
         if (hit || s.life <= 0) { if (s.kind === 'plasma') explode(s.x, s.y, s.z); else if (hit && s.kind !== 'spray') puff(s.x, s.y, s.z, 4, (WEAPONS[s.kind] || WEAPONS.blaster).color, 15, 0.25, 0, 0.35); s.life = 0; }
       }
     }
-    shots = shots.filter(s => s.life > 0);
+    shots = sweep(shots, LIVE);
     for (const s of spits) {
       s.vy -= s.g * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.life -= dt;
       if (pointSolid(s.x, s.y, s.z)) { s.life = 0; puff(s.x, s.y, s.z, 5, [0.6, 0.8, 0.2], 15, 0.3); }
       else if (Math.abs(s.x - p.x) < p.r + 1 && Math.abs(s.z - p.z) < p.r + 1 && s.y > p.y - 1 && s.y < p.y + p.h + 1) { s.life = 0; hurt(1, s.x, s.z); }
     }
-    spits = spits.filter(s => s.life > 0);
+    spits = sweep(spits, LIVE);
   }
   for (const q of parts) { q.vy -= q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.life -= dt; }
-  parts = parts.filter(q => q.life > 0);
+  parts = sweep(parts, LIVE);
   if (msg && (msg.t -= dt) <= 0) msg = null;
   shake = Math.max(0, shake - dt);
   if (state !== 'title') {

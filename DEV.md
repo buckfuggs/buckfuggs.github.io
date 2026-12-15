@@ -27,7 +27,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
-| `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
+| `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight, per-frame boxes, meshes (drawn instanced) | `R`, `M4` |
 | `js/rig.js` | legs that step, body frames, for the models | `Rig` |
 | `js/bugs.js` | the original bug thinking (campaign: a bug notices the player before it comes, a few come at a time, they give up; `LEGACY` holds the numbers) and the original box look (fallback) | `BRAINS.pose`, `LEGACY` |
 | `js/models-insects.js` `js/models-crawlers.js` | how the bugs look | `MODELS` |
@@ -70,6 +70,11 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
   console, once) and the game carries on. Tests should end by checking `ERRORS` is empty.
 * Inside hot loops keep to local variables (copy globals into locals at the top of the function): under the test
   harness global lookups are slow.
+* What runs every frame or every step should not make new arrays or objects it can do without (a spare kept in the file, written
+  into: js/render.js's matrices and `emitBox`, `lightAt` given an array to fill, js/core.js's `rayBox`), so the garbage collector
+  has less to do. A list kept for use again is written over by index and then cut with `length = n` (as `nearQ`): emptied with
+  `length = 0` and pushed onto, V8 gives it new storage each time. The lists `enemies`, `corpses`,
+  `shots`, `spits`, `parts` are thinned in place each step (js/main.js `sweep`), so one held across a step is the live list, not a copy.
 * No network, no files to download, no libraries. Sounds and pictures are made in code.
 
 ## The world
@@ -210,10 +215,24 @@ A bug is a plain object in `enemies`:
 * `R.mesh(id, M, { tex, tint, lit, gloss, glow, alpha })`: draw it this frame at matrix `M` (16 numbers). `lit`
   is the light on it (pass `bug.lit`), `gloss` 0..1 a wet shine, `glow` unlit, `alpha` < 1 see-through.
   `R.viewMesh(...)`: the same in front of the camera (x right, y up, `-z` ahead) for the weapon in hand.
+  Both only queue it (the matrix and the rest are copied at once: js/kills.js hands R.mesh pressed copies of a stomped body's matrices).
+  At the end of the frame the queue is drawn instanced (WebGL 1's `ANGLE_instanced_arrays`, program 3 in render.js): one draw call for
+  all the copies of one mesh with one texture, each copy's matrix, tint, light, gloss, glow and alpha read from a buffer filled each
+  frame; the solid ones first (by texture and mesh, each mesh's copies in the order queued), then the see-through ones in the order
+  queued. The shading is the one-at-a-time program's own. Without the extension, with fewer than 10 vertex attributes, or with `?noinst`
+  in the address, each mesh is drawn by its own call, as before. 40 roaches in view: about 1300 calls one at a time, 43 instanced.
+  Attribute locations 3-5 are both the room's and program 3's (with a divisor): a flush puts every divisor back to 0 and disables them.
+  `tools/test-instancing.js` checks it on a stand-in context that records the calls.
+  Where a frame's time goes (measured 12-15 on Greg's laptop, Intel HD 4600, 1920x993, a Hunt in the house): the game's own
+  update and draw about 3-4 ms; the graphics card about 21 ms (48 ms one frame in ten). Not drawing the room's boxes takes that
+  to about 10 ms, and turning off the antialiasing (`antialias: true` at the top of js/render.js) to about 12 ms; without the
+  bugs it is about the same as with them. So the frames that come late are the card's, not the code's.
 * `R.mat()` a spare matrix for this frame. `M4.yaw(out, x,y,z, yaw, scale)`, `M4.frame(out, x,y,z, fwd, up, scale)`,
   `M4.basis(out, x,y,z, X,Y,Z, scale)`, `M4.mul(out, a, b)`. A mesh model faces `-z` with `+y` up.
 * `R.lightAt(x,y,z)` → `[r,g,b]` light on the surface under a point (about 0.1 in the dark, 1 and up in bright
-  light; a constant 0.8 before the lightmap loads, with `?bright`, and under the test harness). It looks past the boxes
+  light; a constant 0.8 before the lightmap loads, with `?bright`, and under the test harness): a new array each call, yours to keep
+  (but the constant one is shared: do not change it). `R.lightAt(x,y,z, out)` writes into `out` instead (an array of your own) and
+  returns it, or the constant. A bug's own `bug.lit` is one array per bug, filled in again each frame. It looks past the boxes
   with no charts of their own (`charted` in render.js: the small clutter, below) to the first surface under them that has some.
 * Small clutter (a box 4 cm or less every way, not a slope: `SMALL` in bake.js, a level's `bake.small` to change it) gets no lightmap
   charts: its faces' rectangles in `LMAP.rects` are 0 0 0 0, so the table stays indexed by `bi * 6 + face`, and `LMAP.small` counts them.
@@ -221,7 +240,8 @@ A bug is a plain object in `enemies`:
   (`plainCorners`, `plainLight`); every reader of the charts (`faceLight`, `cutLight`, `planeLight`, the bevels) asks `charted` first.
   `tools/test-small.js` tests it.
 * `R.visible(x,y,z, radius, maxDist)`: could it be on screen. `R.cam`: `E` eye, `F` ahead, `R` right, `U` up (only
-  right after a frame was drawn; game logic should work from `p` and `lookDir()` instead).
+  right after a frame was drawn; game logic should work from `p` and `lookDir()` instead). The same arrays every frame, filled in by
+  each frame: copy them to keep them.
 * `R.rebuildWorld()` after boxes change. A piece left by a cut keeps `src` (the baked box it came from) so its
   old faces keep their baked light.
 * Chunks (render.js, above `rebuildWorld`): the world's boxes are drawn in chunks, a cell `CHUNK` (200) cm square on x and z and one
@@ -356,7 +376,8 @@ obvious from there:
 * Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
   Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
   catches models that throw. Put `process.env.TBH_ONLY = '<your parts>'` first, so that a part somebody else is
-  writing cannot break your tests.
+  writing cannot break your tests. `boot(query, { gl })` hands the game your own stand-in WebGL context (one that records the calls:
+  `tools/test-instancing.js`).
 * Pictures: `tools/shot.sh out.png '?play&all&at=300,0,215&look=-60,8' 800,450` (software rendering: up to a
   minute each, so take few, small, at most two at a time; write them to your scratch folder, not the project).
 * Address options: `play` (no menu, runs without the mouse), `all` (every tool and weapon; in the sandbox, every weapon from the start instead of finding them), `noe` (no campaign
@@ -366,4 +387,5 @@ obvious from there:
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
   `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none),
-  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js).
+  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js),
+  `noinst` (the meshes drawn one call each, not instanced: to compare).
