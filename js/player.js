@@ -1,5 +1,62 @@
 'use strict';
-// Tiny Bug Hunter — the player: moving, climbing, the hook and the jetpack, shooting, picking things up.
+// Tiny Bug Hunter — the player: moving, climbing, the hook and the jetpack, stomping on bugs, shooting, picking things up.
+
+// ================= stomping =================
+// Dropping onto a bug crushes it (Greg 12-15: "more satisfaction from killing the bugs", "the challenge of platforming"): from a hop,
+// a ledge, a fall or the jetpack. It counts when he is falling at least `min` and his feet cross the top of a bug this step, with his
+// box over its body (as touch() measures it across) or over one of a long bug's segs. Only a bug that stands upright (no up, or up
+// pointing up) can be stomped: one on a wall or a ceiling cannot. Every bug under his feet is hit, so a swarm of ants goes at once.
+// Then he bounces, and with jump held or just pressed he bounces as high as a jump: he can hop across a swarm.
+// A hop onto an ant kills it, a hop onto a roach only hurts it, a drop of 60 cm or more kills a roach, a long fall from the jetpack
+// takes three quarters of a stag beetle. A bug killed so is left `squashed` (js/kills.js lays it flat and does not throw it).
+const STOMP = {
+  min: 50,                      // cm/s falling at least, or it does not count
+  dmg: [30, 12],                // damage = (falling speed - 30) / 12: a hop onto an ant about 2.6, onto a roach 2; a drop of 60 cm onto a roach 8.5
+  cap: 12,                      // the most one stomp does (falling as fast as he can, 230 cm/s, it would be 16.7: all of a stag beetle's 16)
+  most: { queen: 3, matriarch: 3, longone: 3, mother: 3, jumper: 3 },      // the big ones: a stomp takes at most this off them, before their own armour
+                                // (the Widow hangs upside down, so she is never stomped; she is here in case she ever stands)
+  bounce: 45,                   // cm/s up after a stomp. A bug that lived is met again at about 45 on the way down: under min, so not stomped twice
+  safe: 0.25,                   // seconds he cannot be bitten after a stomp (under 0.6: the HUD's red flash of a hurt does not show)
+  shake: 0.08                   // how much the view shakes
+};
+const STOMPED = [];             // (bug, the top his feet met, bug, top, ...: one list, used again each time)
+// Called in the air, falling fast, just before he moves down by dy. A bug's top is the highest of its body, and of its segs, that is
+// under his feet. True if he stomped something.
+function stomp(dy) {
+  const es = enemies, hit = STOMPED, y0 = p.y, y1 = y0 + dy, px = p.x, pz = p.z, pr = p.r - 0.3;
+  hit.length = 0;
+  for (let i = 0; i < es.length; i++) {
+    const e = es[i];
+    if (e.dead || e.emerging > 0 || (e.up && !(e.up[1] > 0.9))) continue;
+    const m = mid(e);
+    let top = Math.abs(px - m[0]) < pr + e.r && Math.abs(pz - m[2]) < pr + e.r ? m[1] + e.h / 2 : -Infinity;
+    if (e.segs) { const k = e.segR; for (const q of e.segs) if (q[1] + k > top && Math.abs(px - q[0]) < pr + k && Math.abs(pz - q[2]) < pr + k) top = q[1] + k; }
+    if (top <= y0 && top >= y1) hit.push(e, top);
+  }
+  if (!hit.length) return false;
+  // where the step would really stop him (a board between him and a bug under it keeps it safe)
+  moveEnt(p, 0, dy, 0); const stop = p.y; p.y = y0;
+  const v = -p.vy, D2 = STOMP.dmg, d = Math.min((v - D2[0]) / D2[1], STOMP.cap);
+  let hi = -Infinity;
+  for (let i = 0; i < hit.length; i += 2) {
+    const e = hit[i], top = hit[i + 1];
+    if (top < stop - 1e-6 || e.dead) continue;
+    e.struck = [px, top, pz, time];      // (where: js/prowler.js's armour reads it)
+    dmgEnemy(e, Math.min(d, STOMP.most[e.type] || Infinity));
+    if (e.dead) e.squashed = true;
+    if (top > hi) hi = top;
+  }
+  if (hi === -Infinity) return false;
+  // his feet on the top he met, and off it (from where they were, a step higher, he would come back down faster than min)
+  p.y = hi;
+  const high = K.jump || p.jbuf > 0;      // a well-timed press bounces high
+  p.vy = high ? JUMP : STOMP.bounce; if (p.jbuf > 0) p.jbuf = 0;
+  p.onGround = false; p.coyote = 0; p.leap = true; p.jetArmed = false; p.inv = Math.max(p.inv, STOMP.safe);
+  Snd.at('thump', px, hi, pz, clamp(v / 150, 0.4, 1), 1.5);
+  fire('noise', px, hi, pz, 0.3);
+  shake = Math.max(shake, STOMP.shake);
+  return true;
+}
 
 // ================= player =================
 function gripTouch(c) { for (const b of nearQ(p.x - p.r - 1, p.y, p.z - p.r - 1, p.x + p.r + 1, p.y + p.h, p.z + p.r + 1)) if (b.mat === 'W' && overlap(p, b, -c.nx * 0.8, -c.nz * 0.8)) return true; return false; }
@@ -77,6 +134,7 @@ function updPlayer(dt) {
     }
     if (f.bx) p.vx = 0; if (f.bz) p.vz = 0;
     const wasGround = p.onGround;
+    if (p.vy < -STOMP.min) stomp(p.vy * dt);         // dropping onto a bug crushes it, and he bounces off (STOMP, above)
     let fy = moveEnt(p, 0, p.vy * dt, 0);
     p.onGround = !!(fy.by && fy.sy < 0);
     // walking down a slope: keep the feet on it (or every step down it would be a little fall). Only from a slope, or onto one that

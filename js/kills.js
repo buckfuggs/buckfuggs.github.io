@@ -4,6 +4,9 @@
 // models do that) for KILL.stay seconds; past KILL.most bodies the oldest shrivel away.
 // It works through fields that js/main.js reads off a killed bug: stay (seconds to lie there, at least the model's own) and
 // fling ([vx, vy, vz] cm/s: it is thrown, slides and stops). A bug that another part pins somewhere (bug.pinned) is not thrown.
+// A bug stomped to death (bug.squashed, js/player.js) is not thrown either: it is crushed where it stood, its splat wider, its crunch
+// louder, and its body lies pressed flat (its model draws it as ever, and each of its meshes is pressed down to KILL.squash[1] of its
+// height over the floor on the way to R.mesh; nothing else is changed while it is drawn).
 // Hooks used: 'hit' (bug, damage: from dmgEnemy, after the damage is taken off), 'died', 'draw', 'hud', 'update', 'reset'.
 //   Kills.splats, Kills.chips   what is lying about, for tests.   Kills.tune   the numbers below.
 (function () {
@@ -14,7 +17,8 @@
                                                   // by the cube of 3 / its half width, square-rooted: a roach 0.46, a brute 0.19); and upwards: [at least, this much of that]
     slide: 5,                                     // how fast it slows, sliding on a floor (per second)
     splats: 80, chips: 200,                       // at most this many lying about (the oldest go first)
-    mark: [0.09, 0.3]                             // seconds the crosshair shows a hit, and a kill
+    mark: [0.09, 0.3],                            // seconds the crosshair shows a hit, and a kill
+    squash: [1.6, 0.4, 1.3]                       // a stomped bug: its splat this many times as wide; its body drawn this much of its height; its crunch this much louder
   };
   const ICHOR = [[0.42, 0.5, 0.1], [0.5, 0.55, 0.12], [0.33, 0.4, 0.08], [0.55, 0.48, 0.12]];
   // the color of a kind's shell, for its chips
@@ -37,9 +41,9 @@
     M[12] = c[0]; M[13] = c[1]; M[14] = c[2]; M[15] = 1;
     return M;
   }
-  // a blob of ichor on a surface: a big one where it died, smaller ones round it
+  // a blob of ichor on a surface: a big one where it died, smaller ones round it (wider, and more of them, under a stomped bug)
   function splat(e, m) {
-    const u = e.up && !(e.up[1] > 0.9) ? e.up : null, r = Math.max(e.r, 1.2);
+    const u = e.up && !(e.up[1] > 0.9) ? e.up : null, r = Math.max(e.r, 1.2) * (e.squashed ? KILL.squash[0] : 1);
     let x, y, z, n;                               // the spot on the surface, and its normal's axis (0 x, 1 y, 2 z) and sign
     if (u) { const a = Math.abs(u[0]) > Math.abs(u[2]) ? (Math.abs(u[0]) > Math.abs(u[1]) ? 0 : 1) : Math.abs(u[2]) > Math.abs(u[1]) ? 2 : 1; x = e.x; y = e.y; z = e.z; n = [a, Math.sign(u[a]) || 1]; }
     else { const f = raycast(m[0], m[1], m[2], 0, -1, 0, 300); if (!f) return; x = m[0]; y = m[1] - f.t; z = m[2]; n = [1, 1]; }
@@ -73,13 +77,29 @@
     if (e.hp > 0) { hitAt = time; Snd.at('tick', m[0], m[1], m[2], clamp(0.35 + d * 0.15, 0.35, 1), clamp(1.5 - e.r * 0.08, 0.7, 1.4)); }      // (the sound keeps its own gap: the spray's many small hits do not all knock)
     else { killAt = time; e.blow = d; }
   });
+  // A squashed body is drawn flat: its model's draw is wrapped (once, the first time one of its kind is squashed), and while a
+  // squashed body is drawn, R.mesh is handed each matrix pressed down towards the floor the body lies on. R.mesh reads the
+  // matrix at once, so one spare does for all.
+  const FLAT = new Float32Array(16);
+  function flatten(md) {
+    if (!md || md.flatWrap) return;
+    const draw = md.draw;
+    md.flatWrap = true;
+    md.draw = function (b) {
+      if (!b.squashed || b.corpse === undefined) return draw.call(this, b);
+      const mesh = R.mesh, y0 = b.y, k = KILL.squash[1];
+      R.mesh = (id, M, o) => { for (let i = 0; i < 16; i++) FLAT[i] = M[i]; FLAT[1] *= k; FLAT[5] *= k; FLAT[9] *= k; FLAT[13] = y0 + (M[13] - y0) * k; mesh(id, FLAT, o); };
+      try { draw.call(this, b); } finally { R.mesh = mesh; }
+    };
+  }
   on('died', e => {
     if (e.hp > 0) return;                         // taken away without being killed (fetched back into the walls)
     const m = mid(e), mm = [m[0], m[1], m[2]];
-    Snd.at('crunch', mm[0], mm[1], mm[2], clamp(0.45 + e.r * 0.07, 0.5, 1), clamp(1.5 - e.r * 0.07, 0.6, 1.4));
+    Snd.at('crunch', mm[0], mm[1], mm[2], clamp(0.45 + e.r * 0.07, 0.5, 1) * (e.squashed ? KILL.squash[2] : 1), clamp(1.5 - e.r * 0.07, 0.6, 1.4));
     splat(e, mm); chips(e, mm);
     e.stay = KILL.stay;
     if (e.r >= 6) shake = Math.max(shake, 0.03 + e.r * 0.006);
+    if (e.squashed) { flatten(MODELS[e.type]); return; }       // crushed where it stood: not thrown
     if (e.pinned) return;
     // thrown away from the player (or from the blast that killed it: bug.blastAt, js/rocket.js), by how hard the killing blow
     // was and how small the bug is; a blast throws it up as well

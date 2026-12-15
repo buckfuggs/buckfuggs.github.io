@@ -45,9 +45,9 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/secrets.js` | the use key (G), the things in the house that move, knocking, finding secrets, ant trails | `Secrets` |
 | `js/blueprint.js` | the house's blueprint (M): a plan of the player's floor | `Blueprint` |
 | `js/traps.js` | the sandbox's traps: glue boards (T), the bug zapper, live wires that spark | `Traps` |
-| `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips | `Kills` |
+| `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips; a bug stomped to death (`bug.squashed`, set by js/player.js) is not thrown, its splat is wider and its body is drawn pressed flat | `Kills` |
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
-| `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
+| `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/prowler.js` | something big loose in the house (the sandbox, when asked for): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair | `Prowler`, `BRAINS.prowler` |
 | `js/hud.js` | hearts, weapon, messages | |
@@ -80,6 +80,9 @@ The player (`p`): a box `r` 1.5 (3 wide), `h` 6, eyes at `p.y + EYE` (5.2); `p.x
 `SPEED` 55 /s, `JUMP` 67, `GRAV` 160, hook `RANGE` 120, jetpack fuel 2.5 s. A gap must be at least 3.4 wide and
 6.4 high to walk through. Tools: `p.gloves` (climb material W), `p.grapple` (hook onto W), `p.jet`;
 `p.weapons` (keys in `WEAPONS`), `p.wi` the one in hand; `p.hp`, `p.maxhp`; `p.onGround`, `p.cling`.
+Falling onto a bug that stands upright crushes it, harder the faster he falls (a hop kills an ant, a drop off a counter a roach; the
+big ones take little), and he bounces off, as high as a jump with jump held or just pressed: `STOMP` and `stomp()` in `js/player.js`,
+in any mode. `tools/test-stomp.js` tests it.
 
 Everything solid is an axis-aligned box in `L.boxes` (`L` is the level in play):
 `{ x0,y0,z0, x1,y1,z1, mat, color: [r,g,b], pat, cut, launch }`
