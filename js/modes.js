@@ -312,7 +312,7 @@
   }
   // the secrets found this game (js/secrets.js), said at the end and when paused
   const secrets = () => window.Secrets && Secrets.total ? ' Secrets found: ' + Secrets.found.length + ' of ' + Secrets.total + '.' : '';
-  const BUCK = 'You are Buck Fugs, exterminator, 6 cm tall. ';      // (the hero's name, in every mode's opening words)
+  const BUCK = 'You are Buck Fuggs, exterminator, 6 cm tall. ';      // (the hero's name, in every mode's opening words)
   // tonight's night (js/tonight.js), said after the Hunt's other words: ' Tonight: Ant Night.' (a plain night: nothing)
   const night = () => window.Tonight && Tonight.night;
   const tonight = () => night() ? ' Tonight: ' + night().title + '.' : '';

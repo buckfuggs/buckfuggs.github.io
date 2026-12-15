@@ -342,7 +342,7 @@ MODES.campaign = {
   // what the menu says: [text, the big button's label] for 'title', 'win', 'over' and 'pause'
   text(kind) {
     const tm = Math.floor(time / 60) + ':' + String(Math.floor(time % 60)).padStart(2, '0'), st = L.story || {};
-    return kind === 'title' ? [st.title || 'You are Buck Fugs, exterminator. You are very small. The kitchen is very big. The bugs are bigger. Find the suction gloves, the grapple hook and the jetpack, then go and find what lives on top of the fridge.', 'Play']
+    return kind === 'title' ? [st.title || 'You are Buck Fuggs, exterminator. You are very small. The kitchen is very big. The bugs are bigger. Find the suction gloves, the grapple hook and the jetpack, then go and find what lives on top of the fridge.', 'Play']
       : kind === 'win' ? [(st.win || 'QUEEN SQUASHED. Kitchen cleared') + ' in ' + tm + ' with ' + p.crumbs + ' of ' + crumbTotal + ' crumbs.', 'Play again']
       : kind === 'over' ? ['Squished for good.', 'Try again'] : ['Paused.', 'Carry on'];
   }

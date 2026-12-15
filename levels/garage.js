@@ -281,7 +281,7 @@
     // what the player comes in with, and this level's words
     kit: { gloves: true, grapple: true, weapons: ['blaster', 'scatter'] },
     story: {
-      title: 'The kitchen is clear. Under the door and down two steps: the garage. You are Buck Fugs, you still have your gloves, your hook and two guns, and your jetpack is out of gas. Something has let silk down from the loft overhead. Gas up, find something with more punch, and go and see what lives up there.',
+      title: 'The kitchen is clear. Under the door and down two steps: the garage. You are Buck Fuggs, you still have your gloves, your hook and two guns, and your jetpack is out of gas. Something has let silk down from the loft overhead. Gas up, find something with more punch, and go and see what lives up there.',
       win: 'THE WIDOW IS DEAD. Garage cleared'
     },
     pickups: [

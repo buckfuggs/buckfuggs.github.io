@@ -1,6 +1,6 @@
 # Tiny Bug Hunter: how the code is laid out
 
-A first-person game in the browser: you are Buck Fugs (its working title too), 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
+A first-person game in the browser: you are Buck Fuggs (its working title too), 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
 step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. The pictures, textures
 and sounds are all made by the code.
 
