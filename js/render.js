@@ -318,11 +318,16 @@ function cutLight(s, x, y, z, out) {
   else { faceLight(s, CUTF[kmin], x, y, z, cl); const f = Math.max(0.2, 1 - d[kmin] / 24); out[0] = cl[0] * f; out[1] = cl[1] * f; out[2] = cl[2] * f; }
   return out;
 }
-// The light on a box with no charts (charted): what lightAt finds under each of its eight corners (plainCorners, once for the box),
-// blended by where the point lies between them (plainLight).
+// The light on a box with no charts (charted): what lightAt finds under each of its eight corners (plainCorners, kept in PLC until
+// the box moves or the lightmap arrives (LGEN): about 0.2 ms a box, too much to pay again each time its chunk is re-made), blended by
+// where the point lies between them (plainLight).
+const PLC = new WeakMap();
 function plainCorners(b) {
+  const key = b.x0 + ',' + b.y0 + ',' + b.z0 + ',' + b.x1 + ',' + b.y1 + ',' + b.z1 + ',' + LGEN, kept = PLC.get(b);
+  if (kept && kept.key === key) return kept.pl;
   const pl = new Float32Array(24);
   for (let k = 0; k < 8; k++) { const l = lightAt(k & 1 ? b.x1 : b.x0, k & 2 ? b.y1 : b.y0, k & 4 ? b.z1 : b.z0); pl[k * 3] = l[0]; pl[k * 3 + 1] = l[1]; pl[k * 3 + 2] = l[2]; }
+  PLC.set(b, { key, pl });
   return pl;
 }
 function plainLight(pl, b, x, y, z, out) {

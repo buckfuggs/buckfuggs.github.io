@@ -8,8 +8,9 @@ process.env.TBH_ONLY = 'house';
 const { test, done } = require('./harness');
 
 const PRE = `
-// made-up lightmap pixels, different from lumel to lumel; and every call of faceLight or planeLight on a box with no charts noted
-var fake = () => { const n = LMAP.size; lmPix = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { lmPix[i * 4] = 30 + (i * 7) % 200; lmPix[i * 4 + 1] = 30 + (i * 13) % 200; lmPix[i * 4 + 2] = 30 + (i * 3) % 200; lmPix[i * 4 + 3] = 255; } };
+// made-up lightmap pixels, different from lumel to lumel, arriving as the real ones do (LGEN: what was kept from before is made again);
+// and every call of faceLight or planeLight on a box with no charts noted
+var fake = () => { const n = LMAP.size; lmPix = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { lmPix[i * 4] = 30 + (i * 7) % 200; lmPix[i * 4 + 1] = 30 + (i * 13) % 200; lmPix[i * 4 + 2] = 30 + (i * 3) % 200; lmPix[i * 4 + 3] = 255; } LGEN++; };
 var bad = 0, calls = 0;
 var watch = () => {
   const fl = faceLight, pl = planeLight;
@@ -73,5 +74,12 @@ test('bungalow: a small box is drawn lit by its vertices (flag 10), each corner 
   }
   return { n, right: right + '/' + all, m, onMap: onMap + '/' + mall };`),
   v => v.n > 200 && v.right.split('/')[0] === v.right.split('/')[1] && +v.right.split('/')[1] === 36 * v.n && v.m === 500 && v.onMap.split('/')[0] === v.onMap.split('/')[1]);
+
+test('bungalow: the light under a small box\'s corners is kept: re-making the room again asks lightAt nothing, a new lightmap (LGEN) asks again, eight times a box (lightAt calls: the lightmap in, the room again, LGEN again; boxes with no charts that do not glow)', Q, run(`
+  let n = 0; const la = lightAt; lightAt = function () { n++; return la.apply(null, arguments); };
+  const count = fn => { n = 0; fn(); return n; };
+  const first = count(() => { fake(); R.rebuildWorld(true); }), again = count(() => R.rebuildWorld(true)), gen = count(() => { LGEN++; R.rebuildWorld(true); });
+  return { calls: [first, again, gen], small: L.boxes.filter(b => !charted(b) && b.pat !== 4).length };`),
+  v => v.calls[1] === 0 && v.calls[0] === 8 * v.small && v.calls[2] === 8 * v.small);
 
 done();
