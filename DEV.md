@@ -21,8 +21,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 |---|---|---|
 | `js/meshkit.js` | building meshes from code (pure maths, no drawing; also loaded by `bake.js` in Node) | `window.MeshKit` |
 | `levels/<name>.js` | a level: boxes, lights, where things are | `LEVELS.<name>` |
-| `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano; `house-workshop`: the synth repair bench; `house-bedroom`: the bedroom and its closet; `house-bathroom`; `house-utility`: the furnace, water heater and laundry; `house-attic`: the stored things and the hidden room; `house-crawl`: the crawl space's junk and the dug hole); `house-courses`: the jumping courses; `house-secrets`: the first three secrets and the helpers the rooms' own use; `house-wiring`: the open outlets' frayed wires and the bug zapper; `house-clutter-<room>` (living, workshop, bedroom, bathroom, utility, attic): the household things lying about (brooms, cords, shelves and what stands on them) and the old food where small bugs feed (`L.food`) | `LEVELS.house` |
-| `levels/farmhouse.js`, `levels/farmhouse-down.js`, `levels/farmhouse-up.js`, `levels/farmhouse-secrets.js`, `levels/farmhouse-wiring.js` | the sandbox's second house: its shell (two storeys, a staircase, a cellar, joists to crawl between the floors), its two furniture parts (ground floor and cellar; upstairs), its three secrets and its cables and live wires | `LEVELS.farmhouse` |
+| `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano; `house-workshop`: the synth repair bench; `house-bedroom`: the bedroom and its closet; `house-bathroom`; `house-utility`: the furnace, water heater and laundry; `house-attic`: the stored things and the hidden room; `house-crawl`: the crawl space's junk and the dug hole); `house-courses`: the jumping courses; `house-secrets`: the first three secrets and the helpers the rooms' own use; `house-wiring`: the open outlets' frayed wires and the bug zapper; `house-clutter-<room>` (living, workshop, bedroom, bathroom, utility, attic): the household things lying about (brooms, cords, shelves and what stands on them) and the old food where small bugs feed (`L.food`); `house-hollows`: the hollow things to crawl into (a cardboard box, a grocery bag, a work boot, a laundry pile, a guitar amp, a keyboard bag, a trash can) and their pockets (`L.huddles`) | `LEVELS.house` |
+| `levels/farmhouse.js`, `levels/farmhouse-down.js`, `levels/farmhouse-up.js`, `levels/farmhouse-secrets.js`, `levels/farmhouse-wiring.js`, `levels/farmhouse-hollows.js` | the sandbox's second house: its shell (two storeys, a staircase, a cellar, joists to crawl between the floors), its two furniture parts (ground floor and cellar; upstairs), its three secrets, its cables and live wires, and its hollow things (an apple crate, a coal scuttle, a flour sack, a work boot, a hatbox, a laundry basket) | `LEVELS.farmhouse` |
 | `levels/garage.js` | the campaign's second level: a garage by day, a car to get into, a loft, the Widow | `LEVELS.garage` |
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
@@ -50,6 +50,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) and the Waves' twists | `Tonight` |
+| `js/huddles.js` | huddles of roaches asleep in the hollow things' pockets, in the Hunt: dealt, woken, bursting out | `Huddles`, `BRAINS.huddle` |
 | `js/prowler.js` | something big loose in the house (the sandbox, when asked for): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair | `Prowler`, `BRAINS.prowler` |
 | `js/hud.js` | hearts, weapon, messages | |
 | `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux; `MODES` for the stick modes 1 to 4, the menu's Controller sticks, `S.sticks`): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
@@ -286,6 +287,19 @@ obvious from there:
   storey (`L.storeys` names them: "FROM THE ATTIC"; a storey needs two vents). It is said in place of the round's words and the HUD's
   round line names it; `Tonight.now` is the latest. `tonight=` and `twist=` in the address force them, and tools/harness.js adds
   `tonight=none&twist=none` to every test's address that names neither. tools/test-tonight.js tests it.
+* **Hollow things and huddles** (`levels/house-hollows.js`, `levels/farmhouse-hollows.js`, `js/huddles.js`; the headers have the
+  whole of it): things lying about at real size that the player walks into (a way in, a turn or a second way out, something to
+  climb, and a find, a heart or old food inside), each a named zone. `L.huddles` lists them: `{ what, zone, thing, pocket, way, out }`
+  (`thing` its box; `pocket` the box deep inside where a huddle packs, its `y0` the floor; `way` the points from the pocket out of the
+  mouth, the last just outside; `out` the way the mouth faces). A Hunt deals 3, 4 or 5 of the pockets (easy, normal, hard) a huddle
+  of 4 to 6 roaches (ants, twice as many, on Ant Night); Waves and the Campaign none. Asleep (`bug.huddled`, `brain: 'huddle'`,
+  `noTouch`) they hold still, so the tracker never shows them, and the modes do not count them (nor does a nest's brood cap). A
+  huddle wakes all at once (the player within 35 cm, his beam on one within 120, a noise of 0.4 or louder heard as the temper hears
+  one, something hurt near it, one moved or gone): `Snd 'rush'`, each runs the `way` out and on to one side, then gets its kind's
+  brain and `AI.rouse` (awake as if it had just noticed him). `Huddles.tune` holds the numbers. `huddles=` in the address:
+  `none`, `all`, a number, `deal` (the usual deal even with `noe`); tools/harness.js adds `huddles=none` to every test's address
+  that does not name it. tools/test-huddles.js tests it; a new hollow thing needs a clear run from its pocket out of its mouth for
+  a roach (10 wide, 5 high; lips up to 3 are climbed) and room for the player (3.4 wide, 6.4 high) the same way in.
 * **The night's sounds** (`js/audio.js`): the hum, the clock, creaks and drips in the floor and ceiling round the player, the heartbeat;
   and a level's own `sounds` (in `levels/house.js`), each from its place: `{ name, at or along, every, first, vol, pitch, then }`
   (`then`: a few more after it about the place, as the ducts tick after the furnace). All of them go through `Snd.at`: heard only
@@ -320,7 +334,8 @@ obvious from there:
   centipede's model at 2.6 times, `MODELS.longone`), the Mother (`mother`: the wolf spider's at 2.4, `MODELS.mother`, both in js/models-crawlers.js),
   the Jumper (`jumper`: a camel cricket, `MODELS.jumper` in js/models-insects.js). Its header has the whole of how it behaves; `Prowler.tune` every number. It hunts by
   itself, not on a schedule; the modes do not count it, the tracker shows it as a big red blip from further off. `tools/test-prowler.js`.
-* **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`; `Nav.dist`, `Nav.nearest`. `AI.kit`: the pieces of
+* **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`, `AI.rouse` (a bug awake now, as if it had
+  just noticed the player: js/huddles.js); `Nav.dist`, `Nav.nearest`. `AI.kit`: the pieces of
   js/ai.js's brains for another part's brain (js/prowler.js).
   A mode with `temper: true` (the Hunt) gets the Hunt's temper (js/ai.js has the whole of it): the small bugs run from the
   player once they notice him, the big ones hunt him `AI.hunters` at a time and give it up, and a bug with `bug.home` (a nest)
@@ -349,4 +364,5 @@ obvious from there:
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
   `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none),
-  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js).
+  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js),
+  `huddles=all` (a huddle in every hollow thing's pocket; or a number of them, `deal` the usual deal even with `noe`, `none`) in the Hunt (js/huddles.js).
