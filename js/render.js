@@ -370,12 +370,13 @@ function emitBlob(m, cx, cy, cz, hx, hy, hz, ax, az, col, lit) {
 // all when the lightmap has come (LGEN), when it is told nothing changed, or with R.rebuildWorld(true).
 // The vertex buffer (world.a is a copy of it): for each texture in turn, a slot per chunk that has some, with room to spare (a cut adds
 // pieces); then free room at the end, where a slot that outgrows its room moves (its old room is left zeroed: a triangle of zeros is
-// never drawn). With no free room left everything is laid out afresh (only copied: no chunk is re-made for it). A frame draws each
-// texture's slots in runs: the slots of chunks that may be in view, joined over gaps of up to BRIDGE vertices (one draw call costs more
-// than drawing that much off screen; wruns, worldRuns).
+// never drawn). With no free room left everything is laid out afresh (only copied: no chunk is re-made for it). A frame skips the chunks
+// wholly outside the view (cullChunks) and draws each texture's slots in runs: the slots of chunks that may be in view, joined over gaps
+// of up to world.bridge (BRIDGE) vertices (one draw call costs about what drawing that much off screen does; wruns, worldRuns).
+// Not done yet: portals through the doorways, to skip the rooms behind the walls in view as well.
 const CHUNK = 200, BRIDGE = 2048, FLOORS = L.floors || [-1, 240];
 const chunks = new Map(), slotsOf = new Map(), wruns = [], worldBuf = gl.createBuffer(), ct = [0, 0, 0];
-const world = { a: new Float32Array(0), cap: 0, end: 0, pats: [], stat: { made: 0, full: false, moved: 0, layouts: 0 } };
+const world = { a: new Float32Array(0), cap: 0, end: 0, pats: [], bridge: BRIDGE, stat: { made: 0, full: false, moved: 0, layouts: 0, seen: 0 } };
 // Grime and baseboards, painted by the shader by height over the floor (looks only: no boxes are added). Worked out once a box (kept as
 // box.trim; a piece left by a cut uses its src's), for its
 // four upright faces: 0 nothing, else (10000 grime, or 30000 grime and a baseboard) less the floor's height, to which a corner adds its
@@ -633,14 +634,41 @@ function rebuildWorld(all) {
   for (const c of chunks.values()) if (c.dirty) { makeChunk(c); if (fits) fits = placeChunk(c); }
   if (!fits) layoutWorld();
 }
+// ---- culling: a chunk wholly outside the view is not drawn ----
+// The six planes of the view (left, right, bottom, top, near, far) out of the matrix that draws it (Gribb and Hartmann's way: each a
+// row of the matrix added to or taken from its last row), made one long: a point is in view where all six give it a distance >= 0.
+const FRU = new Float64Array(24);
+function viewPlanes(m, out) {
+  for (let k = 0; k < 6; k++) {
+    const r = k >> 1, s = k & 1 ? -1 : 1, a = m[3] + s * m[r], b = m[7] + s * m[4 + r], c = m[11] + s * m[8 + r], d = m[15] + s * m[12 + r], l = Math.hypot(a, b, c) || 1;
+    out[k * 4] = a / l; out[k * 4 + 1] = b / l; out[k * 4 + 2] = c / l; out[k * 4 + 3] = d / l;
+  }
+  return out;
+}
+// Can any of the box [x0,y0,z0,x1,y1,z1] be in view? No only when one plane has all of it more than 1 cm on its outer side: so a
+// box that may be seen is always drawn (and some that cannot be, near a corner of the view, are drawn too).
+function boxInView(bb, P) {
+  for (let k = 0; k < 24; k += 4) {
+    const a = P[k], b = P[k + 1], c = P[k + 2];
+    if (a * (a > 0 ? bb[3] : bb[0]) + b * (b > 0 ? bb[4] : bb[1]) + c * (c > 0 ? bb[5] : bb[2]) + P[k + 3] < -1) return false;
+  }
+  return true;
+}
+// mark the chunks that may be in view of the matrix m (vis): how many
+function cullChunks(m) {
+  const P = viewPlanes(m, FRU); let n = 0;
+  for (const c of chunks.values()) { c.vis = c.boxes.size > 0 && boxInView(c.bb, P); if (c.vis) n++; }
+  return n;
+}
 // The runs of the world to draw, three numbers each: texture, first vertex, how many. Only the chunks marked vis count.
 function worldRuns(out) {
+  const br = world.bridge;
   out.length = 0;
   for (const pat of world.pats) {
     let s0 = -1, e0 = -1;
     for (const s of slotsOf.get(pat)) {
       if (!s.n || !s.c.vis) continue;
-      if (e0 >= 0 && s.off - e0 <= BRIDGE) { e0 = s.off + s.n; continue; }
+      if (e0 >= 0 && s.off - e0 <= br) { e0 = s.off + s.n; continue; }
       if (e0 >= 0) out.push(pat, s0, e0 - s0);
       s0 = s.off; e0 = s.off + s.n;
     }
@@ -813,6 +841,7 @@ function draw() {
   gl.uniformMatrix4fv(loc.VP, false, vp);
   gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
+  world.stat.seen = cullChunks(vp);
   const ru = worldRuns(wruns);
   for (let i = 0, cur = -1; i < ru.length; i += 3) {
     const pat = ru[i];

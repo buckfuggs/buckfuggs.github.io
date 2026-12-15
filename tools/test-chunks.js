@@ -89,4 +89,31 @@ test('boxes added and taken out by hand (as some tests do): only their chunks ar
   return { one, all, of: chunks.size, inc: inc.inc === true && inc.all === true, gone: gone.inc === true && gone.filed && !b.chunk, err: ERRORS.length };`),
   v => v.one === 1 && v.all === v.of && v.inc && v.gone && v.err === 0);
 
+// ---- culling: a chunk wholly out of view is not drawn ----
+// A camera pose is drawn (into the stand-in), then every chunk left out is checked against the view worked out a second way, from
+// R.cam (the eye, its three directions, the view's half widths; near 0.25, far 1600): none of its box's corners, nor any point of a
+// 6 x 6 x 6 grid through it, may be in view.
+const CULL = `
+var inView = (x, y, z) => { const c = R.cam, dx = x - c.E[0], dy = y - c.E[1], dz = z - c.E[2], f = dx * c.F[0] + dy * c.F[1] + dz * c.F[2];
+  return f >= 0.25 && f <= 1600 && Math.abs(dx * c.R[0] + dy * c.R[1] + dz * c.R[2]) <= f * c.tanX && Math.abs(dx * c.U[0] + dy * c.U[1] + dz * c.U[2]) <= f * c.tanY; };
+var pose = (x, y, z, yaw, pitch) => {
+  p.x = x; p.y = y; p.z = z; p.yaw = yaw * Math.PI / 180; p.pitch = pitch * Math.PI / 180; draw();
+  const all = [...chunks.values()].filter(c => c.boxes.size), shown = all.filter(c => c.vis);
+  let wrong = 0;
+  for (const c of all) if (!c.vis) {
+    const b = c.bb; let seen = false;
+    for (let i = 0; i <= 5 && !seen; i++) for (let j = 0; j <= 5 && !seen; j++) for (let k = 0; k <= 5 && !seen; k++) seen = inView(b[0] + (b[3] - b[0]) * i / 5, b[1] + (b[4] - b[1]) * j / 5, b[2] + (b[5] - b[2]) * k / 5);
+    if (seen) wrong++;
+  }
+  const look = lookDir(), hit = raycast(R.cam.E[0], R.cam.E[1], R.cam.E[2], look[0], look[1], look[2], 2000);
+  return { shown: shown.length, of: all.length, wrong, runs: worldRuns([]).length / 3, wall: hit ? +hit.t.toFixed(1) : null };
+};
+`;
+test('bungalow: the chunks wholly out of view are not drawn, and none of them could be seen; facing an outer wall from close up, most are left out (chunks drawn of how many and draw calls: at the spawn, facing the west wall, looking down at the living room floor, up the attic, in the crawl space)', '?mode=hunt&level=house&play&noe', PRE + CULL + `(() => {
+  const s = L.spawn, out = {
+    spawn: pose(s.x, s.y, s.z, s.yaw * 180 / Math.PI, 0), wall: pose(4, 0, 450, -90, 0), floor: pose(300, 0, 300, 30, -80),
+    attic: pose(500, 290, 330, 90, 10), crawl: pose(500, -38, 300, 180, 0) };
+  return { ...Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.shown + '/' + v.of + ' ' + v.runs + (k === 'wall' ? ' at ' + v.wall : '')])), wrong: Object.values(out).reduce((n, v) => n + v.wrong, 0), out, err: ERRORS.length };
+})()`, v => v.wrong === 0 && v.out.wall.wall > 0 && v.out.wall.wall < 10 && v.out.wall.shown < v.out.wall.of / 3 && v.out.spawn.shown < v.out.spawn.of && v.out.floor.shown < v.out.floor.of / 2 && v.err === 0 && (delete v.out, true));
+
 done();

@@ -224,7 +224,10 @@ A bug is a plain object in `enemies`:
   about a tenth of a whole rebuild); `R.rebuildWorld(true)`, a call with nothing noted, and the lightmap's arrival re-make them all. In the
   buffer each texture's chunks lie side by side with room to spare (a slot outgrowing it moves to the free room at the end; when that is
   full the buffer is laid out afresh), and a frame draws a texture's slots in runs (`worldRuns`: with every chunk in view, one draw call a
-  texture, as before). `tools/test-chunks.js` tests it.
+  texture, as before). Each frame a chunk wholly outside the view is skipped (`cullChunks`: the view's six planes taken from the matrix
+  that draws it, a chunk's bounding box tested against them; `world.stat.seen` how many were drawn). Next step, not done yet: portals
+  through the doorways, so that the rooms behind the walls in view are skipped too (now a view along the house draws nearly all of it).
+  `tools/test-chunks.js` tests it.
 * The flashlight is always on: a cone along the view, strongest where the baked light is dim.
 * The look (after the old Half-Life engine, Greg's ask): each surface has its own painted texture (`PAINT` in render.js, the level's
   `textures`), about 2 to 4 pixels a cm, every texture (the bugs' and the gear's too) cut to its own 256 colours by `quantise`, smooth
