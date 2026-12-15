@@ -260,6 +260,7 @@
     };
     MODELS.spider = make(1, null);
     MODELS.mother = make(2.4, { corpse: 120, tint: [0.78, 0.7, 0.66], glow: [0.6, 1, 0.55], shine: 0.35 });
+    MODELS.spiderling = make(0.4, { corpse: 4, tint: [0.5, 0.48, 0.5], glow: [1, 0.35, 0.25], shine: 0 });      // the Widow's young (js/matriarch.js)
   }
 
   // ================= the black widow: body 8 long, 13 across the legs, the globe of her hind body 5 across =================
@@ -321,19 +322,21 @@
     function thread(b, th, x, y, z) {
       const E = R.cam.E;
       Rig.solid(O, b, TEX); O.gloss = 0.7; O.tint = SILK; O.alpha = 0.8;
-      strand(THREAD, x, y, z, th[0], th[1], th[2], max(0.035, hypot(x - E[0], y - E[1], z - E[2]) * 0.0011));
+      strand(THREAD, x, y, z, th[0], th[1], th[2], max(0.035, hypot(x - E[0], y - E[1], z - E[2]) * 0.0011) * max(1, b.r / 6));
     }
 
-    MODELS.widow = {
-      corpse: 7,
+    // make(Z, look): the widow at Z times the size; look (null for the black widow herself): look.corpse, the seconds her body lies.
+    // The Widow (js/matriarch.js, the garage's boss) is this spider at 2.5 times.
+    const make = (Z, look) => ({
+      corpse: look ? look.corpse : 7,
       draw(b) {
-        const th = b.corpse === undefined && b.thread && b.thread.length === 3 ? b.thread : null, lod = Rig.lod(b, 18);
+        const th = b.corpse === undefined && b.thread && b.thread.length === 3 ? b.thread : null, lod = Z === 1 ? Rig.lod(b, 18) : Rig.lod(b, 18 * Z, 250 * Z);
         if (!lod) {              // she is out of sight herself: her thread may not be
           if (th && R.visible(b.x, (b.y + th[1]) / 2, b.z, abs(th[1] - b.y) / 2 + 1)) thread(b, th, b.x, b.y, b.z);
           return;
         }
         const A = b.anim || (b.anim = { hang: 0, haul: 0, y: b.y, top: 0, up: [0, 0, 1] }), U = A.up;
-        const left = b.corpseT - b.corpse, sc = left < 0.4 ? max(0.02, left / 0.4) : 1;
+        const left = b.corpseT - b.corpse, sc = Z * (left < 0.4 ? max(0.02, left / 0.4) : 1), HY = HOLD[1] * Z, HZ = HOLD[2] * Z;
         if (th) {
           A.top = th[1];
           // hanging, her back is turned away from the player (so he sees the hourglass), and she turns a little on the thread
@@ -343,18 +346,18 @@
           U[0] /= l; U[1] = 0; U[2] /= l;
         }
         if (lod === 1) {
-          const M = th ? Rig.aim(R.mat(), b.x - U[0] * HOLD[1], b.y - HOLD[2], b.z - U[2] * HOLD[1], 0, -1, 0, U[0], 0, U[2], 1, 1, 1) : Rig.place(R.mat(), b, BACK);
+          const M = th ? Rig.aim(R.mat(), b.x - U[0] * HY, b.y - HZ, b.z - U[2] * HY, 0, -1, 0, U[0], 0, U[2], Z, Z, Z) : Rig.place(R.mat(), b, BACK, Z);
           Rig.solid(O, b, TEX); O.gloss = 0.8;
           R.mesh(FAR[!th && b.corpse === undefined && b.moving && (b.t * 8 & 1) ? 1 : 0], M, O);
           if (th) thread(b, th, b.x, b.y, b.z);
           shine(b, GLINTS, M, EYE_AT[0], EYE_AT[1], EYE_AT[2], GLOW, 25, 0.8);
           return;
         }
-        const rg = th ? held(b, LEGS, sc, b.x - U[0] * HOLD[1], b.y - HOLD[2], b.z - U[2] * HOLD[1], U, DOWN, false) : Rig.update(b, LEGS, sc);
+        const rg = th ? held(b, LEGS, sc, b.x - U[0] * HY, b.y - HZ, b.z - U[2] * HY, U, DOWN, false) : Rig.update(b, LEGS, sc);
         const M = rg.M, T = rg.T, s = rg.s, live = 1 - rg.curl, ease = 1 - exp(-rg.dt * 8);
         A.hang += ((th ? 1 : 0) - A.hang) * ease;
         if (rg.dt > 0) { A.haul += ((th && b.y - A.y > rg.dt * 5 ? 1 : 0) - A.haul) * ease; A.y = b.y; }       // going up her thread: she hauls herself in
-        const hang = A.hang, haul = A.haul, near = step(60, 20, rg.td) * live;
+        const hang = A.hang, haul = A.haul, near = step(60 * Z, 20 * Z, rg.td) * live;
         // under a ceiling she hangs a little way off it; on her thread she swings
         const sag = (max(0, -M[5] / s) * 0.6 * (1 - hang) + sin(T * 2.1) * 0.05) * live * s;
         M[12] += M[4] * sag; M[13] += M[5] * sag; M[14] += M[6] * sag;
@@ -387,7 +390,9 @@
         if (th) { Rig.pt(S, 0, AM, SPIN[0], SPIN[1], SPIN[2]); thread(b, th, S[0], S[1], S[2]); }
         shine(b, GLINTS, M, EYE_AT[0], EYE_AT[1], EYE_AT[2], GLOW, 25, 0.8);
       }
-    };
+    });
+    MODELS.widow = make(1, null);
+    MODELS.matriarch = make(2.5, { corpse: 60 });
   }
 
   // ================= the house centipede: 20 long with its feelers, 1.3 wide, 10 across the legs =================

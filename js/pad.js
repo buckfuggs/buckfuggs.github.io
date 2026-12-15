@@ -165,9 +165,12 @@
     show(g ? say(g) : '');
   }
 
-  // Start: from a menu, play (a game over or won starts again, as the Play button does); in play, pause
+  // Start: from a menu, play (a game over or won starts again, as the Play button does; a Campaign level won that has one after it
+  // goes on to that, as the Next level button does); in play, pause
+  const onward = () => state === 'win' && GAME.next && GAME.next();
   function start() {
     wake(true);
+    if (onward()) return goLevel({ mode: 'campaign', campaign: onward() });
     if (state === 'play' && (locked || Pad.inUse)) {
       Pad.inUse = false;
       if (locked && document.exitPointerLock) document.exitPointerLock();
@@ -214,7 +217,7 @@
     }
     let t = 'Controller: ' + Pad.name + '.';
     if (!Pad.known) t += ' Its buttons are in a layout this game does not know, so some may be in the wrong places.';
-    if (label) t += ' Press Start to ' + String(label).toLowerCase() + '.';
+    if (label) t += onward() ? ' Press Start for the next level.' : ' Press Start to ' + String(label).toLowerCase() + '.';
     if (label && lastPressed >= 0) t += ' You pressed ' + NAMES[lastPressed] + ': ' + (lastPressed === START ? 'play and pause' : DOES[Object.keys(ACT).find(a => ACT[a].includes(lastPressed))] || 'nothing') + '.';
     if (quiet()) t += ' The sound starts after a click or a key press (the browser wants one first).';
     return t;

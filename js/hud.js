@@ -20,7 +20,7 @@ function drawHud() {
   if (crumbTotal) { panel(w - 160, 10, 150, 30); hx.fillStyle = '#ffd95a'; hx.fillText('Crumbs ' + p.crumbs + '/' + crumbTotal, w - 148, 30); }
   hx.textAlign = 'center';
   if (p.cling) { hx.fillStyle = '#3ad16b'; hx.fillText('CLIMBING', cx, cy + 40); }
-  if (queen && queen.awake && !queen.dead) { panel(cx - 200, 10, 400, 26); hx.fillStyle = '#d9a520'; hx.fillRect(cx - 194, 16, 388 * Math.max(0, queen.hp) / queen.maxhp, 14); hx.fillStyle = '#000'; hx.font = 'bold 12px monospace'; hx.fillText('ROACH QUEEN', cx, 28); }
+  if (queen && queen.awake && !queen.dead) { panel(cx - 200, 10, 400, 26); hx.fillStyle = '#d9a520'; hx.fillRect(cx - 194, 16, 388 * Math.max(0, queen.hp) / queen.maxhp, 14); hx.fillStyle = '#000'; hx.font = 'bold 12px monospace'; hx.fillText((BUGNAME[queen.type] || 'Boss').toUpperCase(), cx, 28); }
   if (msg) { panel(cx - 470, h - 120, 940, 70); hx.fillStyle = '#ff6'; hx.font = 'bold 20px monospace'; hx.fillText(msg.title, cx, h - 92); hx.fillStyle = '#eee'; hx.font = '13px monospace';
     // a line too long for the bar goes on two
     const sub = msg.sub || '', ws = sub.split(' '); let k = ws.length;

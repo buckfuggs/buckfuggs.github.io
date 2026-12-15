@@ -5,22 +5,25 @@
 // (js/secrets.js) and the nests destroyed. The game goes on while it is up.
 //   Blueprint.open      whether it is showing.   Blueprint.floor()   the floor shown: 0 crawl space, 1 the house, 2 the attic.
 //   Blueprint.sheet(i)  that floor's drawing: { cut: [[x0, z0, x1, z1], ...], low: [...] } (for tests).
-// Only a level with a plan (L.plan: the house) has one.
+// Only a level with a plan (L.plan: a house) has one. The plan may give its own floors (plan.floors: [{ name, cut, lo, hi }, ...], lowest first: a room
+// is named on the floor its box stands on) and what the drawing takes in (plan.edge: [x0, z0, x1, z1]); without them it is the bungalow's three.
 (function () {
   'use strict';
   if (!L.plan) return;
   KEYMAP.KeyM = 'map';
-  const FLOORS = [
+  const OWN = L.plan.floors, FLOORS = OWN || [
     { name: 'Crawl space', cut: -40, lo: -68, hi: -13 },
     { name: 'The house', cut: 120, lo: -0.5, hi: 240 },
     { name: 'Attic', cut: 262, lo: 240, hi: 420 }
   ];
-  const EDGE = [-12, -12, 972, 652];                    // what the drawing takes in: x0, z0, x1, z1
+  const EDGE = L.plan.edge || [-12, -12, 972, 652];     // what the drawing takes in: x0, z0, x1, z1
   const INK = '#e9f1ff', PALE = 'rgba(190,215,255,0.55)', PAPER = '#123f78', GRID = 'rgba(255,255,255,0.06)', GOLD = '#ffd75a';
   const BP = { open: false, floor, sheet };
   window.Blueprint = BP;
   let sheets = [], kills = [];
-  function floor() { return p.y < -1 ? 0 : p.y > 241 ? 2 : 1; }
+  // (own floors: the highest one whose floor is not over the feet)
+  const floor3 = y => { if (!OWN) return y < -1 ? 0 : y > 241 ? 2 : 1; let f = 0; for (let i = 1; i < OWN.length; i++) if (y >= OWN[i].lo - 1) f = i; return f; };
+  function floor() { return floor3(p.y); }
   // a floor's drawing, made when first asked for and again after the world changes
   function sheet(i) {
     if (sheets[i]) return sheets[i];
@@ -48,8 +51,8 @@
     // the sheet, with a margin, and a grid every 40 (where the studs and joists stand)
     c.fillStyle = PAPER; c.globalAlpha = 0.94; c.fillRect(X(EDGE[0]) - 24, Zp(EDGE[1]) - 60, spanX * k + 48, spanZ * k + 100); c.globalAlpha = 1;
     c.strokeStyle = GRID; c.lineWidth = 1; c.beginPath();
-    for (let x = 0; x <= 960; x += 40) { c.moveTo(X(x), Zp(EDGE[1])); c.lineTo(X(x), Zp(EDGE[3])); }
-    for (let z = 0; z <= 640; z += 40) { c.moveTo(X(EDGE[0]), Zp(z)); c.lineTo(X(EDGE[2]), Zp(z)); }
+    for (let x = 0; x <= EDGE[2] - 12; x += 40) { c.moveTo(X(x), Zp(EDGE[1])); c.lineTo(X(x), Zp(EDGE[3])); }
+    for (let z = 0; z <= EDGE[3] - 12; z += 40) { c.moveTo(X(EDGE[0]), Zp(z)); c.lineTo(X(EDGE[2]), Zp(z)); }
     c.stroke();
     // lower things outlined, then the cut solid
     c.strokeStyle = PALE; c.lineWidth = 0.8; c.beginPath();
@@ -61,6 +64,7 @@
     c.font = '600 ' + Math.max(10, Math.round(13 * k)) + 'px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(220,235,255,0.8)';
     for (const key in L.plan.rooms) {
       const r = L.plan.rooms[key], b = r.box;
+      if (OWN) { if (floor3(b[1] + 1) === f) c.fillText(r.name.toUpperCase(), X((b[0] + b[3]) / 2), Zp((b[2] + b[5]) / 2)); continue; }
       if (f === 1 ? b[1] !== 0 : (f === 0 ? key !== 'crawl' : key !== 'attic')) continue;
       if (f !== 1) { c.fillText(r.name.toUpperCase(), X(480), Zp(f ? 150 : 140)); continue; }
       c.fillText(r.name.toUpperCase(), X((b[0] + b[3]) / 2), Zp((b[2] + b[5]) / 2));
@@ -90,7 +94,6 @@
     c.fillText(FLOORS.map((q, i) => i === f ? '[' + q.name + ']' : q.name).reverse().join('  '), X(EDGE[2]), Zp(EDGE[1]) - 36);
     c.restore();
   });
-  const floor3 = y => y < -1 ? 0 : y > 241 ? 2 : 1;
   function star(c, x, y, r, col) {
     c.fillStyle = col; c.beginPath();
     for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i & 1 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }

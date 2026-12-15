@@ -280,7 +280,7 @@
   function lure(e, v) {
     if (!e || e === true || !T.hunt.feed.kinds.concat(T.small).includes(e.type)) return;
     let best = null, bd = T.hunt.feed.lure;
-    const floor = y => y < -1 ? 0 : y < 240 ? 1 : 2;      // (the crawl space, the house, the attic: food on another floor is a long way round)
+    const fl = L.floors || [-1, 240], floor = y => y < fl[0] ? 0 : y < fl[1] ? 1 : 2;      // (the crawl space, the house, the attic: food on another floor is a long way round)
     for (const f of L.food || []) { const d = Math.hypot(f.x - v.x, f.y - v.y, f.z - v.z); if (d < bd && floor(f.y) === floor(v.y)) { bd = d; best = f; } }
     if (!best) return;
     e.food = meal(best);
@@ -364,7 +364,7 @@
           + ' ' + score() + ' points' + (H.quick ? ', ' + H.quick + ' of them for being quick' : '') + '.' + (score() > H.old ? ' A new best on ' + S.diff + '!' : ' Best on ' + S.diff + ': ' + H.old + '.'), 'Hunt again'];
       }
       const b = huntBest(), was = b ? ' Best on ' + S.diff + ': ' + b + ' points.' : '';
-      return kind === 'title' ? [BUCK + 'The house at night. Somewhere in its walls, under its floors and up in the attic are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + was, 'Hunt']
+      return kind === 'title' ? [BUCK + 'The house at night. Somewhere ' + (L.where || 'in its walls, under its floors and up in the attic') + ' are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + was, 'Hunt']
         : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
     }
   };

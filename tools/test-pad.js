@@ -41,6 +41,11 @@ padTest('Start in play pauses (the menu shows), and again carries on', C,
 padTest('Start after a game is lost starts a new one', C,
   `play(); go(5); state = 'over'; p.hp = 1; go(2); var line = Pad.line; tap(9); return [line, state, Pad.inUse, p.hp === p.maxhp];`,
   v => /Press Start to try again\./.test(v[0]) && v[1] === 'play' && v[2] === true && v[3]);
+padTest('Start after the kitchen is won goes on to the garage; after the last level it plays again', '?mode=campaign&level=kitchen&all&noe&at=200,0,200',
+  `play(); go(5); state = 'win'; go(2); var line = Pad.line, was = location.href; tap(9); var went = [S.campaign, S.mode, location.href !== was];
+   return [line, went];`, v => /Press Start for the next level\./.test(v[0]) && String(v[1]) === 'garage,campaign,true');
+padTest('Start after the garage is won plays it again', '?mode=campaign&level=garage&all&noe&at=490,0,66',
+  `play(); go(5); state = 'win'; go(2); var line = Pad.line; tap(9); return [line, state, S.campaign];`, v => !/next level/.test(v[0]) && v[1] === 'play');
 
 // ---- the sticks ----
 padTest('the left stick walks forward and sideways; half way out walks slower', C,

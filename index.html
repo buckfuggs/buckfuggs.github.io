@@ -19,6 +19,7 @@
   #menu .row span:last-child { width: 48px; text-align: right; }
   #menu .diff { display: flex; gap: 18px; }
   #menu .diff label { display: inline-block; }
+  #menu .pick { width: 132px; margin: 5px 0; color: #bcd; }
   #menu .buttons { text-align: center; margin: 8px 0; }
   #menu button { font: bold 18px monospace; padding: 8px 26px; margin: 0 6px; background: #ff6; border: 0; cursor: pointer; }
   #menu button.small { font-size: 13px; background: #999; padding: 6px 14px; }
@@ -32,12 +33,20 @@
 <div id="menu">
   <h1>BUCK FUGS</h1>
   <p id="mtext"></p>
-  <div class="buttons"><button id="play">Play</button><button id="restart" class="small">Restart the level</button></div>
+  <div class="buttons"><button id="play">Play</button><button id="next">Next level</button><button id="restart" class="small">Restart the level</button></div>
   <fieldset><legend>Game</legend>
     <div class="diff">
       <label><input type="radio" name="mode" value="campaign"> Campaign</label>
       <label><input type="radio" name="mode" value="hunt"> Sandbox: hunt</label>
       <label><input type="radio" name="mode" value="waves"> Sandbox: waves</label>
+    </div>
+    <div class="diff"><span class="pick">Campaign level</span>
+      <label><input type="radio" name="clevel" value="kitchen"> 1 The kitchen</label>
+      <label><input type="radio" name="clevel" value="garage"> 2 The garage</label>
+    </div>
+    <div class="diff"><span class="pick">Sandbox house</span>
+      <label><input type="radio" name="hlevel" value="house"> The bungalow</label>
+      <label><input type="radio" name="hlevel" value="farmhouse"> The farmhouse</label>
     </div>
     <label><input type="checkbox" id="loose"> Something's loose in the house (the sandbox: one big bug roams it and hunts you)</label>
   </fieldset>
@@ -86,6 +95,7 @@ Start       play, pause          a key or the mouse takes over again</div>
 <!-- Plain scripts, loaded in this order; they share one global scope. DEV.md says what lives where. -->
 <script src="js/meshkit.js"></script>
 <script src="levels/kitchen.js"></script>
+<script src="levels/garage.js"></script>
 <script src="levels/house.js"></script>
 <script src="levels/house-living.js"></script>
 <script src="levels/house-workshop.js"></script>
@@ -103,8 +113,15 @@ Start       play, pause          a key or the mouse takes over again</div>
 <script src="levels/house-clutter-bathroom.js"></script>
 <script src="levels/house-clutter-utility.js"></script>
 <script src="levels/house-clutter-attic.js"></script>
+<script src="levels/farmhouse.js"></script>
+<script src="levels/farmhouse-down.js"></script>
+<script src="levels/farmhouse-up.js"></script>
+<script src="levels/farmhouse-secrets.js"></script>
+<script src="levels/farmhouse-wiring.js"></script>
 <script src="lightmaps/kitchen.js"></script>
+<script src="lightmaps/garage.js"></script>
 <script src="lightmaps/house.js"></script>
+<script src="lightmaps/farmhouse.js"></script>
 <script src="js/core.js"></script>
 <script src="js/render.js"></script>
 <script src="js/rig.js"></script>
@@ -130,6 +147,7 @@ Start       play, pause          a key or the mouse takes over again</div>
 <script src="js/player.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/prowler.js"></script>
+<script src="js/matriarch.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/pad.js"></script>
 <script src="js/main.js"></script>

@@ -380,7 +380,7 @@
   }
   BRAINS.prowler = KIT.brain(think, KIT.SEE | KIT.LOS);
   // the way home: on the lair's own floor (the crawl space, the house, the attic) straight there, else by the nearest of the lair's ways down or up
-  const level = y => y < -2 ? 0 : y < 241 ? 1 : 2;
+  const FLS = L.floors || [-2, 241], level = y => y < FLS[0] ? 0 : y < FLS[1] ? 1 : 2;      // (L.floors: where a level's lower and upper floors part from the middle one)
   function route(e) {
     const L2 = PR.lair, end = [L2.x, L2.y, L2.z];
     if (level(e.y) === level(L2.y) || !L2.via) return [end];

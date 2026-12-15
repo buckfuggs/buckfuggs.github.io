@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, campaign: 'kitchen', house: 'house' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -28,7 +28,10 @@ let D = DIFF[S.diff] || DIFF.normal;
 // ================= mode and level =================
 // A mode is a set of rules (MODES: campaign below, the sandbox ones in js/modes.js) played in a level (LEVELS: one file each in levels/).
 // ?mode=campaign|hunt|waves picks the mode, ?level=name forces a level (handy for trying a sandbox mode in the kitchen).
-const MODE_LEVEL = { campaign: 'kitchen', hunt: 'house', waves: 'house' };
+// The Campaign's levels in the order they are played, and the sandbox's houses: the menu picks one of each (S.campaign, S.house).
+const CAMPAIGN = ['kitchen', 'garage'].filter(k => LEVELS[k]), HOUSES = ['house', 'farmhouse'].filter(k => LEVELS[k]);
+const HOUSE = HOUSES.includes(S.house) ? S.house : 'house';
+const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, waves: HOUSE };
 const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
 const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';
 const L = LEVELS[LEVELNAME];
@@ -324,16 +327,23 @@ function mid(e) {
 
 MODES.campaign = {
   name: 'Campaign', level: 'kitchen',
+  // A level's bugs: [type, x, y, z, { brain, boss, ... }]. The one with boss set (or the queen) is the level's boss: `queen` below,
+  // whose death wins the level. A level may say what the player comes in with (kit: { gloves, grapple, jet, weapons }; none: the Zapper),
+  // and its own words (story: { title, win }).
   setup() {
-    if (!params.has('noe')) for (const [t, x, y, z] of L.enemies || []) { const e = spawn(t, x, y, z); if (t === 'queen') queen = e; }
+    if (!params.has('noe')) for (const [t, x, y, z, o] of L.enemies || []) { const e = spawn(t, x, y, z, o && { ...o }); if (t === 'queen' || e.boss) queen = e; }
     pickups = (L.pickups || []).map(k => ({ ...k, taken: false }));
+    const k = L.kit;
+    if (k && !params.has('all')) { for (const t of ['gloves', 'grapple', 'jet']) p[t] = !!k[t]; if (k.weapons) p.weapons = k.weapons.filter(w => WEAPONS[w]); }
   },
-  onKill(e) { if (e.type === 'queen') { state = 'win'; shake = 0.8; if (document.exitPointerLock) document.exitPointerLock(); } },
+  onKill(e) { if (e.type === 'queen' || e.boss) { state = 'win'; shake = 0.8; if (document.exitPointerLock) document.exitPointerLock(); } },
+  // the level after this one, if there is one
+  next() { const i = CAMPAIGN.indexOf(LEVELNAME); return i >= 0 ? CAMPAIGN[i + 1] : undefined; },
   // what the menu says: [text, the big button's label] for 'title', 'win', 'over' and 'pause'
   text(kind) {
-    const tm = Math.floor(time / 60) + ':' + String(Math.floor(time % 60)).padStart(2, '0');
-    return kind === 'title' ? ['You are Buck Fugs, exterminator. You are very small. The kitchen is very big. The bugs are bigger. Find the suction gloves, the grapple hook and the jetpack, then go and find what lives on top of the fridge.', 'Play']
-      : kind === 'win' ? ['QUEEN SQUASHED. Kitchen cleared in ' + tm + ' with ' + p.crumbs + ' of ' + crumbTotal + ' crumbs.', 'Play again']
+    const tm = Math.floor(time / 60) + ':' + String(Math.floor(time % 60)).padStart(2, '0'), st = L.story || {};
+    return kind === 'title' ? [st.title || 'You are Buck Fugs, exterminator. You are very small. The kitchen is very big. The bugs are bigger. Find the suction gloves, the grapple hook and the jetpack, then go and find what lives on top of the fridge.', 'Play']
+      : kind === 'win' ? [(st.win || 'QUEEN SQUASHED. Kitchen cleared') + ' in ' + tm + ' with ' + p.crumbs + ' of ' + crumbTotal + ' crumbs.', 'Play again']
       : kind === 'over' ? ['Squished for good.', 'Try again'] : ['Paused.', 'Carry on'];
   }
 };
@@ -398,6 +408,14 @@ addEventListener('blur', () => { for (const k in K) K[k] = false; });
 
 $('play').addEventListener('click', () => { if (state === 'win' || state === 'over') reset(); state = 'play'; lock(); });
 $('restart').addEventListener('click', () => { reset(); state = 'play'; lock(); });
+// Another level means another page load (the level is fixed when the page starts): the choice is saved and the address cleared of mode and level.
+function goLevel(change) {
+  Object.assign(S, change); saveSettings();
+  const q = new URLSearchParams(location.search); q.delete('mode'); q.delete('level');
+  const qs = q.toString(); location.href = location.pathname + (qs ? '?' + qs : '');
+}
+// after a Campaign level is won: on to the next one
+$('next').addEventListener('click', () => { const n = GAME.next && GAME.next(); if (n) goLevel({ mode: 'campaign', campaign: n }); });
 function bindRange(id, key, fmt) {
   const el = $(id), out = $(id + 'v');
   el.value = S[key]; out.textContent = fmt(S[key]);
@@ -420,12 +438,13 @@ for (const r of document.querySelectorAll('input[name=sticks]')) {
 // the mode: picking another one saves the choice and loads the page again, because the level may differ
 for (const r of document.querySelectorAll('input[name=mode]')) {
   r.checked = r.value === MODE;
-  r.addEventListener('change', () => {
-    if (!r.checked) return;
-    S.mode = r.value; saveSettings();
-    const q = new URLSearchParams(location.search); q.delete('mode'); q.delete('level');
-    const qs = q.toString(); location.href = location.pathname + (qs ? '?' + qs : '');
-  });
+  r.addEventListener('change', () => { if (r.checked) goLevel({ mode: r.value }); });
+}
+// which Campaign level, which sandbox house: the one in play is loaded again at once, the other kind's is only remembered
+for (const [name, key, mine] of [['clevel', 'campaign', MODE === 'campaign'], ['hlevel', 'house', MODE !== 'campaign']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
+  r.checked = r.value === (mine ? LEVELNAME : MODE_LEVEL[key === 'campaign' ? 'campaign' : 'hunt']);
+  r.disabled = !LEVELS[r.value];
+  r.addEventListener('change', () => { if (!r.checked) return; if (mine) goLevel({ [key]: r.value }); else { S[key] = r.value; saveSettings(); } });
 }
 let menuMode = null;
 function updateMenu() {
@@ -437,6 +456,8 @@ function updateMenu() {
   try { t = (GAME.text || MODES.campaign.text)(mode); } catch (e) { oops('mode text', e); t = MODES.campaign.text(mode); }
   $('mtext').textContent = t[0]; $('play').textContent = t[1];
   $('restart').style.display = mode === 'pause' ? '' : 'none';
+  const nx = mode === 'win' && GAME.next && GAME.next();
+  $('next').style.display = nx ? '' : 'none'; if (nx) $('next').textContent = 'Next level: ' + LEVELS[nx].name;
 }
 
 // ================= helpers =================

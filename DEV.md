@@ -4,11 +4,14 @@ A first-person game in the browser: you are Buck Fugs (its working title too), 6
 step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. The pictures, textures
 and sounds are all made by the code.
 
-Modes: **Campaign** (the kitchen, tools found one by one, a queen to beat) and two **Sandbox** modes in a whole
-house at night: **Hunt** (find and destroy the nests) and **Waves** (survive rounds). In the sandbox you start with your fists
+Modes: **Campaign** (two levels: the kitchen, tools found one by one, a queen to beat; then the garage, where the Widow hangs
+over the loft) and two **Sandbox** modes in a whole house at night, the bungalow or the farmhouse: **Hunt** (find and destroy
+the nests) and **Waves** (survive rounds). In the sandbox you start with your fists
 and find the weapons, and jars of bug poison, lying about the house. `?mode=campaign|hunt|waves`,
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
-`&level=kitchen` forces that.
+`&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`).
+The menu's two rows pick the campaign level (`S.campaign`) and the sandbox's house (`S.house`); `CAMPAIGN` and `HOUSES` in
+`js/core.js` list them in order, and a campaign level that is won offers the next (`GAME.next()`: the "Next level" button, or Start on a controller; going on saves it as `S.campaign`, so the Campaign opens there next time).
 
 ## Files
 
@@ -19,6 +22,9 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/meshkit.js` | building meshes from code (pure maths, no drawing; also loaded by `bake.js` in Node) | `window.MeshKit` |
 | `levels/<name>.js` | a level: boxes, lights, where things are | `LEVELS.<name>` |
 | `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano; `house-workshop`: the synth repair bench; `house-bedroom`: the bedroom and its closet; `house-bathroom`; `house-utility`: the furnace, water heater and laundry; `house-attic`: the stored things and the hidden room; `house-crawl`: the crawl space's junk and the dug hole); `house-courses`: the jumping courses; `house-secrets`: the first three secrets and the helpers the rooms' own use; `house-wiring`: the open outlets' frayed wires and the bug zapper; `house-clutter-<room>` (living, workshop, bedroom, bathroom, utility, attic): the household things lying about (brooms, cords, shelves and what stands on them) and the old food where small bugs feed (`L.food`) | `LEVELS.house` |
+| `levels/farmhouse.js`, `levels/farmhouse-down.js`, `levels/farmhouse-up.js`, `levels/farmhouse-secrets.js`, `levels/farmhouse-wiring.js` | the sandbox's second house: its shell (two storeys, a staircase, a cellar, joists to crawl between the floors), its two furniture parts (ground floor and cellar; upstairs), its three secrets and its cables and live wires | `LEVELS.farmhouse` |
+| `levels/garage.js` | the campaign's second level: a garage by day, a car to get into, a loft, the Widow | `LEVELS.garage` |
+| `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
 | `js/render.js` | WebGL: the room, lightmaps, flashlight, per-frame boxes, meshes | `R`, `M4` |
@@ -104,6 +110,13 @@ surfaces inside them, and the cutter refuses to cut out of them), `lights`, `sky
 lie, `y` 3 over the surface; each sandbox game deals them afresh, tier 1 near the start to 3 far off; `foot: true` where it is
 reached from the start on foot, the only places the hook and the jetpack go, checked by a walking flood in `tools/test-house.js`;
 a level without any hands out everything at the start). After changing boxes or lights: `node bake.js <name>`.
+A campaign level may also say `kit` (what the player starts with: `{ gloves, grapple, jet, weapons: [...] }`; without it,
+nothing), `story` (`{ title, win }`: the words at the start and at the win), and give one of its `enemies` `{ boss: true }`
+(killing it wins the level; its life is the bar at the top, named from `BUGNAME`); an enemy is `[type, x, y, z, opts]`, and
+`opts.brain` names its brain in `BRAINS`. The garage's `widow` (`anchors` on the ceiling, `floor`, `wake`) is read by
+`js/matriarch.js`. A house of more than one storey says `floors: [y, y]` (where its lowest and its top storey part from the
+middle one: the modes' lure and the big bugs' floors go by it) and `plan.floors` / `plan.edge` (the blueprint's sheets: `{ name,
+cut, lo, hi }`, lowest first, and the plan's outline); the bungalow's own numbers are the defaults.
 
 ### In `core.js` (all plain globals)
 
@@ -226,6 +239,18 @@ obvious from there:
   header lists the ways in) and its keys play (`L.piano`, read by `js/piano.js`). A furniture part adds its own colors, its own
   textures (pushed onto `L.textures`: pattern `11 +` the place), zones (put first with `unshift`: the more particular ones win),
   nests, vents, hearts, finds and keep boxes. `tools/test-house.js` judges the furnished house; `tools/test-piano.js` the piano.
+* **Farmhouse** (`levels/farmhouse.js`, its header has the plan, the heights and the ways through): built like the bungalow, with
+  its own copies of the wall, hole, door and window builders that take a storey (`y: 0` or `L.UP`). For its parts: `L.put`
+  (a box by two corners), `L.paint` (a new color, its pattern, how it cuts), `L.kit` (`round`, `lying`, `table`, `chair`), and
+  `L.UP`, `L.TOP`, `L.CELLAR`, `L.SHELF`. It borrows the bungalow's thirteen textures (patterns 11-23) and adds three (24-26).
+  Its sloping walks (the stair's side wall, the cellar plank) are `'S'`: on a wooden slope the gloves catch at every step.
+  `L.where` is the Hunt's title line for the house ("in its walls, between its floors and down in the cellar").
+  Its secrets (`levels/farmhouse-secrets.js`: a loose stone in the cellar, the clock's weight in the parlour, a board at the back
+  of the bedroom wardrobe; an ant trail to the stone) and its wiring (`levels/farmhouse-wiring.js`: cables behind the two
+  coverless outlets and down a cellar post, three frayed ends) are read by js/secrets.js and js/traps.js as the bungalow's are;
+  the secrets part has its own `cutOut`, which keeps `L.shell` right. It has no zapper.
+  `tools/test-farmhouse.js` judges it: the bungalow's checks and floods, its ways walked, a Hunt, Waves, the bugs' map,
+  the three big bugs and the blueprint played in it, and each secret opened and each wire sparking.
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
   and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
@@ -249,8 +274,8 @@ obvious from there:
   `.mover`, never cut), `L.trails` (scenery ants walking a path). G at anything else, or a punch (`knock` hook from js/hands.js),
   knocks: hollow within `Secrets.tune.hollow` of a secret's space. A secret's space must be sealed but for its mover (or the cutter):
   tools/test-house.js's flood counts a mover as a way in. The Hunt says the tally (`Secrets.found` of `Secrets.total`).
-  `tools/test-secrets.js` opens each one. Add a room's secrets in that room's part file, the same way.
-* **Blueprint** (`js/blueprint.js`): a plan drawn as a cut through the player's floor (crawl space -40, the house 120, the attic 262):
+  `tools/test-secrets.js` opens each one (the farmhouse's: `tools/test-farmhouse.js`). Add a room's secrets in that room's part file, the same way.
+* **Blueprint** (`js/blueprint.js`): a plan drawn as a cut through the player's floor (crawl space -40, the house 120, the attic 262; or the level's own `plan.floors`):
   solid what the cut goes through, outlined what stands lower. Built from `L.boxes` when first asked, again after `world`.
 * **Traps** (`js/traps.js`, the sandbox only): T lays a glue board on the floor ahead (`p.glue`; the Hunt lays packs by the
   hearts' places). A crawler on a board gets `e.brain = 'glued'` and dies slowly; a brute or the queen tears free; a fresh board
@@ -282,7 +307,7 @@ obvious from there:
 
 * `tools/test-all.sh` runs every `tools/test-*.js` (about five minutes). A few tests time themselves, so run it
   with nothing else heavy going on: a busy machine can fail one of them.
-* `node tools/test-campaign.js` must keep printing `all 25 passed`.
+* `node tools/test-campaign.js` must keep printing `all 25 passed`; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
 * Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
   Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
   catches models that throw. Put `process.env.TBH_ONLY = '<your parts>'` first, so that a part somebody else is
