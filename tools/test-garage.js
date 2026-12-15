@@ -4,7 +4,7 @@
 const { test, done } = require('./harness');
 const G = '?mode=campaign&level=garage';
 // walk forward (and climb) until standing at or over y, at most n frames
-const UP = (y, n) => `var top = null; K.w = true; for (let i = 0; i < ${n || 900} && !top; i++) { st(1); if (p.onGround && p.y >= ${y}) top = pos(); } K.w = false; top`;
+const UP = (y, n) => `var top = null; K.w = true; K.grab = true; for (let i = 0; i < ${n || 900} && !top; i++) { st(1); if (p.onGround && p.y >= ${y}) top = pos(); } K.w = false; K.grab = false; top`;
 // fly: jump, then hold the jetpack, steering at (x, z), until standing at or over y
 const FLY = (x, z, y, n) => `J.jump = true; K.jump = true; st(2); K.jump = false; st(4); K.jump = true; var top = null; for (let i = 0; i < ${n || 400} && !top; i++) { p.yaw = Math.atan2(${x} - p.x, -(${z} - p.z)); K.w = Math.hypot(${x} - p.x, ${z} - p.z) > 2 && p.y > ${y} + 1; st(1); if (p.onGround && p.y >= ${y}) top = pos(); } K.jump = K.w = false; top`;
 
@@ -25,7 +25,7 @@ test('the start is clear, and so is the way out of it', G, `NOE(); deg(180); K.w
 test('a leg of the bench, and over its edge', G + '&at=43,0,70', `NOE(); deg(0); ${UP(90)}`, v => v && v.y === 90);
 test('the Bug Spray is on the bench', G + '&at=240,90,40', `NOE(); deg(90); K.w = true; st(30); K.w = false; p.weapons.includes('spray')`, v => v === true);
 test('a post of the shelves to the top', G + '&at=52,0,232', `NOE(); deg(-90); ${UP(175, 1200)}`, v => v && v.y >= 175 && v.x < 46);
-test('off the post onto a board in the middle', G + '&at=52,0,232', `NOE(); deg(-90); K.w = true; for (let i = 0; i < 900 && p.y < 82; i++) st(1); K.w = false; K.a = true; for (let i = 0; i < 200 && p.z < 240; i++) st(1); K.a = false; var held = !!p.cling; ${UP(87, 300)}; [held, top]`,
+test('off the post onto a board in the middle', G + '&at=52,0,232', `NOE(); deg(-90); K.w = true; K.grab = true; for (let i = 0; i < 900 && p.y < 82; i++) st(1); K.w = false; K.a = true; for (let i = 0; i < 200 && p.z < 240; i++) st(1); K.a = false; var held = !!p.cling; ${UP(87, 300)}; [held, top]`,
   v => v[0] && v[1] && v[1].y === 87);
 test('the Pin Rifle is on the top board', G + '&at=23,175,385', `NOE(); deg(180); K.w = true; st(40); K.w = false; p.weapons.includes('rifle')`, v => v === true);
 test('the grass bag, a jump to the engine, and gas for the jetpack', G + '&at=72,0,580', `NOE(); deg(0); ${UP(48)}; var bag = top; deg(0); K.w = true; for (let i = 0; i < 60 && p.z > 545; i++) st(1); J.jump = true; var got = false; for (let i = 0; i < 300 && !got; i++) { p.yaw = Math.atan2(62 - p.x, -(500 - p.z)); st(1); got = p.jet; } K.w = false; [bag, got, pos()]`,

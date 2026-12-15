@@ -60,6 +60,14 @@ function stomp(dy) {
 
 // ================= player =================
 function gripTouch(c) { for (const b of nearQ(p.x - p.r - 1, p.y, p.z - p.r - 1, p.x + p.r + 1, p.y + p.h, p.z + p.r + 1)) if (b.mat === 'W' && overlap(p, b, -c.nx * 0.8, -c.nz * 0.8)) return true; return false; }
+// the wood the gloves can grab, facing (fx, fz): the side he faces most (and at least roughly, within about 65 degrees), then the
+// other if he faces across a corner. Its wall as a cling ({ nx, nz }, the way out of it), or null.
+function grabWall(fx, fz) {
+  const sides = [{ nx: fx > 0 ? -1 : 1, nz: 0, k: Math.abs(fx) }, { nx: 0, nz: fz > 0 ? -1 : 1, k: Math.abs(fz) }];
+  if (sides[1].k > sides[0].k) sides.reverse();
+  for (const c of sides) if (c.k > 0.4 && gripTouch(c)) return { nx: c.nx, nz: c.nz };
+  return null;
+}
 function updPlayer(dt) {
   const zk = 1 / (p.zoom || 1);           // through a scope the keys (and a controller's stick) turn the view slower too
   // a controller (js/pad.js) gives its right stick as K.turnX, K.turnY (radians a second) and its left stick as K.moveF, K.moveR
@@ -85,7 +93,7 @@ function updPlayer(dt) {
   if (p.cling) {
     const c = p.cling; p.vx = p.vz = p.vy = 0; p.onGround = false;
     if (J.jump) { p.cling = null; p.vx = c.nx * 45; p.vz = c.nz * 45; p.vy = 58; p.clingCd = 0.35; p.jetArmed = false; sfx(420, 0.06); }
-    else if (fw > 0 && -(Fx * c.nx + Fz * c.nz) < 0.15) { p.cling = null; p.clingCd = 0.25; }     // turned away and walked: let go
+    else if (!K.grab) { p.cling = null; p.clingCd = 0.1; }     // the grab button let go: he drops
     else {
       let tx = -c.nz, tz = c.nx; if (tx * Rx + tz * Rz < 0) { tx = -tx; tz = -tz; }
       const f = moveEnt(p, (tx * st * 22 - c.nx * 6) * dt, fw * 30 * dt, (tz * st * 22 - c.nz * 6) * dt);
@@ -155,10 +163,10 @@ function updPlayer(dt) {
         puff(p.x, p.y, p.z, 14, [1, 0.8, 0.3], 25); sfx(300, 0.25, 'square', 0.06, 900);
       }
     }
-    if (p.gloves && p.clingCd <= 0 && fw > 0) {
-      let c = null;
-      if (f.bx && f.bx.mat === 'W' && wx * f.sx > 0.4) c = { nx: -f.sx, nz: 0 };
-      else if (f.bz && f.bz.mat === 'W' && wz * f.sz > 0.4) c = { nx: 0, nz: -f.sz };
+    // the suction gloves grab only while the grab button is held (Shift, the pad's L1): the wood he faces, within reach, standing or
+    // in the air. (Not on the ground while backing away: climbing down onto the floor with S lets go, and he stays down.)
+    if (p.gloves && p.clingCd <= 0 && K.grab && !(p.onGround && fw < 0)) {
+      const c = grabWall(Fx, Fz);
       if (c) { p.cling = c; p.hook = null; K.hook = false; sfx(500, 0.03, 'triangle'); }
     }
   }
@@ -166,7 +174,7 @@ function updPlayer(dt) {
 
   // weapons
   if (J.next) p.wi = (p.wi + 1) % p.weapons.length;
-  if (J.prev) p.wi = (p.wi + p.weapons.length - 1) % p.weapons.length;      // (the controller's L1: no key has it)
+  if (J.prev) p.wi = (p.wi + p.weapons.length - 1) % p.weapons.length;      // (the controller's d-pad left: no key has it)
   for (let i = 0; i < 9; i++) if (J['w' + (i + 1)] && p.weapons[i]) p.wi = i;
   const wk = p.weapons[p.wi];
   // a weapon with its own custom(dt, ctx) runs that every frame it is in hand (ctx: eye position, look direction, right vector, what is aimed at)

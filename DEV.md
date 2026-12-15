@@ -79,7 +79,9 @@ is `[sin(yaw)cos(pitch), sin(pitch), -cos(yaw)cos(pitch)]`.
 
 The player (`p`): a box `r` 1.5 (3 wide), `h` 6, eyes at `p.y + EYE` (5.2); `p.x, p.z` centre, `p.y` feet.
 `SPEED` 55 /s, `JUMP` 67, `GRAV` 160, hook `RANGE` 120, jetpack fuel 2.5 s. A gap must be at least 3.4 wide and
-6.4 high to walk through. Tools: `p.gloves` (climb material W), `p.grapple` (hook onto W), `p.jet`;
+6.4 high to walk through. Tools: `p.gloves` (climb material W, only while `K.grab` is held: Shift, the pad's L1; `grabWall()`
+takes the wood he faces within 0.8, standing or in the air, and letting go drops him; Greg 12-15: climbing is deliberate,
+never automatic), `p.grapple` (hook onto W), `p.jet`;
 `p.weapons` (keys in `WEAPONS`), `p.wi` the one in hand; `p.hp`, `p.maxhp`; `p.onGround`, `p.cling`.
 Falling onto a bug that stands upright crushes it, harder the faster he falls (a hop kills an ant, a drop off a counter a roach; the
 big ones take little), and he bounces off, as high as a jump with jump held or just pressed: `STOMP` and `stomp()` in `js/player.js`,
@@ -244,7 +246,7 @@ obvious from there:
   Anything else that changes boxes must `fire('world', box)`.
 * **House** (`levels/house.js`, header has the plan and the recipe for a furniture part file): `L.B` (add a box),
   `L.C` colours, `L.T` patterns, `L.AUTO`, `L.CUT`, `L.plan.rooms.<room>`, `L.keep` (55 boxes that must stay
-  empty: doorways, mouse holes, hatches, registers), `L.parts`, `L.shell`. The gloves catch the edge of a hole in
+  empty: doorways, mouse holes, hatches, registers), `L.parts`, `L.shell`. The gloves (grab held) catch the edge of a hole in
   a wooden floor: line such a hole with `'S'` boxes. Furniture changes the box count, so re-bake after adding any.
   Furnished so far: the living room (`levels/house-living.js`) and the workshop (`levels/house-workshop.js`, which adds the lamp
   over its bench to `L.lights`). Its piano is a place to get into as much as furniture (its
@@ -255,7 +257,7 @@ obvious from there:
   its own copies of the wall, hole, door and window builders that take a storey (`y: 0` or `L.UP`). For its parts: `L.put`
   (a box by two corners), `L.paint` (a new color, its pattern, how it cuts), `L.kit` (`round`, `lying`, `table`, `chair`), and
   `L.UP`, `L.TOP`, `L.CELLAR`, `L.SHELF`. It borrows the bungalow's thirteen textures (patterns 11-23) and adds three (24-26).
-  Its sloping walks (the stair's side wall, the cellar plank) are `'S'`: on a wooden slope the gloves catch at every step.
+  Its sloping walks (the stair's side wall, the cellar plank) are `'S'`: on a wooden slope the gloves (grab held) catch at every step.
   `L.where` is the Hunt's title line for the house ("in its walls, between its floors and down in the cellar").
   Its secrets (`levels/farmhouse-secrets.js`: a loose stone in the cellar, the clock's weight in the parlour, a board at the back
   of the bedroom wardrobe; an ant trail to the stone) and its wiring (`levels/farmhouse-wiring.js`: cables behind the two

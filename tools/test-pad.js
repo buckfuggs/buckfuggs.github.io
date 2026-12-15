@@ -74,10 +74,11 @@ padTest('the bottom button jumps; held in the air, the jetpack lifts', C,
   `play(); go(20); var g0 = p.onGround, y0 = p.y; btn(0, 1); go(4); var y1 = p.y; btn(0, 0); go(3); btn(0, 1); var top = 0;
    for (let i = 0; i < 60; i++) { go(1); top = Math.max(top, p.y); } btn(0, 0); return [g0, +(y1 - y0).toFixed(1), +top.toFixed(0)];`,
   v => v[0] === true && v[1] > 2 && v[2] > 40);
-padTest('R1 and L1 change weapons, round and round; the d-pad the same', C,
-  `play(); go(2); var w = [p.wi]; tap(5); w.push(p.wi); tap(5); w.push(p.wi); tap(4); w.push(p.wi); tap(4); tap(4); w.push(p.wi);
-   tap(15); w.push(p.wi); tap(14); w.push(p.wi); return [w.join(','), p.weapons.length];`,
-  v => v[0] === '0,1,2,1,3,0,3' && v[1] === 4);
+padTest('R1 and the d-pad change weapons, round and round; L1 is the gloves\' grab, held, and changes nothing', C,
+  `play(); go(2); var w = [p.wi]; tap(5); w.push(p.wi); tap(5); w.push(p.wi); tap(14); w.push(p.wi); tap(14); tap(14); w.push(p.wi);
+   tap(15); w.push(p.wi); tap(14); w.push(p.wi); btn(4, 1); go(3); var g = [K.grab, p.wi]; btn(4, 0); go(1); g.push(K.grab);
+   return [w.join(','), p.weapons.length, g.join(',')];`,
+  v => v[0] === '0,1,2,1,3,0,3' && v[1] === 4 && v[2] === 'true,3,false');
 padTest('L2 holds the hook, and with the Pin Rifle looks through its scope', C,
   `play(); go(2); btn(6, 1); go(1); var hk = K.hook; btn(6, 0); go(1); var off = K.hook;
    p.weapons.push('rifle'); p.wi = p.weapons.length - 1; btn(6, 1); go(30); var z = p.zoom; btn(6, 0); go(30); return [hk, off, +z.toFixed(2), +p.zoom.toFixed(2)];`,
@@ -120,14 +121,14 @@ padTest('the SN30 Pro over Bluetooth: Start (its 11) plays, and the line names i
   v => /^Controller: 8Bitdo SN30 Pro\. Press Start to play\.$/.test(v[0]) && v[1] === 'title' && v[2] === 'play' && v[3] === true && v[4] === true);
 padTest('the SN30 Pro over Bluetooth: every button does what the menu says', C, SN30BT + `
   btn(11, 1); go(1); btn(11, 0); go(2);
-  var watch = ['jump', 'trap', 'use', 'map', 'prev', 'next', 'hook', 'fire'], out = {};
+  var watch = ['jump', 'trap', 'use', 'map', 'prev', 'next', 'grab', 'hook', 'fire'], out = {};
   var hit = (what) => { for (const k of watch) if (K[k]) out[what] = (out[what] ? out[what] + '+' : '') + k; };
   // its own numbers: 1 bottom, 0 right, 4 left, 3 top, 6 L1, 7 R1, 8 L2, 9 R2, 10 Select, 13 left stick's click
   for (const [raw, what] of [[1, 'bottom'], [0, 'right'], [4, 'left'], [3, 'top'], [6, 'L1'], [7, 'R1'], [8, 'L2'], [9, 'R2'], [10, 'select'], [13, 'L3']]) { btn(raw, 1); go(1); hit(what); btn(raw, 0); go(2); }
   for (const [axis, v, what] of [[7, -1, 'up'], [7, 1, 'down'], [6, -1, 'left pad'], [6, 1, 'right pad']]) { pad.axes[axis] = v; go(1); hit(what); pad.axes[axis] = 0; go(2); }
   pad.axes[0] = 1; go(1); var mv = [K.moveR, K.moveF]; pad.axes[0] = 0; pad.axes[2] = 1; go(1); var tn = K.turnX; pad.axes[2] = 0; go(1);
   return [out, mv, tn > 0, state];`,
-  v => JSON.stringify(v[0]) === JSON.stringify({ bottom: 'jump', right: 'trap', left: 'use', top: 'map', L1: 'prev', R1: 'next', L2: 'hook', R2: 'fire', select: 'map', L3: 'use', up: 'map', down: 'trap', 'left pad': 'prev', 'right pad': 'next' })
+  v => JSON.stringify(v[0]) === JSON.stringify({ bottom: 'jump', right: 'trap', left: 'use', top: 'map', L1: 'grab', R1: 'next', L2: 'hook', R2: 'fire', select: 'map', L3: 'use', up: 'map', down: 'trap', 'left pad': 'prev', 'right pad': 'next' })
     && v[1][0] > 0.9 && v[1][1] === 0 && v[2] && v[3] === 'play');
 padTest('in the menu, the line names the button pressed and what it does', C, SN30BT + `
   state = 'title'; go(2); btn(1, 1); go(1); btn(1, 0); go(1); var a = Pad.line; pad.axes[6] = 1; go(1); pad.axes[6] = 0; go(1); var b = Pad.line;
@@ -171,9 +172,9 @@ padTest('in Mode 1 the invert setting still flips looking up and down, now on th
 // plugged in over USB (charging), the same pad comes as 2dc8:6001 with 15 buttons, in the same order (Greg's laptop, 2026-12-14)
 padTest('the SN30 Pro plugged in over USB: the same layout as over Bluetooth', C, SN30BT.replace('6101', '6001').replace("'8Bitdo SN30 Pro", "'8Bitdo SF30 Pro   8Bitdo SN30 Pro").replace('length = 16', 'length = 15') + `
   state = 'title'; go(2); var line = Pad.line; tap(11); var a = [state, Pad.known];
-  var out = []; for (const [raw, k] of [[1, 'jump'], [0, 'trap'], [4, 'use'], [3, 'map'], [6, 'prev'], [7, 'next'], [8, 'hook'], [9, 'fire']]) { btn(raw, 1); go(1); out.push(K[k] ? k : 'missed ' + k); btn(raw, 0); go(2); }
+  var out = []; for (const [raw, k] of [[1, 'jump'], [0, 'trap'], [4, 'use'], [3, 'map'], [6, 'grab'], [7, 'next'], [8, 'hook'], [9, 'fire']]) { btn(raw, 1); go(1); out.push(K[k] ? k : 'missed ' + k); btn(raw, 0); go(2); }
   pad.axes[7] = -1; go(1); out.push(K.map ? 'up' : 'missed up'); pad.axes[7] = 0; go(1);
   return [line, a, out.join(' ')];`,
-  v => /^Controller: 8Bitdo SF30 Pro 8Bitdo SN30 Pro\. Press Start to play\.$/.test(v[0]) && String(v[1]) === 'play,true' && v[2] === 'jump trap use map prev next hook fire up');
+  v => /^Controller: 8Bitdo SF30 Pro 8Bitdo SN30 Pro\. Press Start to play\.$/.test(v[0]) && String(v[1]) === 'play,true' && v[2] === 'jump trap use map grab next hook fire up');
 
 done();

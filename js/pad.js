@@ -4,7 +4,7 @@
 // numbered by where they sit. Any other pad in the standard layout plays the same.
 //
 //   R2 (7)   fire                                L2 (6)   grapple hook; with the Pin Rifle in hand its scope (as right-click)
-//   R1 (5)   next weapon                         L1 (4)   previous weapon          (d-pad right / left, 15 / 14, the same)
+//   R1 (5)   next weapon (d-pad right, 15, too)  L1 (4)   held: the suction gloves grab the wood in front (d-pad left, 14: previous weapon)
 //   left stick    move: pushed half way, half speed (a dead zone in the middle)
 //   right stick   look: a dead zone, then slow near the middle for fine aim and fast at the edge; the menu's mouse speed and
 //                 its invert setting count, and through a scope it turns slower, as the mouse does (p.zoom)
@@ -45,7 +45,7 @@
     mouse: 40, settle: 0.97        // pixels the mouse moves, quickly, to take over again (what it moved shrinks by settle a frame)
   };
   // what each button does, by its number in the standard layout
-  const ACT = { jump: [0], trap: [1, 13], use: [2, 10], map: [3, 8, 12], prev: [4, 14], next: [5, 15], hook: [6], fire: [7] };
+  const ACT = { jump: [0], trap: [1, 13], use: [2, 10], map: [3, 8, 12], prev: [14], next: [5, 15], grab: [4], hook: [6], fire: [7] };
   const START = 9;
   // Pads in their own order: for each standard number, the pad's own button, or ['hat', axis, -1 or 1] for a d-pad sent as a hat
   // (two axes, -1, 0 or 1). The sticks are the pad's axes 0 to 3, as in the standard layout.
@@ -64,7 +64,7 @@
   // what the menu's line calls each standard button, and each action
   const NAMES = ['B (bottom)', 'A (right)', 'Y (left)', 'X (top)', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'the left stick\'s click', 'the right stick\'s click',
     'd-pad up', 'd-pad down', 'd-pad left', 'd-pad right', 'Home'];
-  const DOES = { jump: 'jump (held in the air: the jetpack)', trap: 'lay a glue board', use: 'use', map: 'the blueprint', prev: 'previous weapon', next: 'next weapon',
+  const DOES = { jump: 'jump (held in the air: the jetpack)', trap: 'lay a glue board', use: 'use', map: 'the blueprint', prev: 'previous weapon', next: 'next weapon', grab: 'grab wood (held: climb it)',
     hook: 'grapple hook (with the rifle: its scope)', fire: 'fire' };
   Object.assign(Pad, { tune: T, poll, other, inUse: false, name: '', standard: true, known: true, line: '', layouts: LAYOUTS });
 

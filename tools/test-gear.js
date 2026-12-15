@@ -75,7 +75,7 @@ for (const key of GUNS) test(key + ' in the hand: standing, walking, firing, cli
   K.w = true; const walk = watch(40); K.w = false; st(20);
   K.fire = true; const fire = watch(60); K.fire = false; st(60);
   p.gloves = false; const bare = watch(2); p.gloves = true;
-  p.x = 295; p.y = 0; p.z = 30; deg(-90); K.w = true; st(30);              // into the wall by the stove, and up it
+  p.x = 295; p.y = 0; p.z = 30; deg(-90); K.w = true; K.grab = true; st(30);              // into the wall by the stove, and up it
   const clung = !!p.cling, climb = watch(20);
   K.fire = true; const both = watch(30);
   return sum({ key: p.weapons[p.wi], idle, walk, fire, bare: bare.hand, clung, climb, both });`),

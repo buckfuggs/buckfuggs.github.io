@@ -67,7 +67,7 @@ test('the plan: every room is there, and its mouse holes, outlets and registers 
 
 // ---- the ready-made ways, walked ----
 load = SHELL;
-const CLIMB = (y, n) => `var top = null; K.w = true; for (let i = 0; i < ${n || 900} && !top; i++) { st(1); if (p.onGround && p.y >= ${y}) top = pos(); } K.w = false; top`;
+const CLIMB = (y, n) => `var top = null; K.w = true; K.grab = true; for (let i = 0; i < ${n || 900} && !top; i++) { st(1); if (p.onGround && p.y >= ${y}) top = pos(); } K.w = false; K.grab = false; top`;
 test('through the gap of the kitchen door', Q + '&at=111,0,290', `NOE(); deg(0); K.w = true; st(70); K.w = false; pos()`, v => v.z < 244 && v.x > 106 && v.x < 116 && v.y === 0);
 test('under the door between kitchen and parlour', Q + '&at=290,0,138', `NOE(); deg(90); K.w = true; st(60); K.w = false; pos()`, v => v.x > 322 && v.y === 0);
 test('up the stairs by the sloping top of the wall on their open side', Q + '&at=512,0,326', `NOE(); deg(-90); K.w = true; var air = 0, top = null; for (let i = 0; i < 700 && !top; i++) { st(1); if (!p.onGround) air++; if (p.onGround && p.y === 264 && p.x < 184) top = pos(); } K.w = false; [top, air]`,
@@ -76,7 +76,7 @@ test('up the stairs riser by riser, climbing', Q + '&at=480,0,290', `NOE(); deg(
 test('through the cellar door and down the cellar stairs', Q + '&at=160,0,293', `NOE(); deg(90); K.w = true; var low = null; for (let i = 0; i < 500 && !low; i++) { st(1); if (p.onGround && p.y === -160) low = pos(); } K.w = false; low`, v => v && v.x > 356 && v.z > 264 && v.z < 312);
 test('back up them by the plank', Q + '&at=392,-160,317', `NOE(); deg(-90); K.w = true; var top = null; for (let i = 0; i < 500 && !top; i++) { st(1); if (p.onGround && p.x < 198) top = pos(); } K.w = false; top`, v => v && v.y === 0 && v.z > 312 && v.z < 322);
 test('by the hall mouse hole into the wall, up a stud into the joists, along the bay and out by the floorboard that is up on the landing', Q + '&at=140,0,280',
-  `NOE(); deg(0); K.w = true; st(50); var a = pos(); deg(90); for (let i = 0; i < 1200 && p.y < 246; i++) st(1); var b = pos(); K.w = false; K.d = true; for (let i = 0; i < 200 && p.z < 263; i++) st(1); K.d = false; K.s = true; for (let i = 0; i < 60 && p.x > 141; i++) st(1); K.s = false; st(20); var c = pos();
+  `NOE(); deg(0); K.w = true; K.grab = true; st(50); var a = pos(); deg(90); for (let i = 0; i < 1200 && p.y < 246; i++) st(1); var b = pos(); K.w = false; K.d = true; for (let i = 0; i < 200 && p.z < 263; i++) st(1); K.d = false; K.s = true; for (let i = 0; i < 60 && p.x > 141; i++) st(1); K.s = false; K.grab = false; st(20); var c = pos();
   deg(180); K.w = true; var out = null; for (let i = 0; i < 400 && !out; i++) { if (p.onGround && p.y < 262) J.jump = true; st(1); if (p.onGround && p.y === 264) out = pos(); } K.w = false; [a, b, c, out]`,
   v => v[0].z < 258 && v[0].y === 1 && v[1].y >= 246 && v[1].cl && v[2].y === 242 && v[2].g && v[2].z > 260 && v[3] && v[3].z > 300);
 test('by the kitchen mouse hole into the west wall, and down into the cellar', Q + '&at=20,0,92', `NOE(); deg(-90); K.w = true; for (let i = 0; i < 80 && p.x > -4; i++) st(1); K.w = false; st(120); pos()`, v => v.x < -2 && v.y === -160 && v.g);
@@ -94,7 +94,7 @@ test('a table leg, climbed with the gloves, and on over the edge onto the table'
 test('under the settee, under a bed', Q, `var out = []; for (const [x, y, z] of [[500, 0, 80], [80, 264, 140]]) { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; NOE(); deg(0); K.w = true; st(60); K.w = false; out.push(pos()); } out`, v => v[0].z < 50 && v[0].y < 3 && v[1].z < 112 && v[1].y === 264);
 test('the block stair up into the doll\'s house', Q + '&at=150,264,191', `NOE(); deg(-90); K.w = true; var top = null; for (let i = 0; i < 400 && !top; i++) { if (p.onGround && p.x > 101) J.jump = true; st(1); if (p.onGround && p.y === 306 && p.x < 98) top = pos(); } K.w = false; top`, v => v && v.z > 181 && v.z < 208);
 test('into the wardrobe by its open door, into the wireless by its back, into the clock by climbing its plinth', Q, `var out = []; for (const [x, y, z, yaw, inside] of [[390, 264, 94, -90, () => p.x < 360 && p.onGround], [634, 0, 45, -90, () => p.x < 626 && p.onGround], [455, 0, 205, 180, () => p.z > 223 && p.onGround]]) {
-    p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; NOE(); deg(yaw); K.w = true; var got = null; for (let i = 0; i < 300 && !got; i++) { if (p.onGround && yaw < 0) J.jump = true; st(1); if (inside()) got = pos(); } K.w = false; st(10); out.push(got); } out`,
+    p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; NOE(); deg(yaw); K.w = true; K.grab = yaw > 0; var got = null; for (let i = 0; i < 300 && !got; i++) { if (p.onGround && yaw < 0) J.jump = true; st(1); if (inside()) got = pos(); } K.w = false; K.grab = false; st(10); out.push(got); } out`,
   v => v[0] && v[0].y === 270 && v[1] && v[1].y === 10 && v[2] && v[2].y === 40);
 
 // ---- played: the sandbox modes, the bugs' map, the big one loose, the blueprint (every part loaded) ----

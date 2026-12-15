@@ -21,7 +21,7 @@ test('a ramp: walked up it the feet stay on it the whole way; walked back down, 
 
 // ---- the house's leaning boards ----
 const walk = (yaw, n, until) => `NOE(); p.yaw = ${yaw}; K.w = true; let top = null; for (let i = 0; i < ${n} && !top; i++) { st(1); if (${until}) top = pos(); } K.w = false; top`;
-test('workshop: up the plank leaning on the repair bench onto its top', H + '&at=599,0,450', walk('Math.PI', 300, 'p.onGround && p.y >= 75.9 && p.z > 575'), v => !!v);
+test('workshop: up the plank leaning on the repair bench onto its top', H + '&at=599,0,450', walk('Math.PI', 300, 'p.onGround && p.y >= 75.9 && p.z > 572'), v => !!v && !v.cl);       // (the bench top starts at z 572)
 test('living room: up the yardstick leaning on the coffee table onto its top', H + '&at=195,0,467.75', walk('Math.PI / 2', 300, 'p.onGround && p.y >= 41.9 && p.x > 290'), v => !!v);
 
 // ---- the roof ----
@@ -30,8 +30,8 @@ test('the roof: from the attic deck a ray up meets its underside on the slope, b
   const walls = [[-5, 247], [60, 377], [121, 260], [121, 320], [121, 360]].map(([x, z]) => !!pointSolid(x, L.roofUnder(z) - 0.3, z));
   ({ u, walls, strips: L.boxes.filter(b => b.color === L.C.roof && b.planes).length })`,
   v => v.u.every(d => d === 0) && v.walls.every(Boolean) && v.strips === 18);
-test('the roof: walked towards the eaves, the player stops where it gets too low, under the slope',
-  H + '&at=480,254,120', walk('0', 300, 'false') + `; ({ z: p.z, head: p.y + p.h, under: L.roofUnder(p.z - p.r) })`, v => v.head <= v.under + 0.01 && v.under - v.head < 3);
+test('the roof: walked towards the eaves and up the wall there with grab held, the player stops where it gets too low, under the slope',
+  H + '&at=480,254,120', 'K.grab = true; ' + walk('0', 300, 'false') + '; K.grab = false' + `; ({ z: p.z, head: p.y + p.h, under: L.roofUnder(p.z - p.r) })`, v => v.head <= v.under + 0.01 && v.under - v.head < 3);
 
 // ---- the bugs' map ----
 test('the bugs\' map: a spot to stand on halfway up the plank and on the roof\'s underside, each facing off its slope',

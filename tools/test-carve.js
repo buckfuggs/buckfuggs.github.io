@@ -184,6 +184,6 @@ T('?cut= cuts its holes when the level starts, quietly, and again after a reset'
 // ---- the campaign has no cutter and must play exactly as it does without this file ----
 const campaign = only => { try { return execFileSync(process.execPath, [path.join(__dirname, 'test-campaign.js')], { env: Object.assign({}, process.env, { TBH_ONLY: only }), encoding: 'utf8' }); } catch (e) { return 'FAILED ' + (e.stdout || e.message); } };
 const withCarve = campaign('carve'), without = campaign('');
-test('campaign tests: the same results with carve.js loaded as without it', '', '(' + JSON.stringify({ same: withCarve === without, last: withCarve.trim().split('\n').pop() }) + ')', v => v.same && v.last === 'all 25 passed');
+test('campaign tests: the same results with carve.js loaded as without it', '', '(' + JSON.stringify({ same: withCarve === without, last: withCarve.trim().split('\n').pop() }) + ')', v => v.same && v.last === 'all 29 passed');
 
 done();

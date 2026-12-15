@@ -84,16 +84,16 @@ test('out of a register with the jetpack', Q + '&at=140,-13,192', `NOE(); deg(18
   v => v && v.y === 0 && v.z > 202);
 test('into the outlet in the hall with the jetpack', Q + '&at=610,0,236', `NOE(); deg(0); K.w = true; st(10); J.jump = true; K.jump = true; st(2); K.jump = false; st(3); K.jump = true; var hi = 0; for (let i = 0; i < 60 && p.z > 226; i++) { st(1); hi = Math.max(hi, p.y); } K.jump = false; st(60); K.w = false; pos()`,
   v => v.z < 225 && v.z > 215 && v.y === 30 && v.g);
-test('up the chimney from the firebox and out into the attic', Q + '&at=240,4,640', `NOE(); deg(180); K.w = true; var up = null; for (let i = 0; i < 700 && !up; i++) { st(1); if (p.y >= 257) up = pos(); } deg(0); st(60); K.w = false; [up, pos()]`,
+test('up the chimney from the firebox and out into the attic', Q + '&at=240,4,640', `NOE(); deg(180); K.w = true; K.grab = true; var up = null; for (let i = 0; i < 700 && !up; i++) { st(1); if (p.y >= 257) up = pos(); } K.grab = false; deg(0); st(60); K.w = false; [up, pos()]`,
   v => v[0] && v[0].cl && v[1].z < 622 && v[1].y >= 250 && v[1].y <= 254 && v[1].g);
-test('the hook to the attic ladder, and up it onto the boards', Q + '&at=376,0,262', `NOE(); deg(180, 78); J.hook = true; K.hook = true; st(70); var a = pos(); K.w = true; var top = null; for (let i = 0; i < 600 && !top; i++) { st(1); if (p.onGround && p.y >= 250) top = pos(); } K.w = false; [a, top]`,
+test('the hook to the attic ladder, and up it onto the boards', Q + '&at=376,0,262', `NOE(); deg(180, 78); J.hook = true; K.hook = true; st(70); var a = pos(); K.w = true; K.grab = true; var top = null; for (let i = 0; i < 600 && !top; i++) { st(1); if (p.onGround && p.y >= 250) top = pos(); } K.w = false; K.grab = false; [a, top]`,
   v => v[0].y > 60 && v[1] && v[1].y === 254 && v[1].z > 284);
 test('where the attic boards are missing, down under the boards', Q + '&at=380,254,300', `NOE(); deg(180); K.w = true; st(80); K.w = false; pos()`, v => v.y === 242 && v.g && v.z > 352);
 test('down the closet hatch to the crawl space', Q + '&at=378,0,10', `NOE(); deg(180); K.w = true; st(120); K.w = false; pos()`, v => v.y === -68 && v.g && v.x > 365 && v.x < 391);
-test('up the closet ladder again', Q + '&at=376,-68,26', `NOE(); deg(0); K.w = true; var top = null; for (let i = 0; i < 400 && !top; i++) { st(1); if (p.onGround && p.y >= 0) top = pos(); } K.w = false; top`, v => v && v.y >= 0 && v.z < 20);
+test('up the closet ladder again', Q + '&at=376,-68,26', `NOE(); deg(0); K.w = true; K.grab = true; var top = null; for (let i = 0; i < 400 && !top; i++) { st(1); if (p.onGround && p.y >= 0) top = pos(); } K.w = false; K.grab = false; top`, v => v && v.y >= 0 && v.z < 20);
 test('into the hole round the sink drain, down to the crawl space', Q + '&at=596,0,184', `NOE(); deg(90); K.w = true; st(40); K.w = false; st(60); pos()`, v => v.y === -68 && v.g && v.x > 606);
 test('into the hole round the tub drain from the other side', Q + '&at=615,0,22', `NOE(); deg(180); K.w = true; st(40); K.w = false; st(60); pos()`, v => v.y === -68 && v.g && v.z > 32);
-test('the board in the plumbing chase, from the crawl space to the attic', Q + '&at=640,-68,136', `NOE(); deg(-90); K.w = true; var top = null; for (let i = 0; i < 900 && !top; i++) { st(1); if (p.onGround && p.y >= 242) top = pos(); } K.w = false; top`,
+test('the board in the plumbing chase, from the crawl space to the attic', Q + '&at=640,-68,136', `NOE(); deg(-90); K.w = true; K.grab = true; var top = null; for (let i = 0; i < 900 && !top; i++) { st(1); if (p.onGround && p.y >= 242) top = pos(); } K.w = false; K.grab = false; top`,
   v => v && v.y >= 250 && v.x < 633);
 
 // ---- with the cutter (js/carve.js): the house lets itself be cut, and lets nobody out ----

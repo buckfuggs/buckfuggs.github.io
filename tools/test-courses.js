@@ -40,7 +40,7 @@ for (const name of ['the light bowl', 'the shop light']) {
   test('course "' + name + '": its start is climbed with the gloves, and every hop made by walking at the next place and jumping at the edge', HUNT, run(`
     const c = course(${JSON.stringify(name)}), out = [];
     p.gloves = true; put(c.climb[0], 0, c.climb[1]); p.yaw = c.climb[2] * Math.PI / 180;
-    K.w = true; let top = 0; for (let i = 0; i < 900 && !(p.onGround && p.y > 150); i++) { update(1 / 60); top = Math.max(top, p.y); } K.w = false; st(10);
+    K.w = true; K.grab = true; let top = 0; for (let i = 0; i < 900 && !(p.onGround && p.y > 150); i++) { update(1 / 60); top = Math.max(top, p.y); } K.w = false; K.grab = false; st(10);
     const climbed = { y: +p.y.toFixed(1), top: +top.toFixed(1) };
     for (let i = 1; i < c.spots.length; i++) {
       const a = c.spots[i - 1], b = c.spots[i];

@@ -246,7 +246,7 @@ const DEFS = {
 const BUGNAME = { roach: 'Roach', brute: 'Stag beetle', fly: 'Fly', spitter: 'Spitter beetle', larva: 'Grub', ant: 'Ant', spider: 'Wolf spider', queen: 'Roach queen',
   centipede: 'House centipede', widow: 'Black widow', silverfish: 'Silverfish', moth: 'Moth', nest: 'Egg sac' };
 const PICKUP_TEXT = {
-  gloves: ['SUCTION GLOVES', 'Walk into wood and hold W to climb it. S climbs down, A/D shuffle sideways, SPACE jumps off. Turn away and walk to let go.'],
+  gloves: ['SUCTION GLOVES', 'Hold SHIFT (L1) by wood to grab it. W climbs, S climbs down, A/D shuffle sideways, SPACE jumps off. Let go of SHIFT to drop.'],
   grapple: ['GRAPPLE HOOK', 'Right-click (or E) on wood to hook it and get pulled in. The ring on the crosshair shows what it can bite.'],
   jet: ['JETPACK', 'Hold SPACE in the air to fly. It refuels when you land.'],
   scatter: ['SALT SHAKER', 'Short range, wide spray. Q or 1-4 switches weapons.'],
@@ -387,7 +387,7 @@ function sfx(f, d = 0.08, type = 'square', v = 0.04, slide = 0) {
 const $ = id => document.getElementById(id);
 const glc = $('gl'), hud = $('hud'), hx = hud.getContext('2d'), menu = $('menu');
 // key code -> name in K and J. Other files may add their own keys here.
-const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'lookU', ArrowDown: 'lookD', ArrowLeft: 'lookL', ArrowRight: 'lookR', Space: 'jump', KeyE: 'hook', KeyF: 'fire',
+const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'lookU', ArrowDown: 'lookD', ArrowLeft: 'lookL', ArrowRight: 'lookR', Space: 'jump', KeyE: 'hook', KeyF: 'fire', ShiftLeft: 'grab', ShiftRight: 'grab',
   KeyQ: 'next', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6', Digit7: 'w7', Digit8: 'w8', Digit9: 'w9', KeyR: 'restart' };
 function press(k) { if (!K[k]) J[k] = true; K[k] = true; }
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && locked) { e.preventDefault(); if (!e.repeat) press(k); } });
