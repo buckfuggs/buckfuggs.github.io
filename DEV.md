@@ -71,7 +71,9 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 * Inside hot loops keep to local variables (copy globals into locals at the top of the function): under the test
   harness global lookups are slow.
 * What runs every frame or every step should not make new arrays or objects it can do without (a spare kept in the file, written
-  into: js/render.js's matrices and `emitBox`, `lightAt` given an array to fill), so the garbage collector has less to do. The lists `enemies`, `corpses`,
+  into: js/render.js's matrices and `emitBox`, `lightAt` given an array to fill, js/core.js's `rayBox`), so the garbage collector
+  has less to do. A list kept for use again is written over by index and then cut with `length = n` (as `nearQ`): emptied with
+  `length = 0` and pushed onto, V8 gives it new storage each time. The lists `enemies`, `corpses`,
   `shots`, `spits`, `parts` are thinned in place each step (js/main.js `sweep`), so one held across a step is the live list, not a copy.
 * No network, no files to download, no libraries. Sounds and pictures are made in code.
 
@@ -220,6 +222,10 @@ A bug is a plain object in `enemies`:
   in the address, each mesh is drawn by its own call, as before. 40 roaches in view: about 1300 calls one at a time, 43 instanced.
   Attribute locations 3-5 are both the room's and program 3's (with a divisor): a flush puts every divisor back to 0 and disables them.
   `tools/test-instancing.js` checks it on a stand-in context that records the calls.
+  Where a frame's time goes (measured 12-15 on Greg's laptop, Intel HD 4600, 1920x993, a Hunt in the house): the game's own
+  update and draw about 3-4 ms; the graphics card about 21 ms (48 ms one frame in ten). Not drawing the room's boxes takes that
+  to about 10 ms, and turning off the antialiasing (`antialias: true` at the top of js/render.js) to about 12 ms; without the
+  bugs it is about the same as with them. So the frames that come late are the card's, not the code's.
 * `R.mat()` a spare matrix for this frame. `M4.yaw(out, x,y,z, yaw, scale)`, `M4.frame(out, x,y,z, fwd, up, scale)`,
   `M4.basis(out, x,y,z, X,Y,Z, scale)`, `M4.mul(out, a, b)`. A mesh model faces `-z` with `+y` up.
 * `R.lightAt(x,y,z)` → `[r,g,b]` light on the surface under a point (about 0.1 in the dark, 1 and up in bright

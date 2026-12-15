@@ -105,15 +105,18 @@ function removeBox(b) {
 { let pj = 0; L.boxes.forEach((b, i) => { b.bi = i; if (b.planes) { b.pj = pj; pj += b.planes.length; } addBox(b, true); }); }
 
 // boxes that may touch this space. nearQ hands back one shared list: finish with it before asking again. near() gives a copy.
+// (The list is written over by index and cut to length at the end: emptying it with length = 0 and pushing makes V8 throw its
+// storage away and make new storage every call, a good share of the garbage a frame made.)
 let qstamp = 0;
 const qout = [];
 function nearQ(x0, y0, z0, x1, y1, z1) {
-  qstamp++; qout.length = 0;
+  qstamp++; let n = 0;
   const ix1 = Math.floor(x1 / GC), iy1 = Math.floor(y1 / GC), iz1 = Math.floor(z1 / GC);
   for (let ix = Math.floor(x0 / GC); ix <= ix1; ix++) for (let iy = Math.floor(y0 / GC); iy <= iy1; iy++) for (let iz = Math.floor(z0 / GC); iz <= iz1; iz++) {
     const a = grid.get(gkey(ix, iy, iz));
-    if (a) for (let i = 0; i < a.length; i++) { const b = a[i]; if (b.q !== qstamp) { b.q = qstamp; qout.push(b); } }
+    if (a) for (let i = 0; i < a.length; i++) { const b = a[i]; if (b.q !== qstamp) { b.q = qstamp; qout[n++] = b; } }
   }
+  qout.length = n;
   return qout;
 }
 const near = (x0, y0, z0, x1, y1, z1) => nearQ(x0, y0, z0, x1, y1, z1).slice();
@@ -138,12 +141,17 @@ function topAt(b, x, z) {
   return y;
 }
 // where a ray (o, unit d) first meets b's solid, if before max: 0 if it starts inside, else Infinity
+// (RB: for each axis a, b's low side, its high side, the ray's start and its way at 4a .. 4a+3: written into for each call, not
+// four new arrays a call, as this is called for every box along every ray and the crawl map's every probe)
+const RB = new Float64Array(12);
 function rayBox(b, ox, oy, oz, dx, dy, dz, max) {
   let t0 = 0, t1 = max;
-  const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], o = [ox, oy, oz], d = [dx, dy, dz];
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return Infinity; continue; }
-    let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; }
+  const r = RB;
+  r[0] = b.x0; r[1] = b.x1; r[2] = ox; r[3] = dx; r[4] = b.y0; r[5] = b.y1; r[6] = oy; r[7] = dy; r[8] = b.z0; r[9] = b.z1; r[10] = oz; r[11] = dz;
+  for (let k = 0; k < 12; k += 4) {
+    const lo = r[k], hi = r[k + 1], o = r[k + 2], d = r[k + 3];
+    if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) return Infinity; continue; }
+    let ta = (lo - o) / d, tb = (hi - o) / d; if (ta > tb) { const s = ta; ta = tb; tb = s; }
     if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return Infinity;
   }
   const P = b.planes;
