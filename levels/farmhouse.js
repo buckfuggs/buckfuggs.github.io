@@ -444,6 +444,15 @@
       return [{ x: 60, y: CELLAR, z: 60, zone: 'Cellar', via: down }, { x: 60, y: CELLAR, z: 340, zone: 'Cellar', via: down }, { x: 600, y: UP, z: 60, zone: 'Bedroom', via: up }];
     })(),
     food: [],
+    // the warm places, where the bugs crowd on a Cold Snap (js/tonight.js): { x, y, z, zone, what }, y the surface a bug stands on (levels/house.js says more)
+    warm: [
+      { x: 225, y: 0, z: 66, zone: 'Kitchen', what: 'the range' }, { x: 200, y: 131, z: 14, zone: 'Kitchen', what: 'the warming shelf' },
+      { x: 374, y: CELLAR, z: 162, zone: 'Cellar', what: 'the furnace door' }, { x: 414, y: -60, z: 162, zone: 'Cellar', what: 'the top of the furnace' },
+      { x: 606, y: 49, z: 206, zone: 'Parlour', what: 'the lamp table' }, { x: 618, y: 53, z: 28, zone: 'Parlour', what: 'the wireless set' },
+      { x: 8, y: UP, z: 36, zone: 'Kids\' room', what: 'the night-light' }
+    ],
+    // the names of the storeys, lowest first, split by the floor lines above
+    storeys: ['the cellar', 'the ground floor', 'upstairs'],
     // names of places, the more particular ones first
     zones: [
       ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(i => Z('Under the stairs', 470 - 26 * i, 0, 260, 496 - 26 * i, 22 * i - 3, 322)), Z('Under the stairs', 184, -1, 260, 202, 240, 322),

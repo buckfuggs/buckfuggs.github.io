@@ -2,10 +2,10 @@
 //   MODES.hunt    nests are hidden about the house: find them and destroy them all. Being squished sends you back to the start.
 //                 Points for the bugs killed, the nests, the secrets found and a quick finish; the best is kept.
 //   MODES.waves   rounds of bugs come out of the vents, each round worse than the last. One life; the best round and score are kept.
-// Other parts are used when they are there (AI.spawn, AI.emerge, Nav.dist, WEAPONS.cutter, Carve.holes). Without them the bugs get
-// the original thinking and are simply there, at the vents.
+// Other parts are used when they are there (AI.spawn, AI.emerge, Nav.dist, WEAPONS.cutter, Carve.holes, Tonight: the night and
+// the twists). Without them the bugs get the original thinking and are simply there, at the vents.
 // Both modes also carry, for other parts and for tests: tune (the table below), tracker ({ list: the bugs showing on it now,
-// near: cm to the nearest one moving }), inView(x, y, z), zone() and game (this game's own numbers).
+// near: cm to the nearest one moving }), inView(x, y, z), zone(), storey(y) and game (this game's own numbers).
 // What the player has: the gloves and bare fists (js/hands.js). Where the level has places for things to be found (L.finds:
 // { x, y, z, tier, foot }, y 3 above what it stands on; foot: reached from the start on foot, without the hook or the jetpack)
 // the hook, the jetpack and the weapons lie about it, dealt to those places afresh each game (see arm), with jars of bug
@@ -39,7 +39,10 @@
       // the level's old food (L.food): a share of it, a new deal each game, has small bugs feeding at it, this many to a place, within
       // rad of it and no nearer the player than near. They scatter when they notice him and come back to it when it is quiet (js/ai.js).
       // A small bug that comes out later goes to the nearest food within lure of where it came out.
-      feed: { share: 0.5, bugs: [1, 2, 3], rad: 16, near: 100, lure: 300, kinds: ['roach', 'ant', 'fly'] },
+      // extra: more feeding places, every one of them fed (js/tonight.js sets them for a night: lamps, warm places), each like the
+      // food with its own kinds and bugs, and flyers' hover points round it (hover: [[x, y, z], ...]). pull: { kinds, reach }: a bug of
+      // these kinds that comes out later goes to the nearest of them on its floor within reach, in place of food.
+      feed: { share: 0.5, bugs: [1, 2, 3], rad: 16, near: 100, lure: 300, kinds: ['roach', 'ant', 'fly'], extra: null, pull: null },
       low: [20, 26, 32], fill: [30, 38, 46],      // while a nest lives: fewer bugs than `low` and more come out, until there are `fill`
       every: [4, 3, 2],                           // seconds between those arrivals
       cap: 56,                                    // never more bugs alive than this
@@ -99,6 +102,9 @@
     for (const q of L.zones || []) if (x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1 && z >= q.z0 && z < q.z1) return q.name;
     return 'Off the map';
   }
+  // the storey a height is on: 0 below the level's first floor line (the crawl space, the cellar), 1 the main floor, 2 above it (the
+  // attic, upstairs). L.floors gives the two lines (none: -1 and 240); L.storeys, where the level has it, names the storeys.
+  const storey = y => { const fl = L.floors || [-1, 240]; return y < fl[0] ? 0 : y < fl[1] ? 1 : 2; };
   // could the player be looking at this spot: is it inside the screen's cone (and a little more) with nothing solid in between
   function inView(x, y, z) {
     const ex = p.x, ey = p.y + EYE, ez = p.z, dx = x - ex, dy = y - ey, dz = z - ez, d = Math.hypot(dx, dy, dz), l = lookDir();
@@ -169,11 +175,12 @@
   }
   // Where bugs can come out now: the vents at least `min` from the player, nearest first (by crawl distance when js/nav.js can
   // tell it; vents with no way to the player only when there are no others), each marked as in the player's view or not.
-  function vents(min) {
+  // st: only those of that storey (a twist of js/tonight.js).
+  function vents(min, st) {
     const all = L.vents && L.vents.length ? L.vents : L.nests && L.nests.length ? L.nests : [L.spawn], out = [];
     for (const v of all) {
       const d = far(v);
-      if (d < min) continue;
+      if (d < min || st != null && storey(v.y) !== st) continue;
       const c = crawl(v);
       out.push({ v, d: c < Infinity ? c : d, cut: c === Infinity, seen: inView(v.x, v.y + 1, v.z) || inView(v.x, v.y + 5, v.z) });
     }
@@ -256,19 +263,19 @@
         if (apart < 1 || out.every(o => Math.hypot(o.x - pool[i].x, o.y - pool[i].y, o.z - pool[i].z) >= apart)) out.push(pool.splice(i--, 1)[0]);
     return out.sort((a, b) => far(a) - far(b));
   }
-  // The old food (L.food): small bugs feeding at a share of it. A bug with bug.food goes back to it whenever it is minding its own
-  // business (js/ai.js). Without js/ai.js they just stand there.
+  // The old food (L.food): small bugs feeding at a share of it, and at every one of the extra places a night may have (feed.extra).
+  // A bug with bug.food goes back to it whenever it is minding its own business (js/ai.js). Without js/ai.js they just stand there.
   const meal = f => ({ x: f.x, y: f.y, z: f.z, what: f.what });
   function feeders() {
-    const F = T.hunt.feed, food = shuffle((L.food || []).filter(f => far(f) >= F.near * D.aggro));
+    const F = T.hunt.feed, ok = f => far(f) >= F.near * D.aggro, food = shuffle((L.food || []).filter(ok));
     let made = 0;
-    for (const f of food.slice(0, Math.round(food.length * F.share))) {
+    for (const f of food.slice(0, Math.round(food.length * F.share)).concat((F.extra || []).filter(ok))) {
       const kinds = (f.kinds || F.kinds).filter(k => DEFS[k]);
       let at = null;                              // standing places on the crawl map round it, those on the food's own surface first (and on the food itself)
-      if (Nav.spotsNear) try { at = Nav.spotsNear(f.x, f.y + 2, f.z, F.rad, 8, { size: 1, apart: 3 }).sort((a, b) => (Math.abs(a.y - f.y) > 4) - (Math.abs(b.y - f.y) > 4)); } catch (e) { oops('Nav.spotsNear', e); }
-      for (let n = pick3(F.bugs); n > 0 && kinds.length; n--) {
-        const k = kinds[rnd(kinds.length)], air = k === 'fly' || k === 'moth';
-        const s = air ? [f.x + (Math.random() - 0.5) * F.rad, f.y + 9 + Math.random() * 6, f.z + (Math.random() - 0.5) * F.rad] : at ? (at.length ? at.shift() : null) : spot(k, f, F.rad);
+      if (Nav.spotsNear && !f.hover) try { at = Nav.spotsNear(f.x, f.y + 2, f.z, F.rad, 8, { size: 1, apart: 3 }).sort((a, b) => (Math.abs(a.y - f.y) > 4) - (Math.abs(b.y - f.y) > 4)); } catch (e) { oops('Nav.spotsNear', e); }
+      for (let n = pick3(f.bugs || F.bugs); n > 0 && kinds.length; n--) {
+        const k = kinds[rnd(kinds.length)], air = k === 'fly' || k === 'moth', h = air && f.hover;
+        const s = h ? h[rnd(h.length)] : air ? [f.x + (Math.random() - 0.5) * F.rad, f.y + 9 + Math.random() * 6, f.z + (Math.random() - 0.5) * F.rad] : at ? (at.length ? at.shift() : null) : spot(k, f, F.rad);
         if (!s) continue;
         const e = Array.isArray(s) ? put(k, s[0], s[1], s[2]) : put(k, s.x, s.y, s.z);
         if (e && e !== true) { e.food = meal(f); made++; }
@@ -276,15 +283,20 @@
     }
     return made;
   }
-  // a bug that just came out, if it is a small one and food lies near: off it goes to feed
+  // A bug that just came out, if it is a small one and food lies near: off it goes to feed. One of the kinds a night pulls
+  // (feed.pull) goes to the nearest of the night's places instead, where there is one. (Only places on the floor it came out on:
+  // the crawl space, the house, the attic. Another floor is a long way round.)
   function lure(e, v) {
-    if (!e || e === true || !T.hunt.feed.kinds.concat(T.small).includes(e.type)) return;
-    let best = null, bd = T.hunt.feed.lure;
-    const fl = L.floors || [-1, 240], floor = y => y < fl[0] ? 0 : y < fl[1] ? 1 : 2;      // (the crawl space, the house, the attic: food on another floor is a long way round)
-    for (const f of L.food || []) { const d = Math.hypot(f.x - v.x, f.y - v.y, f.z - v.z); if (d < bd && floor(f.y) === floor(v.y)) { bd = d; best = f; } }
+    if (!e || e === true) return;
+    const F = T.hunt.feed, P = F.pull, st = storey(v.y);
+    const nearest = (list, reach) => { let best = null, bd = reach; for (const f of list || []) { const d = Math.hypot(f.x - v.x, f.y - v.y, f.z - v.z); if (d < bd && storey(f.y) === st) { bd = d; best = f; } } return best; };
+    const best = (P && P.kinds.includes(e.type) && nearest(F.extra, P.reach)) || (F.kinds.concat(T.small).includes(e.type) && nearest(L.food, F.lure));
     if (!best) return;
     e.food = meal(best);
-    if (e.type === 'fly' || e.type === 'moth') { e.hx = best.x; e.hy = best.y + 10; e.hz = best.z; }      // (a flyer minding its own business hovers there)
+    if (e.type === 'fly' || e.type === 'moth') {      // (a flyer minding its own business hovers there)
+      const h = best.hover && best.hover[rnd(best.hover.length)];
+      e.hx = h ? h[0] : best.x; e.hy = h ? h[1] : best.y + 10; e.hz = h ? h[2] : best.z;
+    }
   }
   // the Hunt's points: what was earned, and a line of it by the score for a moment
   function gain(n, why) { if (!H || !n) return; H.pts += n; H.pop.push({ n, why, t: 2.2 }); }
@@ -301,15 +313,19 @@
   // the secrets found this game (js/secrets.js), said at the end and when paused
   const secrets = () => window.Secrets && Secrets.total ? ' Secrets found: ' + Secrets.found.length + ' of ' + Secrets.total + '.' : '';
   const BUCK = 'You are Buck Fugs, exterminator, 6 cm tall. ';      // (the hero's name, in every mode's opening words)
-  const shared = { level: 'house', allTools: true, tune: T, tracker: TR, inView, zone };
+  // tonight's night (js/tonight.js), said after the Hunt's other words: ' Tonight: Ant Night.' (a plain night: nothing)
+  const night = () => window.Tonight && Tonight.night;
+  const tonight = () => night() ? ' Tonight: ' + night().title + '.' : '';
+  const shared = { level: 'house', allTools: true, tune: T, tracker: TR, inView, zone, storey };
 
   MODES.hunt = {
     ...shared, name: 'Sandbox: hunt',
     temper: true,                                 // js/ai.js: the small bugs run from the player, the big ones hunt him now and then, the guards keep their nests
     get game() { return H; },
     setup() {
+      if (window.Tonight) try { Tonight.deal(); } catch (e) { oops('Tonight.deal', e); }      // tonight's night first: it changes the numbers below
       const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
-      H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0, pts: 0, pop: [], found: 0, quick: 0, old: huntBest() };
+      H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0, pts: 0, pop: [], found: 0, quick: 0, old: huntBest(), tell: null };
       const hearts = shuffle((L.pickups || []).filter(k => k.kind === 'health'));
       pickups = hearts.slice(0, Math.min(hearts.length, Math.max(1, Math.round(hearts.length * t.hearts)))).map(k => ({ ...k, taken: false }));
       arm();
@@ -326,10 +342,12 @@
       feeders();
       const key = p.weapons.indexOf('cutter') + 1;
       say('THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.'
-        + (finding() ? ' Your fists will not get you far: the hook, the jetpack and the weapons are lying about the house.' : ''), 9);
+        + (finding() ? ' Your fists will not get you far: the hook, the jetpack and the weapons are lying about the house.' : '') + tonight(), 9);
+      if (night()) H.tell = ['TONIGHT: ' + night().title.toUpperCase(), night().line];      // its line, once those words are gone (both would not fit the bar)
     },
     update(dt) {
       if (state !== 'play' || !H) return;
+      if (H.tell && !msg) { say(H.tell[0], H.tell[1], 7); H.tell = null; }
       const t = T.hunt, es = enemies; let bugs = 0, nests = 0;
       for (let i = 0; i < es.length; i++) if (!es[i].dead && !es[i].maggot && !es[i].prowler) { if (es[i].type === 'nest') nests++; else bugs++; }      // (js/signs.js's maggots are scenery; js/prowler.js's big one is its own)
       H.left = nests;
@@ -359,31 +377,36 @@
       const n = H ? H.total : 0;
       if (kind === 'win' && H) {
         const ks = Object.keys(H.kills).sort((a, b) => H.kills[b] - H.kills[a]), all = ks.reduce((s, k) => s + H.kills[k], 0);
-        return ['THE HOUSE IS QUIET. All ' + n + ' nests destroyed in ' + clock(time) + '. Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
+        return ['THE HOUSE IS QUIET. All ' + n + ' nests destroyed in ' + clock(time) + '.' + tonight() + ' Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
           + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : '') + secrets()
           + ' ' + score() + ' points' + (H.quick ? ', ' + H.quick + ' of them for being quick' : '') + '.' + (score() > H.old ? ' A new best on ' + S.diff + '!' : ' Best on ' + S.diff + ': ' + H.old + '.'), 'Hunt again'];
       }
       const b = huntBest(), was = b ? ' Best on ' + S.diff + ': ' + b + ' points.' : '';
-      return kind === 'title' ? [BUCK + 'The house at night. Somewhere ' + (L.where || 'in its walls, under its floors and up in the attic') + ' are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + was, 'Hunt']
-        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
+      return kind === 'title' ? [BUCK + 'The house at night. Somewhere ' + (L.where || 'in its walls, under its floors and up in the attic') + ' are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + tonight() + was, 'Hunt']
+        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + tonight() + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
     }
   };
 
   // ================= waves =================
   const OPENERS = ['Listen. Something is in the walls.', 'More of them. They have your scent.', 'They know where you stand.', 'The walls are full of them.'];
-  // the kinds a round sends, in the order they come: the budget spent on what the round lets in, then on a boss round the pack or the queen
-  function plan(round) {
+  // the kinds a round sends, in the order they come: the budget spent on what the round lets in, then on a boss round the pack or the queen.
+  // tw: the round's twist (js/tonight.js), with budget: times the budget, and kinds: only these
+  function plan(round, tw) {
     const t = T.waves, boss = round % t.boss === 0, nth = round / t.boss, b = pick3(t.budget), q = [];
-    let left = Math.round((b[0] + b[1] * (round - 1)) * (boss ? t.bossBudget : 1));
-    for (let k; (k = pick(round, left, t.skip)); left -= T.cost[k]) q.push(k);
+    const skip = tw && tw.kinds ? t.skip.concat(Object.keys(T.mix).filter(k => !tw.kinds.includes(k))) : t.skip;
+    let left = Math.round((b[0] + b[1] * (round - 1)) * (boss ? t.bossBudget : 1) * (tw && tw.budget || 1));
+    for (let k; (k = pick(round, left, skip)); left -= T.cost[k]) q.push(k);
     if (boss && nth % 2 === 0 && (AI.emerge || L.boss)) q.push('queen');
     else if (boss) for (let i = pick3(t.pack) + (nth >> 1); i > 0; i--) q.push('brute');
     return q;
   }
   function nextRound() {
-    const r = ++W.round, q = W.queue = plan(r), boss = r % T.waves.boss === 0;
+    const r = ++W.round, boss = r % T.waves.boss === 0;
+    let tw = null;                                // the round's twist (js/tonight.js): it is said in place of the usual words, and the HUD shows it
+    if (window.Tonight) try { tw = Tonight.twist(r); } catch (e) { oops('Tonight.twist', e); }
+    const q = W.queue = plan(r, W.twist = tw);
     W.size = q.length; W.gone = 0; W.cd = 1; W.held = W.calm = W.quiet = W.back = 0;
-    say('ROUND ' + r, !boss ? OPENERS[(r - 1) % OPENERS.length] : q[q.length - 1] === 'queen' ? 'She has come down herself.' : 'Something heavy is moving in the walls.', 3);
+    say('ROUND ' + r, tw ? tw.line : !boss ? OPENERS[(r - 1) % OPENERS.length] : q[q.length - 1] === 'queen' ? 'She has come down herself.' : 'Something heavy is moving in the walls.', 3);
     Snd.ui('wave');
   }
   // one of the round's bugs leaves its vent. The original queen (no js/ai.js) keeps to her perch instead.
@@ -439,7 +462,7 @@
     ...shared, name: 'Sandbox: waves', plan,
     get game() { return W; },
     setup() {
-      W = { round: 0, rest: noBugs ? Infinity : T.waves.first, queue: [], size: 0, gone: 0, back: 0, left: 0, cd: 0, held: 0, calm: 0, quiet: 0, last: null, drop: null, with: '', score: 0, old: best() };
+      W = { round: 0, rest: noBugs ? Infinity : T.waves.first, queue: [], size: 0, gone: 0, back: 0, left: 0, cd: 0, held: 0, calm: 0, quiet: 0, last: null, drop: null, with: '', score: 0, old: best(), twist: null };
       arm();
       if (!noBugs) say('THE HOUSE AT NIGHT', 'They come out of the walls in waves, each worse than the last. You have one life' + (finding() ? ' and your fists: find the weapons lying about.' : '.'), T.waves.first);
     },
@@ -451,12 +474,12 @@
       if (W.drop && !pickups.some(k => k.drop && !k.taken)) W.drop = null;
       track(dt); tidy();
       if (W.rest > 0) { if ((W.rest -= dt) <= 0) { W.rest = 0; nextRound(); } return; }
-      // out they come, a few at a time, each group from another vent
+      // out they come, a few at a time, each group from another vent (with a twist of one storey, its vents only)
       const c3 = pick3(t.cap), cap = Math.min(c3[2], c3[0] + c3[1] * r);
       if (W.queue.length && (W.cd -= dt) <= 0 && bugs < cap) {
-        const all = vents(t.ventMin), hid = all.filter(c => !c.seen).slice(0, t.ventPick);
+        const st = W.twist ? W.twist.storey : null, all = vents(t.ventMin, st), hid = all.filter(c => !c.seen).slice(0, t.ventPick);
         let from = hid.length > 1 ? hid.filter(c => c.v !== W.last) : hid;
-        if (!from.length && (W.held += dt) >= t.patience) from = (all.length ? all : vents(0)).slice(-1);
+        if (!from.length && (W.held += dt) >= t.patience) from = (all.length ? all : vents(0, st)).slice(-1);
         if (from.length) {
           const c = from[rnd(from.length)], ways = [c].concat(hid.filter(o => o !== c));      // a bug with no room at this vent tries the others
           W.last = c.v;
@@ -570,6 +593,10 @@
         c.globalAlpha = Math.min(1, g.t / 0.6); c.textAlign = 'right'; c.font = 'bold 13px monospace'; c.fillStyle = g.n < 0 ? '#ff8a7a' : '#ffd95a';
         c.fillText((g.n > 0 ? '+' : '') + g.n + (g.why ? ' ' + g.why : ''), x + 238, 78 + 16 * (H.pop.length - 1 - i)); c.globalAlpha = 1; c.textAlign = 'left';
       });
+    } else if (W.twist && W.rest <= 0) {          // a round with a twist: its name by the round's, smaller, and the score a line down
+      c.font = 'bold 12px monospace'; c.fillText('ROUND ' + W.round + '  ' + W.twist.tag, x + 12, 31);
+      c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = '13px monospace'; c.fillText('SCORE ' + W.score, x + 238, 50);
+      c.textAlign = 'left'; c.fillStyle = '#cde'; c.fillText('BUGS LEFT ' + W.left, x + 12, 50);
     } else {
       c.fillText('ROUND ' + W.round, x + 12, 31);
       c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText('SCORE ' + W.score, x + 238, 31);

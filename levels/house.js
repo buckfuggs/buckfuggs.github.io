@@ -502,6 +502,15 @@
     // surface the food lies on; what names it ('crust', 'apple core'...); kinds, if given, the bugs it draws (else roach, ant and fly).
     // Each Hunt game puts feeding bugs at a share of them (js/modes.js).
     food: [],
+    // the warm places, where the bugs crowd on a Cold Snap (js/tonight.js): { x, y, z, zone, what } like the food, y the surface a bug
+    // stands on, in open space a bug can reach
+    warm: [
+      { x: 740, y: 0, z: 128, zone: 'Utility room', what: 'the furnace' }, { x: 690, y: 0, z: 148, zone: 'Utility room', what: 'the water heater' },
+      { x: 440, y: -26, z: 250, zone: 'Heating ducts', what: 'the duct from the furnace' }, { x: 658, y: 78, z: 598, zone: 'Inside the synth', what: 'the synth under the bench lamp' },
+      { x: 704, y: 76, z: 582, zone: 'On the repair bench', what: 'the soldering iron left on' }, { x: 505, y: 150, z: 494, zone: 'Workshop', what: 'the tube tester' }
+    ],
+    // the names of the storeys, lowest first, split by the floor lines -1 and 240 (js/modes.js: L.floors when a level has its own)
+    storeys: ['the crawl space', 'the house', 'the attic'],
     // names of places, the more particular ones first
     zones: [
       Z('Fireplace', 196, -1, 604, 284, 56, 652), Z('Chimney', 202, 56, 624, 278, 400, 652),

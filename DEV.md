@@ -49,6 +49,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
+| `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) and the Waves' twists | `Tonight` |
 | `js/prowler.js` | something big loose in the house (the sandbox, when asked for): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair | `Prowler`, `BRAINS.prowler` |
 | `js/hud.js` | hearts, weapon, messages | |
 | `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux; `MODES` for the stick modes 1 to 4, the menu's Controller sticks, `S.sticks`): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
@@ -116,7 +117,11 @@ nothing), `story` (`{ title, win }`: the words at the start and at the win), and
 `opts.brain` names its brain in `BRAINS`. The garage's `widow` (`anchors` on the ceiling, `floor`, `wake`) is read by
 `js/matriarch.js`. A house of more than one storey says `floors: [y, y]` (where its lowest and its top storey part from the
 middle one: the modes' lure and the big bugs' floors go by it) and `plan.floors` / `plan.edge` (the blueprint's sheets: `{ name,
-cut, lo, hi }`, lowest first, and the plan's outline); the bungalow's own numbers are the defaults.
+cut, lo, hi }`, lowest first, and the plan's outline); the bungalow's own numbers are the defaults. A house also says
+`food: []` (filled by its clutter parts: `{ x, y, z, zone, what, kinds }`, old food where small bugs feed, y the surface it lies on),
+`warm` (`{ x, y, z, zone, what }` like the food: the warm places the bugs crowd round on a Cold Snap, 5 to 8 of them, in open space a
+bug can reach) and `storeys` (the storeys' names, lowest first: `['the crawl space', 'the house', 'the attic']`; a Waves twist
+says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
 
 ### In `core.js` (all plain globals)
 
@@ -262,8 +267,20 @@ obvious from there:
   The Hunt puts its loose bugs a room at a time, and small bugs feeding at a share of the level's old food (`L.food`: `{ x, y, z, zone, what, kinds }`,
   laid by the clutter parts `levels/house-clutter-*.js`; `tune.hunt.feed`): a bug with `bug.food` goes back to it whenever it is minding its own
   business (js/ai.js `feed`), and a small bug that comes out later goes to the nearest food. tools/test-feed.js tests it.
+  `tune.hunt.feed.extra` (more feeding places, all of them fed: a night's lamps or warm places) and `feed.pull` (the kinds that go
+  to those in place of food) are null but on a night. `GAME.storey(y)` is the storey a height is on (0, 1, 2, by `L.floors`).
   The Hunt keeps points (`tune.hunt.points`: kills by `tune.cost`, nests, secrets found, a quick finish, less for being squished),
   shown by the nests on the HUD with what was just earned under them; the best for each difficulty is kept in `S.huntBest`.
+* **Tonight's conditions** (`js/tonight.js`, its header has the whole of it): each Hunt is dealt a night (`Tonight.tune.nights`, by
+  weight, a plain one as likely as each): Ant Night (more ants, the food feeds ants, the nests hatch ants by `AI.hatch`, the ant trails
+  twice as busy), Moths at the Window (flies and moths round every lamp, the level's point lights but the zapper's; the zapper draws
+  from further off) or Cold Snap (the bugs slower, by a copy of `D`, and crowded round `L.warm`). A night only changes numbers of the
+  other parts, each noted and put back on the next `reset`; `Tonight.night` is the one in force, said at the Hunt's start, in its title,
+  pause and end words. From round 3, a round of Waves may have a twist (`Tonight.tune.twists`; half the rounds, never a boss round nor
+  the same twist twice running): SWARM (twice the budget, small kinds only), or every bug out of the vents of the top or the lowest
+  storey (`L.storeys` names them: "FROM THE ATTIC"; a storey needs two vents). It is said in place of the round's words and the HUD's
+  round line names it; `Tonight.now` is the latest. `tonight=` and `twist=` in the address force them, and tools/harness.js adds
+  `tonight=none&twist=none` to every test's address that names neither. tools/test-tonight.js tests it.
 * **The night's sounds** (`js/audio.js`): the hum, the clock, creaks and drips in the floor and ceiling round the player, the heartbeat;
   and a level's own `sounds` (in `levels/house.js`), each from its place: `{ name, at or along, every, first, vol, pitch, then }`
   (`then`: a few more after it about the place, as the ducts tick after the furnace). All of them go through `Snd.at`: heard only
@@ -303,7 +320,8 @@ obvious from there:
   A mode with `temper: true` (the Hunt) gets the Hunt's temper (js/ai.js has the whole of it): the small bugs run from the
   player once they notice him, the big ones hunt him `AI.hunters` at a time and give it up, and a bug with `bug.home` (a nest)
   guards it. `AI.temper = false` turns it off (tools/test-ai.js tests the plain ways, which Waves keeps); `AI.tune` holds its
-  numbers, `AI.hunting` how many are hunting now; tools/test-temper.js tests it.
+  numbers, `AI.hunting` how many are hunting now; tools/test-temper.js tests it. `AI.hatch` is the kind a nest hatches (null: a grub
+  7 times in 10, else an ant; js/tonight.js sets it for Ant Night).
   The map is built only when somebody asks, so the Campaign never pays for it.
 * **Models** (`js/rig.js` header, and the roach in `js/models-insects.js` as the worked example). Keep paint
   values inside 0..1.
@@ -325,4 +343,5 @@ obvious from there:
   somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
-  `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none).
+  `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none),
+  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js).

@@ -768,7 +768,7 @@
     a.t = rnd(5, 8) * D.spit;
     const kids = a.kids = a.kids.filter(k => !k.dead);
     if (kids.length >= AI.brood || enemies.filter(k => !k.maggot).length >= 70) return;      // (js/signs.js's maggots do not count)
-    const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(Math.random() < 0.7 ? 'larva' : 'ant', s.x, s.y, s.z, { emerging: 0.6 });
+    const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(AI.hatch || (Math.random() < 0.7 ? 'larva' : 'ant'), s.x, s.y, s.z, { emerging: 0.6 });
     if (k.ai) k.ai.es = true;
     k.home = e;                       // (in the Hunt's temper it keeps the nest: see above)
     kids.push(k); snd('squelch', e, 0.8, 0.3);
@@ -819,6 +819,7 @@
     hunters: null,      // the Hunt's temper: how many big ones may hunt the player at once (null: 1, and 2 on hard)
     tune: TM,           // the Hunt's temper's numbers
     brood: 4,           // how many of its own hatchlings a nest keeps alive at once
+    hatch: null,        // the kind a nest hatches (js/tonight.js sets it for a night); null: a grub 7 times in 10, else an ant
     // brainFor(kind) or brainFor[kind] -> the name of the kind's brain in BRAINS
     brainFor: Object.assign(kind => KIND[kind], KIND),
     // spawn(type, x, y, z, opts) -> the bug, with its kind's brain, standing on the spot nearest that place (flyers: in the air there)
