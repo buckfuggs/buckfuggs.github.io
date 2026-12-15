@@ -469,7 +469,7 @@
     update(dt) {
       if (state !== 'play' || !W) return;
       const t = T.waves, es = enemies, r = W.round; let bugs = 0;
-      for (let i = 0; i < es.length; i++) if (!es[i].dead && es[i].type !== 'nest' && !es[i].prowler) bugs++;      // (a round does not wait on js/prowler.js's big one)
+      for (let i = 0; i < es.length; i++) if (!es[i].dead && es[i].type !== 'nest' && !es[i].prowler && !es[i].maggot) bugs++;      // (a round does not wait on js/prowler.js's big one, nor on scenery: js/signs.js's maggots, js/secrets.js's trail ants)
       W.left = Math.max(bugs + W.queue.length, W.rest > 0 ? 0 : W.size - W.gone);
       if (W.drop && !pickups.some(k => k.drop && !k.taken)) W.drop = null;
       track(dt); tidy();
@@ -496,7 +496,7 @@
       if ((W.quiet += dt) >= t.stall) {
         W.quiet = 0;
         for (let i = 0; i < es.length; i++) {
-          const e = es[i]; if (e.dead || e.type === 'nest' || e.type === 'queen' || e.prowler) continue;
+          const e = es[i]; if (e.dead || e.type === 'nest' || e.type === 'queen' || e.prowler || e.maggot) continue;
           const d = way(e), was = wasOff.get(e), m = mid(e);
           wasOff.set(e, d);
           if (was - d < t.gain && !inView(m[0], m[1], m[2])) { e.dead = true; e.y = KILLY - 10; W.queue.push(e.type); W.size++; W.back++; }      // gone below the world: no body is left lying
@@ -521,7 +521,7 @@
         : kind === 'pause' ? ['Paused in round ' + W.round + ', ' + W.score + ' points.', 'Carry on'] : ['The house is quiet.', 'Play again'];
     }
   };
-  on('died', e => { if (W && GAME === MODES.waves && e.type !== 'nest' && !e.prowler) W.gone++; });
+  on('died', e => { if (W && GAME === MODES.waves && e.type !== 'nest' && !e.prowler && !e.maggot) W.gone++; });
   on('reset', () => { H = W = null; TR.list = []; TR.near = Infinity; TR.t = TR.tick = 0; TR.pulse = 1; });
 
   // ================= the motion tracker =================

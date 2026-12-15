@@ -48,7 +48,7 @@ test('Ant Night: more ants everywhere, the food feeds ants, the nests hatch ants
   for (const n of nests()) { for (let f = 0; f < 60 * 12; f++) { put(n.x + 20, n.y, n.z); st(1); } for (const k of n.ai.kids || []) kids.push(k.type); }
   const during = snap(); night('none');
   return { a, most, told, trail, kids, same: snap() === before, changed: during !== before, plain: Tonight.night, title0, title1: GAME.text('title')[0], err: ERRORS };`),
-  v => clean(v) && v.a.night === 'ants' && v.a.ant === '16,1' && v.a.roamers === '12,15,18' && v.a.kinds === 'ant' && v.a.share === 0.8 && v.a.per === '2,3,4' && v.a.low === '26,34,42' && v.a.fill === '39,49,60'
+  v => clean(v) && v.a.night === 'ants' && v.a.ant === '16,1' && v.a.roamers === '12,15,18' && v.a.kinds === 'ant' && v.a.share === 0.6 && v.a.per === '1,2,3' && v.a.low === '26,34,42' && v.a.fill === '39,49,60'
     && v.a.hatch === 'ant' && v.a.trail === 2 * v.trail && v.trail > 0 && v.a.feeders >= 15 && v.a.kindsFed === 'ant' && v.a.foodKinds === 'ant'
     && v.a.says.endsWith(' Tonight: Ant Night.') && v.a.title.endsWith(' Tonight: Ant Night.') && /Tonight: Ant Night\./.test(v.a.pause)
     && v.told[0] === 'TONIGHT: ANT NIGHT' && v.told[1].startsWith('The ants are out in force') && v.kids.length >= 3 && v.kids.every(k => k === 'ant')
@@ -69,7 +69,7 @@ test('Moths at the Window: flies and moths round every lamp, the zapper draws fr
   const later = withLamp.map(b => { const l = nearestOn(lamps, b, Infinity); return same(b.e.food, l) ? Math.round(Math.hypot(b.e.hx - l.x, b.e.hy - l.y, b.e.hz - l.z)) : -1; });
   const during = snap(); night('none');
   return { a, mean, flyers: fl.length, later, lure0, same: snap() === before, changed: during !== before, err: ERRORS };`),
-  v => clean(v) && v.a.night === 'moths' && v.a.fly === '6,1' && v.a.moth === '5,1' && v.a.lamps === 'bench,den,lamp,night' && Math.round(v.a.zap) === Math.round(v.lure0 * 1.6)
+  v => clean(v) && v.a.night === 'moths' && v.a.fly === '6,1' && v.a.moth === '5,1' && v.a.lamps === 'bench,lamp,night' && Math.round(v.a.zap) === Math.round(v.lure0 * 1.6)
     && v.a.atLamps >= 4 && v.a.kinds === 'fly,moth' && v.a.home.every(d => d >= 8 && d <= 20) && v.a.says.endsWith(' Tonight: Moths at the Window.')
     && v.mean.length >= 3 && v.mean.filter(d => d <= 25).length >= v.mean.length * 0.75 && v.later.length >= 2 && v.later.every(d => d >= 8 && d <= 20) && v.changed && v.same);
 
@@ -158,10 +158,23 @@ test('  (the kitchen has no storeys: only the swarm)', WAVES + '&level=kitchen',
 const WARM = page(`
   const inRoom = w => L.rooms.some(r => w.x > r[0] && w.y + 1 > r[1] && w.z > r[2] && w.x < r[3] && w.y + 1 < r[4] && w.z < r[5]);
   const per = [0, 0, 0]; for (const v of L.vents) per[GAME.storey(v.y)]++;
-  return { warm: L.warm.map(w => ({ what: w.what, room: inRoom(w), spots: Nav.spotsNear(w.x, w.y + 2, w.z, TUNE.hunt.feed.rad, 8, { size: 1, apart: 3 }).length, zone: !!w.zone })), storeys: L.storeys, per, err: ERRORS };`);
+  const hid = w => (L.secrets || []).some(q => { const b = q.box; return w.x > b[0] && w.y + 1 > b[1] && w.z > b[2] && w.x < b[3] && w.y + 1 < b[4] && w.z < b[5]; });
+  return { warm: L.warm.map(w => ({ what: w.what, room: inRoom(w), hid: hid(w), spots: Nav.spotsNear(w.x, w.y + 2, w.z, TUNE.hunt.feed.rad, 8, { size: 1, apart: 3 }).length, zone: !!w.zone })), storeys: L.storeys, per, err: ERRORS };`);
 test('every warm place in the bungalow is in a room, with room for a crawler within 16; its storeys named, each end with vents', HUNT + '&noe', WARM,
-  v => clean(v) && v.warm.length >= 5 && v.warm.length <= 8 && v.warm.every(w => w.room && w.spots >= 3 && w.zone) && v.storeys.length === 3 && v.per[0] >= 2 && v.per[2] >= 2);
+  v => clean(v) && v.warm.length >= 5 && v.warm.length <= 8 && v.warm.every(w => w.room && !w.hid && w.spots >= 3 && w.zone) && v.storeys.length === 3 && v.per[0] >= 2 && v.per[2] >= 2);
 test('  (the farmhouse)', HUNT + FARM + '&noe', WARM,
-  v => clean(v) && v.warm.length >= 5 && v.warm.length <= 8 && v.warm.every(w => w.room && w.spots >= 3 && w.zone) && v.storeys.join() === 'the cellar,the ground floor,upstairs' && v.per[0] >= 2 && v.per[2] >= 2);
+  v => clean(v) && v.warm.length >= 5 && v.warm.length <= 8 && v.warm.every(w => w.room && !w.hid && w.spots >= 3 && w.zone) && v.storeys.join() === 'the cellar,the ground floor,upstairs' && v.per[0] >= 2 && v.per[2] >= 2);
+
+// ================= numbers that keep the game playable =================
+test('Ant Night in the bungalow starts with no more bugs than the nests let hatch past (70), on normal', HUNT + '&tonight=ants', page(`
+  return { n: bugs().length, night: Tonight.night && Tonight.night.name, err: ERRORS };`), v => clean(v) && v.night === 'ants' && v.n < 70);
+test('no moths in the bungalow\'s hidden attic room: its lamp is not one of the lamps (a secret\'s space)', HUNT + '&noe', page(`
+  return { lamps: Tonight.lamps().map(l => l.what), err: ERRORS };`), v => clean(v) && !v.lamps.includes('den') && v.lamps.includes('bench'));
+test('Waves in the bungalow: the trail ants (scenery) do not hold back round 1, and the stall does not fetch them', WAVES, page(`
+  const trail = Secrets.ants.length;
+  st(60 * 7); const r = G().round, q0 = G().queue.length;
+  st(60 * 15);
+  return { trail, r, q0, q1: G().queue.length, left: Secrets.ants.filter(e => !e.dead).length, err: ERRORS };`),
+  v => clean(v) && v.trail >= 6 && v.r === 1 && v.q0 > 0 && v.q1 < v.q0 && v.left === v.trail);
 
 done();

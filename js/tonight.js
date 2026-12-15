@@ -28,7 +28,7 @@
       ants: { weight: 1, title: 'Ant Night', line: 'The ants are out in force: trails to every scrap of food, and the nests are hatching ants.',
         mix: 4,                                   // the ant is drawn this many times as often
         roamers: 1.5,                             // times the loose bugs at the start
-        kinds: ['ant'], share: 0.8, more: 1,      // the food feeds ants only, this share of it, one more bug to a place
+        kinds: ['ant'], share: 0.6, more: 0,      // the food feeds ants only, this share of it, this many more bugs to a place (0.8 and 1: 91 bugs at the bungalow's start, too many)
         crowd: 1.3,                               // times the Hunt's low and fill marks
         hatch: 'ant',                             // what the nests hatch (AI.hatch)
         trail: 2 },                               // times the ants on each ant trail (L.trails)
@@ -84,11 +84,13 @@
 
   // ================= the places =================
   // The lamps: the level's point lights other than a zapper's, each { x, y, z (the bulb), zone, what, hover: [[x, y, z], ...] },
-  // hover the points in free air round it with a clear line to the bulb (a lamp with none is left out).
+  // hover the points in free air round it with a clear line to the bulb (a lamp with none is left out). A lamp in a secret's space
+  // (the bungalow's hidden attic room) is left out too: moths there would give it away on the tracker.
+  const secret = l => (L.secrets || []).some(s => { const b = s.box; return b && l.x > b[0] && l.y > b[1] && l.z > b[2] && l.x < b[3] && l.y < b[4] && l.z < b[5]; });
   function lamps() {
     const out = [], zap = L.zappers || [];
     for (const l of L.lights || []) {
-      if (l.type !== 'point' || zap.some(z => Math.hypot(z.x - l.x, z.y - l.y, z.z - l.z) < 1)) continue;
+      if (l.type !== 'point' || zap.some(z => Math.hypot(z.x - l.x, z.y - l.y, z.z - l.z) < 1) || secret(l)) continue;
       const hover = [];
       for (const d of NIGHTS.moths.hover) for (const u of DIRS) {
         const x = l.x + u[0] * d, y = l.y + u[1] * d, z = l.z + u[2] * d;
