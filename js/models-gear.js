@@ -531,11 +531,12 @@
     const fist = K.join(handMesh, gripOf(gloveC)), FIST = [R.addMesh(K.mirror(fist)), R.addMesh(fist)], GEAR = [R.addMesh(K.mirror(gearMesh)), R.addMesh(gearMesh)];
     // The sleeve is drawn on its own, stretched from inside the cuff back to where the shoulder is (off the bottom of the view), so
     // a punch reaches out from the shoulder instead of the whole arm sliding forward. A tube along +z from 0 to 1.
-    const TUBE = R.addMesh(sleeveC(K.tube([[0, 0, 0], [0, 0, 1]], [1.06, 1.48], { sides: 12, caps: 0 }))), W0 = arm(2.2), W1 = arm(10);
+    // (the left fist is the right one mirrored, x flipped, so its wrist and shoulder ends are too: W0[0], W1[0] the right's, LW0/LW1 the left's)
+    const TUBE = R.addMesh(sleeveC(K.tube([[0, 0, 0], [0, 0, 1]], [1.06, 1.48], { sides: 12, caps: 0 }))), W0 = arm(2.2), W1 = arm(10), LW0 = [-W0[0], W0[1], W0[2]], LW1 = [-W1[0], W1[1], W1[2]];
     const pt = (M, v, out) => { for (let r = 0; r < 3; r++) out[r] = M[r] * v[0] + M[4 + r] * v[1] + M[8 + r] * v[2] + M[12 + r]; return out; };
     const A = [0, 0, 0], B = [0, 0, 0];
-    function sleeve(M, Mrest, s) {
-      pt(M, W0, A); pt(Mrest, W1, B);
+    function sleeve(M, Mrest, s, side) {
+      pt(M, side < 0 ? LW0 : W0, A); pt(Mrest, side < 0 ? LW1 : W1, B);
       const zx = B[0] - A[0], zy = B[1] - A[1], zz = B[2] - A[2], l = hypot(zx, zy, zz) || 1;
       let xx = -zz, xz = zx; const xl = hypot(xx, xz) || 1; xx /= xl; xz /= xl;           // across: level, square to the sleeve
       const yx = zy * xz / l, yy = (zz * xx - zx * xz) / l, yz = -zy * xx / l;              // and the third way, square to both (along x by y is along the sleeve)
@@ -556,7 +557,7 @@
           side * (q[3] - 0.25 * e), q[4] - 0.5 * e, side * q[5], q[6]);
         put(FIST[i], M, pz ? 0.9 : 0.3, pz ? shade(POISON, 0.85 + 0.15 * sin(t * 5)) : ctx.gloves ? GREEN : WORK);
         put(GEAR[i], M, 0.15);
-        sleeve(M, e ? at(R.mat(), null, side * q[0], q[1], q[2], side * q[3], q[4], side * q[5], q[6]) : M, q[6]);
+        sleeve(M, e ? at(R.mat(), null, side * q[0], q[1], q[2], side * q[3], q[4], side * q[5], q[6]) : M, q[6], side);
         if (pz) for (let d = 0; d < 2; d++) {             // poison drips off the knuckles
           const f = fr(t * 1.6 + d * 0.5 + i * 0.3), x = M[12] - M[8] * 1.2 + side * 0.02 * d, y = M[13] - M[9] * 1.2 - 0.06 - 0.3 * f * f, z = M[14] - M[10] * 1.2;
           put(BALL, at(R.mat(), null, x, y, z, 0, 0, 0, 0.012 * (1 - 0.5 * f)), 0, POISON, true);
