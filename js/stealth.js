@@ -2,7 +2,8 @@
 // where he is: it has to see him or hear him, and it hunts a belief, never the player himself.
 //   SIGHT    a clear line from it to him, inside a cone in front of it (nearly all round close up, narrower far off), and he
 //            shows enough: the light on him, plus his flashlight if it is on, times how he moves (still, walking, running),
-//            halved crouched. How far it sees runs from tune.sight[0] cm (dark, still) to tune.sight[1] (lit, walking).
+//            halved crouched. How far it sees runs from tune.sight[0] cm (dark, still) to tune.sight[1] (lit, walking); the dimmer
+//            he is the slower it makes him out (still in the dark, tune.least: half a minute and more facing him).
 //   AWARE    bug.ai.aware 0..1 climbs while it has him in sight (faster the plainer and nearer he is) and falls when it has not.
 //            At tune.suspect it stops and looks; at 1 it has seen him. Within tune.close cm with a clear line it has him at once.
 //   HEARING  p.noise (js/player.js: still 0, crouched 0.04, walking 0.2, running 0.5, a landing 0.3, winded 0.3) and the game's
@@ -25,12 +26,13 @@
 (function () {
   'use strict';
   const T = {
-    sight: [60, 400],             // cm it can see him from: at his least visible, at his most
+    sight: [110, 550],            // cm it can see him from: at his least visible, at his most (12-16: was 60, 400; Greg found it too dumb)
     torch: 0.4,                   // his flashlight on adds this much to the light on him
     move: [0.3, 1, 1.8],          // how much more he shows still, walking, running
     crouch: 0.5,                  // crouched: this much of it
     cone: [-0.4, 0.4], coneAt: 70,// the cosine off its nose he must be inside: within coneAt cm, and at the far end of its sight
     gain: 1.3, fall: 0.2,         // awareness a second: gained at point-blank at full visibility; lost out of its sight
+    least: 0.06,                  // he counts as at least this visible while it has him in its sight: still in the dark it takes it half a minute and more
     suspect: 0.35,                // at this much it stops and looks
     close: 26,                    // this near with a clear line: it has him at once
     hear: 340, wall: 0.5,         // cm a noise of loudness 1 carries; the share of that through a wall
@@ -77,7 +79,7 @@
       can = (dx * f[0] + dy * f[1] + dz * f[2]) / l > need;
     }
     if (a.los && d < T.close) { can = true; a.aware = 1; }
-    if (can) a.aware = Math.min(1, a.aware + dt * T.gain * clamp(v, 0.15, 1.8) * (1.15 - d / range));
+    if (can) a.aware = Math.min(1, a.aware + dt * T.gain * clamp(v, T.least, 1.8) * (1.15 - d / range));
     else a.aware = Math.max(0, a.aware - dt * T.fall);
     a.sees = can && a.aware >= 1;
     if (a.sees) know(a, p.x, p.y, p.z, true, 'sight');

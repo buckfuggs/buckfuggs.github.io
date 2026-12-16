@@ -39,12 +39,12 @@ T('how visible he is: the light on him plus his flashlight, times how he moves, 
    return [lit, litOff, dark, torch, walk, ran, creep].map(v => +v.toFixed(3));`,
   v => near(v[0], 0.3) && near(v[1], 0.24) && near(v[2], 0.015) && near(v[3], 0.135) && near(v[4], 0.45) && near(v[5], 0.81) && near(v[6], 0.225));
 
-T('sight: walking in the light it has him in about a second from 150 cm; still in the dark with the light off it never does, not at 150 nor at 70; within 26 cm at once; walking in the dark at 100 cm it is his flashlight that gives him away', Q,
+T('sight: walking in the light it has him in about a second from 150 cm; still in the dark with the light off it never does, not at 150, and at 70 not in 10 s; within 26 cm at once; walking in the dark at 100 cm it is his flashlight that gives him away', Q,
   `hold(); putP(576, 0, 252); AI.dark = false; p.vx = 55; var lit = grow(150, 0, 1.2); p.vx = 0;
    hidden(); var dark = grow(150, 0, 10), close = grow(70, 0, 10), touch = grow(20, 0, 0.05);
    p.vx = 55; var walkDark = grow(100, 0, 6).aware; p.torch = true; var walkTorch = grow(100, 0, 4).aware; p.vx = 0; var stillTorch = grow(100, 0, 4).aware;
    return [lit.aware, lit.sees, lit.know && lit.know.sure, dark.aware, dark.know, close.aware, touch.aware, walkDark, walkTorch, stillTorch < 0.3];`,
-  v => v[0] === 1 && v[1] === true && v[2] === true && v[3] === 0 && v[4] === null && v[5] === 0 && v[6] === 1 && v[7] === 0 && v[8] === 1 && v[9] === true);
+  v => v[0] === 1 && v[1] === true && v[2] === true && v[3] === 0 && v[4] === null && v[5] < 0.5 && v[6] === 1 && v[7] < 0.3 && v[8] === 1);
 
 T('its cone: far off it must be facing him (turned away it sees nothing); close up it sees nearly all round; no clear line, nothing', Q,
   `hold(); putP(576, 0, 252); AI.dark = false; p.vx = 55;
