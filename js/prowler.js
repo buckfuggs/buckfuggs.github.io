@@ -5,7 +5,9 @@
 //            waits there, eyes shining, then rears and pounces from far off. Weak spot: her soft hind body (hit her as she turns).
 //   jumper   the Jumper, a camel cricket grown huge: it goes about by long leaps across rooms (a thump as it lands is how it is
 //            heard), lands right by him, kicks and is off again. Its shell turns everything while it stands: hit it in the air.
-// (js/models-crawlers.js draws the first two, js/models-insects.js the third.) It is never on a schedule:
+//   megaroach  the Megaroach, a roach grown four times over: slower, and the hardest to bring down; it goes about as the Long One does.
+//            Weak spot: its head. (In the Gamer's Den it cannot die until the last nest is gone: js/megaroach.js.)
+// (js/models-crawlers.js draws the first two, js/models-insects.js the other two.) It is never on a schedule:
 //   roam    it wanders the house on the crawl map (walls, ceilings, ducts), from vent to nest site to lair, now and then pausing. A
 //           hunger counts down meanwhile (tune.first, then tune.again); a loud noise near it, or the player blundering into it, ends that.
 //   stalk   it comes for the player, keeping out of his sight and his light, the scratching of its legs in the walls louder the nearer
@@ -45,9 +47,10 @@
   DEFS.longone = { r: 6, h: 5, hp: 150, dmg: 2 }; BUGNAME.longone = 'The Long One';
   DEFS.mother = { r: 8, h: 7, hp: 180, dmg: 2 }; BUGNAME.mother = 'The Mother';
   DEFS.jumper = { r: 6, h: 7, hp: 130, dmg: 2 }; BUGNAME.jumper = 'The Jumper';
-  // the Megaroach: a roach grown four times over, 40 long. Only where a level asks for it (L.stalker: levels/den.js) or the address
-  // does (?stalker=megaroach). It is `undying`: brought down it runs home and heals back to full, but it never dies here: the
-  // Hunt's end (js/megaroach.js) takes it over when the last nest is gone, and that is where it can be killed. (In Waves it is mortal.)
+  // the Megaroach: a roach grown four times over, 40 long; the fourth of the kinds picked at random, in every house. Where a level has
+  // an end fight for it (L.megaroach: levels/den.js, whose L.stalker always puts it in) it is `undying` in a Hunt: brought down it
+  // runs home and heals back to full, but it never dies here: js/megaroach.js takes it over when the last nest is gone, and that
+  // is where it can be killed. Everywhere else, and in Waves, it dies in its lair as the others do.
   DEFS.megaroach = { r: 12, h: 14, hp: 300, dmg: 2 }; BUGNAME.megaroach = 'The Megaroach';      // (r: its middle, so that it gets about the room; its head and tail stick out past that, and are hit as bug.segs)
 
   const T = {
@@ -100,7 +103,7 @@
   const PLAIN = ST ? inHollow : null, EXPO = ST ? (x, y, z, up) => inHollow(x, y, z, up) || KIT.exposed(x, y, z, up) : KIT.exposed;
   const ICHOR = [0.62, 1, 0.38];
   // kinds: the ones a game picks from at random; all: every kind the address or a level may name
-  const PR = window.Prowler = { tune: T, kinds: ['longone', 'mother', 'jumper'], all: ['longone', 'mother', 'jumper', 'megaroach'], bug: null, lair: null, drips: [], on: false };
+  const PR = window.Prowler = { tune: T, kinds: ['longone', 'mother', 'jumper', 'megaroach'], all: ['longone', 'mother', 'jumper', 'megaroach'], bug: null, lair: null, drips: [], on: false };
   const ALIAS = { centipede: 'longone', spider: 'mother', cricket: 'jumper' };
 
   // ---- the body: where its parts are (for hits), and where its weak spot is ----
@@ -157,7 +160,7 @@
     longone: 'Its armour turns your shots. Go for its head.',
     mother: 'Her armour turns your shots. Go for her soft hind body: hit her as she turns away.',
     jumper: 'Its shell turns your shots while it stands. Hit it in the air, as it leaps.',
-    megaroach: 'Its shell turns your shots. Hit its head to drive it off. It cannot die while a nest lives.'
+    megaroach: 'Its shell turns your shots. Its head is softer: aim for that.'
   };
 
   // ---- armour, the floors it is brought down to, and wounds ----
@@ -170,7 +173,7 @@
     if (e.mood === 'lair' && w >= 3) return 0;
     return F[Math.min(w, 2)] * e.maxhp;
   }
-  function undying(e) { const k = T.kinds[e.type]; return !!(k && k.undying) && GAME === MODES.hunt; }      // (in Waves there is no end fight: it dies in its lair as the others do)
+  function undying(e) { const k = T.kinds[e.type]; return !!(k && k.undying) && GAME === MODES.hunt && !!L.megaroach; }      // (only where there is an end fight for it: elsewhere, and in Waves, it dies in its lair as the others do)
   function onDmg(e, d) {
     const s = e.struck && e.struck[3] === time ? e.struck : null, at = s || e.blastAt;
     e.struck = null;      // used once: a trap's tick the same frame is not judged by this hit's place

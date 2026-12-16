@@ -112,7 +112,7 @@ test('the bugs\' map: from every nest and vent that needs no cutter a small bug 
   const far = probe();
   return { n: all.length, none: far.filter(d => d < 0).length, noWay: far.filter(d => d === Infinity).length, most: Math.max(...far.filter(isFinite)), lairs: L.lairs.map(l => !!Nav.nearest(l.x, l.y + 2, l.z, 30, 2)), err: ERRORS }; })()`,
   v => clean(v) && v.none === 0 && v.noWay <= 6 && v.most > 800 && v.lairs.every(Boolean), FULL);
-for (const kind of ['longone', 'mother', 'jumper'])
+for (const kind of ['longone', 'mother', 'jumper', 'megaroach'])
   test('something loose in the farmhouse (' + kind + '): it has a lair there, comes for the player and bites him', HUNT + '&noe&stalker=' + kind + ',now', `(function () {
     const e = Prowler.bug, hp = p.hp; let t = 0; for (; t < 90 * 60 && p.hp === hp; t++) st(1);
     return { type: e && e.type, lair: Prowler.lair && Prowler.lair.zone, bit: p.hp < hp, secs: t / 60, err: ERRORS }; })()`,
