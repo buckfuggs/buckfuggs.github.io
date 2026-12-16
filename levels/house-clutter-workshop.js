@@ -57,6 +57,10 @@
   paint('workshopCheese', [0.94, 0.74, 0.30], T.plaster, 1); paint('workshopDonut', [0.78, 0.52, 0.26], T.plaster, 1); paint('workshopApple', [0.84, 0.70, 0.44], T.plaster, 1);
   paint('workshopCracker', [0.90, 0.72, 0.38], T.plaster, 1); paint('workshopCrackerBox', [0.80, 0.20, 0.14], T.plain, 1);
   paint('workshopMug', [0.80, 0.18, 0.14], T.plain); paint('workshopCoffee', [0.16, 0.09, 0.05], T.plain); paint('workshopRag', [0.62, 0.30, 0.24], T.weave, 1);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    workshopPan: 'clank', workshopTin: 'clank', workshopPaint: 'clank', workshopCan: 'clank', workshopMug: 'rattle', workshopBinBlue: 'rattle', workshopBinRed: 'rattle', workshopBinYellow: 'rattle', workshopPaper: 'crinkle', workshopCrackerBox: 'crinkle', workshopManual: 'crinkle', workshopManualB: 'crinkle'
+  });
   const COPPER = [0.86, 0.50, 0.26], SILVER = [0.80, 0.82, 0.84], CRUMB = [0.84, 0.66, 0.40], RED = [0.80, 0.16, 0.12];
 
   // ================= the shelf unit, south-west corner =================

@@ -16,10 +16,19 @@ function drawHud() {
   for (let i = 0; i < p.maxhp; i++) { hx.fillStyle = i < p.hp ? '#f46' : '#422'; hx.fillRect(20 + i * 16, 18, 12, 12); }
   const wd = WEAPONS[p.weapons[p.wi]]; hx.fillStyle = `rgb(${wd.color.map(v => v * 255 | 0)})`; hx.fillText(wd.name, 20, 50);
   let ix = 240; for (const [f, c] of [['gloves', '#3ad16b'], ['grapple', '#e8e2c0'], ['jet', '#f39a1d']]) { hx.fillStyle = p[f] ? c : '#333'; hx.fillRect(ix, 38, 14, 14); ix += 18; }
+  hx.fillStyle = p.torch === false ? '#333' : '#fff2b0'; hx.beginPath(); hx.arc(227, 45, 6, 0, 6.283); hx.fill();      // his flashlight: lit, or switched off (X)
   if (p.jet) { hx.fillStyle = '#333'; hx.fillRect(20, 60, 270, 8); hx.fillStyle = '#f39a1d'; hx.fillRect(20, 60, 270 * clamp(p.fuel / p.maxFuel, 0, 1), 8); }
   if (crumbTotal) { panel(w - 160, 10, 150, 30); hx.fillStyle = '#ffd95a'; hx.fillText('Crumbs ' + p.crumbs + '/' + crumbTotal, w - 148, 30); }
   hx.textAlign = 'center';
   if (p.cling) { hx.fillStyle = '#3ad16b'; hx.fillText('CLIMBING', cx, cy + 40); }
+  else if (p.creep) { hx.fillStyle = '#9fb0c8'; hx.font = 'bold 11px monospace'; hx.fillText('CROUCHED', cx, cy + 40); hx.font = 'bold 14px monospace'; }
+  // his stamina, under the crosshair, only while he runs or gets his breath back: red and flashing while he is winded
+  if (state === 'play' && (p.stam < 1 || p.winded > 0)) {
+    const bw = 84, wd = p.winded > 0;
+    hx.fillStyle = 'rgba(10,10,14,0.6)'; hx.fillRect(cx - bw / 2 - 1, cy + 20, bw + 2, 6);
+    hx.fillStyle = wd ? (Math.sin(time * 16) > 0 ? '#ff5a4a' : '#7a2a22') : p.stam < 0.15 ? '#e0a040' : '#e8ecf4';
+    hx.fillRect(cx - bw / 2, cy + 21, bw * (wd ? 1 - p.winded / 3 : p.stam), 4);
+  }
   if (queen && queen.awake && !queen.dead) { panel(cx - 200, 10, 400, 26); hx.fillStyle = '#d9a520'; hx.fillRect(cx - 194, 16, 388 * Math.max(0, queen.hp) / queen.maxhp, 14); hx.fillStyle = '#000'; hx.font = 'bold 12px monospace'; hx.fillText((BUGNAME[queen.type] || 'Boss').toUpperCase(), cx, 28); }
   if (msg) { panel(cx - 470, h - 120, 940, 70); hx.fillStyle = '#ff6'; hx.font = 'bold 20px monospace'; hx.fillText(msg.title, cx, h - 92); hx.fillStyle = '#eee'; hx.font = '13px monospace';
     // a line too long for the bar goes on two

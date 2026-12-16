@@ -5,16 +5,24 @@
 //
 //   R2 (7)   fire                                L2 (6)   grapple hook; with the Pin Rifle in hand its scope (as right-click)
 //   R1 (5)   next weapon (d-pad right, 15, too)  L1 (4)   held: the suction gloves grab the wood in front (d-pad left, 14: previous weapon)
-//   left stick    move: pushed half way, half speed (a dead zone in the middle)
+//   left stick    move: pushed half way, half speed (a dead zone in the middle); its click (10, L3) held: run
 //   right stick   look: a dead zone, then slow near the middle for fine aim and fast at the edge; the menu's mouse speed and
 //                 its invert setting count, and through a scope it turns slower, as the mouse does (p.zoom)
 //   (that is Mode 4; the menu's Controller sticks picks one of the four stick modes, as on an RC transmitter: see MODES below)
 //   bottom (0, B on the SN30)   jump; held in the air, the jetpack
-//   left   (2, Y)   use, as G: pull, lift, knock on walls          (the left stick's click, 10, the same)
-//   right  (1, A)   lay a glue board, as T                         (d-pad down, 13, the same)
-//   top    (3, X)   the blueprint, as M                            (Select, 8, and d-pad up, 12, the same)
+//   left   (2, Y)   use, as G: pull, lift, knock on walls
+//   right  (1, A)   lay a glue board, as T
+//   top    (3, X)   the blueprint, as M                            (d-pad up, 12, the same)
+//   d-pad down (13) crouch and creep, or stand again, as C         the right stick's click (11, R3): the flashlight on and off, as X
+//   Select (8)      the controls page, as H (the game waits while it is open)
 //   Start  (9)      from the title, the pause menu or the end of a game: play, as the Play button does. In play: pause, as Esc.
-//   The right stick's click (11) does nothing, and Home (16) is the system's.
+//   Home (16) is the system's. No button is left over. (Greg 12-15: L3 was a second use, Select a second blueprint, d-pad down a
+//   second glue board; they were given to run, the controls page and crouch.)
+// Rumble: Pad.rumble(strong, weak, ms) shakes the pad in hand (the browser's vibrationActuator, 'dual-rumble': a heavy and a light
+// motor, each 0..1) when the menu's Controller rumble is on (S.rumble), the game is played from the pad and the pad has one; else it
+// does nothing. A weaker shake does not cut a stronger one short. Pad.canRumble: the pad in hand has an actuator. NOT VERIFIED on
+// Greg's SN30 Pro (2026-12-15: the pad was not connected; Chrome on Linux needs the kernel driver to offer force feedback, likely
+// only in its X-input mode).
 // The letters are the SN30 Pro's own: in X-input it goes by where a button sits, so its B is where an Xbox pad has A.
 //
 // Without the pointer lock: the game runs only while the mouse is locked to it (js/main.js), or while Pad.inUse is true, which
@@ -29,11 +37,12 @@
 // Sound: a browser plays sound only after a click or a key press, and Chrome does not count a controller's button as one. Start
 // makes the AudioContext or wakes it, but before any click it stays asleep: the line says so, and the first click or key wakes it.
 //
-// What js/player.js reads: K and J as for keys (K.fire, K.jump, K.hook, K.next, K.prev, K.use, K.map, K.trap: held, and J for
-// the press), and the sticks as K.moveF, K.moveR (-1..1, forward and right) and K.turnX, K.turnY (radians a second, right and up).
+// What js/player.js reads: K and J as for keys (K.fire, K.jump, K.hook, K.next, K.prev, K.use, K.map, K.trap, K.run, K.creep,
+// K.torch, K.controls: held, and J for the press), and the sticks as K.moveF, K.moveR (-1..1, forward and right) and K.turnX, K.turnY (radians a second, right and up).
 // Pad (made empty in js/core.js): poll() (js/main.js, once a frame), inUse, name (the pad in hand, '' for none), standard,
 // line (the menu's line), tune (the numbers below), other(event) (what a key or the mouse does to inUse: the page's listeners
-// call it; tests call it with { type, movementX, movementY }).
+// call it; tests call it with { type, movementX, movementY }), acts (each action's buttons, by standard number) and names (each
+// button's name): js/controls.js lists the bindings from those; down (the standard buttons held now, for its picture of the pad).
 (function () {
   'use strict';
   const T = {
@@ -45,7 +54,7 @@
     mouse: 40, settle: 0.97        // pixels the mouse moves, quickly, to take over again (what it moved shrinks by settle a frame)
   };
   // what each button does, by its number in the standard layout
-  const ACT = { jump: [0], trap: [1, 13], use: [2, 10], map: [3, 8, 12], prev: [14], next: [5, 15], grab: [4], hook: [6], fire: [7] };
+  const ACT = { jump: [0], trap: [1], use: [2], map: [3, 12], prev: [14], next: [5, 15], grab: [4], hook: [6], fire: [7], run: [10], torch: [11], creep: [13], controls: [8] };
   const START = 9;
   // Pads in their own order: for each standard number, the pad's own button, or ['hat', axis, -1 or 1] for a d-pad sent as a hat
   // (two axes, -1, 0 or 1). The sticks are the pad's axes 0 to 3, as in the standard layout.
@@ -65,11 +74,23 @@
   const NAMES = ['B (bottom)', 'A (right)', 'Y (left)', 'X (top)', 'L1', 'R1', 'L2', 'R2', 'Select', 'Start', 'the left stick\'s click', 'the right stick\'s click',
     'd-pad up', 'd-pad down', 'd-pad left', 'd-pad right', 'Home'];
   const DOES = { jump: 'jump (held in the air: the jetpack)', trap: 'lay a glue board', use: 'use', map: 'the blueprint', prev: 'previous weapon', next: 'next weapon', grab: 'grab wood (held: climb it)',
-    hook: 'grapple hook (with the rifle: its scope)', fire: 'fire' };
-  Object.assign(Pad, { tune: T, poll, other, inUse: false, name: '', standard: true, known: true, line: '', layouts: LAYOUTS });
+    hook: 'grapple hook (with the rifle: its scope)', fire: 'fire', run: 'run (held)', torch: 'flashlight on and off', creep: 'crouch, or stand again', controls: 'the controls page' };
+  Object.assign(Pad, { tune: T, poll, other, rumble, inUse: false, name: '', standard: true, known: true, line: '', layouts: LAYOUTS, acts: ACT, names: NAMES, start: START, down: [], canRumble: false });
 
   let cur = -1, had = false, held = {}, startHeld = false, moved = 0, hidden = false;
-  let line = null, shown = null, labelFor, label = '', lastPressed = -1, wasDown = [];
+  let line = null, shown = null, labelFor, label = '', lastPressed = -1, wasDown = Pad.down;
+  let inHand = null, shakeEnd = 0, shakeMag = 0;      // the pad read last; when the shake now playing ends (ms), and how strong it is
+
+  // shake the pad: strong and weak 0..1 (its heavy and its light motor), for ms milliseconds. True if it was sent.
+  function rumble(strong, weak, ms) {
+    const a = inHand && inHand.vibrationActuator;
+    if (!S.rumble || !Pad.inUse || !a || typeof a.playEffect !== 'function') return false;
+    const now = performance.now(), mag = (strong || 0) + (weak || 0);
+    if (now < shakeEnd && mag < shakeMag) return false;
+    shakeEnd = now + ms; shakeMag = mag;
+    try { const r = a.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: clamp(strong || 0, 0, 1), weakMagnitude: clamp(weak || 0, 0, 1) }); if (r && r.catch) r.catch(() => {}); } catch (e) { return false; }
+    return true;
+  }
 
   // the line in the menu, under its buttons
   try {
@@ -133,6 +154,7 @@
   function poll() {
     const gs = pads(), g = gs ? pick(gs) : null;
     moved *= T.settle;
+    inHand = g; Pad.canRumble = !!(g && g.vibrationActuator && typeof g.vibrationActuator.playEffect === 'function');
     if (!g) {
       if (had) { had = false; letGo(); Pad.name = ''; Pad.inUse = false; }      // it went away: the game pauses, as for Esc
     } else {

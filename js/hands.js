@@ -61,7 +61,8 @@
     if (!p.weapons.includes('hands')) p.weapons.unshift('hands');
     p.wi = p.weapons.indexOf('hands');
     p.hp = p.maxhp; H.poison = P.time; p.fireCd = 0;
-    say('BUG POISON', 'Your gloves drip with it: for ' + P.time + ' seconds a punch kills almost anything, and your hearts are full. Fists are key ' + (p.wi + 1) + '.', 5);
+    if (!window.Toast || Toast.first('poison')) say('BUG POISON', 'Your gloves drip with it: for ' + P.time + ' seconds a punch kills almost anything, and your hearts are full. Fists are key ' + (p.wi + 1) + '.', 5);
+    if (window.Toast) Toast.add({ key: 'poison', title: 'BUG POISON', color: GREEN, sub: 'punches kill for ' + P.time + ' s' });
     puff(k.x, k.y, k.z, 30, GREEN, 30, 0.8, 0, 0.6);
     Snd.ui('poison');
   }

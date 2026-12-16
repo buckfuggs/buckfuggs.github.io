@@ -83,17 +83,34 @@ padTest('L2 holds the hook, and with the Pin Rifle looks through its scope', C,
   `play(); go(2); btn(6, 1); go(1); var hk = K.hook; btn(6, 0); go(1); var off = K.hook;
    p.weapons.push('rifle'); p.wi = p.weapons.length - 1; btn(6, 1); go(30); var z = p.zoom; btn(6, 0); go(30); return [hk, off, +z.toFixed(2), +p.zoom.toFixed(2)];`,
   v => v[0] === true && v[1] === false && v[2] > 3.5 && v[3] < 1.1, { only: 'rifle' });
-padTest('use, the blueprint and a glue board: the face buttons, a stick click, Select and the d-pad', C,
+padTest('use, the blueprint and a glue board on the face buttons and d-pad up; L3 runs, d-pad down crouches, Select is the controls page, R3 the flashlight', C,
   `play(); var out = [];
-   for (const [i, a] of [[2, 'use'], [10, 'use'], [1, 'trap'], [13, 'trap'], [3, 'map'], [8, 'map'], [12, 'map'], [11, 'none']]) {
+   for (const [i, a] of [[2, 'use'], [10, 'run'], [1, 'trap'], [13, 'creep'], [3, 'map'], [8, 'controls'], [12, 'map'], [11, 'torch'], [16, 'none']]) {
      btn(i, 1); Pad.poll(); var on = a === 'none' ? !Object.keys(J).some(k => J[k]) : J[a] && K[a]; btn(i, 0); Pad.poll(); out.push(i + (on && !K[a] ? '' : '?'));
      for (const k in J) J[k] = false;
    }
    return out.join(' ');`,
   v => !v.includes('?'));
-padTest('Select opens the house\'s blueprint, and again puts it away', '?mode=hunt&noe',
-  `play(); go(2); tap(8); var a = Blueprint.open; tap(8); return [a, Blueprint.open];`,
+padTest('d-pad up opens the house\'s blueprint, and again puts it away', '?mode=hunt&noe',
+  `play(); go(2); tap(12); var a = Blueprint.open; tap(12); return [a, Blueprint.open];`,
   v => v[0] === true && v[1] === false, { only: 'house,blueprint' });
+padTest('Select opens the controls page and the game waits; Select again and it goes on', C,
+  `play(); go(5); tap(8); var a = Controls.open, t0 = time; go(20); var held = time === t0; tap(8); go(10); return [a, held, Controls.open, time > t0, Pad.inUse];`,
+  v => String(v) === 'true,true,false,true,true');
+padTest('L3 held runs (faster than a walk, and it uses stamina); R3 switches the flashlight; d-pad down crouches and stands', C,
+  `play(); go(20); deg(0); pad.axes[1] = -1; var z0 = p.z; go(30); var walk = z0 - p.z; btn(10, 1); z0 = p.z; go(30); var run = z0 - p.z, st = p.stam; btn(10, 0); pad.axes[1] = 0; go(10);
+   tap(11); var off = p.torch; tap(11); tap(13); go(10); var low = [p.creep, p.h, +EYE.toFixed(1)]; tap(13); go(20);
+   return [+walk.toFixed(0), +run.toFixed(0), st < 0.9, off, p.torch, low.join(), p.creep, p.h, +EYE.toFixed(1)];`,
+  v => v[1] > v[0] * 1.3 && v[2] && v[3] === false && v[4] === true && v[5] === 'true,4.2,3.6' && v[6] === false && v[7] === 6 && v[8] === 5.2);
+padTest('rumble: a pad with an actuator is shaken by a shot and by a hurt, weaker ones do not cut a stronger one short; off in the menu, or without an actuator, nothing', C,
+  `var calls = [], now = 0; window.performance = { now: () => now };
+   play(); go(3); var none = Pad.rumble(1, 1, 100), can0 = Pad.canRumble;
+   pad.vibrationActuator = { playEffect(kind, o) { calls.push([kind, o.duration, o.strongMagnitude, o.weakMagnitude]); return { catch() {} }; } };
+   go(1); var can = Pad.canRumble; btn(7, 1); go(3); btn(7, 0); var shot = calls.length; now += 1000;
+   var a = Pad.rumble(0.9, 0.6, 200), b = Pad.rumble(0.1, 0.1, 50); now += 300; var c = Pad.rumble(0.1, 0.1, 50); now += 300;
+   S.rumble = false; var d = Pad.rumble(1, 1, 100); S.rumble = true; Pad.other({ type: 'keydown' }); var e = Pad.rumble(1, 1, 100);
+   return [none, can0, can, shot > 0, calls[0][0], a, b, c, d, e];`,
+  v => String(v) === 'false,false,true,true,dual-rumble,true,false,true,false,false');
 
 // ---- handing back to the mouse ----
 padTest('a key, a click, or a real move of the mouse hands the game back to the mouse: it waits for the lock again', C,
@@ -121,14 +138,14 @@ padTest('the SN30 Pro over Bluetooth: Start (its 11) plays, and the line names i
   v => /^Controller: 8Bitdo SN30 Pro\. Press Start to play\.$/.test(v[0]) && v[1] === 'title' && v[2] === 'play' && v[3] === true && v[4] === true);
 padTest('the SN30 Pro over Bluetooth: every button does what the menu says', C, SN30BT + `
   btn(11, 1); go(1); btn(11, 0); go(2);
-  var watch = ['jump', 'trap', 'use', 'map', 'prev', 'next', 'grab', 'hook', 'fire'], out = {};
+  var watch = ['jump', 'trap', 'use', 'map', 'prev', 'next', 'grab', 'hook', 'fire', 'run', 'creep', 'controls', 'torch'], out = {};
   var hit = (what) => { for (const k of watch) if (K[k]) out[what] = (out[what] ? out[what] + '+' : '') + k; };
   // its own numbers: 1 bottom, 0 right, 4 left, 3 top, 6 L1, 7 R1, 8 L2, 9 R2, 10 Select, 13 left stick's click
-  for (const [raw, what] of [[1, 'bottom'], [0, 'right'], [4, 'left'], [3, 'top'], [6, 'L1'], [7, 'R1'], [8, 'L2'], [9, 'R2'], [10, 'select'], [13, 'L3']]) { btn(raw, 1); go(1); hit(what); btn(raw, 0); go(2); }
+  for (const [raw, what] of [[1, 'bottom'], [0, 'right'], [4, 'left'], [3, 'top'], [6, 'L1'], [7, 'R1'], [8, 'L2'], [9, 'R2'], [10, 'select'], [13, 'L3'], [14, 'R3']]) { btn(raw, 1); go(1); hit(what); btn(raw, 0); go(2); if (Controls.open) { btn(raw, 1); go(1); btn(raw, 0); go(2); } }
   for (const [axis, v, what] of [[7, -1, 'up'], [7, 1, 'down'], [6, -1, 'left pad'], [6, 1, 'right pad']]) { pad.axes[axis] = v; go(1); hit(what); pad.axes[axis] = 0; go(2); }
   pad.axes[0] = 1; go(1); var mv = [K.moveR, K.moveF]; pad.axes[0] = 0; pad.axes[2] = 1; go(1); var tn = K.turnX; pad.axes[2] = 0; go(1);
   return [out, mv, tn > 0, state];`,
-  v => JSON.stringify(v[0]) === JSON.stringify({ bottom: 'jump', right: 'trap', left: 'use', top: 'map', L1: 'grab', R1: 'next', L2: 'hook', R2: 'fire', select: 'map', L3: 'use', up: 'map', down: 'trap', 'left pad': 'prev', 'right pad': 'next' })
+  v => JSON.stringify(v[0]) === JSON.stringify({ bottom: 'jump', right: 'trap', left: 'use', top: 'map', L1: 'grab', R1: 'next', L2: 'hook', R2: 'fire', select: 'controls', L3: 'run', R3: 'torch', up: 'map', down: 'creep', 'left pad': 'prev', 'right pad': 'next' })
     && v[1][0] > 0.9 && v[1][1] === 0 && v[2] && v[3] === 'play');
 padTest('in the menu, the line names the button pressed and what it does', C, SN30BT + `
   state = 'title'; go(2); btn(1, 1); go(1); btn(1, 0); go(1); var a = Pad.line; pad.axes[6] = 1; go(1); pad.axes[6] = 0; go(1); var b = Pad.line;

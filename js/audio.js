@@ -9,6 +9,8 @@
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
 //   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)   stick zap spark (js/traps.js)
 //   legs (something big: js/prowler.js)   rush (a huddle bursting out: js/huddles.js)
+//   step pant (his own footfalls, and out of breath after running: js/player.js)   breath (hiding) sting (the stalker has noticed: js/stealth.js)
+//   clink (a bottle cap landing: js/lure.js)   clank crinkle (clutter bumped into, with rattle: js/clutter-noise.js)
 //   and the night's own: creak drip clock heart hum, and the house's: furnace duct moan pipes shift
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip in the floor or the ceiling round the player)
@@ -24,6 +26,8 @@
     max: 24, spare: 8,                // sounds at once. Footsteps, buzz and the night's bed stop `spare` short of that, so a called sound finds room.
     master: 0.35,                     // the way out: this times the volume setting, after the limiter and a ceiling of 0.84
     ref: 30, far: 380, pan: 0.85,     // a sound at a place: full level within `ref` cm, gone at `far`; how far to one side it can sit
+    behind: [-0.25, 0.88, 4200],      // a sound behind him (under this cosine off his look, level): at this much of its level, and dulled to this many Hz
+    round: 3,                         // voices at once placed all round him (Snd.big: the stalker's own sounds), not just left and right
     wall: [900, 0.75],                // with something solid in between: low-passed at this many Hz, at this much of its level
     scan: 0.25,                       // how often the bugs are listened to
     hear: 200, steps: 12, slow: 3,    // footsteps: of bugs within this many cm, the nearest dozen, faster than `slow` cm/s
@@ -63,7 +67,9 @@
   const tie = (v, from, to) => (from.connect(to), v.nodes.push(to), to);
   // Room for one more sound? Then a voice: its makers plug into v.in and start at v.t. low: one of the sounds that give way first.
   // pan and lp (a low-pass, Hz) place it; when: a start time other than now.
-  function voice(low, pan, lp, when) {
+  // pos ([right, up, back] from his head, any length): placed all round him by the sound card's own head model (HRTF), so that
+  // behind sounds behind; only A.round such voices at once (it costs), any more are panned left and right as the rest are
+  function voice(low, pan, lp, when, pos) {
     const c = audio(); if (!c) return null;
     const now = c.currentTime;
     for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end <= now) free(voices[i]);
@@ -71,7 +77,11 @@
     const v = { t: when || now + 0.004, end: now + 0.05, n: 0, nodes: [], in: c.createGain() };
     let out = v.in; v.nodes.push(out);
     if (lp) { out = tie(v, out, c.createBiquadFilter()); out.type = 'lowpass'; out.frequency.value = lp; out.Q.value = 0; }
-    if (pan && c.createStereoPanner) { out = tie(v, out, c.createStereoPanner()); out.pan.value = pan; }
+    if (pos && c.createPanner && voices.reduce((n, q) => n + (q.round ? 1 : 0), 0) < A.round) {
+      const pn = out = tie(v, out, c.createPanner()), l = Math.hypot(pos[0], pos[1], pos[2]) || 1;
+      pn.panningModel = 'HRTF'; pn.rolloffFactor = 0; v.round = true;          // (how loud it is by distance is worked out here, in hear())
+      if (pn.positionX) { pn.positionX.value = pos[0] / l; pn.positionY.value = pos[1] / l; pn.positionZ.value = pos[2] / l; } else if (pn.setPosition) pn.setPosition(pos[0] / l, pos[1] / l, pos[2] / l);
+    } else if (pan && c.createStereoPanner) { out = tie(v, out, c.createStereoPanner()); out.pan.value = pan; }
     out.connect(bus); voices.push(v);
     return v;
   }
@@ -228,6 +238,33 @@
     line(amp(v, osc(v, 'sine', 55 * k, t, 0.9, 42 * k)), t, [[0, 0], [0.28, 0.9], [0.9, 0]]);
     for (let i = 0; i < 2; i++) { const u = t + 0.45 + 0.3 * rnd(), q = (480 + 420 * rnd()) * k; hit(amp(v, osc(v, 'sine', q, u, 0.07, q * 1.8)), u, 0.25, 0.012, 0.002); }
   });
+  def('step', 0.16, (v, t, k) => {            // his own footfall: a soft boot on the floor, a dull tap with a little grit in it
+    hit(amp(v, osc(v, 'sine', 95 * k, t, 0.09, 60 * k)), t, 0.8, 0.02, 0.003);
+    hit(amp(v, band(v, noise(v, t, 0.06), 'lowpass', 900 * k, 0)), t, 0.6, 0.012);
+  }, 0.08);
+  def('pant', 0.2, (v, t, k) => {             // out of breath: a rough breath in and a shorter one out
+    line(amp(v, band(v, noise(v, t, 0.22), 'bandpass', 1500 * k, 1.1, 2100 * k, t, 0.2)), t, [[0, 0], [0.08, 0.9], [0.2, 0]]);
+    line(amp(v, band(v, noise(v, t + 0.24, 0.18), 'bandpass', 1100 * k, 0.9, 700 * k, t + 0.24, 0.16)), t + 0.24, [[0, 0], [0.04, 1], [0.17, 0]]);
+  }, 0.3);
+  def('breath', 0.12, (v, t, k) => {          // hiding: a breath held low, in and slowly out
+    line(amp(v, band(v, noise(v, t, 0.5), 'bandpass', 700 * k, 0.8)), t, [[0, 0], [0.2, 0.7], [0.45, 0]]);
+    line(amp(v, band(v, noise(v, t + 0.6, 0.8), 'bandpass', 500 * k, 0.7, 380 * k, t + 0.6, 0.8)), t + 0.6, [[0, 0], [0.15, 0.6], [0.75, 0]]);
+  }, 0.8);
+  def('sting', 0.16, (v, t, k) => {           // the stalker has noticed something: a short cold note, two tones a tritone apart, falling away
+    hit(amp(v, osc(v, 'sawtooth', 311 * k, t, 0.7, 296 * k)), t, 0.5, 0.2, 0.01);
+    hit(amp(v, osc(v, 'sine', 440 * k, t, 0.7, 430 * k)), t, 0.8, 0.22, 0.01);
+    hit(amp(v, band(v, noise(v, t, 0.2), 'highpass', 5000, 0)), t, 0.25, 0.03);
+  }, 0.5);
+  def('clink', 0.2, (v, t, k) => {            // a bottle cap landing: a bright metal tick that rings and skips twice
+    for (const [u, lv] of [[0, 1], [0.11, 0.55], [0.19, 0.3]]) { hit(amp(v, osc(v, 'sine', 3900 * k, t + u, 0.12)), t + u, 0.5 * lv, 0.022, 0.001); hit(amp(v, osc(v, 'sine', 6150 * k, t + u, 0.08)), t + u, 0.3 * lv, 0.012, 0.001); }
+  }, 0.1);
+  def('clank', 0.2, (v, t, k) => {            // a pan, a tin or cutlery knocked: a dull metal knock with a short ring
+    hit(amp(v, band(v, noise(v, t, 0.05), 'bandpass', 2100 * k, 3)), t, 1, 0.012, 0.001);
+    hit(amp(v, osc(v, 'triangle', 620 * k, t, 0.3)), t, 0.5, 0.07, 0.002); hit(amp(v, osc(v, 'sine', 1490 * k, t, 0.25)), t, 0.3, 0.05, 0.002);
+  }, 0.12);
+  def('crinkle', 0.2, (v, t, k) => {          // a bag of chips, paper, a cereal box: a dry crackle
+    ticks(v, t, 9, 0.022, 5200 * k, 1.2, 0.004, 0.8, true);
+  }, 0.12);
   def('click', 0.3, (v, t, k) => {            // the trigger pulled on nothing: a dry double click
     ticks(v, t, 2, 0.05, 2600 * k, 6, 0.004, 0.4);
   });
@@ -352,10 +389,10 @@
   }
 
   // play a named sound at a level and a pitch. pan and lp place it; low and when as for voice().
-  function play(name, lvl, k, pan, lp, low, when) {
+  function play(name, lvl, k, pan, lp, low, when, pos) {
     const m = N[name], c = m && lvl > 0.003 && audio();
     if (!c || c.currentTime - m.at < m.gap) return;
-    const v = voice(low, pan, lp, when); if (!v) return;
+    const v = voice(low, pan, lp, when, pos); if (!v) return;
     m.at = c.currentTime; v.in.gain.value = Math.min(lvl, 1) * m.lvl;
     try { m.make(v, v.t, clamp(k || 1, 0.5, 2)); } catch (e) { free(v); oops('sound ' + name, e); }
   }
@@ -364,8 +401,12 @@
     const ex = p.x, ey = p.y + EYE, ez = p.z, dx = x - ex, dy = y - ey, dz = z - ez, d = Math.hypot(dx, dy, dz);
     if (!(d < A.far)) return null;
     const wall = d > 4 && raycast(ex, ey, ez, dx / d, dy / d, dz / d, d - 2);
-    return [Math.min(1, A.ref / d) * (1 - d * d / (A.far * A.far)) * (wall ? A.wall[1] : 1), d < 1 ? 0 : A.pan * (dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw)) / Math.max(d, 12), wall ? A.wall[0] : 0];
+    // (behind him: a little quieter and duller, the cheap cue for which way round a sound is; h[3] says so, h[4] is where it is from his head)
+    const fwd = d < 12 ? 1 : (dx * Math.sin(p.yaw) - dz * Math.cos(p.yaw)) / d, back = fwd < A.behind[0];
+    HP[0] = dx * Math.cos(p.yaw) + dz * Math.sin(p.yaw); HP[1] = dy; HP[2] = -(dx * Math.sin(p.yaw) - dz * Math.cos(p.yaw));
+    return [Math.min(1, A.ref / d) * (1 - d * d / (A.far * A.far)) * (wall ? A.wall[1] : 1) * (back ? A.behind[1] : 1), d < 1 ? 0 : A.pan * HP[0] / Math.max(d, 12), wall ? A.wall[0] : back ? A.behind[2] : 0, back, HP];
   }
+  const HP = [0, 0, 0];
 
   // ================= what plays by itself =================
   const mem = new WeakMap();          // bug -> where it was at the last listen, how fast it goes, when its next footfall is due, its own pitch
@@ -405,6 +446,7 @@
       const t = clamp((dr[0] - d) / (dr[0] - dr[1]), 0, 1);
       if (t > dread && (d < 2 || (dx * look[0] + dy * look[1] + dz * look[2]) / d < dr[2] || raycast(px, py, pz, dx / d, dy / d, dz / d, d - 2))) dread = t;
     }
+    if (!quiet && window.Stealth && Stealth.on) dread = Math.max(dread, Stealth.dread());      // the stalker: by what it is doing, from much further off (js/stealth.js)
     nearby.sort((a, b) => mem.get(a).d - mem.get(b).d);
     let walk = 0, fly = 0;
     for (const e of nearby) {
@@ -460,6 +502,11 @@
   Object.assign(Snd, {
     at(name, x, y, z, vol, pitch) { if (!N[name] || !audio()) return; const h = hear(x, y, z); if (h) play(name, h[0] * (vol === undefined ? 1 : vol), pitch, h[1], h[2]); },
     ui(name, vol, pitch) { play(name, vol === undefined ? 1 : vol, pitch); },
+    // a sound at a place, placed all round his head (front, behind, above) where the sound card can: the stalker's own sounds (js/prowler.js)
+    big(name, x, y, z, vol, pitch) {
+      if (!N[name] || !audio()) return; const h = hear(x, y, z); if (!h) return;
+      play(name, h[0] / (h[3] ? A.behind[1] : 1) * (vol === undefined ? 1 : vol), pitch, h[1], h[3] && h[2] === A.behind[2] ? 0 : h[2], false, undefined, h[4]);
+    },
     // a piano note struck at a place (js/piano.js): hz any pitch, vol 0..1
     note(x, y, z, hz, vol) {
       if (!audio()) return; const h = hear(x, y, z); if (!h) return;

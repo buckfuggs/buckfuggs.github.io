@@ -469,6 +469,10 @@
     } };
   }
 
+  {   // ---- cap, the Bottle Caps (js/lure.js): no gun, one crimped steel cap held up ready to flick. Thrown, the next comes up (G.k).
+    const CAPV = R.addMesh(chrome(K.move(K.turn(K.lathe([[0, -0.2], [0.85, -0.2], [0.95, -0.05], [1.02, 0.35]], { axis: 'z', sides: 16 }), -0.5, 0.3, 0), 0, 2.7, -2.2)));
+    GUNS.cap = { pose: POSE, mid: [0, 2.7, -2.2], size: 0.8, draw(M) { if (G.k < 0.5) put(CAPV, M, 0.9, [0.9, 0.78, 0.4]); } };
+  }
   {   // ---- rocket, the Bottle Rocket Launcher: a length of cardboard tube with a spiral seam, two bands of duct tape, a wooden
       // fore-grip, a bent paper clip for a sight. A bottle rocket sits in it: its red nose shows at the mouth and its stick
       // sticks out of the back. Fired, both are gone until the next one is in (G.k: the reload).
@@ -682,6 +686,10 @@
       put(CORKM, M, 0.05, [0.72, 0.52, 0.32]); put(SHAFT, M, 0.9);
       PINS.forEach((q, i) => put(BALL, at(R.mat(), M, q[0] + q[2] * 0.5, 1.55, q[1] + q[3] * 0.5, 0, 0, 0, 0.2), 0.6, HEADC[i]));
     });
+    // ---- bottle caps (js/lure.js): three of them in a little stack, askew
+    const capm = K.lathe([[0, -0.2], [0.85, -0.2], [0.95, -0.05], [1.02, 0.35]], { axis: 'z', sides: 14 });
+    const CAPS3 = R.addMesh(chrome(K.join(K.turn(capm, 1.5708, 0, 0), K.move(K.turn(capm, 1.5708, 0, 0.5), 0.25, 0.5, 0.1), K.move(K.turn(capm, 1.3, 0, 1.4), -0.2, 1.0, -0.15))));
+    pickup('ammo-cap', 3, 0.2, (x, y, z, spin) => { put(CAPS3, at(R.mat(), null, x, y - 0.5, z, spin, 0.2, 0, 1), 0.9, [0.9, 0.78, 0.4]); });
     // ---- bottle rockets for the launcher: two of them, tied together with gold thread
     const rkt = K.join(K.lathe([[0.32, -1.0], [0.32, 1.0], [0, 1.0]], { axis: 'z', sides: 10 }), K.lathe([[0.33, -1.0], [0.24, -1.35], [0, -1.75]], { axis: 'z', sides: 10 }));
     const RKTS = R.addMesh(enamel(K.join(K.move(rkt, -0.36, 0, 0), K.move(rkt, 0.36, 0, 0.4))));

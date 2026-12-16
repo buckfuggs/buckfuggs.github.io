@@ -24,7 +24,7 @@
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts dropped by bugs lying about before the taken ones, then the oldest, are cleared away
     finds: {
-      tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3, rocket: 3 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3, rocket: 3, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
       tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
@@ -69,7 +69,8 @@
     },
     tracker: {
       range: 160, high: 40, nest: 60,             // how far it sees; further above or below than `high` shows hollow; nests show within `nest`
-      big: 1.6,                                   // something big (js/prowler.js) shows this many times further off, as a big red blip
+      big: 1.6,                                   // something big (js/prowler.js) shows this many times further off, as a big blip (red; with js/stealth.js its colour says its mood)
+      heard: 2,                                   // and for this many seconds after he hears it (bug.heardT), though it holds still; like the rest it shows only while it moves
       scan: 0.2, speed: 5, fade: 1.2,             // it looks this often; slower than `speed` cm/s counts as holding still; a blip not seen moving fades in this long
       tick: [0.14, 1]                             // seconds between ticks: the nearest mover on top of you, or at the edge of its range
     }
@@ -91,9 +92,9 @@
   const huntBest = () => (S.huntBest && S.huntBest[S.diff]) || 0;
   const noBugs = params.has('noe');               // the address option: an empty house to look round in
   // back to where the player came in, the way core's die() does it
-  function respawn(title, sub) {
+  function respawn(title, sub, secs) {
     p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; spits = [];
-    say(title, sub, 3);
+    say(title, sub, secs || 3);
   }
   function nestsLeft() { const es = enemies; let n = 0; for (let i = 0; i < es.length; i++) if (es[i].type === 'nest' && !es[i].dead) n++; return n; }
   // the name of the place the player is in: the first of the level's zones that holds them
@@ -205,20 +206,26 @@
     : 'You have every tool' + (WEAPONS.cutter ? ', and a cutter to make your own way through the walls' : '');
   const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
     plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.',
-    rocket: 'One bottle rocket at a time, and a blast that clears a room. Mind your feet: up close it throws you, and it stings.' };
+    rocket: 'One bottle rocket at a time, and a blast that clears a room. Mind your feet: up close it throws you, and it stings.',
+    cap: 'Throw one: where it lands it clinks, and whatever is hunting you goes to look there, not at you.' };
+  // the short version, for the pickup card (js/toast.js): it shows every time, the long text above only the first
+  const TIP = { blaster: 'quick, long reach', scatter: 'short, wide spray', spray: 'hold: melts close', plasma: 'slow, big splash', rifle: 'right-click: scope', cutter: 'cuts drywall, wood',
+    rocket: 'big blast: stand back', cap: 'throw: draws it off', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
   const tool = k => T.finds.tools.includes(k);
   const have = k => tool(k) ? !!p[k] : p.weapons.includes(k);
   const named = k => WEAPONS[k] ? WEAPONS[k].name : k === 'jet' ? 'the jetpack' : 'the grapple hook';
   // a weapon or a tool lying somewhere: picked up, a weapon goes in hand (no hearts, and where the player comes back to stays where it was)
   function found(kind, x, y, z) {
     return { kind, x, y, z, taken: false, find: true, take(k) {
-      if (tool(kind)) { p[kind] = true; say(...(PICKUP_TEXT[kind] || [kind, ''])); }
+      const first = !window.Toast || Toast.first(kind), name = (tool(kind) ? (PICKUP_TEXT[kind] || [kind])[0] : WEAPONS[kind].name).toUpperCase();
+      if (tool(kind)) { p[kind] = true; if (first) say(...(PICKUP_TEXT[kind] || [kind, ''])); }
       else {
         if (!p.weapons.includes(kind)) p.weapons.push(kind);
         p.wi = p.weapons.indexOf(kind);
         if (window.Ammo && Ammo.tune.guns[kind]) Ammo.give(kind, Ammo.tune.guns[kind].found);      // (it comes with a little ammo)
-        say(WEAPONS[kind].name.toUpperCase(), (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
+        if (first) say(name, (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
       }
+      if (window.Toast) Toast.add({ key: kind, title: name, color: PICK_COLOR[kind] || (WEAPONS[kind] || {}).color, sub: tool(kind) ? TIP[kind] || '' : 'Key ' + (p.wi + 1) + (TIP[kind] ? '  ' + TIP[kind] : '') });
       puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
       sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
     } };
@@ -231,7 +238,7 @@
     const T2 = T.finds;
     p.weapons = WEAPONS.hands ? ['hands'] : [];
     if (!finding()) {
-      p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); if (WEAPONS.rifle) p.weapons.push('rifle'); if (WEAPONS.rocket) p.weapons.push('rocket');
+      p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); if (WEAPONS.rifle) p.weapons.push('rifle'); if (WEAPONS.rocket) p.weapons.push('rocket'); if (WEAPONS.cap) p.weapons.push('cap');
       p.wi = p.weapons.indexOf('blaster'); p.ammo = window.Ammo ? Ammo.start() : null;     // (every gun full)
       return;
     }
@@ -372,7 +379,8 @@
       if (!left) won(); else say(left === 1 ? 'ONE NEST LEFT' : left + ' NESTS LEFT', 'The house heard that. What comes out of the walls now will be worse.', 4);
     },
     // squished: the usual way back with full hearts, said in this mode's words. The nests and the cuts stay as they are.
-    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; respawn('SQUISHED', 'Back to where you came in. The nests are still out there.'); return true; },
+    // (his found weapons, ammo and glue boards stay where he fell, to be run back for: js/remains.js)
+    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; const things = window.Remains ? Remains.drop() : ''; respawn('SQUISHED', things || 'Back to where you came in. The nests are still out there.', things ? 5 : 3); return true; },
     text(kind) {
       const n = H ? H.total : 0;
       if (kind === 'win' && H) {
@@ -539,6 +547,7 @@
         else { s.a = Math.hypot(x - s.x, y - s.y, z - s.z) >= step ? 1 : s.a - dim; s.x = x; s.y = y; s.z = z; }
         const d = Math.hypot(x - px, z - pz);
         const rg = t.range * (e.prowler ? t.big : 1);      // (js/prowler.js's big one shows from further off)
+        if (e.prowler && time - (e.heardT === undefined ? -99 : e.heardT) < t.heard) s.a = Math.max(s.a, 0.999);      // he has just heard it: it shows for a moment, moving or not
         if (s.a <= 0 || d > rg || Math.abs(y - py) > rg) continue;
         list.push(e); if (s.a === 1 && d < nearest) nearest = d;
       }
@@ -551,6 +560,8 @@
   function plate(c, x, y, w, h) { c.fillStyle = 'rgba(10,10,14,0.78)'; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
   // the tracker: a round screen at the bottom right (above the message bar where the window is too narrow to sit beside it).
   // Ahead is up. Dots are bugs seen moving, rings the ones well above or below; amber diamonds are nests close by; the pink cross is the supply drop.
+  // the big one's blip by its mood (js/prowler.js with js/stealth.js): grey minding its own business, amber looking for him, red after him
+  const BIGCOL = { roam: '#aab2c0', giveup: '#aab2c0', flee: '#aab2c0', lair: '#aab2c0', alert: '#ffb84a', investigate: '#ffb84a', search: '#ffb84a' };
   function radar(c, w, h, drop) {
     const t = T.tracker, R = clamp(Math.round(h * 0.075), 44, 84), cx = w - R - 14, cy = w - 2 * R - 28 >= w / 2 + 476 ? h - R - 14 : h - 132 - R;
     const sy = Math.sin(p.yaw), cw = Math.cos(p.yaw), k = R / t.range, es = enemies, py = p.y + 3, edge = R - 5;
@@ -570,12 +581,15 @@
       if (e.dead) continue;
       const m = mid(e), y = m[1], q = at(m[0], m[2]), big = e.prowler;
       c.globalAlpha = clamp(trail.get(e).a - TR.t / t.fade, 0, 1);
-      if (big) { c.fillStyle = c.strokeStyle = '#ff4a36'; c.lineWidth = 2.5; }
+      if (big) { c.fillStyle = c.strokeStyle = (window.Stealth && Stealth.on && BIGCOL[e.mood]) || '#ff4a36'; c.lineWidth = 2.5; }      // (its colour says what it is doing, when js/stealth.js gives it those moods)
       c.beginPath(); c.arc(q[0], q[1], big ? 6.5 + Math.sin(time * 9) * 1.2 : 3, 0, 6.283); if (Math.abs(y - py) > t.high) c.stroke(); else c.fill();
       if (big) { c.fillStyle = c.strokeStyle = '#9f9'; c.lineWidth = 1.5; }
     }
     c.globalAlpha = 1;
     if (drop) { const q = at(drop.x, drop.z); c.fillStyle = '#ff7aa2'; c.fillRect(q[0] - 4, q[1] - 1, 8, 2); c.fillRect(q[0] - 1, q[1] - 4, 2, 8); }
+    if (window.Remains) for (const r of Remains.list) {      // his things, where he fell: a yellow ring, always shown, kept at the rim like the rest
+      const q = at(r.x, r.z); c.globalAlpha = 1; c.strokeStyle = '#ffd95a'; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], 5 + Math.sin(time * 5), 0, 6.283); c.stroke();
+    }
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(cx, cy - 4); c.lineTo(cx + 3, cy + 3); c.lineTo(cx - 3, cy + 3); c.fill();
     c.font = '10px monospace'; c.textAlign = 'center'; c.fillStyle = 'rgba(160,255,190,0.9)'; c.fillText(TR.near < Infinity ? Math.round(TR.near) + ' cm' : '- -', cx, cy + R - 7);
   }

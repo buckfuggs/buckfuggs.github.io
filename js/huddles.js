@@ -5,7 +5,8 @@
 // (so the motion tracker never shows them: js/modes.js shows only what moves), do not bite and are not counted with the house's
 // bugs; only their feelers twitch (the roach's model does that by itself). The whole huddle wakes at once when
 //   * the player comes within `near` of the pocket (through its walls too: he is that close),
-//   * his flashlight's beam falls on one of them from within `beam` (inside the beam's cone, `cone`, nothing solid between),
+//   * his flashlight's beam falls on one of them from within `beam` (inside the beam's cone, `cone`, nothing solid between; not
+//     while it is switched off, p.torch),
 //   * a loud noise goes off near it (`loud` and over: a shot, the cutter, a blast; not a stomp, a punch or a wire sparking), heard
 //     as the Hunt's temper hears one (js/ai.js: within 120 + 280 x loud of it, while he is within twice a small bug's sight of it),
 //   * one of them is hurt, or anything within `hurt` of the pocket is; or one of them is moved or taken away.
@@ -33,6 +34,7 @@
     clear: 150,                                   // cm: no huddle in a pocket this near the start
     near: 35,                                     // cm: he comes this near the pocket (his chest to the nearest of it): they wake
     beam: 120, cone: 0.9,                         // cm, and the cosine off his look: his beam on one of them from within these
+    rush: 0.5,                                    // how loud their bursting out is, as a noise (the 'noise' hook: the stalker comes to look)
     loud: 0.4,                                    // a noise at least this loud wakes them (a shot, the cutter, a blast; not a stomp, a punch or a wire's spark: 0.3 and under)
     hurt: 60,                                     // cm: something hurt this near the pocket wakes them
     run: 1.8,                                     // their dash out: times their kind's speed (js/ai.js: roach 36, ant 40 cm a second) times D.espd
@@ -44,7 +46,7 @@
   };
 
   const list = [];
-  let checkF = 0;
+  let checkF = 0, rushing = false;
 
   // ================= the deal =================
   on('reset', () => { list.length = 0; });
@@ -116,6 +118,7 @@
     hd.awake = why || 'woken';
     const h = hd.h, w = h.way, o = h.out, ex = w[w.length - 1], m = [cx(h), h.pocket[1] + 2, cz(h)];
     Snd.at('rush', m[0], m[1], m[2]);
+    rushing = true; try { fire('noise', m[0], m[1], m[2], T.rush); } finally { rushing = false; }      // the stalker hears that (js/stealth.js): a huddle woken by a hiding player gives him away
     let wait = 0;
     const order = hd.bugs.filter(e => !e.dead).sort((a, b) => len3(a.x - w[0][0], 0, a.z - w[0][2]) - len3(b.x - w[0][0], 0, b.z - w[0][2]));
     for (const e of order) {
@@ -141,7 +144,7 @@
       let gone = false;
       for (const e of hd.bugs) if (e.dead || !enemies.includes(e) || len3(e.x - e.hx, e.y - e.hy, e.z - e.hz) > 2) { gone = true; break; }
       if (gone) { wake(hd, 'moved'); continue; }
-      if (boxDist(P, ex, ey, ez) > T.beam || ((checkF + list.indexOf(hd)) & 1)) continue;
+      if (p.torch === false || boxDist(P, ex, ey, ez) > T.beam || ((checkF + list.indexOf(hd)) & 1)) continue;      // (his flashlight off: no beam to wake them)
       for (const e of hd.bugs) {
         const m = mid(e), dx = m[0] - ex, dy = m[1] - ey, dz = m[2] - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3;
         if (d > T.beam || (dx * L3[0] + dy * L3[1] + dz * L3[2]) / d < T.cone) continue;
@@ -150,7 +153,8 @@
     }
   });
   on('noise', (x, y, z, loud) => {
-    if (!list.length || !(loud >= T.loud)) return;
+    if (window.Lure && Lure.landing) loud = Math.min(loud, Lure.tune.huddle);      // (a thrown bottle cap: js/lure.js; it does not wake them)
+    if (rushing || !list.length || !(loud >= T.loud)) return;      // (one huddle's rush does not set off the next)
     const r = 120 + 280 * loud, sight = 2 * AI.tune.sight[0];
     for (const hd of list) if (!hd.awake && boxDist(hd.h.pocket, x, y, z) < r && boxDist(hd.h.pocket, p.x, p.y + EYE, p.z) < sight) wake(hd, 'noise');
   });

@@ -70,6 +70,10 @@
   paint('hfSock', [0.62, 0.58, 0.52], T.weave, 1); paint('hfLace', [0.36, 0.26, 0.16], T.plain);
   paint('hfHatbox', [0.80, 0.64, 0.68], T.paper, 1); paint('hfRibbon', [0.36, 0.16, 0.26], T.plain); paint('hfTissue', [0.94, 0.93, 0.90], T.plain, 1);
   paint('hfWicker', [0.70, 0.56, 0.32], T.weave, 1); paint('hfDenim', [0.26, 0.34, 0.50], T.weave, 1); paint('hfShirt', [0.86, 0.84, 0.78], T.weave, 1);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    hfTin: 'clank', hfTissue: 'crinkle'
+  });
 
   // ================= the apple crate (cellar) =================
   {

@@ -47,6 +47,11 @@
   paint('utilityDetergent', [0.96, 0.52, 0.08], T.plain); paint('utilityDetCap', [0.16, 0.26, 0.66], T.plain); paint('utilityDetLabel', [0.96, 0.86, 0.20], T.plain);
   paint('utilityTrap', [0.80, 0.68, 0.48], T.wood, 2); paint('utilityCopper', [0.78, 0.48, 0.28], T.metal); paint('utilityCheese', [0.98, 0.80, 0.26], T.plain, 1);
   paint('utilityLint', [0.68, 0.66, 0.70], T.weave); paint('utilityPaper', [0.94, 0.93, 0.90], T.plain);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    utilityTin: 'clank', utilityToolRed: 'clank', utilityToolLid: 'clank', utilitySteel: 'clank', utilityPan: 'clank', utilityPaint: 'clank', utilityCanRed: 'clank', utilityCanGreen: 'clank', utilityJar: 'rattle', utilityBottle: 'rattle', utilityBowl: 'rattle', utilityBowlBlue: 'rattle', utilityKibble: 'rattle',
+    utilityNews: 'crinkle', utilityNewsTop: 'crinkle', utilityCatBag: 'crinkle', utilityCatBagEnd: 'crinkle', utilitySeedBag: 'crinkle'
+  });
   // Faces the player can touch are kept on whole or half centimetres (see levels/house-utility.js): js/core.js's moveEnt puts him
   // exactly against a face, and on a value a float cannot hold he can end up a hair inside it.
   const half = v => Math.round(v * 2) / 2;

@@ -52,7 +52,7 @@ function boot(query = '', opts = {}) {
   let m;
   // TBH_ONLY=nav,ai (or opts.only) loads, of the optional part files, only those whose path contains one of these words.
   // The parts every test needs (levels/kitchen, core, render, bugs, player, hud, main, meshkit) always load.
-  const OPTIONAL = /js\/(rig|models-|nav|audio|ai|carve|modes|tonight|huddles|kills|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
+  const OPTIONAL = /js\/(rig|models-|nav|audio|ai|carve|modes|tonight|huddles|kills|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler|stealth|lure|clutter)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
   const keep = only === undefined ? null : String(only).split(',').filter(Boolean);
   while ((m = re.exec(html))) {
     const name = m[1] || 'inline script';

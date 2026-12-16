@@ -58,7 +58,7 @@
   // how brightly the flashlight falls on a place: the renderer's own sum. The room's light there (lum) drowns it.
   function beam(x, y, z, lum) {
     const dx = x - EX, dy = y - EY, dz = z - EZ, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    return (smooth(0.80, 0.96, (dx * FX + dy * FY + dz * FZ) / d) * clamp(1 - d / 170, 0, 1) + 0.25 * clamp(1 - d / 20, 0, 1)) * (1 - smooth(0.12, 0.5, lum));
+    return ((p.torch === false ? 0 : 1) * smooth(0.80, 0.96, (dx * FX + dy * FY + dz * FZ) / d) * clamp(1 - d / 170, 0, 1) + 0.25 * clamp(1 - d / 20, 0, 1)) * (1 - smooth(0.12, 0.5, lum));      // (his flashlight off, X: only the glow close round him)
   }
   // Would he see the bug that is thinking now (BR, BK: its radius and half its height) if it stood on a spot (up: the spot's
   // up)? The same test as sense() makes for where it is: its middle inside the screen, lit, and nothing solid between.
@@ -857,6 +857,7 @@
   // clear, touches, snd as above. A brain puts a bug in the air by setting a.mx, my, mz (its middle), e.vx, vy, vz, e.nv = null and
   // a.air = a.off = true: the wrapper flies it and lands it.
   AI.kit = { brain, init, lunge, face, exposed, clear, touches, snd, SEE, LOS };
+  AI.beam = (x, y, z, lum) => { view(); return beam(x, y, z, lum || 0); };      // how much of his flashlight falls on a point (0 with the light switched off): js/stealth.js, the tests
   Object.defineProperty(AI, 'pressing', { get: () => pressing });       // how many stalkers are pressing the attack now
   Object.defineProperty(AI, 'hunting', { get: () => hunting });         // how many big ones are hunting the player now (the Hunt's temper)
 })();

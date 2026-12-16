@@ -78,6 +78,10 @@
   paint('holBrick', [0.09, 0.09, 0.10], T.plain); paint('holSheet', [0.92, 0.91, 0.86], T.plain, 1);
   paint('holBin', [0.84, 0.85, 0.82], T.plain); paint('holLiner', [0.10, 0.10, 0.12], T.plain, 1); paint('holPeel', [0.92, 0.80, 0.26], T.plain, 1);
   paint('holGrounds', [0.20, 0.14, 0.10], T.plain);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    holPaper: 'crinkle', holCereal: 'crinkle', holLiner: 'crinkle', holReceipt: 'crinkle'
+  });
 
   // ================= the cardboard box (bedroom) =================
   {

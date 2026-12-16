@@ -39,6 +39,10 @@
   paint('bedroomSleeve', [0.90, 0.88, 0.82], T.plain, 1); paint('bedroomCracker', [0.88, 0.72, 0.42], T.weave, 1);
   paint('bedroomSole', [0.86, 0.84, 0.80], T.plain, 1); paint('bedroomSneaker', [0.30, 0.36, 0.48], T.weave, 1); paint('bedroomStripe', [0.86, 0.26, 0.18], T.plain);
   paint('bedroomPack', [0.18, 0.30, 0.46], T.weave, 1); paint('bedroomPackPocket', [0.64, 0.22, 0.18], T.weave, 1);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    bedroomCoins: 'clank', bedroomJarLid: 'clank', bedroomTrophy: 'clank', bedroomSteel: 'clank', bedroomCan: 'clank', bedroomMug: 'rattle', bedroomPlate: 'rattle', bedroomJar: 'rattle', bedroomBowl: 'rattle', bedroomPizzaBox: 'crinkle'
+  });
   // something soft (clothes, books) in a color of its own: grippy, and the cutter goes through it fast
   const soft = (x0, y0, z0, x1, y1, z1, rgb, pat) => { const b = box(x0, y0, z0, x1, y1, z1, 'W', rgb, pat || T.weave); b.cut = 1; return b; };
   const DARK = [0.10, 0.09, 0.08];
