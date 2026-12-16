@@ -74,6 +74,7 @@
     lost: 2.5, predict: 2,                        // in a fight, out of its sight this long: it has lost him; at the last place it had him it goes on the way he was going for this many seconds
     camp: [15, 30],                               // seconds it waits at the mouth of a hollow thing he is in
     quit: [3, 5],                                 // seconds it runs off into the walls when it gives up
+    hurtNear: 200,                                // hurt with no clear line to him: it knows where he is only within this (cm)
     // Each kind: speed by mood; leap, how far (cm) it leaps at him (0: only the Long One's drops); pounce, how fast it flies at him
     // (cm/s); wind, seconds it rears or crouches first; cool, seconds between leaps at him.
     //   Mother: wait [far, near] she waits at her place from [0] to [1] cm off him, at most `wait[2]` seconds before she comes anyway.
@@ -199,6 +200,7 @@
     const a = e.ai; e.mood = mood;
     if (!a) return;
     a.pt = time; a.has = false; a.back = 0; a.cw = false; a.wu = 0; a.amb = false; e.cd = 9;
+    if (ST) { if (mood !== 'alert') a.hn = false; if (mood === 'roam') a.aware = 0; }      // (a noise heard in the last mood is not held over, but for the one it stops to look at; roaming again it has to find him afresh)
     if (a.lg > 0) { a.lg = 0; Nav.attach(e); }       // (in the middle of a lunge: back onto the map where it is)
     if (mood === 'roam') { a.hunger = pick(T.again) * Math.max(0.3, 1 - T.hungrier * e.wounds); a.back = pick([2.5, 4]); }
     if (mood === 'fight') a.ft = time + pick(T.fight);
@@ -215,6 +217,7 @@
   // one of its own sounds, at m ([x, y, z]): placed all round him where the sound card can (Snd.big, js/audio.js), and noted as
   // heard when it is near enough to be (the motion tracker shows it for a moment then: js/modes.js)
   function voice(e, name, m, vol, pitch) {
+    if (!ST) return Snd.at(name, m[0], m[1], m[2], vol, pitch);      // (?stealth=off: as it was)
     (Snd.big || Snd.at)(name, m[0], m[1], m[2], vol, pitch);
     if (len(m[0] - p.x, m[1] - p.y - EYE, m[2] - p.z) < T.wall[2] * Math.min(1, 0.4 + (vol === undefined ? 1 : vol))) e.heardT = time;
   }
@@ -341,14 +344,19 @@
     if (ST) {
       ST.watch(e, a, dt);
       if (mood !== 'flee' && mood !== 'lair') Nav.shun = Nav.shun ? EXPO : PLAIN;          // never into a hollow thing
-      if (QUIET[mood] && time - a.hurt < 0.1) { ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1; return to(e, ST.hiding() >= 0 ? 'camp' : 'strike'); }      // hurt: it knows where that came from
+      // hurt: it knows where that came from, if it could tell (a clear line to him, or near enough to hear the shot: not a glue board the far side of the house)
+      if (QUIET[mood] && time - a.hurt < 0.1 && (a.los || a.d < T.hurtNear)) { ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1; return to(e, ST.hiding() >= 0 ? 'camp' : 'strike'); }
     } else
     if ((mood === 'roam' || mood === 'stalk') && time - a.hurt < 0.1) return to(e, 'strike');        // hurt: it comes for him
     if (a.wu > 0) {                                // rearing or crouching, then off
       a.wu -= dt; e.cd = Math.max(0, a.wu);
       if (!a.wq) KIT.face(e, dt);
       Nav.hold(e, dt);
-      if (a.wu <= 0) { e.cd = 9; if (a.wq) leap(e, a, a.wq, K2.hop); else pounce(e, a); a.wq = null; }
+      if (a.wu <= 0) {
+        e.cd = 9;
+        if (ST && !a.wq && ST.hiding() >= 0) { a.wq = null; if (mood !== 'lair' && mood !== 'flee') to(e, 'camp'); return; }      // he got into a hollow thing while it gathered itself: it does not leap in
+        if (a.wq) leap(e, a, a.wq, K2.hop); else pounce(e, a); a.wq = null;
+      }
       return;
     }
     const hops = !!K2.hop && e.up[1] > 0.7;        // the Jumper, standing on a floor: it may leap from here
@@ -446,6 +454,7 @@
       if (time - a.nearL < 1.5 && him < T.lairKeep) {     // cornered at home: it fights, and does not run
         if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush') * 0.6, dt); return; }
         if (me > T.lairKeep) { Nav.goTo(e, L2.x, L2.y, L2.z, sp('rush'), dt); return; }
+        if (ST && ST.hiding() >= 0) { Nav.hold(e, dt); KIT.face(e, dt); return; }      // (he is in a hollow thing: it cannot get at him)
         if (K2.leap && time > (a.pcd || 0) && a.los && a.d > 20 && a.d < Math.min(K2.leap, T.lairNear) && (!K2.hop || e.up[1] > 0.7)) return windup(e, a, null);
         const l = KIT.lunge(e, a, dt, sp('rush') * 1.2);
         if (l === 2 || KIT.touches(e)) { a.back = pick(T.back) * 0.6; return; }
@@ -518,9 +527,10 @@
       const h = ST.hiding();
       if (h < 0) return to(e, a.sees ? 'stalk' : 'search');       // he has come out: after him if it sees him go, else it looks about
       if (time > a.cpT || a.menace >= 1) return to(e, 'giveup');
-      ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1;
       const m = ST.mouth(h), d = len(e.x - m[0], e.y - m[1], e.z - m[2]);
-      if (d > 18 && !stuck(e, a, 3)) { if (Nav.goTo(e, m[0], m[1], m[2], sp('stalk'), dt) === 1) return; }
+      if (a.hn) { a.hn = false; if (a.know && a.know.by === 'lure' && !a.sees) { a.aware = 0.5; return to(e, 'investigate'); } }      // a bottle cap thrown out (js/lure.js): it goes to look, unless it has him in sight
+      ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1;
+      if (d > 18 && !stuck(e, a, 3)) { const r = Nav.goTo(e, m[0], m[1], m[2], sp('stalk'), dt); if (r === 1) return; if (r === 0 && d > 60) return to(e, 'giveup'); }      // (no way to the mouth: it gives up)
       Nav.hold(e, dt); KIT.face(e, dt);
       if (time > (a.scr || 0)) { a.scr = time + pick([0.5, 1.4]); const q = mid(e); voice(e, 'scratch', q, 0.9, 0.5 + 0.2 * Math.random()); }
     },

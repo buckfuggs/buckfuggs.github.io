@@ -135,7 +135,7 @@
     }
     for (const r of RM.list.slice()) if (!r.carried && (r.left -= dt) <= 0) carryOff(r);
     for (let i = RM.bodies.length - 1; i >= 0; i--) if (time > RM.bodies[i].until) RM.bodies.splice(i, 1);
-    if (RM.list.length && (pingT -= dt) <= 0) { pingT = T.ping; for (const r of RM.list) Snd.at('ping', r.x, r.y, r.z, 0.9, 0.7); }
+    if (RM.list.length && (pingT -= dt) <= 0) { pingT = T.ping; for (const r of RM.list) if (!r.carried) Snd.at('ping', r.x, r.y, r.z, 0.9, 0.7); }      // (a pile carried off is on the blueprint and the tracker: it does not ping, so many deaths do not pile the pings up)
   });
 
   // ---- the line at the top: the nearest pile, its time, how far and which way ----

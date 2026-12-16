@@ -190,6 +190,35 @@ T('how frightening it is (the heartbeat, the pulse): by its mood and how near; t
    return { hunt: hunt > 0.6, look: look > 0.4 && look < hunt, roam: roam < look, farOff, err: ERRORS };`,
   v => v.err.length === 0 && v.hunt && v.look && v.roam && v.farOff === 0);
 
+// ---------------- from the fresh-eyes review ----------------
+T('the Mother gathers herself to pounce and he gets into a hollow thing meanwhile: she does not leap in, she camps', Q.replace('longone', 'mother') + ',now',
+  `putP(189, 0, 140); AI.dark = false; st(4); putB(189, 0, 95, 20); st(4); e.mood = 'strike'; a.aware = 1; a.wu = 0.3; a.wq = null; putP(189, 1, 190); var hp = p.hp, inside = 0, ms = [];
+   for (var i = 0; i < 180; i++) { st(1); if (ms[ms.length - 1] !== e.mood) ms.push(e.mood); if (Stealth.hollowAt(e.x, e.y + 2, e.z) >= 0) inside++; }
+   return { ms, inside, hurt: hp - p.hp, air: !!a.air, err: ERRORS };`,
+  v => v.err.length === 0 && v.ms.join() === 'strike,camp' && v.inside === 0 && v.hurt === 0);
+
+T('hurt far off with no clear line to him (a glue board the other side of the house): it does not learn where he is; hurt near, it does', Q,
+  `hold(); hidden(); putP(576, 0, 252); st(4); putB(189, 0, 150, 40); st(8); var d = Math.round(a.d), los = a.los; a.hurt = time; st(2); var far = [e.mood, a.know];
+   var s = clearAt(120); putB(s.x, s.y, s.z, 10); st(8); a.los = false; a.hurt = time; st(1); var near = [e.mood, a.know && a.know.sure];
+   return { d, los, far, near, err: ERRORS };`,
+  v => v.err.length === 0 && v.d > 300 && String(v.far) === 'roam,' && /strike|fight/.test(v.near[0]) && v.near[1] === true);
+
+T('a noise during a fight is not held over: when the fight is done it roams, it does not stop to look at an old noise', NOW,
+  `putP(576, 0, 252); AI.dark = false; st(4); var s = clearAt(60); putB(s.x, s.y, s.z, 10); a.aware = 1; e.mood = 'fight'; a.ft = time + 0.5; a.hn = true; a.los = false; st(40);
+   var ms = moods(1.5); return { ms, hn: a.hn, err: ERRORS };`,
+  v => v.err.length === 0 && v.ms[0] === 'roam' && !v.ms.includes('alert') && v.hn === false);
+
+T('a bottle cap thrown out of the box draws a camping stalker off, unless it has him in sight', NOW,
+  `putP(189, 1, 190); AI.dark = false; st(4); putB(189, 0, 120, 30); moods(20, 'camp'); secs(1); hidden(); p.creep = true; secs(1); var sees = a.sees;
+   window.Lure = { landing: true, tune: { huddle: 0.35 } }; fire('noise', e.x - 90, e.y + 1, e.z - 20, 0.55); a.know.by = 'lure'; window.Lure.landing = false; var ms = moods(3);
+   delete window.Lure; return { sees, ms, to: a.know && Math.round(Math.hypot(a.know.x - e.x, a.know.z - e.z)) < 140, by: a.know && a.know.by, err: ERRORS };`,
+  v => v.err.length === 0 && (v.sees || (v.ms.includes('investigate') && v.by === 'lure')));
+
+T('?stealth=off: its own sounds are placed as before (not all round the head), and no state is kept for the senses', NOW + '&stealth=off',
+  `var big = 0, at = 0, b0 = Snd.big, a0 = Snd.at; Snd.big = function () { big++; return b0.apply(this, arguments); }; Snd.at = function () { at++; return a0.apply(this, arguments); };
+   putP(576, 0, 252); secs(8); Snd.big = b0; Snd.at = a0; return { big, at: at > 0, heardT: e.heardT, aware: a.aware, err: ERRORS };`,
+  v => v.err.length === 0 && v.big === 0 && v.at && v.heardT === undefined && v.aware === undefined);
+
 T('a minute of each kind hunting him as he walks about the house: nothing breaks, and it is never inside a hollow thing', Q.replace('longone', 'mother') + ',now',
   `var out = []; AI.dark = false; var way = [[576, 252], [500, 300], [430, 250], [189, 150], [300, 200]], wi = 0, inside = 0;
    for (var f = 0; f < 60 * 60; f++) { var w = way[wi]; if (Math.hypot(w[0] - p.x, w[1] - p.z) < 14 || f % 600 === 599) wi = (wi + 1) % way.length; K.w = f % 500 < 380; K.run = f % 900 > 700; p.yaw = Math.atan2(w[0] - p.x, -(w[1] - p.z)); st(1);
