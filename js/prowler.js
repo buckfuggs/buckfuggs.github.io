@@ -45,6 +45,10 @@
   DEFS.longone = { r: 6, h: 5, hp: 150, dmg: 2 }; BUGNAME.longone = 'The Long One';
   DEFS.mother = { r: 8, h: 7, hp: 180, dmg: 2 }; BUGNAME.mother = 'The Mother';
   DEFS.jumper = { r: 6, h: 7, hp: 130, dmg: 2 }; BUGNAME.jumper = 'The Jumper';
+  // the Megaroach: a roach grown four times over, 40 long. Only where a level asks for it (L.stalker: levels/den.js) or the address
+  // does (?stalker=megaroach). It is `undying`: brought down it runs home and heals back to full, but it never dies here: the
+  // Hunt's end (js/megaroach.js) takes it over when the last nest is gone, and that is where it can be killed. (In Waves it is mortal.)
+  DEFS.megaroach = { r: 12, h: 14, hp: 300, dmg: 2 }; BUGNAME.megaroach = 'The Megaroach';      // (r: its middle, so that it gets about the room; its head and tail stick out past that, and are hit as bug.segs)
 
   const T = {
     first: [35, 65], again: [25, 50],             // seconds of roaming before it hunts: at the start, and after each fight or heal (less by `hungrier` per wound)
@@ -82,7 +86,9 @@
     kinds: {
       longone: { speed: { roam: 34, stalk: 48, rush: 92, flee: 105 }, leap: 0, pounce: 150, wind: 0, cool: 3 },
       mother: { speed: { roam: 26, stalk: 36, rush: 72, flee: 90 }, leap: 150, pounce: 190, wind: 0.5, cool: 3.5, wait: [140, 60, 14] },
-      jumper: { speed: { roam: 24, stalk: 30, rush: 55, flee: 80 }, leap: 200, pounce: 230, wind: 0.3, cool: 2.5, hop: 220, rest: [[1.2, 3], [0.5, 1.2]] }
+      jumper: { speed: { roam: 24, stalk: 30, rush: 55, flee: 80 }, leap: 200, pounce: 230, wind: 0.3, cool: 2.5, hop: 220, rest: [[1.2, 3], [0.5, 1.2]] },
+      // the Megaroach goes about as the Long One does (ceilings, drops onto him), a little slower; undying: see DEFS above
+      megaroach: { speed: { roam: 30, stalk: 42, rush: 84, flee: 100 }, leap: 0, pounce: 150, wind: 0, cool: 3, undying: true }
     }
   };
   const pick = a => a[0] + Math.random() * (a[1] - a[0]);
@@ -93,7 +99,8 @@
   const inHollow = (x, y, z, up) => ST.hollowAt(x + (up ? up[0] : 0) * 2, y + (up ? up[1] : 1) * 2, z + (up ? up[2] : 0) * 2) >= 0;
   const PLAIN = ST ? inHollow : null, EXPO = ST ? (x, y, z, up) => inHollow(x, y, z, up) || KIT.exposed(x, y, z, up) : KIT.exposed;
   const ICHOR = [0.62, 1, 0.38];
-  const PR = window.Prowler = { tune: T, kinds: ['longone', 'mother', 'jumper'], bug: null, lair: null, drips: [], on: false };
+  // kinds: the ones a game picks from at random; all: every kind the address or a level may name
+  const PR = window.Prowler = { tune: T, kinds: ['longone', 'mother', 'jumper'], all: ['longone', 'mother', 'jumper', 'megaroach'], bug: null, lair: null, drips: [], on: false };
   const ALIAS = { centipede: 'longone', spider: 'mother', cricket: 'jumper' };
 
   // ---- the body: where its parts are (for hits), and where its weak spot is ----
@@ -105,7 +112,8 @@
   const BODY = {
     longone: { lead: 8.8, high: 3, segs: [0, 9, 18, 27, 36], segR: 3, weak: 0 },
     mother: { parts: [[5.5, 5.5], [-5.5, 5]], segR: 5, weak: 1 },
-    jumper: { parts: [[6, 5.5], [-6, 5.5]], segR: 4.5, weak: -1 }
+    jumper: { parts: [[6, 5.5], [-6, 5.5]], segR: 4.5, weak: -1 },
+    megaroach: { parts: [[15, 6], [-8, 7]], segR: 8, weak: 0 }
   };
   const fwdOf = e => e.fwd || [Math.sin(e.yaw), 0, -Math.cos(e.yaw)];
   function headAt(e) {
@@ -148,17 +156,21 @@
   const HINT = {
     longone: 'Its armour turns your shots. Go for its head.',
     mother: 'Her armour turns your shots. Go for her soft hind body: hit her as she turns away.',
-    jumper: 'Its shell turns your shots while it stands. Hit it in the air, as it leaps.'
+    jumper: 'Its shell turns your shots while it stands. Hit it in the air, as it leaps.',
+    megaroach: 'Its shell turns your shots. Hit its head to drive it off. It cannot die while a nest lives.'
   };
 
   // ---- armour, the floors it is brought down to, and wounds ----
   // the least hp it may be brought to now: out in the house the next floor; in its lair the next one too, and once it has run home
   // the third time, none: there it dies
+  // (an undying kind: the first floor, then always the second; it never gets below that, in its lair or out)
   function floorOf(e) {
     const w = e.wounds, F = T.floors;
+    if (undying(e)) return F[Math.min(w, 1)] * e.maxhp;
     if (e.mood === 'lair' && w >= 3) return 0;
     return F[Math.min(w, 2)] * e.maxhp;
   }
+  function undying(e) { const k = T.kinds[e.type]; return !!(k && k.undying) && GAME === MODES.hunt; }      // (in Waves there is no end fight: it dies in its lair as the others do)
   function onDmg(e, d) {
     const s = e.struck && e.struck[3] === time ? e.struck : null, at = s || e.blastAt;
     e.struck = null;      // used once: a trap's tick the same frame is not judged by this hit's place
@@ -176,13 +188,15 @@
   }
   // brought down to a floor: out in the house it runs for its lair (once: hits on the way home do no more); in its lair it fights on
   function wound(e) {
+    const most = undying(e) ? 2 : 3;
     if (e.mood === 'flee') return;
-    if (e.mood === 'lair') { if (e.wounds < 3) { e.wounds++; hurtFx(e); } return; }
-    e.wounds = Math.min(3, e.wounds + 1);
+    if (e.mood === 'lair') { if (e.wounds < most) { e.wounds++; hurtFx(e); } return; }
+    e.wounds = Math.min(most, e.wounds + 1);
     hurtFx(e);
     to(e, 'flee');
     const where = PR.lair && PR.lair.zone ? ' It is making for ' + PR.lair.zone.toLowerCase() + '.' : '';
-    if (e.wounds >= 3) say('IT IS DYING', 'It is crawling home to die.' + where + ' Follow its glowing trail and finish it there.', 6);
+    if (undying(e)) say('YOU DROVE IT OFF', 'It is running for its lair to heal.' + where + ' It cannot die while a nest lives: find the nests.', 5);
+    else if (e.wounds >= 3) say('IT IS DYING', 'It is crawling home to die.' + where + ' Follow its glowing trail and finish it there.', 6);
     else say('YOU HURT IT', 'It is running for its lair to heal.' + where + ' Follow the glowing trail, or it comes back angrier.', 5);
   }
   function hurtFx(e) {
@@ -195,7 +209,7 @@
   // ---- moods ----
   const kind = e => T.kinds[e.type];
   const speed = (e, k) => kind(e).speed[k] * D.espd * (1 + T.angrier * e.wounds);
-  const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump' };      // the sound of it setting off
+  const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump', megaroach: 'legs' };      // the sound of it setting off
   function to(e, mood) {
     const a = e.ai; e.mood = mood;
     if (!a) return;
@@ -449,7 +463,7 @@
     }
     if (mood === 'lair') {
       const L2 = PR.lair, me = len(e.x - L2.x, e.y - L2.y, e.z - L2.z), him = len(p.x - L2.x, p.y - L2.y, p.z - L2.z);
-      const top = e.wounds ? T.floors[e.wounds - 1] * e.maxhp : e.maxhp;
+      const top = e.wounds && !undying(e) ? T.floors[e.wounds - 1] * e.maxhp : e.maxhp;      // (an undying one heals all the way)
       if (him < T.lairNear || time - (e.hitT || -99) < 3) a.nearL = time;
       if (time - a.nearL < 1.5 && him < T.lairKeep) {     // cornered at home: it fights, and does not run
         if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush') * 0.6, dt); return; }
@@ -560,7 +574,8 @@
   // ---- putting it in the house ----
   const ARG = params.has('stalker') ? params.get('stalker').split(',').map(k => ALIAS[k] || k) : null;
   const sandbox = () => GAME === MODES.hunt || GAME === MODES.waves;
-  function wanted() { return sandbox() && !(ARG && ARG.includes('off')) && (!!ARG || (!!S.loose && !params.has('noe'))); }
+  // (a level that names its own big one, L.stalker, has it loose in every Hunt there, menu box or not)
+  function wanted() { return sandbox() && !(ARG && ARG.includes('off')) && (!!ARG || ((!!S.loose || (!!L.stalker && GAME === MODES.hunt)) && !params.has('noe'))); }
   // its lair: one of the level's L.lairs where it has room (none: the nest site furthest from where the player comes in)
   function lairFor() {
     const ok = (L.lairs || []).filter(l => Nav.nearest(l.x, l.y + 2, l.z, 30, 2));
@@ -584,16 +599,17 @@
   on('start', () => {
     PR.bug = null; PR.lair = null; PR.drips = []; PR.husks = []; PR.hinted = false;
     if (!(PR.on = wanted())) return;
-    const type = (ARG && ARG.find(k => PR.kinds.includes(k))) || PR.kinds[Math.random() * PR.kinds.length | 0];
+    const type = (ARG && ARG.find(k => PR.all.includes(k))) || (PR.all.includes(L.stalker) && L.stalker) || PR.kinds[Math.random() * PR.kinds.length | 0];
     try { PR.bug = put(type); } catch (err) { oops('prowler put', err); }
-    if (PR.bug && msg) msg.sub += ' And something big is loose in the house.';
+    if (PR.bug && msg) msg.sub += undying(PR.bug) ? ' And something huge lives in here. It cannot die while a nest lives.' : ' And something big is loose in the house.';
   });
   on('reset', () => { PR.bug = null; PR.drips = []; PR.husks = []; PR.hinted = false; });
 
   // ---- every frame: its body, its floor, its trail, its noise ----
   let wallT = 0, px0 = 0, py0 = 0, pz0 = 0;
   // the sounds while it roams and stalks: [names, how loud, how much less often than tune.wall]; the Jumper has none: its landings are heard
-  const WALLS = { longone: [['scratch', 'scratch', 'scratch', 'legs', 'legs'], 1, 1], mother: [['scratch', 'scratch', 'scratch', 'hiss'], 0.6, 1.6], jumper: null };
+  const WALLS = { longone: [['scratch', 'scratch', 'scratch', 'legs', 'legs'], 1, 1], mother: [['scratch', 'scratch', 'scratch', 'hiss'], 0.6, 1.6], jumper: null,
+    megaroach: [['scratch', 'scratch', 'legs', 'legs', 'hiss'], 0.9, 1.2] };
   on('update', dt => {
     const e = PR.bug;
     if (!e) return;
@@ -643,7 +659,7 @@
     if (len(e.x - x, e.y - y, e.z - z) < T.hear * Math.max(0.33, loud)) e.ai.hunger = Math.min(e.ai.hunger, 1.5);
   });
   on('died', e => {
-    if (!e.prowler || e.hp > 0) return;
+    if (!e.prowler || e.hp > 0 || e.mr) return;      // (the Megaroach of the Hunt's end fight: js/megaroach.js says its own)
     e.stay = 600;
     const m = mid(e);
     Snd.at('screech', m[0], m[1], m[2], 1, 0.4);
@@ -673,7 +689,8 @@
   const HUSK = {
     longone: [5, 1.6, 9, 0.9, [0.78, 0.7, 0.55], 0.85],
     mother: [4, 7, 9, 0.12, [0.9, 0.9, 0.88], 0.55],
-    jumper: [5, 2.6, 4.5, 1.3, [0.72, 0.6, 0.45], 0.8]
+    jumper: [5, 2.6, 4.5, 1.3, [0.72, 0.6, 0.45], 0.8],
+    megaroach: [4, 9, 16, 1.6, [0.86, 0.74, 0.5], 0.75]        // (its shed skins, pale and as big as it is)
   };
   function husks(lair, type) {
     const out = PR.husks = [], Hk = HUSK[type] || HUSK.longone;

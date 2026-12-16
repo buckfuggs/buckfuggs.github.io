@@ -33,8 +33,8 @@
     // the chance a kill leaves a pack, by kind; how many the big ones leave (others: one); and how much likelier when low: the chance
     // times (1 + low x the share of the guns in hand that is empty). With every gun in hand empty a kill always leaves one, unless
     // one a kill left is still lying within 2 m.
-    drop: { roach: 0.25, ant: 0.08, larva: 0.06, fly: 0.12, moth: 0.16, silverfish: 0.16, spider: 0.5, centipede: 0.5, spitter: 0.5, widow: 0.8, brute: 1, queen: 1, nest: 1, longone: 1, mother: 1, jumper: 1 },
-    many: { brute: 2, nest: 3, queen: 3, longone: 4, mother: 4, jumper: 4 },
+    drop: { roach: 0.25, ant: 0.08, larva: 0.06, fly: 0.12, moth: 0.16, silverfish: 0.16, spider: 0.5, centipede: 0.5, spitter: 0.5, widow: 0.8, brute: 1, queen: 1, nest: 1, longone: 1, mother: 1, jumper: 1, megaroach: 1 },
+    many: { brute: 2, nest: 3, queen: 3, longone: 4, mother: 4, jumper: 4, megaroach: 4 },
     low: 2,
     toast: 1.6,                                   // seconds Ammo.toast remembers what was picked up (the card on the screen is js/toast.js's)
     flash: 0.4                                    // seconds the count by the hearts lights up when it grows

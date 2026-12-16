@@ -17,7 +17,7 @@
   // Every number of the sandbox modes. A [a, b, c] triple is easy / normal / hard. Distances are cm, times seconds.
   const T = {
     // what a kind is worth: its bite out of a round's budget in Waves, and (times waves.kill) the points for killing it
-    cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40, longone: 250, mother: 250, jumper: 250 },      // (longone, mother, jumper: js/prowler.js's big ones)
+    cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40, longone: 250, mother: 250, jumper: 250, megaroach: 400 },      // (longone, mother, jumper, megaroach: js/prowler.js's big ones)
     // kind: [how often it is drawn, the level it first shows up at]. In Waves the level is the round; in Hunt see hunt.roam and hunt.guard
     mix: { roach: [3, 1], ant: [4, 1], larva: [2, 2], silverfish: [2, 2], fly: [2, 3], spider: [2, 3], moth: [1, 4], spitter: [2, 4], centipede: [2, 6], widow: [1, 8], brute: [1, 11] },
     small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
@@ -308,6 +308,9 @@
   // the Hunt's points: what was earned, and a line of it by the score for a moment
   function gain(n, why) { if (!H || !n) return; H.pts += n; H.pop.push({ n, why, t: 2.2 }); }
   const score = () => Math.max(0, H.pts);
+  // Something may hold the Hunt's win back when the last nest goes (MODES.hunt.holds: functions; one that says true holds it:
+  // js/megaroach.js's fight). It then calls MODES.hunt.win() itself.
+  const held = () => (MODES.hunt.holds || []).some(f => { try { return !!f(); } catch (e) { oops('hunt hold', e); return false; } });
   function won() {
     if (state !== 'play') return;
     if (H && GAME === MODES.hunt) {
@@ -329,6 +332,7 @@
     ...shared, name: 'Sandbox: hunt',
     temper: true,                                 // js/ai.js: the small bugs run from the player, the big ones hunt him now and then, the guards keep their nests
     get game() { return H; },
+    holds: [], win: () => won(),
     setup() {
       if (window.Tonight) try { Tonight.deal(); } catch (e) { oops('Tonight.deal', e); }      // tonight's night first: it changes the numbers below
       const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
@@ -348,7 +352,7 @@
       for (let i = pick3(t.roamers), j = 0, tries = i * 4; i > 0 && tries > 0 && order.length; tries--, j++) if (stand(orSmall(pick(t.roam)), order[j % order.length], t.roamRad)) i--;
       feeders();
       const key = p.weapons.indexOf('cutter') + 1;
-      say('THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.'
+      say(L.heading || 'THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.'
         + (finding() ? ' Your fists will not get you far: the hook, the jetpack and the weapons are lying about the house.' : '') + tonight(), 9);
       if (night()) H.tell = ['TONIGHT: ' + night().title.toUpperCase(), night().line];      // its line, once those words are gone (both would not fit the bar)
     },
@@ -363,7 +367,7 @@
       const f = window.Secrets ? Secrets.found.length : 0;
       for (; H.found < f; H.found++) gain(T.hunt.points.secret, 'secret');
       track(dt); tidy();
-      if (!nests) { if (H.total) won(); return; }
+      if (!nests) { if (H.total && !held()) won(); return; }
       // while a nest lives the house never empties
       if (bugs < pick3(t.low)) H.more = true; else if (bugs >= pick3(t.fill)) H.more = false;
       if ((H.cd -= dt) > 0 || !H.more || bugs >= t.cap) return;
@@ -376,7 +380,7 @@
       gain(T.hunt.points.nest, 'nest');
       const m = mid(e), left = H.left = nestsLeft();
       Snd.at('burst', m[0], m[1], m[2]); puff(m[0], m[1], m[2], 30, [0.85, 0.8, 0.55], 50, 0.9, 120, 0.8);
-      if (!left) won(); else say(left === 1 ? 'ONE NEST LEFT' : left + ' NESTS LEFT', 'The house heard that. What comes out of the walls now will be worse.', 4);
+      if (!left) { if (!held()) won(); } else say(left === 1 ? 'ONE NEST LEFT' : left + ' NESTS LEFT', 'The house heard that. What comes out of the walls now will be worse.', 4);
     },
     // squished: the usual way back with full hearts, said in this mode's words. The nests and the cuts stay as they are.
     // (his found weapons, ammo and glue boards stay where he fell, to be run back for: js/remains.js)
@@ -385,12 +389,12 @@
       const n = H ? H.total : 0;
       if (kind === 'win' && H) {
         const ks = Object.keys(H.kills).sort((a, b) => H.kills[b] - H.kills[a]), all = ks.reduce((s, k) => s + H.kills[k], 0);
-        return ['THE HOUSE IS QUIET. All ' + n + ' nests destroyed in ' + clock(time) + '.' + tonight() + ' Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
+        return [(L.quiet || 'THE HOUSE IS QUIET.') + ' All ' + n + ' nests destroyed in ' + clock(time) + '.' + tonight() + ' Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
           + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : '') + secrets()
           + ' ' + score() + ' points' + (H.quick ? ', ' + H.quick + ' of them for being quick' : '') + '.' + (score() > H.old ? ' A new best on ' + S.diff + '!' : ' Best on ' + S.diff + ': ' + H.old + '.'), 'Hunt again'];
       }
       const b = huntBest(), was = b ? ' Best on ' + S.diff + ': ' + b + ' points.' : '';
-      return kind === 'title' ? [BUCK + 'The house at night. Somewhere ' + (L.where || 'in its walls, under its floors and up in the attic') + ' are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + tonight() + was, 'Hunt']
+      return kind === 'title' ? [BUCK + (L.scene || 'The house at night.') + ' Somewhere ' + (L.where || 'in its walls, under its floors and up in the attic') + ' are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + tonight() + was, 'Hunt']
         : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + tonight() + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
     }
   };
