@@ -51,6 +51,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) and the Waves' twists | `Tonight` |
 | `js/huddles.js` | huddles of roaches asleep in the hollow things' pockets, in the Hunt: dealt, woken, bursting out | `Huddles`, `BRAINS.huddle` |
+| `js/stealth.js` | what the big one loose in the house can know of him (loaded before js/prowler.js; `?stealth=off` is the old all-knowing one): how visible he is (light on him, flashlight, moving, crouched), its sight and cone, its hearing of `p.noise` and the `noise` hook, what it believes (`bug.ai.know`, `aware`, `menace`), where its hunger sends it to look, the hollow things it never enters and the hiding places it remembers; the HUD's eye and light gem, the red edge, the heartbeat's level and the controller pulse | `Stealth` (`.tune` holds every number) |
 | `js/prowler.js` | something big loose in the house (the sandbox, when asked for): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair | `Prowler`, `BRAINS.prowler` |
 | `js/toast.js` | the pickup cards: every "you picked that up" notice as a small card at the right edge (name, a second line, a fill bar), the same thing again soon joins its card, four at most; a grey card for a refusal ("PINS FULL"). `Toast.add({ key, title, sub, color, n, bar, grey })`; `Toast.first(kind)` is true once a page load, so the long how-to goes in the bottom panel only the first time. Ammo, glue, the jar, hearts, crumbs, found weapons and tools all use it. `tools/test-toast.js` | `Toast` |
 | `js/remains.js` | dying in the Hunt drops his found weapons, all his ammo and the glue boards as one pile where he fell (he keeps the fists, the cutter, the gloves, hook and jetpack), with his body beside it: a window to get it back (`Remains.tune.window`: 180 / 120 / 90 s), then it is carried off to a far find place and he is told the room. A line at the top, a yellow ring on the tracker, a pin on the blueprint (`Blueprint.pins`), a ping in the room; the nearest small bugs feed at the body; kills leave ammo for the pile's guns (`Remains.guns()`). `p.safe` is his last safe standing place (a fall out of the world drops the pile there). `tools/test-remains.js` | `Remains`, `PICKMODELS.remains` |
@@ -379,6 +380,10 @@ obvious from there:
   centipede's model at 2.6 times, `MODELS.longone`), the Mother (`mother`: the wolf spider's at 2.4, `MODELS.mother`, both in js/models-crawlers.js),
   the Jumper (`jumper`: a camel cricket, `MODELS.jumper` in js/models-insects.js). Its header has the whole of how it behaves; `Prowler.tune` every number. It hunts by
   itself, not on a schedule; the modes do not count it, the tracker shows it as a big red blip from further off. `tools/test-prowler.js`.
+  With js/stealth.js it hunts what it believes, not him: moods `alert`, `investigate`, `search`, `camp` (at the mouth of a hollow thing he is in:
+  it shuns every spot inside `L.huddles[i].thing`, and does not lunge, pounce or hop there) and `giveup` are added, `stalk` chases the last place it
+  had him, and the tracker shows it only while it moves or for 2 s after he hears it (`bug.heardT`), grey / amber / red by mood. Its own sounds go
+  through `Snd.big` (placed all round his head, HRTF, three at once at most). `tools/test-stealth.js`.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`, `AI.rouse` (a bug awake now, as if it had
   just noticed the player: js/huddles.js); `Nav.dist`, `Nav.nearest`. `AI.kit`: the pieces of
   js/ai.js's brains for another part's brain (js/prowler.js).
@@ -409,7 +414,7 @@ obvious from there:
   somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
-  `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none),
+  `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none), `stealth=off` (the stalker always knows where he is, as before js/stealth.js),
   `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js),
   `huddles=all` (a huddle in every hollow thing's pocket; or a number of them, `deal` the usual deal even with `noe`, `none`) in the Hunt (js/huddles.js),
   `noinst` (the meshes drawn one call each, not instanced: to compare).

@@ -34,6 +34,7 @@
     clear: 150,                                   // cm: no huddle in a pocket this near the start
     near: 35,                                     // cm: he comes this near the pocket (his chest to the nearest of it): they wake
     beam: 120, cone: 0.9,                         // cm, and the cosine off his look: his beam on one of them from within these
+    rush: 0.5,                                    // how loud their bursting out is, as a noise (the 'noise' hook: the stalker comes to look)
     loud: 0.4,                                    // a noise at least this loud wakes them (a shot, the cutter, a blast; not a stomp, a punch or a wire's spark: 0.3 and under)
     hurt: 60,                                     // cm: something hurt this near the pocket wakes them
     run: 1.8,                                     // their dash out: times their kind's speed (js/ai.js: roach 36, ant 40 cm a second) times D.espd
@@ -45,7 +46,7 @@
   };
 
   const list = [];
-  let checkF = 0;
+  let checkF = 0, rushing = false;
 
   // ================= the deal =================
   on('reset', () => { list.length = 0; });
@@ -117,6 +118,7 @@
     hd.awake = why || 'woken';
     const h = hd.h, w = h.way, o = h.out, ex = w[w.length - 1], m = [cx(h), h.pocket[1] + 2, cz(h)];
     Snd.at('rush', m[0], m[1], m[2]);
+    rushing = true; try { fire('noise', m[0], m[1], m[2], T.rush); } finally { rushing = false; }      // the stalker hears that (js/stealth.js): a huddle woken by a hiding player gives him away
     let wait = 0;
     const order = hd.bugs.filter(e => !e.dead).sort((a, b) => len3(a.x - w[0][0], 0, a.z - w[0][2]) - len3(b.x - w[0][0], 0, b.z - w[0][2]));
     for (const e of order) {
@@ -151,7 +153,7 @@
     }
   });
   on('noise', (x, y, z, loud) => {
-    if (!list.length || !(loud >= T.loud)) return;
+    if (rushing || !list.length || !(loud >= T.loud)) return;      // (one huddle's rush does not set off the next)
     const r = 120 + 280 * loud, sight = 2 * AI.tune.sight[0];
     for (const hd of list) if (!hd.awake && boxDist(hd.h.pocket, x, y, z) < r && boxDist(hd.h.pocket, p.x, p.y + EYE, p.z) < sight) wake(hd, 'noise');
   });

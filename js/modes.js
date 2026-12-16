@@ -69,7 +69,8 @@
     },
     tracker: {
       range: 160, high: 40, nest: 60,             // how far it sees; further above or below than `high` shows hollow; nests show within `nest`
-      big: 1.6,                                   // something big (js/prowler.js) shows this many times further off, as a big red blip
+      big: 1.6,                                   // something big (js/prowler.js) shows this many times further off, as a big blip (red; with js/stealth.js its colour says its mood)
+      heard: 2,                                   // and for this many seconds after he hears it (bug.heardT), though it holds still; like the rest it shows only while it moves
       scan: 0.2, speed: 5, fade: 1.2,             // it looks this often; slower than `speed` cm/s counts as holding still; a blip not seen moving fades in this long
       tick: [0.14, 1]                             // seconds between ticks: the nearest mover on top of you, or at the edge of its range
     }
@@ -545,6 +546,7 @@
         else { s.a = Math.hypot(x - s.x, y - s.y, z - s.z) >= step ? 1 : s.a - dim; s.x = x; s.y = y; s.z = z; }
         const d = Math.hypot(x - px, z - pz);
         const rg = t.range * (e.prowler ? t.big : 1);      // (js/prowler.js's big one shows from further off)
+        if (e.prowler && time - (e.heardT === undefined ? -99 : e.heardT) < t.heard) s.a = Math.max(s.a, 0.999);      // he has just heard it: it shows for a moment, moving or not
         if (s.a <= 0 || d > rg || Math.abs(y - py) > rg) continue;
         list.push(e); if (s.a === 1 && d < nearest) nearest = d;
       }
@@ -557,6 +559,8 @@
   function plate(c, x, y, w, h) { c.fillStyle = 'rgba(10,10,14,0.78)'; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
   // the tracker: a round screen at the bottom right (above the message bar where the window is too narrow to sit beside it).
   // Ahead is up. Dots are bugs seen moving, rings the ones well above or below; amber diamonds are nests close by; the pink cross is the supply drop.
+  // the big one's blip by its mood (js/prowler.js with js/stealth.js): grey minding its own business, amber looking for him, red after him
+  const BIGCOL = { roam: '#aab2c0', giveup: '#aab2c0', flee: '#aab2c0', lair: '#aab2c0', alert: '#ffb84a', investigate: '#ffb84a', search: '#ffb84a' };
   function radar(c, w, h, drop) {
     const t = T.tracker, R = clamp(Math.round(h * 0.075), 44, 84), cx = w - R - 14, cy = w - 2 * R - 28 >= w / 2 + 476 ? h - R - 14 : h - 132 - R;
     const sy = Math.sin(p.yaw), cw = Math.cos(p.yaw), k = R / t.range, es = enemies, py = p.y + 3, edge = R - 5;
@@ -576,7 +580,7 @@
       if (e.dead) continue;
       const m = mid(e), y = m[1], q = at(m[0], m[2]), big = e.prowler;
       c.globalAlpha = clamp(trail.get(e).a - TR.t / t.fade, 0, 1);
-      if (big) { c.fillStyle = c.strokeStyle = '#ff4a36'; c.lineWidth = 2.5; }
+      if (big) { c.fillStyle = c.strokeStyle = (window.Stealth && Stealth.on && BIGCOL[e.mood]) || '#ff4a36'; c.lineWidth = 2.5; }      // (its colour says what it is doing, when js/stealth.js gives it those moods)
       c.beginPath(); c.arc(q[0], q[1], big ? 6.5 + Math.sin(time * 9) * 1.2 : 3, 0, 6.283); if (Math.abs(y - py) > t.high) c.stroke(); else c.fill();
       if (big) { c.fillStyle = c.strokeStyle = '#9f9'; c.lineWidth = 1.5; }
     }
