@@ -59,12 +59,12 @@ T('awareness falls again out of its sight; at 0.35 it believes he is there but i
    return [k, +(up - q.a.aware).toFixed(2)];`,
   v => String(v[0]) === 'false,sight,false' && near(v[1], 0.2, 0.02));
 
-T('hearing: running carries 170 cm (85 through a wall), walking 68, a crouched shuffle 34; a shot 204; and it then believes something is there', Q,
+T('hearing: running carries 275 cm (137 through a wall), walking 110, a crouched shuffle 55; a shot 330; and it then believes something is there', Q,
   `hold(); putP(576, 0, 252); hidden();
    var hears = (d, n, los) => { p.noise = n; var q = fake(d, 0, los); q.e.ai = q.a; time += 1; Stealth.watch(q.e, q.a, 1 / 60); return !!q.a.hn; };
-   var out = [hears(165, 0.5), hears(175, 0.5), hears(80, 0.5, false), hears(90, 0.5, false), hears(65, 0.2), hears(72, 0.2), hears(30, 0.1), hears(38, 0.1)]; p.noise = 0;
+   var out = [hears(270, 0.5), hears(280, 0.5), hears(130, 0.5, false), hears(145, 0.5, false), hears(105, 0.2), hears(115, 0.2), hears(50, 0.1), hears(60, 0.1)]; p.noise = 0;
    st(4); var s = clearAt(190); putB(s.x, s.y, s.z, 6); var shot = Stealth.heard(e, p.x, p.y + 3, p.z, 0.6), k = [a.know.sure, a.know.by, far(a.know, { x: p.x, y: p.y + 3, z: p.z })]; a.know = null; a.hn = false;
-   var faint = Stealth.heard(e, p.x, p.y + 3, p.z, 0.5), none = a.know;
+   var faint = Stealth.heard(e, p.x, p.y + 3, p.z, 0.3), none = a.know;
    return [out.join(), shot, k.join(), faint, none];`,
   v => v[0] === 'true,false,true,false,true,false,true,false' && v[1] === true && v[2] === 'false,noise,0' && v[3] === false && v[4] === null);
 

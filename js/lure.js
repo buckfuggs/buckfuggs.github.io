@@ -11,7 +11,7 @@
   const P = {
     cd: 0.7,                          // seconds between throws
     v: 150, lift: 0.35, g: 160,       // thrown at this speed (cm/s) along his look, tipped up by `lift`; gravity. About 1.2 m on the level, further thrown high
-    noise: 0.55,                      // how loud it lands: over his walking (0.2), about a shot (0.6): it carries 187 cm to the stalker
+    noise: 0.55,                      // how loud it lands: over his walking (0.2), about a shot (0.6): it carries about 300 cm to the stalker
     huddle: 0.35,                     // what a huddle hears of it: under its threshold (0.4), so a cap does not wake one
     lie: 8, most: 12,                 // seconds a landed cap lies there, and how many lie at once
     life: 5                           // a cap still in the air after this long is gone

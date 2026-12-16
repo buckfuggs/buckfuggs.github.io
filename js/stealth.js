@@ -35,7 +35,7 @@
     least: 0.06,                  // he counts as at least this visible while it has him in its sight: still in the dark it takes it half a minute and more
     suspect: 0.35,                // at this much it stops and looks
     close: 26,                    // this near with a clear line: it has him at once
-    hear: 340, wall: 0.5,         // cm a noise of loudness 1 carries; the share of that through a wall
+    hear: 550, wall: 0.5,         // cm a noise of loudness 1 carries; the share of that through a wall (12-16: was 340. Walking 0.2 now carries 110 cm)
     hint: [150, 300],             // the place it is sent to look at is this far from him
     bait: 0.5,                    // the chance the hint is his dropped things or his body, while there are any
     menace: [50, 40, 200],        // seconds near him or seeing him until it backs off; seconds to forget; "near" in cm
