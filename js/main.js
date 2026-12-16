@@ -113,9 +113,11 @@ const STEP = 1 / 60;
 function frame(now) {
   acc += Math.min(0.1, (now - last) / 1000); last = now;
   if (Pad.poll) { try { Pad.poll(); } catch (err) { oops('pad', err); } }      // a game controller (js/pad.js): its buttons into K and J
-  // the game runs while playing with the mouse locked to it, or played from a controller (which leaves the mouse free), or with ?play
+  if (Touch.poll) { try { Touch.poll(); } catch (err) { oops('touch', err); } }      // a touch screen (js/touch.js): Touch.wait while the phone is held upright
   if (window.Controls) { try { Controls.poll(); } catch (err) { oops('controls', err); } }      // the controls page (js/controls.js): H or Select opens it, and the game waits
-  const run = state === 'play' && (locked || Pad.inUse || params.has('play')) && !(window.Controls && Controls.open);
+  // the game runs while playing with the mouse locked to it, or played from a controller or a touch screen (which leave the mouse
+  // free), or with ?play; not while the controls page is open or a phone is held upright
+  const run = state === 'play' && (locked || Pad.inUse || Touch.inUse || params.has('play')) && !(window.Controls && Controls.open) && !Touch.wait;
   while (acc >= STEP) { if (run) update(STEP); else for (const k in J) J[k] = false; acc -= STEP; }
   updateMenu();
   draw();

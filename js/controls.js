@@ -66,7 +66,7 @@
   function poll() {
     fill();
     if (state !== 'play') { C.open = false; return; }
-    if (C.open && !(locked || Pad.inUse || params.has('play'))) C.open = false;      // (Esc, or the mouse took the game back: the menu shows instead)
+    if (C.open && !(locked || Pad.inUse || Touch.inUse || params.has('play'))) C.open = false;      // (Esc, or the mouse took the game back: the menu shows instead)
     else if (J.controls) { C.open = !C.open; J.controls = false; }
   }
 

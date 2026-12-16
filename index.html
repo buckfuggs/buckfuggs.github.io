@@ -2,6 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Buck Fuggs</title>
 <meta name="description" content="Buck Fuggs: a tiny spaceman hunts giant bugs through a house. A first-person game in the browser, for mouse and keyboard or a game controller.">
 <meta name="robots" content="noindex">
@@ -13,26 +14,36 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3Ctext x='8' y='13' font-size='13' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23ff6'%3EB%3C/text%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: monospace; }
-  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
-  #menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 700px; max-height: 94vh; overflow: auto; box-sizing: border-box;
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(700px, 96vw); max-height: 94vh; max-height: 94dvh; overflow: auto; box-sizing: border-box; touch-action: manipulation;
     background: rgba(12, 12, 16, 0.9); border: 1px solid rgba(255, 255, 255, 0.3); color: #eee; padding: 18px 26px; font-size: 14px; }
   #menu h1 { color: #ff6; text-align: center; margin: 0 0 6px; font-size: 34px; }
   #menu p { text-align: center; margin: 4px 0 12px; }
-  #menu fieldset { border: 1px solid rgba(255, 255, 255, 0.25); margin: 10px 0; padding: 8px 12px; }
+  #menu fieldset { border: 1px solid rgba(255, 255, 255, 0.25); margin: 10px 0; padding: 8px 12px; min-width: 0; }
   #menu legend { color: #ff6; padding: 0 6px; }
   #menu label { display: block; margin: 5px 0; cursor: pointer; }
   #menu .row { display: flex; align-items: center; gap: 10px; margin: 5px 0; }
   #menu .row span:first-child { width: 150px; }
   #menu .row input[type=range] { flex: 1; }
   #menu .row span:last-child { width: 48px; text-align: right; }
-  #menu .diff { display: flex; gap: 18px; }
+  #menu .diff { display: flex; flex-wrap: wrap; column-gap: 18px; }
   #menu .diff label { display: inline-block; }
   #menu .pick { width: 132px; margin: 5px 0; color: #bcd; }
   #menu .buttons { text-align: center; margin: 8px 0; }
   #menu button { font: bold 18px monospace; padding: 8px 26px; margin: 0 6px; background: #ff6; border: 0; cursor: pointer; }
   #menu button.small { font-size: 13px; background: #999; padding: 6px 14px; }
-  #menu .keys { color: #bcd; line-height: 1.5; white-space: pre; font-size: 12.5px; }
+  #menu .keys { color: #bcd; line-height: 1.5; white-space: pre; font-size: 12.5px; overflow-x: auto; }
   #diffnote { color: #bcd; margin-top: 4px; }
+  /* a phone or tablet (js/touch.js): bigger things to tap; held sideways, a phone is short, so less room round the menu */
+  @media (pointer: coarse) {
+    #menu label, #menu .row { margin: 0; padding: 7px 0; }
+    #menu input[type=radio], #menu input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
+    #menu button { padding: 12px 30px; margin: 4px 6px; }
+  }
+  @media (max-height: 500px) { #menu { padding: 8px 16px; } #menu h1 { font-size: 24px; } #menu p { margin: 2px 0 8px; } }
+  @media (max-width: 520px) { #menu .row span:first-child { width: 96px; } }
+  #turn { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px;
+    background: rgba(0, 0, 0, 0.88); color: #ff6; font: bold 22px monospace; z-index: 10; }
 </style>
 </head>
 <body>
@@ -159,6 +170,7 @@
 <script src="js/matriarch.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/pad.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/controls.js"></script>
 <script src="js/main.js"></script>
 </body>
