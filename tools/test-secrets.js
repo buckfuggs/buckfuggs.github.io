@@ -93,6 +93,14 @@ test('the ant trail: twelve ants walk the path from the crack at the foot of the
   return { n: ants.length, moved, off: +Math.max(...ants.map(off)).toFixed(2), scenery: ants.every(e => e.maggot && e.type === 'ant' && enemies.includes(e)), back: ants.filter(e => e.back).length, err: ERRORS };`),
   v => clean(v) && v.n === 12 && v.moved === 12 && v.off < 0.2 && v.scenery && v.back === 4);
 
+// (the ants once kept their path's lengths under the name the long bugs' body parts have, bug.segs: every ray then "hit" an ant at
+// no distance, so a bottle rocket went off in his face and the first shots of any gun were lost on them)
+test('the trail ants do not catch shots meant for something else: a ray at the ceiling hits no bug, and no bug carries a body-part list that is not one', ANTS, run(`
+  st(10); const up = rayBug(p.x, p.y + EYE, p.z, [0, 1, 0], 600, 0.6), at = Secrets.ants[0], m = mid(at).slice(), d = [m[0] - p.x, m[1] - p.y - EYE, m[2] - p.z], l = Math.hypot(d[0], d[1], d[2]);
+  const hit = rayBug(p.x, p.y + EYE, p.z, d.map(v => v / l), 900, 0.6);
+  return { up: up && [up.e.type, up.t], hit: hit && hit.e.maggot && hit.t > 5 && Math.abs(hit.t - l) < 8, bad: enemies.filter(e => e.segs && !e.segs.every(Array.isArray)).length, n: Secrets.ants.length, err: ERRORS };`),
+  v => clean(v) && v.up === null && v.hit === true && v.bad === 0 && v.n === 12);
+
 test('the Hunt says how many secrets were found, when paused and at the end', HUNT, run(`
   const a = GAME.text('pause')[0]; put(364, 0, 344, 0, 10); use(); st(80); put(341, 0, 316, 0); walk(120);
   return { a, b: GAME.text('pause')[0], win: GAME.text('win')[0], err: ERRORS };`),

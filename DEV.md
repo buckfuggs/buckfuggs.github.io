@@ -205,7 +205,7 @@ A bug is a plain object in `enemies`:
   To kill: `dmgEnemy(bug, d)`; to remove silently `bug.dead = true`.
 * Kinds (`DEFS`): roach, brute, fly, spitter, larva, ant, spider, queen (campaign and sandbox);
   centipede, widow, silverfish, moth, nest (sandbox; `nest` is an egg sac that stays put); longone, mother, jumper (js/prowler.js: the big ones).
-* A long bug may carry `segs` (`[[x, y, z], ...]`, each a box `segR` every way): rays, shots and blasts hit those too (`inBug(e, x, y, z, pad)`).
+* A long bug may carry `segs` (`[[x, y, z], ...]`, each a box `segR` every way): rays, shots and blasts hit those too (`inBug(e, x, y, z, pad)`). The name is taken: no other part may keep anything else in `bug.segs` (the secrets' trail ants once did, and every ray hit them at no distance; theirs is `pathSegs`).
   Whatever hits a bug leaves `bug.struck = [x, y, z, time]` (where). `bug.onDmg(bug, d)`, if set, is asked first by `dmgEnemy` and gives
   back the damage to take (js/prowler.js's armour, and the floors it cannot be brought below).
 * Looks: `MODELS[type] = { draw(bug), corpse: seconds }`. Without one, a bug is drawn from boxes. With `corpse`

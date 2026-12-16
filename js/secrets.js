@@ -172,7 +172,7 @@
       for (let n = 0; n < tr.ants; n++) {
         const back = n % 3 === 2, along = len * n / tr.ants, at = walkTo(path, segs, along);
         const e = spawn('ant', at[0], at[1], at[2], { brain: 'trail', yaw: 0 });
-        Object.assign(e, { maggot: true, noTouch: true, path, segs, len, s: along, back, carry: back });
+        Object.assign(e, { maggot: true, noTouch: true, path, pathSegs: segs, len, s: along, back, carry: back });
         S2.ants.push(e);
       }
     }
@@ -190,7 +190,7 @@
     e.noTouch = true;
     e.s += P.ant * dt;
     if (e.s >= e.len) e.s -= e.len;
-    const u = e.back ? e.len - e.s : e.s, a = walkTo(e.path, e.segs, u), b = walkTo(e.path, e.segs, e.back ? u - 1 : u + 1);
+    const u = e.back ? e.len - e.s : e.s, a = walkTo(e.path, e.pathSegs, u), b = walkTo(e.path, e.pathSegs, e.back ? u - 1 : u + 1);
     e.x = a[0]; e.y = a[1]; e.z = a[2]; e.vx = e.vy = e.vz = 0;
     e.yaw = Math.atan2(b[0] - a[0], -(b[2] - a[2])); e.moving = true;
   };

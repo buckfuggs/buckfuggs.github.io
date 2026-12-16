@@ -118,6 +118,14 @@ test('the blast: a wall shields a bug behind it; bodies lying near are thrown ab
   return { hid: hid.hp === hp, open: !enemies.includes(open), up: +up.toFixed(1), moved: +(c.x - x0).toFixed(1), loud, err: ERRORS };`),
   v => clean(v) && v.hid && v.open && v.up > 1 && v.moved > 5 && v.loud === 1);
 
+test('in a real Hunt (bugs, nests and the ant trail about) a rocket flies off and goes off where it lands, not in his face', '?mode=hunt&god&all', run(`
+  st(20); p.wi = p.weapons.indexOf('rocket'); let best = 0, yaw = 0;
+  for (let i = 0; i < 24; i++) { const a = i * 0.2618, h = raycast(p.x, p.y + EYE, p.z, Math.sin(a), 0, -Math.cos(a), 600), t = h ? h.t : 600; if (t > best) { best = t; yaw = a; } }
+  p.yaw = yaw; p.pitch = 0; st(2); const hp = p.hp, at = []; on('noise', (x, y, z, l) => { if (l === 1) at.push(Math.hypot(x - p.x, z - p.z)); });
+  K.fire = true; st(1); K.fire = false; const flying = Rocket.rockets.length; for (let i = 0; i < 240 && !at.length; i++) st(1);
+  return { clear: Math.round(best), flying, far: at.length ? Math.round(at[0]) : -1, ants: window.Secrets ? Secrets.ants.length : -1, err: ERRORS };`),
+  v => clean(v) && v.clear > 60 && v.flying === 1 && v.far > 40 && v.ants === 12, { only: 'house,modes,audio,kills,rifle,rocket,ammo,rig,models-,nav,ai,secrets' });
+
 test('a rocket jump: a blast at his feet throws the player up (and costs a heart); one 30 cm off only shoves him', '?mode=hunt&noe&all', run(`
   stand(); const hp = p.hp; Rocket.blast(p.x + 3, p.y + 1, p.z); const vy = p.vy; let top = p.y; for (let i = 0; i < 90; i++) { st(1); top = Math.max(top, p.y); }
   const near = { hp: hp - p.hp, vy: Math.round(vy), top: Math.round(top) };
