@@ -207,6 +207,13 @@ T('walked right into it, the beat is shorter; seen again soon after, shorter too
    return { close, again, was, hurt: e.mood, err: ERRORS };`,
   v => v.err.length === 0 && v.close >= 24 && v.close <= 30 && v.again >= 18 && v.again <= 24 && v.was === 'spotted' && /strike|fight/.test(v.hurt));
 
+T('searching, it sniffs him out within 40 cm in the dark (spotted), not at 60; in the box with it at the mouth, it camps', Q,
+  `hold(); putP(576, 0, 252); hidden(); p.creep = true; p.h = 4.2; st(4); var s = clearAt(33); putB(s.x, s.y, s.z, 4); st(2); look(); var near = moods(2, 'spotted');
+   reset(); state = 'play'; e = Prowler.bug; a = e.ai; hold(); putP(576, 0, 252); hidden(); p.creep = true; p.h = 4.2; st(4); s = clearAt(62); putB(s.x, s.y, s.z, 4); st(2); look(); var farOff = moods(3), aw = a.aware;
+   reset(); state = 'play'; e = Prowler.bug; a = e.ai; hold(); hidden(); putP(189, 1, 175); st(4); putB(189, 0, 148, 10); st(2); look(); var box = moods(2, 'camp'), said = msg && msg.title;
+   return { near, d: Math.round(a.d), farOff, aw, box, said, err: ERRORS };`,
+  v => v.err.length === 0 && v.near[v.near.length - 1] === 'spotted' && v.farOff.join() === 'search' && v.box[v.box.length - 1] === 'camp' && v.said === 'IT SNIFFED YOU OUT');
+
 // ---------------- from the fresh-eyes review ----------------
 T('the Mother gathers herself to pounce and he gets into a hollow thing meanwhile: she does not leap in, she camps', Q.replace('longone', 'mother') + ',now',
   `putP(189, 0, 140); AI.dark = false; st(4); putB(189, 0, 95, 20); st(4); e.mood = 'strike'; a.aware = 1; a.wu = 0.3; a.wq = null; putP(189, 1, 190); var hp = p.hp, inside = 0, ms = [];

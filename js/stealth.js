@@ -41,6 +41,7 @@
     menace: [50, 40, 200],        // seconds near him or seeing him until it backs off; seconds to forget; "near" in cm
     hide: 3, fav: 60, fade: 240,  // hidden this long, a place counts as a hiding spot; a visit to it is worth this many cm in the search's order; a count fades in this many seconds
     favOdds: 0.7,                 // how often the search goes by what it remembers (else by chance)
+    sniff: 40,                    // searching, it sniffs him out this near (cm): in the dark, crouched, in a hollow thing (with no clear line, within 60% of it)
     show: 400,                    // the eye shows while it is within this far of him (or believes he is near where he is)
     breath: 2.4                   // seconds between his breaths while he crouches hidden with it about
   };

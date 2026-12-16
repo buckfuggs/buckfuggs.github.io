@@ -30,7 +30,8 @@
 //                and the HUD makes a big thing of it (Stealth.spotted). Then strike if he is near, else stalk. His chance to run or hide.
 //   investigate  it goes to the place it believes in, at stalking speed. Seeing him on the way: stalk. There: search.
 //   search       it looks at 4 to 6 places round there, the mouths of the hollow things near among them, the ones he has hidden
-//                in before first (Stealth.places), pausing at each, for tune.search seconds. Nothing: giveup.
+//                in before first (Stealth.places), pausing at each, for tune.search seconds. Nothing: giveup. Within
+//                Stealth.tune.sniff of him it sniffs him out, dark or not: spotted, or camp if he is in a hollow thing.
 //   camp         he is inside a hollow thing and it knows: it never goes in (it shuns those spots, and does not lunge or pounce
 //                at him there); it waits at the mouth, scratching, for tune.camp seconds, then gives up. Out the other way is his play.
 //   giveup       off into the walls, and roaming again, the next look at his part of the house a long way off.
@@ -547,6 +548,13 @@
     },
     search(e, a, dt, sp) {
       if (a.aware >= 1) return to(e, 'stalk');
+      // it sniffs him out, close by, however dark it is: hiding right where it searches does not work
+      const sn = ST.tune.sniff, hol = ST.hiding() >= 0;
+      if (a.d < sn && (hol || a.los || a.d < sn * 0.6)) {
+        ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1;
+        if (hol) { ST.tell('sniffed', 'IT SNIFFED YOU OUT', 'It knows you are in there. It cannot get in: wait it out, or slip out the other way.'); return to(e, 'camp'); }
+        a.sees = true; return to(e, 'stalk');      // (seen from a calm mood: 'spotted' first)
+      }
       if (a.hn) { a.hn = false; return to(e, 'investigate'); }
       if (a.menace >= 1 || time > a.srT || a.pi >= a.places.length) return to(e, 'giveup');
       const q = a.places[a.pi];
