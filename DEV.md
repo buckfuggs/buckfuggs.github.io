@@ -5,11 +5,11 @@ step, no libraries, nothing downloaded: `index.html` runs straight from `file://
 and sounds are all made by the code.
 
 Modes: **Campaign** (two levels: the kitchen, tools found one by one, a queen to beat; then the garage, where the Widow hangs
-over the loft) and two **Sandbox** modes in a whole house at night, the bungalow or the farmhouse, or in one room, the gamer's den: **Hunt** (find and destroy
+over the loft) and two **Sandbox** modes in a whole house at night, the bungalow or the farmhouse, or in one room, the gamer's den or the Roach Kingdom (an attic bedroom): **Hunt** (find and destroy
 the nests) and **Waves** (survive rounds). In the sandbox you start with your fists
 and find the weapons, and jars of bug poison, lying about the house. `?mode=campaign|hunt|waves`,
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
-`&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`).
+`&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`, `?mode=hunt&level=kingdom`).
 The menu's two rows pick the campaign level (`S.campaign`) and the sandbox's house (`S.house`); `CAMPAIGN` and `HOUSES` in
 `js/core.js` list them in order, and a campaign level that is won offers the next (`GAME.next()`: the "Next level" button, or Start on a controller; going on saves it as `S.campaign`, so the Campaign opens there next time).
 
@@ -24,7 +24,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano; `house-workshop`: the synth repair bench; `house-bedroom`: the bedroom and its closet; `house-bathroom`; `house-utility`: the furnace, water heater and laundry; `house-attic`: the stored things and the hidden room; `house-crawl`: the crawl space's junk and the dug hole); `house-courses`: the jumping courses; `house-secrets`: the first three secrets and the helpers the rooms' own use; `house-wiring`: the open outlets' frayed wires and the bug zapper; `house-clutter-<room>` (living, workshop, bedroom, bathroom, utility, attic): the household things lying about (brooms, cords, shelves and what stands on them) and the old food where small bugs feed (`L.food`); `house-hollows`: the hollow things to crawl into (a cardboard box, a grocery bag, a work boot, a laundry pile, a guitar amp, a keyboard bag, a trash can) and their pockets (`L.huddles`) | `LEVELS.house` |
 | `levels/farmhouse.js`, `levels/farmhouse-down.js`, `levels/farmhouse-up.js`, `levels/farmhouse-secrets.js`, `levels/farmhouse-wiring.js`, `levels/farmhouse-hollows.js` | the sandbox's second house: its shell (two storeys, a staircase, a cellar, joists to crawl between the floors), its two furniture parts (ground floor and cellar; upstairs), its three secrets, its cables and live wires, and its hollow things (an apple crate, a coal scuttle, a flour sack, a work boot, a hatbox, a laundry basket) | `LEVELS.farmhouse` |
 | `levels/den.js` | the sandbox's third place, the Gamer's Den: one messy gamer's bedroom and its closet at night (a desk with three monitors, the chair, the bed, a mini fridge, a mountain of trash bags and pizza boxes, a hoodie heap), its hollow things (an energy drink case, a shipping box, a trash can, a delivery bag, the hoodie heap, a gym bag), three sealed nests for the cutter; the Megaroach lives here (`L.stalker`, `L.megaroach`) | `LEVELS.den` |
-| `js/megaroach.js` | the den's end fight: when the last nest of a Hunt is gone the Megaroach (js/prowler.js's big one there) bursts out of the trash and the Hunt is held until it dies; its shell, its charge, its flip, its belly, its rage (flight, roaches called), its bar | `Megaroach`, `BRAINS.megaroach`, a hold on `MODES.hunt.holds` |
+| `levels/kingdom.js` | the sandbox's fourth place, the Roach Kingdom: a gamer's attic bedroom at dawn under a sloping roof (knee walls with low crawl spaces behind them, a flat ceiling with the attic over it, the joists under the floor, and a room below), after the lore of a famously filthy streamer's room: the dead rat "alarm clock" baking in the patch of morning sun on the floor, a hole in the ceiling and one in the floor under it (a broken board leans up out of the room below), five rotten burritos, a flag on the sloping ceiling, an L-shaped corner desk; six hollow things; the Megaroach and its end fight as in the den | `LEVELS.kingdom` |
+| `js/megaroach.js` | the end fight of the den and the kingdom: when the last nest of a Hunt is gone the Megaroach (js/prowler.js's big one there) bursts out of the trash and the Hunt is held until it dies; its shell, its charge, its flip, its belly, its rage (flight, roaches called), its bar | `Megaroach`, `BRAINS.megaroach`, a hold on `MODES.hunt.holds` |
 | `levels/garage.js` | the campaign's second level: a garage by day, a car to get into, a loft, the Widow | `LEVELS.garage` |
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
@@ -329,6 +330,14 @@ obvious from there:
   `tune.belly` times; under half its life it rages, flies at him and calls roaches out of `L.megaroach.piles`; it also flies up
   when he stays out of its reach. The model is the roach drawn four times over (`MODELS.megaroach`; `bug.wings` spreads its
   hind wings). `tools/test-den.js` judges the room and the fight.
+* **The Roach Kingdom** (`levels/kingdom.js`, its header has the cut across the roof, the plan and the ways through): an attic
+  bedroom 400 by 480 between knee walls 100 high; the roof's underside is y = 100 + x on the west and 500 - x on the east, the
+  ridge at x 200, 300 high, a flat ceiling at 230 over x 132-268. Slopes are boxes with `planes` (the roof, the drywall under it,
+  the rafters, the knee walls' tops, the gable walls cut off under the roof's top, the flag and the stains as decals just under the
+  drywall, the blanket, the board in the hole). Its own words, `L.stalker` and `L.megaroach` as the den's, with
+  `L.megaroach.ceiling` 200 (how high the boss flies); js/megaroach.js keeps the boss from walking off the edge of a hole in its
+  floor. The baker's `rooms` step up under the roof, 20 at a time. `tools/test-kingdom.js` judges it (its own kept-space check
+  counts a slope only where its planes have it).
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
   and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
@@ -350,7 +359,7 @@ obvious from there:
   storey (`L.storeys` names them: "FROM THE ATTIC"; a storey needs two vents). It is said in place of the round's words and the HUD's
   round line names it; `Tonight.now` is the latest. `tonight=` and `twist=` in the address force them, and tools/harness.js adds
   `tonight=none&twist=none` to every test's address that names neither. tools/test-tonight.js tests it.
-* **Hollow things and huddles** (`levels/house-hollows.js`, `levels/farmhouse-hollows.js`, the den's in `levels/den.js`, `js/huddles.js`; the headers have the
+* **Hollow things and huddles** (`levels/house-hollows.js`, `levels/farmhouse-hollows.js`, the den's in `levels/den.js`, the kingdom's in `levels/kingdom.js`, `js/huddles.js`; the headers have the
   whole of it): things lying about at real size that the player walks into (a way in, a turn or a second way out, something to
   climb, and a find, a heart or old food inside), each a named zone. `L.huddles` lists them: `{ what, zone, thing, pocket, way, out }`
   (`thing` its box; `pocket` the box deep inside where a huddle packs, its `y0` the floor; `way` the points from the pocket out of the
