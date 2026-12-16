@@ -91,9 +91,9 @@
   const huntBest = () => (S.huntBest && S.huntBest[S.diff]) || 0;
   const noBugs = params.has('noe');               // the address option: an empty house to look round in
   // back to where the player came in, the way core's die() does it
-  function respawn(title, sub) {
+  function respawn(title, sub, secs) {
     p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; spits = [];
-    say(title, sub, 3);
+    say(title, sub, secs || 3);
   }
   function nestsLeft() { const es = enemies; let n = 0; for (let i = 0; i < es.length; i++) if (es[i].type === 'nest' && !es[i].dead) n++; return n; }
   // the name of the place the player is in: the first of the level's zones that holds them
@@ -377,7 +377,8 @@
       if (!left) won(); else say(left === 1 ? 'ONE NEST LEFT' : left + ' NESTS LEFT', 'The house heard that. What comes out of the walls now will be worse.', 4);
     },
     // squished: the usual way back with full hearts, said in this mode's words. The nests and the cuts stay as they are.
-    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; respawn('SQUISHED', 'Back to where you came in. The nests are still out there.'); return true; },
+    // (his found weapons, ammo and glue boards stay where he fell, to be run back for: js/remains.js)
+    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; const things = window.Remains ? Remains.drop() : ''; respawn('SQUISHED', things || 'Back to where you came in. The nests are still out there.', things ? 5 : 3); return true; },
     text(kind) {
       const n = H ? H.total : 0;
       if (kind === 'win' && H) {
@@ -581,6 +582,9 @@
     }
     c.globalAlpha = 1;
     if (drop) { const q = at(drop.x, drop.z); c.fillStyle = '#ff7aa2'; c.fillRect(q[0] - 4, q[1] - 1, 8, 2); c.fillRect(q[0] - 1, q[1] - 4, 2, 8); }
+    if (window.Remains) for (const r of Remains.list) {      // his things, where he fell: a yellow ring, always shown, kept at the rim like the rest
+      const q = at(r.x, r.z); c.globalAlpha = 1; c.strokeStyle = '#ffd95a'; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], 5 + Math.sin(time * 5), 0, 6.283); c.stroke();
+    }
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(cx, cy - 4); c.lineTo(cx + 3, cy + 3); c.lineTo(cx - 3, cy + 3); c.fill();
     c.font = '10px monospace'; c.textAlign = 'center'; c.fillStyle = 'rgba(160,255,190,0.9)'; c.fillText(TR.near < Infinity ? Math.round(TR.near) + ' cm' : '- -', cx, cy + R - 7);
   }

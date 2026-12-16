@@ -65,7 +65,8 @@
     } };
   }
   // the guns the player has that use ammo and are not full, the emptiest (for its size) first
-  const hungry = () => (p.weapons || []).filter(k => A[k] && (p.ammo[k] || 0) < A[k].max).sort((a, b) => (p.ammo[a] || 0) / A[a].max - (p.ammo[b] || 0) / A[b].max);
+  // (the guns lying in a pile where he died count as his: js/remains.js, so the kills on the way back rebuild his ammo)
+  const hungry = () => (p.weapons || []).concat(window.Remains ? Remains.guns() : []).filter(k => A[k] && (p.ammo[k] || 0) < A[k].max).sort((a, b) => (p.ammo[a] || 0) / A[a].max - (p.ammo[b] || 0) / A[b].max);
   // how full the guns in hand are, 0 (all empty) to 1 (all full; no guns: 1)
   function fill() {
     let s = 0, n = 0;

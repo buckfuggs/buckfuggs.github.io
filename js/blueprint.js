@@ -2,7 +2,7 @@
 // way a plan is drawn, as a cut through the house at one height. What the cut passes through (walls, their studs, the furniture
 // that tall) is drawn solid; what stands lower on that floor is outlined. Doors show as the gaps they are, and a space that no
 // door reaches shows as one. On it: where the player is and which way he faces, the rooms' names, the secrets found this game
-// (js/secrets.js) and the nests destroyed. The game goes on while it is up.
+// (js/secrets.js), the nests destroyed and other parts' pins (Blueprint.pins: his dropped things, js/remains.js). The game goes on while it is up.
 //   Blueprint.open      whether it is showing.   Blueprint.floor()   the floor shown: 0 crawl space, 1 the house, 2 the attic.
 //   Blueprint.sheet(i)  that floor's drawing: { cut: [[x0, z0, x1, z1], ...], low: [...] } (for tests).
 // Only a level with a plan (L.plan: a house) has one. The plan may give its own floors (plan.floors: [{ name, cut, lo, hi }, ...], lowest first: a room
@@ -18,7 +18,7 @@
   ];
   const EDGE = L.plan.edge || [-12, -12, 972, 652];     // what the drawing takes in: x0, z0, x1, z1
   const INK = '#e9f1ff', PALE = 'rgba(190,215,255,0.55)', PAPER = '#123f78', GRID = 'rgba(255,255,255,0.06)', GOLD = '#ffd75a';
-  const BP = { open: false, floor, sheet };
+  const BP = { open: false, floor, sheet, pins: [] };      // pins: functions other parts add, each giving [{ x, y, z, color, text }] to mark on the sheet now (js/remains.js)
   window.Blueprint = BP;
   let sheets = [], kills = [];
   // (own floors: the highest one whose floor is not over the feet)
@@ -78,6 +78,10 @@
     }
     c.strokeStyle = '#ff6a5a'; c.lineWidth = 2.5;
     for (const n of kills) if (floor3(n[1]) === f) { const x = X(n[0]), z = Zp(n[2]); c.beginPath(); c.moveTo(x - 6, z - 6); c.lineTo(x + 6, z + 6); c.moveTo(x + 6, z - 6); c.lineTo(x - 6, z + 6); c.stroke(); }
+    for (const fn of BP.pins) for (const m of fn() || []) {      // other parts' pins: a ring and its words, on the floor it is on
+      if (floor3(m.y) !== f) continue;
+      const x = X(m.x), z = Zp(m.z); c.strokeStyle = c.fillStyle = m.color || GOLD; c.lineWidth = 2.5; c.beginPath(); c.arc(x, z, 7 + Math.sin(time * 5), 0, 6.283); c.stroke(); c.fillText(m.text || '', x, z - 14);
+    }
     // the player: an arrow the way he faces, pulsing
     const px = X(p.x), pz = Zp(p.z), fx = Math.sin(p.yaw), fz = -Math.cos(p.yaw), s = 9 + 2 * Math.sin(time * 6);
     c.fillStyle = GOLD; c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.5; c.beginPath();
