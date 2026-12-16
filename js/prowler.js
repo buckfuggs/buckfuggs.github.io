@@ -225,7 +225,7 @@
   const speed = (e, k) => kind(e).speed[k] * D.espd * (1 + T.angrier * e.wounds);
   const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump', megaroach: 'legs' };      // the sound of it setting off
   // the calm moods: seeing him from one of these, it stops for a beat first (spotted), and that is the moment the HUD and the sound make much of
-  const CALM = { roam: 1, alert: 1, investigate: 1, search: 1, giveup: 1 };
+  const CALM = { roam: 1, alert: 1, investigate: 1, search: 1, giveup: 1 }, HOT = { spotted: 1, stalk: 1, strike: 1, fight: 1, investigate: 1, camp: 1 };
   function to(e, mood) {
     const a = e.ai;
     if (ST && a && mood === 'stalk' && CALM[e.mood] && a.sees) mood = 'spotted';
@@ -242,7 +242,7 @@
     if (mood === 'flee') { a.route = null; a.best = Infinity; a.bestT = time; Snd.at(RUN[e.type], e.x, e.y, e.z, 1, 1.1); }
     if (mood === 'alert') { a.alT = time + pick(T.alert); const m = mid(e); voice(e, 'sting', m, 0.9, 1); }
     if (mood === 'investigate' || mood === 'search' || mood === 'camp') { a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time; }
-    if (mood === 'search') { a.srT = time + pick(T.search) * ST.diff('search'); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
+    if (mood === 'search') { a.srT = time + pick(T.search) * (ST ? ST.diff('search') : 1); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
     if (mood === 'camp') a.cpT = time + pick(T.camp) * (ST ? ST.diff('camp') : 1);
     if (mood === 'giveup') {
       // (it had him in sight not long ago and did not back off because it was on him too long: it stays about there a while)
@@ -250,7 +250,7 @@
       a.patrol = had ? time + pick(T.patrol) * ST.diff('patrol') : 0; if (had) { a.pcx = k.x; a.pcy = k.y; a.pcz = k.z; }
       a.back = pick(T.quit); a.menace = 0; a.aware = 0;
     }
-    if (mood === 'flee') a.patrol = 0;
+    if (mood === 'flee' || HOT[mood]) a.patrol = 0;      // (on him again, or off to its lair: the old patrol is over)
     if (mood === 'spotted') {
       const S2 = T.spot, beat = a.d < ST.tune.close + 4 ? S2[1] : time - (a.spotAt || -99) < S2[3] ? S2[2] : S2[0];
       a.spT = time + beat * ST.diff('spot'); a.spotAt = time;
@@ -524,7 +524,7 @@
   // sight, near where he is heading (tune.cut), and makes for there. The scratching as it comes out is his warning. True if it did.
   function cutOff(e, a, k) {
     const C = T.cut, v = Math.hypot(k.vx, k.vz);
-    if (time < (a.cutT || 0) || v < C[2]) return false;
+    if (time < (a.cutT || 0) || v < C[2] || a.los) return false;      // (it has a clear line to him: he could see it go. It cuts him off only out of sight)
     a.cutT = time + C[1];
     if (Math.random() >= C[0] * ST.diff('cut')) return false;
     const ux = k.vx / v, uz = k.vz / v, ax = k.x + ux * C[3], az = k.z + uz * C[3];
@@ -536,10 +536,13 @@
       if (c < bs) { bs = c; best = s; }
     }
     if (!best) return false;
+    const was = [e.x, e.y, e.z, e.up, e.nv, e.trail];
     e.x = best.x; e.y = best.y; e.z = best.z; e.up = best.up.slice(); e.nv = null; e.trail = null;
-    if (!Nav.attach(e)) return false;
+    if (!Nav.attach(e)) { e.x = was[0]; e.y = was[1]; e.z = was[2]; e.up = was[3]; e.nv = was[4]; e.trail = was[5]; Nav.attach(e); return false; }      // (no hold there: as it was)
     a.snk = time;
-    k.x = ax; k.z = az; k.pred = true; a.sT = time;
+    // it believes he will come by where it is going to wait: a spot on the map near the place ahead of him (or where it came out)
+    const q = Nav.nearest(ax, k.y + 2, az, 60, 2) || best;
+    k.x = q.x; k.y = q.y; k.z = q.z; k.pred = true; a.sT = time;
     voice(e, 'scratch', mid(e), 1, 0.6);
     ST.tell('cut', 'IT WENT THROUGH THE WALLS', 'It is somewhere ahead of you now. Listen for the scratching.');
     return true;

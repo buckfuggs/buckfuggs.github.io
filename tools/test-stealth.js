@@ -223,11 +223,11 @@ T('it loses him as he runs: now and then it goes through the walls and comes out
    return { jumped, on, said, k, again, twice, mood: e.mood, err: ERRORS };`,
   v => v.err.length === 0 && v.jumped > 100 && v.on > 50 && v.said === 'IT WENT THROUGH THE WALLS' && v.k === true && v.again && !v.twice && v.mood === 'stalk');
 
-T('it does not cut him off when he was walking slowly, or by chance two times in three', Q,
+T('it does not cut him off when he was walking slowly, or by chance two times in three, or while it still has a clear line to him', Q,
   `hold(); putP(576, 0, 252); hidden(); st(4); var back = clearAt(150, 12); putB(back.x, back.y, back.z, 10); st(2);
-   var go = (v, rnd) => { e.mood = 'stalk'; a.pt = time; a.cutT = 0; a.sees = false; Stealth.know(a, p.x, p.y, p.z, true, 'sight'); a.know.vx = v; a.know.vz = 0; a.los = false; var x0 = e.x, z0 = e.z, r = Math.random; Math.random = () => rnd; BRAINS.prowler(e, 1 / 60); Math.random = r; return Math.hypot(e.x - x0, e.z - z0) > 30; };
-   return { slow: go(30, 0.1), unlucky: go(100, 0.5), err: ERRORS };`,
-  v => v.err.length === 0 && v.slow === false && v.unlucky === false);
+   var go = (v, rnd, los) => { e.mood = 'stalk'; a.pt = time; a.cutT = 0; a.sees = false; Stealth.know(a, p.x, p.y, p.z, true, 'sight'); a.know.vx = v; a.know.vz = 0; a.los = !!los; var x0 = e.x, z0 = e.z, r = Math.random; Math.random = () => rnd; BRAINS.prowler(e, 1 / 60); Math.random = r; return Math.hypot(e.x - x0, e.z - z0) > 30; };
+   return { slow: go(30, 0.1), unlucky: go(100, 0.5), inView: go(100, 0.1, true), err: ERRORS };`,
+  v => v.err.length === 0 && v.slow === false && v.unlucky === false && v.inView === false);
 
 T('after a hunt in which it saw him it gives up but patrols near where it last had him; after a hunt on a noise, or backing off for menace, it roams the house', Q,
   `hold(); putP(576, 0, 252); hidden(); st(4); var s = clearAt(150); putB(s.x, s.y, s.z, 10); st(2); var at = { x: p.x, y: p.y, z: p.z };
