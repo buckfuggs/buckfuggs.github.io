@@ -11,37 +11,106 @@
 <meta property="og:title" content="Buck Fuggs">
 <meta property="og:description" content="A tiny spaceman hunts giant bugs through a house. Plays in the browser with mouse and keyboard or a game controller.">
 <meta property="og:url" content="https://buckfuggs.github.io/">
+<meta property="og:image" content="https://buckfuggs.github.io/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Buck Fuggs title screen over a giant kitchen, a roach crawling over the logo and a ray gun in hand">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Buck Fuggs">
+<meta name="twitter:image" content="https://buckfuggs.github.io/preview.jpg">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3Ctext x='8' y='13' font-size='13' font-family='monospace' font-weight='bold' text-anchor='middle' fill='%23ff6'%3EB%3C/text%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: monospace; }
   canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  #menu { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(700px, 96vw); max-height: 94vh; max-height: 94dvh; overflow: auto; box-sizing: border-box; touch-action: manipulation;
-    background: rgba(12, 12, 16, 0.9); border: 1px solid rgba(255, 255, 255, 0.3); color: #eee; padding: 18px 26px; font-size: 14px; }
-  #menu h1 { color: #ff6; text-align: center; margin: 0 0 6px; font-size: 34px; }
-  #menu p { text-align: center; margin: 4px 0 12px; }
-  #menu fieldset { border: 1px solid rgba(255, 255, 255, 0.25); margin: 10px 0; padding: 8px 12px; min-width: 0; }
-  #menu legend { color: #ff6; padding: 0 6px; }
-  #menu label { display: block; margin: 5px 0; cursor: pointer; }
-  #menu .row { display: flex; align-items: center; gap: 10px; margin: 5px 0; }
-  #menu .row span:first-child { width: 150px; }
-  #menu .row input[type=range] { flex: 1; }
-  #menu .row span:last-child { width: 48px; text-align: right; }
-  #menu .diff { display: flex; flex-wrap: wrap; column-gap: 18px; }
-  #menu .diff label { display: inline-block; }
-  #menu .pick { width: 132px; margin: 5px 0; color: #bcd; }
-  #menu .buttons { text-align: center; margin: 8px 0; }
-  #menu button { font: bold 18px monospace; padding: 8px 26px; margin: 0 6px; background: #ff6; border: 0; cursor: pointer; }
-  #menu button.small { font-size: 13px; background: #999; padding: 6px 14px; }
-  #menu .keys { color: #bcd; line-height: 1.5; white-space: pre; font-size: 12.5px; overflow-x: auto; }
-  #diffnote { color: #bcd; margin-top: 4px; }
-  /* a phone or tablet (js/touch.js): bigger things to tap; held sideways, a phone is short, so less room round the menu */
-  @media (pointer: coarse) {
-    #menu label, #menu .row { margin: 0; padding: 7px 0; }
-    #menu input[type=radio], #menu input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
-    #menu button { padding: 12px 30px; margin: 4px 6px; }
+  /* The menu: the title screen, the pause menu and the end of a game, over the game's own picture. Left: the logo, what is going on
+     and the big buttons; right: one of three panels (Game, Options, Controls), picked by the tabs. #menu's class is m-title, m-pause,
+     m-win or m-over (js/core.js updateMenu). */
+  #menu { position: absolute; inset: 0; overflow: auto; touch-action: manipulation; color: #e9e4d6; font: 14px/1.45 ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace;
+    background: linear-gradient(90deg, rgba(8, 6, 4, 0.95) 0, rgba(8, 6, 4, 0.86) 34%, rgba(8, 6, 4, 0.55) 62%, rgba(8, 6, 4, 0.35)),
+      radial-gradient(ellipse at 70% 40%, transparent 30%, rgba(0, 0, 0, 0.55)); }
+  #menu .wrap { display: grid; grid-template-columns: minmax(300px, 440px) minmax(0, 700px); gap: 28px 56px; align-items: start;
+    min-height: 100%; box-sizing: border-box; padding: 6vh 5vw 4vh; }
+  #menu .side { position: sticky; top: 0; }
+  #menu .logo { position: relative; display: inline-block; margin: 0 0 14px; transform: rotate(-4deg); transform-origin: left bottom; user-select: none; }
+  #menu .logo span { display: block; font-family: 'Arial Black', 'Arial Bold', Gadget, 'Helvetica Neue', 'DejaVu Sans', sans-serif; font-weight: 900;
+    color: #ffd23f; -webkit-text-stroke: 3px #2b0b04; paint-order: stroke fill; letter-spacing: 1px; line-height: 0.9;
+    text-shadow: 0 4px 0 #c2361b, 0 8px 0 #6e1a0b, 0 9px 0 #2b0b04, 0 16px 26px rgba(0, 0, 0, 0.7); transform: scaleY(1.22); transform-origin: left bottom; }
+  #menu .logo .l1 { font-size: 54px; margin-left: 4px; }
+  #menu .logo .l2 { font-size: 92px; margin-top: 6px; }
+  #menu .logo svg { position: absolute; width: 74px; height: 74px; right: -58px; top: -14px; filter: drop-shadow(0 5px 4px rgba(0, 0, 0, 0.7)); }
+  #menu .tag { color: #c9a24a; letter-spacing: 4px; font-size: 12px; margin: 6px 0 18px 4px; }
+  #menu .tag b { color: #ffd23f; font-weight: normal; }
+  #mtext { margin: 0 0 18px; max-width: 420px; color: #d8d2c2; font-size: 13.5px; }
+  #menu.m-pause #mtext, #menu.m-win #mtext, #menu.m-over #mtext { font-size: 17px; color: #fff; }
+  #menu .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 8px; }
+  #menu .buttons button { font: 900 22px 'Arial Black', 'Arial Bold', 'DejaVu Sans', sans-serif; letter-spacing: 2px; text-transform: uppercase; cursor: pointer;
+    color: #1d0d04; background: linear-gradient(#ffe26b, #ffc21c); border: 2px solid #2b0b04; border-radius: 3px; padding: 10px 30px;
+    box-shadow: 0 4px 0 #a8361d, 0 6px 0 #2b0b04, 0 10px 18px rgba(0, 0, 0, 0.5); }
+  #menu .buttons button:hover { background: linear-gradient(#fff08f, #ffd23f); }
+  #menu .buttons button:active { transform: translateY(3px); box-shadow: 0 1px 0 #a8361d, 0 3px 0 #2b0b04; }
+  #menu .buttons button.small { font-size: 13px; letter-spacing: 1px; padding: 8px 14px; color: #e9e4d6; background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.3); box-shadow: none; align-self: center; }
+  #menu .buttons button.small:hover { background: rgba(255, 255, 255, 0.16); }
+  #menu .side > p { margin: 6px 0; font-size: 12.5px; }
+  #menu .tabs { display: flex; gap: 4px; margin: 22px 0 0; border-bottom: 1px solid rgba(255, 210, 63, 0.35); }
+  #menu .tabs button { font: bold 13px ui-monospace, 'DejaVu Sans Mono', monospace; letter-spacing: 2px; text-transform: uppercase; cursor: pointer;
+    color: #b9ab86; background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 12px 6px; }
+  #menu .tabs button:hover { color: #fff; }
+  #menu .tabs button.on { color: #ffd23f; border-bottom-color: #ffd23f; }
+  #menu section { display: none; background: rgba(14, 11, 8, 0.82); border: 1px solid rgba(255, 210, 63, 0.22); border-radius: 4px; padding: 6px 20px 14px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); }
+  #menu section.on { display: block; }
+  #menu h3 { margin: 16px 0 8px; color: #ffd23f; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; font-weight: bold; }
+  #menu h3 small { color: #998d6e; letter-spacing: 0; text-transform: none; font-weight: normal; font-size: 11.5px; }
+  /* radio buttons shown as tiles and chips: the input hidden inside its label, the label lit when it is checked */
+  #menu .tiles, #menu .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  #menu .tiles label, #menu .chips label { position: relative; cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 3px;
+    background: rgba(255, 255, 255, 0.04); transition: background 0.1s, border-color 0.1s; }
+  #menu .tiles label { flex: 1 1 150px; padding: 10px 12px; }
+  #menu .tiles b { display: block; color: #fff; font-size: 15px; margin-bottom: 3px; }
+  #menu .tiles span { color: #a79d84; font-size: 12px; }
+  #menu .chips label { padding: 6px 12px; }
+  #menu .tiles input, #menu .chips input { position: absolute; opacity: 0; pointer-events: none; }
+  #menu .tiles label:hover, #menu .chips label:hover { background: rgba(255, 255, 255, 0.1); }
+  #menu .tiles label:has(input:checked), #menu .chips label:has(input:checked) { border-color: #ffd23f; background: rgba(255, 210, 63, 0.16); color: #fff; }
+  #menu .tiles label:has(input:checked) b { color: #ffd23f; }
+  #menu .tiles label:has(input:focus-visible), #menu .chips label:has(input:focus-visible) { outline: 2px solid #ffd23f; outline-offset: 2px; }
+  #menu .chips label:has(input:disabled) { opacity: 0.35; cursor: default; }
+  #menu .check { display: block; margin: 7px 0; cursor: pointer; }
+  #menu .check input { accent-color: #ffd23f; margin-right: 6px; }
+  #menu .check small { color: #998d6e; }
+  #menu .row { display: flex; align-items: center; gap: 12px; margin: 7px 0; }
+  #menu .row span:first-child { width: 130px; color: #d8d2c2; }
+  #menu .row input[type=range] { flex: 1; accent-color: #ffd23f; }
+  #menu .row span:last-child { width: 52px; text-align: right; color: #ffd23f; }
+  #menu .sticks label { display: block; margin: 6px 0; cursor: pointer; }
+  #menu .sticks input { accent-color: #ffd23f; margin-right: 6px; }
+  #diffnote { color: #a79d84; margin-top: 6px; font-size: 12.5px; }
+  #menu .keys { color: #cfd8c4; line-height: 1.55; white-space: pre-wrap; font-size: 11.5px; }
+  @media (max-width: 900px) {
+    #menu { background: rgba(8, 6, 4, 0.9); }
+    #menu .wrap { grid-template-columns: minmax(0, 1fr); padding: 4vh 5vw; }
+    #menu .side { position: static; }
   }
-  @media (max-height: 500px) { #menu { padding: 8px 16px; } #menu h1 { font-size: 24px; } #menu p { margin: 2px 0 8px; } }
-  @media (max-width: 520px) { #menu .row span:first-child { width: 96px; } }
+  /* a phone or tablet (js/touch.js): bigger things to tap; held sideways a phone is short, so a smaller logo and less room round it */
+  @media (pointer: coarse) {
+    #menu .check, #menu .row, #menu .sticks label { margin: 0; padding: 7px 0; }
+    #menu .check input, #menu .sticks input { width: 20px; height: 20px; vertical-align: middle; }
+    #menu .tabs button { padding: 12px 14px 10px; }
+  }
+  @media (max-height: 500px) {
+    #menu .wrap { padding: 26px 4vw 3vh; gap: 16px 32px; }
+    #menu .logo .l1 { font-size: 30px; } #menu .logo .l2 { font-size: 50px; }
+    #menu .logo svg { width: 44px; height: 44px; right: -36px; top: -8px; }
+    #menu .tag { margin: 4px 0 10px 4px; } #mtext { margin: 0 0 10px; }
+    #menu .buttons button { font-size: 18px; padding: 8px 22px; }
+    #menu .tabs { margin: 12px 0 0; }
+  }
+  @media (max-width: 520px) {
+    #menu .row span:first-child { width: 96px; }
+    #menu .logo .l1 { font-size: 34px; } #menu .logo .l2 { font-size: 58px; }
+    #menu .logo svg { width: 48px; height: 48px; right: -38px; top: -10px; }
+  }
   #turn { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 20px;
     background: rgba(0, 0, 0, 0.88); color: #ff6; font: bold 22px monospace; z-index: 10; }
   #tpause { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); width: 48px; height: 40px; display: none; align-items: center; justify-content: center;
@@ -52,53 +121,77 @@
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
 <div id="menu">
-  <h1>BUCK FUGGS</h1>
-  <p id="mtext"></p>
-  <div class="buttons"><button id="play">Play</button><button id="next">Next level</button><button id="restart" class="small">Restart the level</button></div>
-  <fieldset><legend>Game</legend>
-    <div class="diff">
-      <label><input type="radio" name="mode" value="campaign"> Campaign</label>
-      <label><input type="radio" name="mode" value="hunt"> Sandbox: hunt</label>
-      <label><input type="radio" name="mode" value="waves"> Sandbox: waves</label>
+ <div class="wrap">
+  <div class="side">
+    <div class="logo" aria-label="Buck Fuggs">
+      <span class="l1">BUCK</span><span class="l2">FUGGS</span>
+      <svg viewBox="0 0 120 120" aria-hidden="true"><g transform="rotate(32 60 60)" stroke-linecap="round" fill="none">
+        <path d="M54 26 C44 6 30 2 18 4 M66 26 C76 6 90 2 102 4" stroke="#3a1a0a" stroke-width="2.5"/>
+        <path d="M44 50 L26 40 L14 46 M42 64 L22 64 L10 76 M46 80 L30 94 L26 112 M76 50 L94 40 L106 46 M78 64 L98 64 L110 76 M74 80 L90 94 L94 112" stroke="#2a1208" stroke-width="4"/>
+        <ellipse cx="60" cy="70" rx="20" ry="34" fill="#6b3416" stroke="#2a1208" stroke-width="3"/>
+        <ellipse cx="54" cy="62" rx="6" ry="18" fill="#a5612f" opacity="0.7" stroke="none"/>
+        <path d="M60 44 L60 102" stroke="#2a1208" stroke-width="2.5"/>
+        <ellipse cx="60" cy="36" rx="16" ry="11" fill="#4a210c" stroke="#2a1208" stroke-width="3"/>
+        <ellipse cx="55" cy="34" rx="5" ry="3" fill="#b9773e" opacity="0.7" stroke="none"/>
+      </g></svg>
     </div>
-    <div class="diff"><span class="pick">Campaign level</span>
-      <label><input type="radio" name="clevel" value="kitchen"> 1 The kitchen</label>
-      <label><input type="radio" name="clevel" value="garage"> 2 The garage</label>
+    <div class="tag">EXTERMINATOR <b>·</b> 6 CM TALL</div>
+    <p id="mtext"></p>
+    <div class="buttons"><button id="play">Play</button><button id="next">Next level</button><button id="restart" class="small">Restart the level</button></div>
+    <div class="tabs"><button class="tab" data-tab="game">Game</button><button class="tab" data-tab="options">Options</button><button class="tab" data-tab="controls">Controls</button></div>
+  </div>
+  <div class="panels">
+   <section data-tab="game">
+    <h3>Mode</h3>
+    <div class="tiles">
+      <label><input type="radio" name="mode" value="campaign"><b>Campaign</b><span>Level by level: find your gear, then find the boss.</span></label>
+      <label><input type="radio" name="mode" value="hunt"><b>Sandbox: Hunt</b><span>A whole house at night. Find the nests and destroy them.</span></label>
+      <label><input type="radio" name="mode" value="waves"><b>Sandbox: Waves</b><span>Hold out against round after round of bugs.</span></label>
     </div>
-    <div class="diff"><span class="pick">Sandbox house</span>
-      <label><input type="radio" name="hlevel" value="house"> The bungalow</label>
-      <label><input type="radio" name="hlevel" value="farmhouse"> The farmhouse</label>
-      <label><input type="radio" name="hlevel" value="den"> The gamer's den (one room, and the Megaroach)</label>
-      <label><input type="radio" name="hlevel" value="kingdom"> The Roach Kingdom (an attic bedroom, and the Megaroach)</label>
+    <h3>Campaign level</h3>
+    <div class="chips">
+      <label><input type="radio" name="clevel" value="kitchen">1 The kitchen</label>
+      <label><input type="radio" name="clevel" value="garage">2 The garage</label>
     </div>
-    <label><input type="checkbox" id="loose"> Something's loose in the house (the sandbox: one big bug roams it and hunts you)</label>
-  </fieldset>
-  <fieldset><legend>Difficulty</legend>
-    <div class="diff">
-      <label><input type="radio" name="diff" value="easy"> Easy</label>
-      <label><input type="radio" name="diff" value="normal"> Normal</label>
-      <label><input type="radio" name="diff" value="hard"> Hard</label>
+    <h3>Sandbox house</h3>
+    <div class="chips">
+      <label><input type="radio" name="hlevel" value="house">The bungalow</label>
+      <label><input type="radio" name="hlevel" value="farmhouse">The farmhouse</label>
+      <label><input type="radio" name="hlevel" value="den">The gamer's den</label>
+      <label><input type="radio" name="hlevel" value="kingdom">The Roach Kingdom</label>
+    </div>
+    <label class="check"><input type="checkbox" id="loose">Something's loose in the house <small>(the sandbox: one big bug roams it and hunts you)</small></label>
+    <h3>Difficulty</h3>
+    <div class="chips">
+      <label><input type="radio" name="diff" value="easy">Easy</label>
+      <label><input type="radio" name="diff" value="normal">Normal</label>
+      <label><input type="radio" name="diff" value="hard">Hard</label>
     </div>
     <div id="diffnote"></div>
-  </fieldset>
-  <fieldset><legend>Mouse and view</legend>
+   </section>
+   <section data-tab="options">
+    <h3>Mouse and view</h3>
     <div class="row"><span>Mouse speed</span><input type="range" id="sens" min="0.2" max="3" step="0.05"><span id="sensv"></span></div>
     <div class="row"><span>Field of view</span><input type="range" id="fov" min="55" max="110" step="1"><span id="fovv"></span></div>
     <div class="row"><span>Sound volume</span><input type="range" id="vol" min="0" max="1" step="0.05"><span id="volv"></span></div>
-    <label><input type="checkbox" id="invert"> Invert up and down</label>
-    <label><input type="checkbox" id="raw"> Raw mouse input (turns off the system's pointer acceleration)</label>
-    <label><input type="checkbox" id="toggle"> Hook stays attached until you press again (instead of holding the button)</label>
-  </fieldset>
-  <fieldset><legend>Controller sticks (as an RC transmitter's modes: throttle walks, pitch looks up and down, yaw turns, roll sidesteps)</legend>
-    <label><input type="radio" name="sticks" value="4"> Mode 4: left stick walks and sidesteps, right stick turns and looks up and down (the usual)</label>
-    <label><input type="radio" name="sticks" value="1"> Mode 1: left stick turns and looks up and down, right stick walks and sidesteps</label>
-    <label><input type="radio" name="sticks" value="2"> Mode 2: left stick walks and turns, right stick sidesteps and looks up and down</label>
-    <label><input type="radio" name="sticks" value="3"> Mode 3: left stick sidesteps and looks up and down, right stick walks and turns</label>
-    <label><input type="checkbox" id="rumble"> Controller rumble (if the controller has it: a buzz for shots, hits and what is hunting you)</label>
-  </fieldset>
-  <fieldset><legend>Controls</legend>
+    <label class="check"><input type="checkbox" id="invert">Invert up and down</label>
+    <label class="check"><input type="checkbox" id="raw">Raw mouse input <small>(turns off the system's pointer acceleration)</small></label>
+    <label class="check"><input type="checkbox" id="toggle">Hook stays attached until you press again <small>(instead of holding the button)</small></label>
+    <h3>Controller sticks <small>as an RC transmitter's modes: throttle walks, pitch looks up and down, yaw turns, roll sidesteps</small></h3>
+    <div class="sticks">
+      <label><input type="radio" name="sticks" value="4">Mode 4: left stick walks and sidesteps, right stick turns and looks up and down (the usual)</label>
+      <label><input type="radio" name="sticks" value="1">Mode 1: left stick turns and looks up and down, right stick walks and sidesteps</label>
+      <label><input type="radio" name="sticks" value="2">Mode 2: left stick walks and turns, right stick sidesteps and looks up and down</label>
+      <label><input type="radio" name="sticks" value="3">Mode 3: left stick sidesteps and looks up and down, right stick walks and turns</label>
+    </div>
+    <label class="check"><input type="checkbox" id="rumble">Controller rumble <small>(if the controller has it: a buzz for shots, hits and what is hunting you)</small></label>
+   </section>
+   <section data-tab="controls">
+    <h3>Keys and controller buttons</h3>
     <div class="keys" id="keys">(the list of keys and controller buttons is made by js/controls.js)</div>
-  </fieldset>
+   </section>
+  </div>
+ </div>
 </div>
 <!-- Plain scripts, loaded in this order; they share one global scope. DEV.md says what lives where. -->
 <script src="js/meshkit.js"></script>
