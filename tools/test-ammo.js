@@ -62,7 +62,7 @@ test('  (in the Hunt: fists and cutter have no count, and spend for them always 
   v => clean(v) && !v.hands && !v.cutter && v.spend);
 
 test('with every gun handed out (all) every gun comes full, the launcher too', ALL, run(`
-  return { weapons: p.weapons.join(), full: Object.keys(Ammo.tune.guns).every(k => p.ammo[k] === Ammo.tune.guns[k].max), rocket: p.ammo.rocket, err: ERRORS };`),
+  return { weapons: p.weapons.join(), full: Object.keys(Ammo.tune.guns).filter(k => WEAPONS[k]).every(k => p.ammo[k] === Ammo.tune.guns[k].max), rocket: p.ammo.rocket, err: ERRORS };`),
   v => clean(v) && v.weapons.includes('rocket') && v.full && v.rocket === 8);
 
 test('a bug killed may leave a pack, for the gun in hand that is emptiest; a maggot never does, nor any bug when no gun takes ammo', FIND, run(`

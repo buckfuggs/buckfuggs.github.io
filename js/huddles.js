@@ -153,6 +153,7 @@
     }
   });
   on('noise', (x, y, z, loud) => {
+    if (window.Lure && Lure.landing) loud = Math.min(loud, Lure.tune.huddle);      // (a thrown bottle cap: js/lure.js; it does not wake them)
     if (rushing || !list.length || !(loud >= T.loud)) return;      // (one huddle's rush does not set off the next)
     const r = 120 + 280 * loud, sight = 2 * AI.tune.sight[0];
     for (const hd of list) if (!hd.awake && boxDist(hd.h.pocket, x, y, z) < r && boxDist(hd.h.pocket, p.x, p.y + EYE, p.z) < sight) wake(hd, 'noise');
