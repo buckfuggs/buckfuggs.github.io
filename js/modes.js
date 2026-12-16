@@ -206,19 +206,24 @@
   const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
     plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.',
     rocket: 'One bottle rocket at a time, and a blast that clears a room. Mind your feet: up close it throws you, and it stings.' };
+  // the short version, for the pickup card (js/toast.js): it shows every time, the long text above only the first
+  const TIP = { blaster: 'quick, long reach', scatter: 'short, wide spray', spray: 'hold: melts close', plasma: 'slow, big splash', rifle: 'right-click: scope', cutter: 'cuts drywall, wood',
+    rocket: 'big blast: stand back', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
   const tool = k => T.finds.tools.includes(k);
   const have = k => tool(k) ? !!p[k] : p.weapons.includes(k);
   const named = k => WEAPONS[k] ? WEAPONS[k].name : k === 'jet' ? 'the jetpack' : 'the grapple hook';
   // a weapon or a tool lying somewhere: picked up, a weapon goes in hand (no hearts, and where the player comes back to stays where it was)
   function found(kind, x, y, z) {
     return { kind, x, y, z, taken: false, find: true, take(k) {
-      if (tool(kind)) { p[kind] = true; say(...(PICKUP_TEXT[kind] || [kind, ''])); }
+      const first = !window.Toast || Toast.first(kind), name = (tool(kind) ? (PICKUP_TEXT[kind] || [kind])[0] : WEAPONS[kind].name).toUpperCase();
+      if (tool(kind)) { p[kind] = true; if (first) say(...(PICKUP_TEXT[kind] || [kind, ''])); }
       else {
         if (!p.weapons.includes(kind)) p.weapons.push(kind);
         p.wi = p.weapons.indexOf(kind);
         if (window.Ammo && Ammo.tune.guns[kind]) Ammo.give(kind, Ammo.tune.guns[kind].found);      // (it comes with a little ammo)
-        say(WEAPONS[kind].name.toUpperCase(), (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
+        if (first) say(name, (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
       }
+      if (window.Toast) Toast.add({ key: kind, title: name, color: PICK_COLOR[kind] || (WEAPONS[kind] || {}).color, sub: tool(kind) ? TIP[kind] || '' : 'Key ' + (p.wi + 1) + (TIP[kind] ? '  ' + TIP[kind] : '') });
       puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
       sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
     } };

@@ -163,7 +163,9 @@
       const h = hearts[Math.random() * hearts.length | 0], a = Math.random() * 6.283, d = rnd(5, 12), x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d;
       const f = raycast(x, h.y + 2, z, 0, -1, 0, 30); if (!f || f.ax !== 1) continue;
       const y = h.y + 2 - f.t + 3; if (pointSolid(x, y, z)) continue;
-      pickups.push({ kind: 'glue', x, y, z, taken: false, take() { p.glue = (p.glue || 0) + T.glue.pack; TR.toast = { text: '+' + T.glue.pack + ' glue boards', t: 1.6 }; Snd.ui('ammo', 0.7, 0.8); } });
+      pickups.push({ kind: 'glue', x, y, z, taken: false, take() { p.glue = (p.glue || 0) + T.glue.pack; Snd.ui('ammo', 0.7, 0.8);
+        if (window.Toast) Toast.add({ key: 'glue', title: 'GLUE BOARDS', color: PICK_COLOR.glue, n: T.glue.pack, sub: c => '+' + c.n + (c.times > 1 ? '  x' + c.times : '') + '  (' + p.glue + ' in hand)   T lays one' });
+        else TR.toast = { text: '+' + T.glue.pack + ' glue boards', t: 1.6 }; } });
       i++;
     }
   }

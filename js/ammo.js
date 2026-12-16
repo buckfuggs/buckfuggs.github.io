@@ -34,10 +34,11 @@
     drop: { roach: 0.25, ant: 0.08, larva: 0.06, fly: 0.12, moth: 0.16, silverfish: 0.16, spider: 0.5, centipede: 0.5, spitter: 0.5, widow: 0.8, brute: 1, queen: 1, nest: 1, longone: 1, mother: 1, jumper: 1 },
     many: { brute: 2, nest: 3, queen: 3, longone: 4, mother: 4, jumper: 4 },
     low: 2,
-    toast: 1.6                                    // seconds the HUD says what was picked up
+    toast: 1.6,                                   // seconds Ammo.toast remembers what was picked up (the card on the screen is js/toast.js's)
+    flash: 0.4                                    // seconds the count by the hearts lights up when it grows
   };
   for (const k in A) PICK_COLOR['ammo-' + k] = [0.85, 0.85, 0.85].map((v, i) => v * 0.4 + 0.6 * (k === 'rocket' ? [1, 0.45, 0.2] : WEAPONS[k] ? WEAPONS[k].color : [1, 1, 1])[i]);
-  let toast = null;
+  let toast = null, flash = 0;      // (toast: what the last pack gave, kept for the tests; the card is js/toast.js's. flash: the count lit up)
   const level = a => a[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1];
   const nameOf = k => WEAPONS[k] ? WEAPONS[k].name : k;
 
@@ -50,9 +51,15 @@
   function pack(of, x, y, z) {
     return { kind: 'ammo-' + of, of, x, y, z, taken: false, ammo: true, take(k) {
       if (!p.ammo) return false;
-      const got = give(of, A[of].pack);
-      if (!got) return false;                     // full up: it stays where it is
+      const had = p.ammo[of] || 0, got = give(of, A[of].pack), short = A[of].what.replace(/^.* /, '').toUpperCase();
+      if (!got) {                                 // full up: it stays where it is, and a grey card says why (only for a gun he has)
+        if (window.Toast && p.weapons.includes(of)) Toast.add({ key: 'full-' + of, title: short + ' FULL', sub: nameOf(of) + ': ' + had + ' of ' + A[of].max, grey: true });
+        return false;
+      }
       toast = { text: '+' + got + ' ' + A[of].what, color: PICK_COLOR[k.kind], t: T.toast };
+      flash = T.flash;
+      if (window.Toast) Toast.add({ key: 'ammo-' + of, title: A[of].what.toUpperCase(), color: PICK_COLOR[k.kind], n: got, bar: [had / A[of].max, (had + got) / A[of].max],
+        sub: c => '+' + c.n + (c.times > 1 ? '  x' + c.times : '') + '  (' + (p.ammo[of] || 0) + ' of ' + A[of].max + ')' });
       Snd.ui('ammo', 0.8, 0.9 + Math.random() * 0.2);
       puff(k.x, k.y, k.z, 8, PICK_COLOR[k.kind], 14, 0.4);
     } };
@@ -140,17 +147,16 @@
       if (s) pickups.push(Object.assign(pack(k, s[0], s[1], s[2]), { loot: true }));
     }
   });
-  on('update', dt => { if (toast && (toast.t -= dt) <= 0) toast = null; });
-  // the count, at the right of the hearts; the toast under the panel
+  on('update', dt => { if (toast && (toast.t -= dt) <= 0) toast = null; if (flash > 0) flash -= dt; });
+  // the count, at the right of the hearts (white for a moment when it grows)
   on('hud', (c, w, h) => {
     if (!p.ammo || state === 'title') return;
     const k = p.weapons[p.wi];
     c.textAlign = 'right'; c.font = 'bold 14px monospace';
-    if (A[k]) { const n = p.ammo[k] || 0; c.fillStyle = n ? 'rgb(' + WEAPONS[k].color.map(v => v * 255 | 0) + ')' : '#f44'; c.fillText(n ? n + ' / ' + A[k].max : 'EMPTY', 290, 30); }
-    if (toast) { c.textAlign = 'left'; c.globalAlpha = Math.min(1, toast.t * 2); c.fillStyle = 'rgb(' + toast.color.map(v => v * 255 | 0) + ')'; c.fillText(toast.text, 14, p.jet ? 96 : 80); c.globalAlpha = 1; }
+    if (A[k]) { const n = p.ammo[k] || 0; c.fillStyle = flash > 0 && n ? '#fff' : n ? 'rgb(' + WEAPONS[k].color.map(v => v * 255 | 0) + ')' : '#f44'; if (flash > 0 && n) c.font = 'bold 16px monospace'; c.fillText(n ? n + ' / ' + A[k].max : 'EMPTY', 290, 30); }
     c.textAlign = 'left';
   });
-  on('reset', () => { toast = null; });
+  on('reset', () => { toast = null; flash = 0; });
 
   window.Ammo = { tune: T, give, pack, scatter, start, hungry, fill, get toast() { return toast; } };
 })();

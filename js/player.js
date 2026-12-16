@@ -270,13 +270,19 @@ function updPlayer(dt) {
   for (const k of pickups) {
     if (k.taken || Math.hypot(k.x - p.x, k.z - p.z) > 4.5 || Math.abs(k.y - (p.y + 3)) > 6) continue;
     if (k.take) { let r; try { r = k.take(k); } catch (err) { oops('pickup ' + k.kind, err); } if (r !== false) k.taken = true; continue; }      // a pickup with its own take(k): return false to leave it lying
-    if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; p.hp = Math.min(p.maxhp, p.hp + 3); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400); continue; }
+    if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; const had = p.hp; p.hp = Math.min(p.maxhp, p.hp + 3); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400);
+      if (window.Toast) Toast.add({ key: 'health', title: 'HEARTS', color: PICK_COLOR.health, n: p.hp - had, bar: [had / p.maxhp, p.hp / p.maxhp], sub: c => '+' + c.n + (c.n === 1 ? ' heart' : ' hearts') + '  (' + p.hp + ' of ' + p.maxhp + ')' });
+      continue; }
     k.taken = true;
-    if (k.kind === 'crumb') { p.crumbs++; puff(k.x, k.y, k.z, 10, PICK_COLOR.crumb, 18, 0.5); sfx(1000, 0.08, 'triangle', 0.05, 600); continue; }
+    if (k.kind === 'crumb') { p.crumbs++; puff(k.x, k.y, k.z, 10, PICK_COLOR.crumb, 18, 0.5); sfx(1000, 0.08, 'triangle', 0.05, 600);
+      if (window.Toast) Toast.add({ key: 'crumb', title: 'CRUMB', color: PICK_COLOR.crumb, n: 1, sub: c => '+' + c.n + '  (' + p.crumbs + ' of ' + crumbTotal + ')' });
+      continue; }
     if (k.kind === 'gloves') p.gloves = true; else if (k.kind === 'grapple') p.grapple = true; else if (k.kind === 'jet') p.jet = true;
     else if (!p.weapons.includes(k.kind)) { p.weapons.push(k.kind); p.wi = p.weapons.length - 1; }
     p.hp = p.maxhp; p.cp = { x: p.x, y: p.y, z: p.z };
-    if (PICKUP_TEXT[k.kind]) say(...PICKUP_TEXT[k.kind]); puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
+    if (PICKUP_TEXT[k.kind] && (!window.Toast || Toast.first(k.kind))) say(...PICKUP_TEXT[k.kind]);      // the how-to, the first time; the card (js/toast.js) every time
+    if (window.Toast) Toast.add({ key: k.kind, title: (PICKUP_TEXT[k.kind] || [WEAPONS[k.kind] ? WEAPONS[k.kind].name : k.kind])[0].toUpperCase(), color: PICK_COLOR[k.kind], sub: WEAPONS[k.kind] ? 'Key ' + (p.wi + 1) + '   hearts full' : 'hearts full' });
+    puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
     sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
   }
   hint = null;

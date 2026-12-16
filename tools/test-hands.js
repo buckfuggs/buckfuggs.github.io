@@ -77,11 +77,11 @@ test('a punch shoves a roach back, a stag beetle less, and never into a wall', H
 test('bug poison: full hearts, fists in hand, one punch kills a stag beetle, a black widow and an egg sac; over after 30 seconds; its bar meanwhile', HUNT, run(`
   to(lying().find(k => k.kind === 'scatter')); p.hp = 2;
   to(lying().find(k => k.kind === 'poison'));
-  const got = { hp: p.hp === p.maxhp, hand: p.weapons[p.wi], poison: Math.round(Hands.poison), says: msg.title, bar: texts().filter(s => s.startsWith('BUG POISON')).length };
+  const got = { hp: p.hp === p.maxhp, hand: p.weapons[p.wi], poison: Math.round(Hands.poison), says: msg.title, bar: texts().filter(s => /^BUG POISON [0-9]/.test(s)).length };
   stand(-25); const brute = punches(bug('brute', 10.5), 3);
   stand(-25); const widow = punches(bug('widow', 8), 3);
   stand(-10); const nest = punches(spawn('nest', 566, 0, 252, { brain: 'nest' }), 3); state = 'play';      // (the only nest in a game with none: killing it won)
-  st(60 * 31); const after = { poison: Hands.poison, bar: texts().filter(s => s.startsWith('BUG POISON')).length };
+  st(60 * 31); const after = { poison: Hands.poison, bar: texts().filter(s => /^BUG POISON [0-9]/.test(s)).length };
   stand(-25); const plain = punches(bug('brute', 10.5), 3);
   return { got, brute, widow, nest, after, plain, err: ERRORS };`),
   v => clean(v) && v.got.hp && v.got.hand === 'hands' && v.got.poison === 30 && v.got.says === 'BUG POISON' && v.got.bar === 1
