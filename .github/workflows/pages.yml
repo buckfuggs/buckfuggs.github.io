@@ -1,0 +1,42 @@
+# Puts the game on GitHub Pages on every push to master (a push to master is publishing).
+# Only what the page needs is served: index.html, js/, levels/ and the lightmaps' .js files (their pictures are inside them).
+# tools/, versions/, bake.js, DEV.md and the 2D prototype stay in the repo only.
+# Each script's address gets ?v=<commit>: Pages lets browsers keep files for 10 minutes, and the ~70 scripts must all
+# come from the same version of the game, so a new version must never be mixed with cached old files.
+name: Pages
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Gather the game files
+        run: |
+          mkdir -p _site/js _site/levels _site/lightmaps
+          cp index.html _site/
+          cp js/*.js _site/js/
+          cp levels/*.js _site/levels/
+          cp lightmaps/*.js _site/lightmaps/
+          v=$(git rev-parse --short HEAD)
+          sed -i -E "s#(<script src=\"[^\"?]+\.js)\"#\1?v=$v\"#" _site/index.html
+          n=$(grep -c "\.js?v=$v\"" _site/index.html); echo "stamped $n scripts with v=$v"
+          test "$n" -gt 60
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
