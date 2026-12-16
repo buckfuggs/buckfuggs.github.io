@@ -45,6 +45,7 @@
     show: 400,                    // the eye shows while it is within this far of him (or believes he is near where he is)
     breath: 2.4                   // seconds between his breaths while he crouches hidden with it about
   };
+  const DIFF = { easy: {}, normal: {}, hard: {} };      // each number its own difficulty scales (B7): Stealth.diff(name), 1 when not given
   const ST = window.Stealth = { on: params.get('stealth') !== 'off', tune: T, spots: new Map(), visibility, watch, heard, hint, hollowAt, hiding, places, searched, dread, told: {} };
   const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
   const HOL = L.huddles || [];
@@ -59,6 +60,8 @@
     return (vis = clamp(light + (p.torch === false ? 0 : T.torch), 0, 1) * mv * (p.creep ? T.crouch : 1));
   }
   ST.light = () => (visibility(), light);
+  ST.diffs = DIFF;
+  ST.diff = name => { const t = DIFF[S.diff] || DIFF.normal, v = t[name]; return v === undefined ? 1 : v; };
 
   // ---- the hollow things ----
   function hollowAt(x, y, z) {

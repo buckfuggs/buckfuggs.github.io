@@ -34,6 +34,7 @@
 //                Stealth.tune.sniff of him it sniffs him out, dark or not: spotted, or camp if he is in a hollow thing.
 //   camp         he is inside a hollow thing and it knows: it never goes in (it shuns those spots, and does not lunge or pounce
 //                at him there); it waits at the mouth, scratching, for tune.camp seconds, then gives up. Out the other way is his play.
+//   (cutting him off: hunting him and losing him as he runs, now and then it goes through the walls to come out ahead of him: tune.cut)
 //   giveup       off into the walls, and roaming again, the next look at his part of the house a long way off.
 // It tears free of a glue board in tune.tear seconds (js/traps.js), and loses hp while it is stuck, as any bug does.
 // The modes do not count it (a Hunt is still won by the nests, a Waves round does not wait on it); a kill is worth T.cost[kind].
@@ -85,6 +86,8 @@
     camp: [15, 30],                               // seconds it waits at the mouth of a hollow thing he is in
     quit: [3, 5],                                 // seconds it runs off into the walls when it gives up
     hurtNear: 200,                                // hurt with no clear line to him: it knows where he is only within this (cm)
+    cut: [0.35, 10, 40, 200],                     // it has just lost him as he ran: the chance it goes through the walls to come out ahead of him, at most every
+                                                  // [1] seconds, when he was going at [2] cm/s or more; it comes out near where he will be, [3] cm on along his way
     spot: [0.7, 0.45, 0.35, 12],                  // it has just seen him: seconds it freezes and rears before it comes (his chance to run or hide); [1] when he
                                                   // walked right into it; [2] when it had him [3] seconds ago or less (it has seen him before: it is quicker)
     // Each kind: speed by mood; leap, how far (cm) it leaps at him (0: only the Long One's drops); pounce, how fast it flies at him
@@ -449,7 +452,11 @@
       if (ST) {
         if (ST.hiding() >= 0) return to(e, 'camp');                               // he has got into a hollow thing: it cannot follow
         if (a.los) { a.lostT = 0; ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1; }
-        else if ((a.lostT = (a.lostT || 0) + dt) > T.lost && a.d > 50) { a.lostT = 0; return to(e, 'search'); }      // he broke its line of sight and got away
+        else if ((a.lostT = (a.lostT || 0) + dt) > T.lost && a.d > 50) {          // he broke its line of sight and got away
+          a.lostT = 0;
+          if (a.know && a.know.sure && cutOff(e, a, a.know)) return to(e, 'stalk');      // (or it heads him off)
+          return to(e, 'search');
+        }
       }
       if (mood === 'fight' && time > a.ft) return to(e, 'roam');
       if (a.d > 260) { if ((a.far = (a.far || 0) + dt) > 5) return to(e, 'roam'); } else a.far = 0;
@@ -498,12 +505,37 @@
       if (e.wounds < 3 && e.hp >= top - 0.01 && time - a.nearL > T.rest && time - a.pt > T.stay) to(e, 'roam');
     }
   }
+  // He ran out of its sight: now and then it does not follow but goes through the walls to come out ahead of him, out of his
+  // sight, near where he is heading (tune.cut), and makes for there. The scratching as it comes out is his warning. True if it did.
+  function cutOff(e, a, k) {
+    const C = T.cut, v = Math.hypot(k.vx, k.vz);
+    if (time < (a.cutT || 0) || v < C[2]) return false;
+    a.cutT = time + C[1];
+    if (Math.random() >= C[0] * ST.diff('cut')) return false;
+    const ux = k.vx / v, uz = k.vz / v, ax = k.x + ux * C[3], az = k.z + uz * C[3];
+    let best = null, bs = Infinity;
+    for (const s of Nav.spotsNear(ax, k.y + 20, az, 110, 14, { size: 2, apart: 20 })) {
+      const dx = s.x - p.x, dz = s.z - p.z;
+      if (dx * ux + dz * uz < 50 || Math.hypot(dx, dz) < 90 || KIT.exposed(s.x, s.y, s.z, s.up) || inHollow(s.x, s.y, s.z, s.up)) continue;
+      const c = len(s.x - ax, s.y - k.y, s.z - az);
+      if (c < bs) { bs = c; best = s; }
+    }
+    if (!best) return false;
+    e.x = best.x; e.y = best.y; e.z = best.z; e.up = best.up.slice(); e.nv = null; e.trail = null;
+    if (!Nav.attach(e)) return false;
+    a.snk = time;
+    k.x = ax; k.z = az; k.pred = true; a.sT = time;
+    voice(e, 'scratch', mid(e), 1, 0.6);
+    ST.tell('cut', 'IT WENT THROUGH THE WALLS', 'It is somewhere ahead of you now. Listen for the scratching.');
+    return true;
+  }
   // ---- the moods js/stealth.js adds (each: what it does this frame) ----
   // hunting, and he is out of its sight: to the last place it had him, on the way he was going for a moment, then it searches
   function lostHim(e, a, dt, sp, K2, hops) {
     const k = a.know;
     a.amb = false; a.cw = false;
     if (!k) return to(e, 'search');
+    if (k.sure && !k.pred && time - k.t < 0.5 && cutOff(e, a, k)) return;      // (just lost him, as he ran: ahead of him through the walls)
     if (a.hn) a.hn = false;                        // (a noise: the belief has moved to it already)
     const d = len(e.x - k.x, e.y - k.y, e.z - k.z);
     if (hops && time > (a.pcd || 0) && d > 70) { a.pcd = time + pick(K2.rest[1]); const q = hopSpot(e, k.x, k.y, k.z, 30); if (q) return windup(e, a, q); }

@@ -214,6 +214,21 @@ T('searching, it sniffs him out within 40 cm in the dark (spotted), not at 60; i
    return { near, d: Math.round(a.d), farOff, aw, box, said, err: ERRORS };`,
   v => v.err.length === 0 && v.near[v.near.length - 1] === 'spotted' && v.farOff.join() === 'search' && v.box[v.box.length - 1] === 'camp' && v.said === 'IT SNIFFED YOU OUT');
 
+T('it loses him as he runs: now and then it goes through the walls and comes out ahead of him, out of his sight, and makes for where he is going', Q,
+  `hold(); putP(576, 0, 252); hidden(); st(4); var ahead = clearAt(200), ux = (ahead.x - p.x) / 200, uz = (ahead.z - p.z) / 200; var back = clearAt(150, 12); putB(back.x, back.y, back.z, 10); st(2);
+   e.mood = 'stalk'; a.pt = time; a.sees = false; a.aware = 0.9; Stealth.know(a, p.x, p.y, p.z, true, 'sight'); a.know.vx = ux * 100; a.know.vz = uz * 100; a.los = false;
+   var r = Math.random; Math.random = () => 0.1; var x0 = e.x, z0 = e.z; BRAINS.prowler(e, 1 / 60); Math.random = r;
+   var jumped = Math.round(Math.hypot(e.x - x0, e.z - z0)), on = Math.round((e.x - p.x) * ux + (e.z - p.z) * uz), said = msg && msg.title, k = a.know.pred, again = a.cutT > time;
+   Math.random = () => 0.1; a.know.pred = false; a.know.t = time; x0 = e.x; BRAINS.prowler(e, 1 / 60); Math.random = r; var twice = e.x !== x0 && Math.abs(e.x - x0) > 30;
+   return { jumped, on, said, k, again, twice, mood: e.mood, err: ERRORS };`,
+  v => v.err.length === 0 && v.jumped > 100 && v.on > 50 && v.said === 'IT WENT THROUGH THE WALLS' && v.k === true && v.again && !v.twice && v.mood === 'stalk');
+
+T('it does not cut him off when he was walking slowly, or by chance two times in three', Q,
+  `hold(); putP(576, 0, 252); hidden(); st(4); var back = clearAt(150, 12); putB(back.x, back.y, back.z, 10); st(2);
+   var go = (v, rnd) => { e.mood = 'stalk'; a.pt = time; a.cutT = 0; a.sees = false; Stealth.know(a, p.x, p.y, p.z, true, 'sight'); a.know.vx = v; a.know.vz = 0; a.los = false; var x0 = e.x, z0 = e.z, r = Math.random; Math.random = () => rnd; BRAINS.prowler(e, 1 / 60); Math.random = r; return Math.hypot(e.x - x0, e.z - z0) > 30; };
+   return { slow: go(30, 0.1), unlucky: go(100, 0.5), err: ERRORS };`,
+  v => v.err.length === 0 && v.slow === false && v.unlucky === false);
+
 // ---------------- from the fresh-eyes review ----------------
 T('the Mother gathers herself to pounce and he gets into a hollow thing meanwhile: she does not leap in, she camps', Q.replace('longone', 'mother') + ',now',
   `putP(189, 0, 140); AI.dark = false; st(4); putB(189, 0, 95, 20); st(4); e.mood = 'strike'; a.aware = 1; a.wu = 0.3; a.wq = null; putP(189, 1, 190); var hp = p.hp, inside = 0, ms = [];
