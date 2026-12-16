@@ -47,6 +47,11 @@
   paint('livingCover', [0.30, 0.52, 0.66], T.plain); paint('livingCover2', [0.80, 0.36, 0.30], T.plain); paint('livingStrip', [0.92, 0.92, 0.90], T.plain);
   paint('livingSwitch', [0.95, 0.22, 0.12], T.glow); paint('livingSocket', [0.22, 0.22, 0.22], T.plain); paint('livingPhone', [0.08, 0.08, 0.09], T.plain);
   paint('livingScreen', [0.16, 0.24, 0.38], T.glow);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    livingPan: 'clank', livingTray: 'clank', livingCan: 'clank', livingKeyBowl: 'rattle', livingCatBowl: 'rattle', livingKibble: 'rattle', livingDish: 'rattle', livingPopBowl: 'rattle', livingPot: 'rattle',
+    livingPizzaBox: 'crinkle', livingChipBag: 'crinkle', livingMagazine: 'crinkle', livingMail: 'crinkle'
+  });
   // a round thing standing up: a plus of three boxes, none overlapping, r its radius (the arms reach in to 0.6 r)
   const round = (cx, cz, r, y0, y1, mat, color) => {
     const a = r * 0.6;

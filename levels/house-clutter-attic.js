@@ -50,6 +50,11 @@
   paint('atticCupLid', [0.96, 0.96, 0.94], T.plain); paint('atticStraw', [0.90, 0.32, 0.30], T.plain);
   paint('atticApple', [0.50, 0.14, 0.08], T.plain, 1); paint('atticCore', [0.60, 0.40, 0.20], T.plaster, 1); paint('atticStem', [0.24, 0.16, 0.08], T.plain);
   paint('atticRot', [0.15, 0.10, 0.05], T.plain); paint('atticNail', [0.50, 0.50, 0.50], T.metal);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    atticLid: 'clank', atticPaint: 'clank', atticRust: 'clank', atticSteel: 'clank', atticJarClear: 'rattle', atticPickles: 'rattle', atticPeaches: 'rattle', atticBeets: 'rattle', atticJam: 'rattle', atticCup: 'rattle', atticBulbDead: 'rattle',
+    atticMags: 'crinkle', atticMagsB: 'crinkle', atticCrackerBox: 'crinkle', atticSleeve: 'crinkle', atticBag: 'crinkle', atticWrapper: 'crinkle', atticFryBox: 'crinkle'
+  });
   L.food = L.food || [];
   const D = 254, G = -68;                                          // the deck's top; the dirt's top
 

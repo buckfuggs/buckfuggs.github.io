@@ -56,6 +56,10 @@
   paint('bathroomSoap', [0.78, 0.68, 0.88]); paint('bathroomSock', [0.40, 0.42, 0.52], T.weave, 1);
   paint('bathroomSwab', [0.98, 0.98, 0.96], T.weave, 1); paint('bathroomStick', [0.86, 0.88, 0.94]);
   paint('bathroomMagazine', [0.86, 0.84, 0.78]); paint('bathroomPhoto', [0.30, 0.48, 0.66]); paint('bathroomTitle', [0.82, 0.18, 0.16]);
+  // what clatters when he walks into it fast or lands on it (js/clutter-noise.js): colour name, sound
+  Object.assign(L.NOISE || (L.NOISE = {}), {
+    bathroomLid: 'clank', bathroomJar: 'rattle', bathroomSaucer: 'rattle', bathroomCup: 'rattle', bathroomBag: 'crinkle'
+  });
   L.food = L.food || [];
   const food = (x, y, z, what, kinds) => L.food.push(Object.assign({ x, y, z, zone: 'Bathroom', what }, kinds ? { kinds } : {}));
 

@@ -191,12 +191,14 @@ function updPlayer(dt) {
       const fu = moveEnt(p, 0, up, 0), f2 = fu.by ? null : moveEnt(p, dx, 0, dz);
       if (f2 && !f2.bx && !f2.bz) { moveEnt(p, 0, -up - 0.1, 0); f = f2; if (!p.onGround && p.vy < 0) p.vy = 0; } else { p.x = bx; p.y = oy; p.z = bz; }
     }
+    if (f.bx || f.bz) { p.bumpB = f.bx || f.bz; p.bumpV = f.bx ? Math.abs(p.vx) : Math.abs(p.vz); }      // what he walked into, and how fast (js/clutter-noise.js)
     if (f.bx) p.vx = 0; if (f.bz) p.vz = 0;
     const wasGround = p.onGround;
     if (p.vy < -STOMP.min) stomp(p.vy * dt);         // dropping onto a bug crushes it, and he bounces off (STOMP, above)
     const vy0 = p.vy;
     let fy = moveEnt(p, 0, p.vy * dt, 0);
     p.onGround = !!(fy.by && fy.sy < 0);
+    if (p.onGround && !wasGround) { p.landB = fy.by; p.landV = -vy0; }      // what he landed on (js/clutter-noise.js)
     if (p.onGround && !wasGround && vy0 < -MV.landV) { p.landT = MV.landT; Snd.ui('step', clamp(-vy0 / 160, 0.4, 1), 0.7); }      // a landing is heard
     // walking down a slope: keep the feet on it (or every step down it would be a little fall). Only from a slope, or onto one that
     // starts right at the edge walked off (the top of the plank at the bench's edge)
