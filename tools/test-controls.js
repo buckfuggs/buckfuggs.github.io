@@ -24,9 +24,9 @@ test('the list shows every action that has a key or a button, each once, with it
   var missing = []; for (var a in Pad.acts) if (!by[a]) missing.push(a);
   for (var code in KEYMAP) { var k = KEYMAP[code]; if (ACTION_TEXT[k] && !by[k] && !/^(w|a|s|d|look[UDLR]|w[1-9])$/.test(k)) missing.push(k); }
   return { twice, missing, run: [by.run.keys, by.run.pad], creep: [by.creep.keys, by.creep.pad], torch: [by.torch.keys, by.torch.pad], page: [by.controls.keys, by.controls.pad],
-    fire: by.fire.keys, text: Controls.text().split('\\n').length >= rows.length + 1 };`),
+    fire: by.fire.keys, fireDoes: by.fire.does, tips: /flashlight off/.test(Controls.text()) && /bottle cap/i.test(Controls.text()) && Controls.tips.every(s => s.length <= 36), text: Controls.text().split('\\n').length >= rows.length + 1 };`),
   v => v.twice.length === 0 && v.missing.length === 0 && String(v.run) === 'Z,the left stick\'s click' && String(v.creep) === 'C,d-pad down' && String(v.torch) === 'X,the right stick\'s click' &&
-    String(v.page) === 'H,Select' && /Click/.test(v.fire) && v.text);
+    String(v.page) === 'H,Select' && /Click/.test(v.fire) && /bottle cap/.test(v.fireDoes) && v.tips && v.text);
 
 test('a part that adds a key and its words shows up in the list by itself', H, run(`
   KEYMAP.KeyY = 'yodel'; ACTION_TEXT.yodel = 'yodel'; Pad.acts.yodel = [16]; var r = Controls.rows().find(r => r.act === 'yodel');

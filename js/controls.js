@@ -10,6 +10,13 @@
 (function () {
   'use strict';
   const C = window.Controls = { open: false, rows, text, poll };
+  // what no key says: how to stay hidden from the big one loose in the house (js/stealth.js), and how to read the two signs for
+  // it. Shown under the list in the menu, and either side of the controller's picture in the game.
+  const HIDE = ['HIDING FROM THE BIG ONE', 'It sees you by the light on you:', 'switch the flashlight off (X / R3).', 'It hears you: crouching (C) is',
+    'quiet, running is loud, and so is', 'walking into cans, bowls and bags.', 'In a box, a boot or a bag it cannot', 'reach you: it waits at the mouth.', 'A bottle cap thrown draws it off.'];
+  const SIGNS = ['THE SIGNS', 'The eye at the top: grey, it is', 'roaming; amber, it is looking for', 'you; red, it has you.', 'The gem by your hearts: how lit',
+    'you are. The ring round it: how', 'loud. The tracker shows it only', 'while it moves, or just after', 'you hear it.'];
+  C.tips = HIDE.concat(SIGNS);
   // keys that are one job: shown as one line. (An action not named here gets a line of its own.)
   const GROUPS = [
     { acts: ['w', 'a', 's', 'd'], keys: 'W A S D', pad: 'left stick', does: 'move (the stick pushed half way: slower, quieter)' },
@@ -44,6 +51,7 @@
     const out = [pad('KEYS', 15) + pad('CONTROLLER', 26) + 'WHAT IT DOES'];
     for (const r of rows()) out.push(pad(r.keys || '-', 15) + pad(r.pad || '-', 26) + r.does);
     out.push('', 'Controller sticks: Mode ' + (S.sticks || 4) + ' (the box above). In the game, H (Select) shows this page.');
+    if (window.Stealth && Stealth.on) out.push('', HIDE[0] + ': ' + HIDE.slice(1).join(' '), SIGNS[0] + ': ' + SIGNS.slice(1).join(' '));
     return out.join('\n');
   }
 
@@ -109,6 +117,10 @@
       ry += 17;
     }
     padPicture(c, w / 2 - 190, y + ph - 218);
+    if (window.Stealth && Stealth.on && pw >= 860) for (const [lines, tx] of [[HIDE, x + 20], [SIGNS, w / 2 + 200]]) {
+      c.textAlign = 'left';
+      lines.forEach((s, i) => { c.font = (i ? '' : 'bold ') + '11px monospace'; c.fillStyle = i ? '#b8c4d6' : '#ffd95a'; c.fillText(s, tx, y + ph - 196 + i * 15 + (i ? 4 : 0)); });
+    }
   });
   on('reset', () => { C.open = false; });
   fill();

@@ -418,7 +418,7 @@ const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'lookU', A
 // js/pad.js's table with these words, so the page cannot go stale): a part that adds a key adds its words here too.
 // tools/test-controls.js checks every key and button has some.
 const ACTION_TEXT = { w: 'move forward', s: 'move back', a: 'sidestep left', d: 'sidestep right', lookU: 'look up', lookD: 'look down', lookL: 'turn left', lookR: 'turn right',
-  jump: 'jump; held in the air, the jetpack', hook: 'grapple hook (with the Pin Rifle: its scope)', fire: 'shoot, punch', grab: 'held by wood: the suction gloves grab it and climb',
+  jump: 'jump; held in the air, the jetpack', hook: 'grapple hook (with the Pin Rifle: its scope)', fire: 'shoot, punch, throw a bottle cap', grab: 'held by wood: the suction gloves grab it and climb',
   run: 'held: run (it tires you, and it is loud)', creep: 'crouch and creep, or stand up again (slow, quiet, low)', torch: 'flashlight on and off', controls: 'this page (the game waits)',
   next: 'next weapon', prev: 'previous weapon', restart: '', w1: 'weapon 1', w2: 'weapon 2', w3: 'weapon 3', w4: 'weapon 4', w5: 'weapon 5', w6: 'weapon 6', w7: 'weapon 7', w8: 'weapon 8', w9: 'weapon 9',
   use: 'use: pull, lift, knock on walls', map: 'the house\'s blueprint', trap: 'lay a glue board (sandbox)' };
