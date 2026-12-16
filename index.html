@@ -71,27 +71,10 @@
     <label><input type="radio" name="sticks" value="1"> Mode 1: left stick turns and looks up and down, right stick walks and sidesteps</label>
     <label><input type="radio" name="sticks" value="2"> Mode 2: left stick walks and turns, right stick sidesteps and looks up and down</label>
     <label><input type="radio" name="sticks" value="3"> Mode 3: left stick sidesteps and looks up and down, right stick walks and turns</label>
+    <label><input type="checkbox" id="rumble"> Controller rumble (if the controller has it: a buzz for shots, hits and what is hunting you)</label>
   </fieldset>
   <fieldset><legend>Controls</legend>
-    <div class="keys">W A S D   move               SPACE   jump, then hold in the air to jetpack
-Mouse     look               Arrows  look, without the mouse
-Click / F shoot              Right-click / E   grapple hook
-Q or 1-5  switch weapon      Esc     pause and free the mouse
-G         use: pull, lift, knock on walls     M   the house's blueprint
-T         lay a glue board (sandbox)
-Shift     hold by wood: the suction gloves grab it (W/S climb, A/D sideways, SPACE jumps off, let go to drop)
-In the sandbox, key 5 is the plasma cutter: hold fire on drywall or wood to cut a way through.
-
-Controller  8BitDo SN30 Pro (in the menu, press a button to see what it does)
-Left stick  move                 Right stick  look   (Mode 4)
-R2          shoot                L2   grapple hook (with the rifle: scope)
-L1          hold by wood: grab it and climb (as Shift)
-R1          next weapon          (d-pad right too; d-pad left: previous)
-B (bottom)  jump, hold in the air to jetpack
-Y (left)    use                  (left stick click too)
-A (right)   glue board           (d-pad down too)
-X (top)     blueprint            (Select and d-pad up too)
-Start       play, pause          a key or the mouse takes over again</div>
+    <div class="keys" id="keys">(the list of keys and controller buttons is made by js/controls.js)</div>
   </fieldset>
 </div>
 <!-- Plain scripts, loaded in this order; they share one global scope. DEV.md says what lives where. -->
@@ -156,6 +139,7 @@ Start       play, pause          a key or the mouse takes over again</div>
 <script src="js/matriarch.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/pad.js"></script>
+<script src="js/controls.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

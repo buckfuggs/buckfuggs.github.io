@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, campaign: 'kitchen', house: 'house' };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house' };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -35,7 +35,8 @@ const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kit
 const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
 const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';
 const L = LEVELS[LEVELNAME];
-const GRAV = 160, JUMP = 67, SPEED = 55, RANGE = 120, EYE = 5.2, LEDGE = 3.5;      // LEDGE: in the air after a jump, a ledge this far over the feet is still got onto
+const GRAV = 160, JUMP = 67, SPEED = 55, RANGE = 120, LEDGE = 3.5;      // LEDGE: in the air after a jump, a ledge this far over the feet is still got onto
+let EYE = 5.2;      // his eyes over his feet: 5.2 standing, lower crouched (js/player.js's MOVE moves it; reset() stands him up)
 const KILLY = L.killY === undefined ? -50 : L.killY;      // fall below this and you are gone
 
 // plug-in points, filled by the other files
@@ -300,7 +301,7 @@ function spend(k, n) {
   const a = p.ammo; n = n || 1;
   if (!a || !(k in a)) return true;
   if (a[k] >= n) { a[k] -= n; return true; }
-  p.fireCd = Math.max(p.fireCd, 0.35); fire('dry', k);
+  p.fireCd = Math.max(p.fireCd, 0.35); p.dryT = time; fire('dry', k);
   return false;
 }
 // A long bug (js/prowler.js) also carries segs: [[x, y, z], ...], the middles of the lengths of its body, each a box segR every way;
@@ -373,11 +374,14 @@ let GAME = MODES.campaign;
 function reset() {
   const s = L.spawn;
   p = { x: s.x, y: s.y, z: s.z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw: s.yaw, pitch: 0, hp: D.php, maxhp: D.php, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
-    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, crumbs: 0, gloves: false, grapple: false, jet: false, weapons: ['blaster'], wi: 0, ammo: null };
+    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, crumbs: 0,
+    run: false, stam: 1, stamT: 0, winded: 0, creep: false, noise: 0, landT: 0, torch: true, fovK: 0, stepD: 0, runAir: false,      // running, crouching, how loud he is, his flashlight (js/player.js's MOVE)
+    gloves: false, grapple: false, jet: false, weapons: ['blaster'], wi: 0, ammo: null };
   if (params.has('all') || GAME.allTools) { p.gloves = p.grapple = p.jet = true; p.weapons = ['blaster', 'scatter', 'plasma', 'spray']; }
   if (params.has('at')) { const a = params.get('at').split(',').map(Number); p.x = a[0]; p.y = a[1]; p.z = a[2]; }
   if (params.has('look')) { const a = params.get('look').split(',').map(Number); p.yaw = a[0] * Math.PI / 180; p.pitch = (a[1] || 0) * Math.PI / 180; }
   p.cp = { x: p.x, y: p.y, z: p.z };
+  EYE = 5.2;
   enemies = []; shots = []; spits = []; parts = []; pickups = []; corpses = []; queen = null;
   msg = null; hint = null; time = 0;
   fire('reset');
@@ -408,7 +412,16 @@ const $ = id => document.getElementById(id);
 const glc = $('gl'), hud = $('hud'), hx = hud.getContext('2d'), menu = $('menu');
 // key code -> name in K and J. Other files may add their own keys here.
 const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'lookU', ArrowDown: 'lookD', ArrowLeft: 'lookL', ArrowRight: 'lookR', Space: 'jump', KeyE: 'hook', KeyF: 'fire', ShiftLeft: 'grab', ShiftRight: 'grab',
+  KeyZ: 'run', KeyC: 'creep', KeyX: 'torch', KeyH: 'controls',
   KeyQ: 'next', Digit1: 'w1', Digit2: 'w2', Digit3: 'w3', Digit4: 'w4', Digit5: 'w5', Digit6: 'w6', Digit7: 'w7', Digit8: 'w8', Digit9: 'w9', KeyR: 'restart' };
+// What each name in K and J does, for the controls page (js/controls.js lists every key and controller button from KEYMAP and
+// js/pad.js's table with these words, so the page cannot go stale): a part that adds a key adds its words here too.
+// tools/test-controls.js checks every key and button has some.
+const ACTION_TEXT = { w: 'move forward', s: 'move back', a: 'sidestep left', d: 'sidestep right', lookU: 'look up', lookD: 'look down', lookL: 'turn left', lookR: 'turn right',
+  jump: 'jump; held in the air, the jetpack', hook: 'grapple hook (with the Pin Rifle: its scope)', fire: 'shoot, punch', grab: 'held by wood: the suction gloves grab it and climb',
+  run: 'held: run (it tires you, and it is loud)', creep: 'crouch and creep, or stand up again (slow, quiet, low)', torch: 'flashlight on and off', controls: 'this page (the game waits)',
+  next: 'next weapon', prev: 'previous weapon', restart: '', w1: 'weapon 1', w2: 'weapon 2', w3: 'weapon 3', w4: 'weapon 4', w5: 'weapon 5', w6: 'weapon 6', w7: 'weapon 7', w8: 'weapon 8', w9: 'weapon 9',
+  use: 'use: pull, lift, knock on walls', map: 'the house\'s blueprint', trap: 'lay a glue board (sandbox)' };
 function press(k) { if (!K[k]) J[k] = true; K[k] = true; }
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && locked) { e.preventDefault(); if (!e.repeat) press(k); } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) K[k] = false; });
@@ -444,6 +457,7 @@ function bindRange(id, key, fmt) {
 function bindCheck(id, key) { const el = $(id); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveSettings(); }); }
 bindRange('sens', 'sens', v => v.toFixed(2) + 'x'); bindRange('fov', 'fov', v => v + '°'); bindRange('vol', 'vol', v => Math.round(v * 100) + '%');
 bindCheck('invert', 'invert'); bindCheck('raw', 'raw'); bindCheck('toggle', 'hookToggle');
+bindCheck('rumble', 'rumble');
 bindCheck('loose', 'loose'); $('loose').addEventListener('change', () => { if (state === 'title') reset(); });      // the sandbox's big bug (js/prowler.js): at once on the title screen, else at the next start
 for (const r of document.querySelectorAll('input[name=diff]')) {
   r.checked = r.value === S.diff;
@@ -496,9 +510,11 @@ function hurt(d, fx, fz) {
   const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
   p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
   sfx(160, 0.2, 'sawtooth', 0.06, -100);
+  if (Pad.rumble) Pad.rumble(0.9, 0.6, 220);
   if (p.hp <= 0) die();
 }
 function die() {
+  p.creep = false; p.h = 6; p.run = false; p.winded = 0; p.stam = 1;      // (he comes back standing, with his breath back)
   if (GAME.onDeath && GAME.onDeath()) return;
   p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null;
   spits = []; say('SQUISHED', 'Back to the last thing you picked up.', 3);

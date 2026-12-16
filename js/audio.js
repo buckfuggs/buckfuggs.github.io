@@ -9,6 +9,7 @@
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
 //   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)   stick zap spark (js/traps.js)
 //   legs (something big: js/prowler.js)   rush (a huddle bursting out: js/huddles.js)
+//   step pant (his own footfalls, and out of breath after running: js/player.js)
 //   and the night's own: creak drip clock heart hum, and the house's: furnace duct moan pipes shift
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
 // sandbox modes also the night house (a hum, a clock, now and then a creak or a drip in the floor or the ceiling round the player)
@@ -228,6 +229,14 @@
     line(amp(v, osc(v, 'sine', 55 * k, t, 0.9, 42 * k)), t, [[0, 0], [0.28, 0.9], [0.9, 0]]);
     for (let i = 0; i < 2; i++) { const u = t + 0.45 + 0.3 * rnd(), q = (480 + 420 * rnd()) * k; hit(amp(v, osc(v, 'sine', q, u, 0.07, q * 1.8)), u, 0.25, 0.012, 0.002); }
   });
+  def('step', 0.16, (v, t, k) => {            // his own footfall: a soft boot on the floor, a dull tap with a little grit in it
+    hit(amp(v, osc(v, 'sine', 95 * k, t, 0.09, 60 * k)), t, 0.8, 0.02, 0.003);
+    hit(amp(v, band(v, noise(v, t, 0.06), 'lowpass', 900 * k, 0)), t, 0.6, 0.012);
+  }, 0.08);
+  def('pant', 0.2, (v, t, k) => {             // out of breath: a rough breath in and a shorter one out
+    line(amp(v, band(v, noise(v, t, 0.22), 'bandpass', 1500 * k, 1.1, 2100 * k, t, 0.2)), t, [[0, 0], [0.08, 0.9], [0.2, 0]]);
+    line(amp(v, band(v, noise(v, t + 0.24, 0.18), 'bandpass', 1100 * k, 0.9, 700 * k, t + 0.24, 0.16)), t + 0.24, [[0, 0], [0.04, 1], [0.17, 0]]);
+  }, 0.3);
   def('click', 0.3, (v, t, k) => {            // the trigger pulled on nothing: a dry double click
     ticks(v, t, 2, 0.05, 2600 * k, 6, 0.004, 0.4);
   });

@@ -55,6 +55,40 @@ function stomp(dy) {
   Snd.at('thump', px, hi, pz, clamp(v / 150, 0.4, 1), 1.5);
   fire('noise', px, hi, pz, 0.3);
   shake = Math.max(shake, STOMP.shake);
+  if (Pad.rumble) Pad.rumble(0.7, 0.3, 120);
+  return true;
+}
+
+// ================= running, crouching, how loud he is =================
+// Greg 12-15: "there should be the ability to run"; crouch, getting winded and the flashlight key came with the stalker's stealth.
+//   run     hold Z (the pad's L3): 1.5 times the walk, on the ground only. In the air he keeps the speed he left with (a running jump
+//           goes further), no more. It uses up stamina; at none he is winded: slower than a walk, panting, and loud.
+//   crouch  C (d-pad down), a toggle: slow, nearly silent, his body and eyes lower (he fits under lower things). He stands up again
+//           only where there is headroom. Running stands him up.
+//   noise   p.noise 0..1, set every step from what he is doing (MOVE.noise): what js/stealth.js's stalker hears. A landing counts
+//           for a moment. It is a value, not the 'noise' hook: footsteps do not wake the house.
+//   torch   X (the pad's R3) switches his flashlight (p.torch): js/render.js draws without its beam, js/ai.js's beam() gives none.
+// Every number is a first guess, for Greg to tune by play.
+const MOVE = {
+  run: 1.5, creep: 0.45, winded: 0.8,           // his speed, times the walk (SPEED 55): running 82 cm/s, crouched 25, winded 44
+  stamina: 3.5, regain: 0.5, pause: 1,          // seconds of running in him; seconds of it he gets back a second, once he has not run for `pause`
+  least: 0.15,                                  // under this share of his stamina he cannot start to run
+  windedT: 3,                                   // seconds winded after running it out
+  fov: 5,                                       // degrees the view widens while he runs
+  tall: { h: 6, eye: 5.2 }, low: { h: 4.2, eye: 3.6 }, duck: 12,      // his height and his eyes standing and crouched; cm/s his eyes go down and up
+  noise: { still: 0, creep: 0.04, walk: 0.2, run: 0.5, winded: 0.3, land: 0.3, jet: 0.4, climb: 0.1 },      // (jet and climb: not in the plan, added so neither is silent)
+  landV: 70, landT: 0.3,                        // a landing faster than this (cm/s) is heard, for this long
+  stride: { creep: 12, walk: 18, run: 21 },     // cm between his footfalls
+  stepVol: { creep: 0.1, walk: 0.28, run: 0.75 },
+  pant: 0.5                                     // seconds between pants while winded
+};
+// up from a crouch, where there is headroom: true if he stands now
+function stand() {
+  if (!p.creep) return true;
+  p.h = MOVE.tall.h;
+  const q = touching(p);
+  for (let i = 0; i < q.length; i++) if (overlap(p, q[i])) { p.h = MOVE.low.h; return false; }
+  p.creep = false;
   return true;
 }
 
@@ -79,6 +113,22 @@ function updPlayer(dt) {
   const Fx = Math.sin(p.yaw), Fz = -Math.cos(p.yaw), Rx = -Fz, Rz = Fx;
   let wx = Fx * fw + Rx * st, wz = Fz * fw + Rz * st; const wl = Math.hypot(wx, wz); if (wl > 0) { wx /= wl; wz /= wl; }
   p.clingCd -= dt; p.inv -= dt; p.fireCd -= dt; p.launchT -= dt; p.jetting = false;
+  // crouching, running, getting winded, the flashlight (MOVE, above)
+  const MV = MOVE;
+  if (J.torch) { p.torch = !p.torch; Snd.ui('click', 0.5, p.torch ? 1.7 : 1.3); }
+  if (J.creep && !p.cling) { if (p.creep) stand(); else if (p.onGround) { p.creep = true; p.h = MV.low.h; } }
+  p.run = !!K.run && p.onGround && !p.cling && wl > 0 && !p.hook && !(p.mantle > 0) && !(p.winded > 0) && (p.run || p.stam >= MV.least) && stand();
+  if (p.run) {
+    p.stam -= dt / MV.stamina; p.stamT = MV.pause;
+    if (p.stam <= 0) { p.stam = 0; p.run = false; p.winded = MV.windedT; p.pantT = 0; }
+  } else if ((p.stamT -= dt) <= 0) p.stam = Math.min(1, p.stam + dt * MV.regain / MV.stamina);
+  if (p.winded > 0) {
+    p.winded -= dt;
+    if ((p.pantT -= dt) <= 0) { p.pantT = MV.pant; Snd.ui('pant', clamp(p.winded / MV.windedT + 0.3, 0.3, 1), 0.95 + p.winded * 7 % 0.1); if (Pad.rumble) Pad.rumble(0, 0.2, 90); }
+  }
+  EYE = approach(EYE, p.creep ? MV.low.eye : MV.tall.eye, MV.duck * dt);
+  p.fovK = approach(p.fovK, p.run ? MV.fov : 0, 30 * dt);
+  const top = SPEED * (p.run ? MV.run : p.creep ? MV.creep : p.winded > 0 ? MV.winded : 1);      // how fast he goes on the ground now
   const look = lookDir(), ex = p.x, ey = p.y + EYE, ez = p.z;
   aimHit = raycast(ex, ey, ez, look[0], look[1], look[2], RANGE);
 
@@ -103,11 +153,12 @@ function updPlayer(dt) {
     }
     p.fuel = Math.min(p.maxFuel, p.fuel + dt * 0.6);
   } else {
-    if (p.onGround) { p.vx = approach(p.vx, wx * SPEED * go, 700 * dt); p.vz = approach(p.vz, wz * SPEED * go, 700 * dt); }
+    if (p.onGround) { p.vx = approach(p.vx, wx * top * go, 700 * dt); p.vz = approach(p.vz, wz * top * go, 700 * dt); p.runAir = p.run; }
     else {
-      const cur = p.vx * wx + p.vz * wz;
+      // (in the air he steers as at a walk, and keeps the speed he left the ground with: a running jump, no faster than a run)
+      const cur = p.vx * wx + p.vz * wz, cap = p.runAir ? SPEED * MV.run : SPEED;
       if (wl > 0 && cur < SPEED * go) { const add = Math.min(SPEED * go - cur, 260 * dt); p.vx += wx * add; p.vz += wz * add; }
-      const sp = Math.hypot(p.vx, p.vz); if (sp > SPEED && p.launchT <= 0) { const k = 1 - 0.7 * dt; p.vx *= k; p.vz *= k; }
+      const sp = Math.hypot(p.vx, p.vz); if (sp > cap && p.launchT <= 0) { const k = 1 - 0.7 * dt; p.vx *= k; p.vz *= k; }
     }
     if (p.mantle > 0) { p.mantle -= dt; p.vx = p.mvx; p.vz = p.mvz; }
     p.vy = Math.max(p.vy - GRAV * dt * (p.hook ? 0.35 : 1), -230);
@@ -143,8 +194,10 @@ function updPlayer(dt) {
     if (f.bx) p.vx = 0; if (f.bz) p.vz = 0;
     const wasGround = p.onGround;
     if (p.vy < -STOMP.min) stomp(p.vy * dt);         // dropping onto a bug crushes it, and he bounces off (STOMP, above)
+    const vy0 = p.vy;
     let fy = moveEnt(p, 0, p.vy * dt, 0);
     p.onGround = !!(fy.by && fy.sy < 0);
+    if (p.onGround && !wasGround && vy0 < -MV.landV) { p.landT = MV.landT; Snd.ui('step', clamp(-vy0 / 160, 0.4, 1), 0.7); }      // a landing is heard
     // walking down a slope: keep the feet on it (or every step down it would be a little fall). Only from a slope, or onto one that
     // starts right at the edge walked off (the top of the plank at the bench's edge)
     if (!p.onGround && wasGround && p.vy <= 0 && !p.hook && !(p.launchT > 0)) {
@@ -156,7 +209,11 @@ function updPlayer(dt) {
     if (fy.by) p.vy = 0;
     if (p.onGround) {
       p.fuel = Math.min(p.maxFuel, p.fuel + dt * 1.5);
-      if (Math.hypot(p.vx, p.vz) > 5) p.bob += dt * 11;
+      const sp = Math.hypot(p.vx, p.vz), gait = p.run ? 'run' : p.creep ? 'creep' : 'walk';
+      if (sp > 5) {
+        p.bob += dt * 11 * (p.run ? 1.45 : p.creep ? 0.6 : 1);
+        if ((p.stepD += sp * dt) >= MV.stride[gait]) { p.stepD = 0; Snd.ui('step', MV.stepVol[gait] * Math.min(1, sp / SPEED + 0.3), 0.9 + (p.stepN = (p.stepN || 0) + 1) * 0.37 % 0.25); }      // his own footfalls
+      }
       if (fy.by.mat === 'H') { hurt(1, p.x - Fx, p.z - Fz); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
       else if (fy.by.launch) {
         const v = fy.by.launch; p.vx = v[0]; p.vy = v[1]; p.vz = v[2]; p.onGround = false; p.launchT = 1.6; p.jetArmed = false; p.coyote = 0;
@@ -168,10 +225,20 @@ function updPlayer(dt) {
     // pulling himself over a top. On the hook, only a fresh press: grab held does not undo a hook just fired.)
     if (p.gloves && p.clingCd <= 0 && K.grab && !(p.onGround && fw < 0) && !(p.mantle > 0) && (!p.hook || J.grab)) {
       const c = grabWall(Fx, Fz);
-      if (c) { p.cling = c; p.hook = null; if (!WEAPONS[p.weapons[p.wi]].scope) K.hook = false; sfx(500, 0.03, 'triangle'); }      // (the rifle's scope stays up)
+      if (c && stand()) { p.cling = c; p.hook = null; if (!WEAPONS[p.weapons[p.wi]].scope) K.hook = false; sfx(500, 0.03, 'triangle'); }      // (the rifle's scope stays up)
     }
   }
   if (p.y < KILLY) die();
+  // how loud he is now, 0..1 (MOVE.noise): what the stalker hears (js/stealth.js)
+  {
+    const N = MV.noise, sp = Math.hypot(p.vx, p.vz);
+    let nz = p.cling ? (fw || st ? N.climb : 0) : !p.onGround || sp < 5 ? N.still : p.run ? N.run : p.creep ? N.creep : N.walk * Math.min(1, sp / SPEED);
+    if (p.jetting) nz = Math.max(nz, N.jet);
+    if (p.landT > 0) { p.landT -= dt; nz = Math.max(nz, N.land); }
+    if (p.winded > 0) nz = Math.max(nz, N.winded * Math.min(1, p.winded / (MV.windedT * 0.5)));
+    p.noise = nz;
+  }
+  const cd0 = p.fireCd;
 
   // weapons
   if (J.next) p.wi = (p.wi + 1) % p.weapons.length;
@@ -197,6 +264,7 @@ function updPlayer(dt) {
     } else { shots.push({ x: mx, y: my, z: mz, vx: ax * 150, vy: ay * 150 + 12, vz: az * 150, life: 3, dmg: 0, kind: wk, g: 60 }); sfx(260, 0.15, 'triangle', 0.05, -150); }
     fire('noise', ex, ey, ez, wk === 'spray' ? 0.25 : 0.6);
   }
+  if (p.fireCd > cd0 + 0.02 && p.dryT !== time && Pad.rumble) Pad.rumble(0.2, 0.35, 70);      // a shot or a punch: a short buzz (not a dry click)
 
   // pickups
   for (const k of pickups) {

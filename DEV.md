@@ -53,7 +53,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/huddles.js` | huddles of roaches asleep in the hollow things' pockets, in the Hunt: dealt, woken, bursting out | `Huddles`, `BRAINS.huddle` |
 | `js/prowler.js` | something big loose in the house (the sandbox, when asked for): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair | `Prowler`, `BRAINS.prowler` |
 | `js/hud.js` | hearts, weapon, messages | |
-| `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux; `MODES` for the stick modes 1 to 4, the menu's Controller sticks, `S.sticks`): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
+| `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux; `MODES` for the stick modes 1 to 4, the menu's Controller sticks, `S.sticks`): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `Pad.acts` (action -> button numbers) and `Pad.names` are what the controls page lists; `Pad.rumble(strong, weak, ms)` shakes it (the menu's Controller rumble, `S.rumble`; nothing without an actuator; NOT tried on Greg's SN30 Pro yet). `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
+| `js/controls.js` | the controls page: every key and controller button in one list made from `KEYMAP`, `Pad.acts` and `ACTION_TEXT` (so a new key with words shows up by itself), in the menu's Controls box and over the game on H / Select (the game waits) with a picture of the pad. `tools/test-controls.js` | `Controls` |
 | `js/main.js` | one step of the game, the loop, the address-bar options | |
 | `bake.js` | the lightmap baker (Node) | |
 | `tools/` | `harness.js` (tests without a browser), `test-*.js`, `shot.sh` (pictures with headless Chrome) | |
@@ -83,7 +84,11 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 Units are about a centimetre. `x` right, `y` up, `z` towards the viewer. Yaw 0 looks along `-z`; the look vector
 is `[sin(yaw)cos(pitch), sin(pitch), -cos(yaw)cos(pitch)]`.
 
-The player (`p`): a box `r` 1.5 (3 wide), `h` 6, eyes at `p.y + EYE` (5.2); `p.x, p.z` centre, `p.y` feet.
+The player (`p`): a box `r` 1.5 (3 wide), `h` 6, eyes at `p.y + EYE` (5.2; `EYE` is a `let`: crouched, `h` 4.2 and `EYE` 3.6); `p.x, p.z` centre, `p.y` feet.
+How he moves is `MOVE` in `js/player.js` (every number in it is a first guess for Greg to tune): running (Z, the pad's L3, held: 1.5 times
+as fast, 3.5 s of stamina `p.stam`, then winded `p.winded` for 3 s), crouching (C, d-pad down: a switch, `p.creep`, 0.45 of the speed;
+`stand()` stands him only where there is headroom), how loud he is (`p.noise` 0..1, set every step: what the stalker hears), the flashlight
+switch (X, the pad's R3: `p.torch`). `tools/test-run.js`.
 `SPEED` 55 /s, `JUMP` 67, `GRAV` 160, hook `RANGE` 120, jetpack fuel 2.5 s. A gap must be at least 3.4 wide and
 6.4 high to walk through. Tools: `p.gloves` (climb material W, only while `K.grab` is held: Shift, the pad's L1; `grabWall()`
 takes the wood he faces within 0.8, standing or in the air, and letting go drops him; Greg 12-15: climbing is deliberate,
@@ -146,7 +151,7 @@ says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
   `raycast(ox,oy,oz, dx,dy,dz, max)` → `{ t, b, ax, s }` or null (direction must be a unit vector; `ax` 0/1/2 is
   the axis of the face hit, `s` the way that face points; on a slope's plane the axis it faces most, and `n` its normal).
 * State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
-  'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`.
+  'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`, `ACTION_TEXT` (each action's words for the controls page: a new key needs a line here, or adds one).
 * Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)`; `hurt(d, fromX, fromZ)` (the player);
   `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
   `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;
@@ -255,7 +260,8 @@ A bug is a plain object in `enemies`:
   that draws it, a chunk's bounding box tested against them; `world.stat.seen` how many were drawn). Next step, not done yet: portals
   through the doorways, so that the rooms behind the walls in view are skipped too (now a view along the house draws nearly all of it).
   `tools/test-chunks.js` tests it.
-* The flashlight is always on: a cone along the view, strongest where the baked light is dim.
+* The flashlight: a cone along the view, strongest where the baked light is dim. X switches it (`p.torch`, the shaders' `uTorch`): off,
+  only a faint glow 20 cm round him is left, `AI.beam()` gives nothing, and it wakes no huddle.
 * The look (after the old Half-Life engine, Greg's ask): each surface has its own painted texture (`PAINT` in render.js, the level's
   `textures`), about 2 to 4 pixels a cm, every texture (the bugs' and the gear's too) cut to its own 256 colours by `quantise`, smooth
   (bilinear) when close. A painter's kit for level textures: `PK.ss`, `PK.tile`, `PK.tint`, `PK.crack` (render.js, above `PAINT`).
