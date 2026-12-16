@@ -1,6 +1,7 @@
 'use strict';
-// Tiny Bug Hunter — the Megaroach's end fight: the boss of the Gamer's Den (levels/den.js), at the end of the Hunt.
-// All Hunt long it is js/prowler.js's big one (kind 'megaroach', undying: brought down it only runs home to heal). When the last
+// Tiny Bug Hunter — the Megaroach's end fight: the boss of the Gamer's Den (levels/den.js), at the end of the Hunt; only in a level
+// with L.megaroach (in the other houses the Megaroach is one of js/prowler.js's four big ones, and dies in its lair like the rest).
+// All Hunt long it is js/prowler.js's big one (kind 'megaroach', undying here: brought down it only runs home to heal). When the last
 // nest is gone this file takes it over (or, with ?stalker=off, makes it fresh): it bursts out of the trash at L.megaroach.from and
 // the Hunt is not won until it is dead (it holds the win through MODES.hunt.holds, js/modes.js).
 // The fight: its shell turns shots (tune.armor). It walks at him, stops, hisses, and charges in a straight line. A charge that
@@ -37,8 +38,7 @@
 
   on('start', () => {
     MR.boss = null; MR.doneT = 0; MR.kids = []; MR.lastT = 0; MR.sawNest = false; MR.hinted = MR.flipSaid = false;
-    const PR = window.Prowler, b = PR && PR.bug;
-    MR.armed = hunt() && (!!L.megaroach || !!(b && b.type === 'megaroach'));
+    MR.armed = hunt() && !!L.megaroach;      // (only a level that has a place for it: in the other houses the Megaroach is one more big one, and dies in its lair)
   });
   on('reset', () => { MR.boss = null; MR.armed = false; MR.doneT = 0; MR.kids = []; MR.grid = null; });
 

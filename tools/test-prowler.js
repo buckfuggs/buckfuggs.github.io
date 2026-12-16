@@ -1,4 +1,4 @@
-// Tests for the big one loose in the house (js/prowler.js): it is there only when asked for (the menu's box, or ?stalker), one of three
+// Tests for the big one loose in the house (js/prowler.js): it is there only when asked for (the menu's box, or ?stalker), one of four
 // at random; it roams, hunts the player and bites him (the Mother from where she lies in wait, the Jumper by leaps); its armour and its
 // weak spot (the Long One's head, the Mother's hind body, the Jumper in the air); brought down to each floor it runs home through the house's ways down, bleeding a
 // glowing trail, heals there and comes out again; the third time it stays home, and only there can it be killed; it tears free of a glue
@@ -26,11 +26,11 @@ test('off unless asked for: a plain Hunt has none, and with noe (an empty house)
   const plain = !!Prowler.bug;
   S.loose = true; reset(); const menu = !!Prowler.bug; S.loose = false;
   return { plain, menu, err: ERRORS };`), v => clean(v) && !v.plain && !v.menu);       // (with noe the menu's box adds nothing: an empty house to look round)
-test('the menu box puts one in a Hunt, each game one of the three at random', '?mode=hunt', run(`
+test('the menu box puts one in a Hunt, each game one of the four at random', '?mode=hunt', run(`
   S.loose = true; const kinds = {};
   for (let i = 0; i < 24; i++) { reset(); if (Prowler.bug) kinds[Prowler.bug.type] = (kinds[Prowler.bug.type] || 0) + 1; }
   S.loose = false;
-  return { kinds, err: ERRORS };`), v => clean(v) && Object.keys(v.kinds).sort().join() === 'jumper,longone,mother');
+  return { kinds, err: ERRORS };`), v => clean(v) && Object.keys(v.kinds).sort().join() === 'jumper,longone,megaroach,mother');
 test('?stalker=spider and ?stalker=cricket ask for the Mother and the Jumper', '?mode=hunt&noe&stalker=spider', run(`return { a: e.type, name: BUGNAME[e.type], err: ERRORS };`), v => clean(v) && v.a === 'mother' && v.name === 'The Mother');
 test('?stalker=cricket asks for the Jumper', '?mode=hunt&noe&stalker=cricket', run(`return { a: e.type, err: ERRORS };`), v => clean(v) && v.a === 'jumper');
 test('?stalker=off keeps it out even with the box ticked', '?mode=hunt&stalker=off', run(`S.loose = true; reset(); const ok = !Prowler.bug; S.loose = false; return { ok, err: ERRORS };`), v => clean(v) && v.ok);
@@ -56,6 +56,18 @@ test('the Jumper goes about by leaps, and sent hunting it bites him within 45 s'
   for (; t < 45 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); if (e.ai.air && !was) hops++; was = e.ai.air; }      // (its leaps counted while it hunts too)
   return { bit: p.hp < hp, secs: t / 60, moods: [...moods].join(' '), hops, err: ERRORS };`), v => clean(v) && v.bit && v.secs < 45 && v.hops >= 2);
 
+test('the Megaroach, sent hunting in the bungalow, comes for him and bites him within 45 s', '?mode=hunt&noe&stalker=megaroach,now', run(`
+  const hp = p.hp; let t = 0;
+  for (; t < 45 * 60 && p.hp === hp; t++) st(1);
+  return { type: e.type, bit: p.hp < hp, secs: t / 60, err: ERRORS };`), v => clean(v) && v.type === 'megaroach' && v.bit && v.secs < 45);
+test('outside the den the Megaroach is one more big one: not undying, no end fight; the last nest wins the Hunt at once', '?mode=hunt&god&stalker=megaroach', run(`
+  st(30); const armed = Megaroach.armed; for (const q of enemies) if (q.type === 'nest') dmgEnemy(q, 1e9); st(120);
+  return { type: e.type, armed, boss: Megaroach.boss, state, err: ERRORS };`), v => clean(v) && v.type === 'megaroach' && !v.armed && v.boss === null && v.state === 'win');
+test('outside the den, brought down three times it crawls home, and there it can be killed', '?mode=hunt&noe&god&stalker=megaroach', run(`
+  const out = [];
+  for (let w = 0; w < 3; w++) { out.push(beat()); for (let i = 0; i < 90 * 60 && e.mood !== 'lair'; i++) st(1); out.push(e.mood); e.ai.back = 0; }
+  for (let i = 0; i < 300 && !e.dead; i++) dmgEnemy(e, 10);
+  return { out: out.join(), wounds: e.wounds, dead: e.dead, err: ERRORS };`), v => clean(v) && v.dead && v.wounds === 3);
 test('armour: a shot on its body does a fifth, on its head 1.6 times', NOW, run(`
   wait('strike', 20); e.ai.back = 9;
   const head = over(e.segs[0].slice()), tail = over(e.segs[5].slice());
