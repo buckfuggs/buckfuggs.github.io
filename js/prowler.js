@@ -35,7 +35,8 @@
 //   camp         he is inside a hollow thing and it knows: it never goes in (it shuns those spots, and does not lunge or pounce
 //                at him there); it waits at the mouth, scratching, for tune.camp seconds, then gives up. Out the other way is his play.
 //   (cutting him off: hunting him and losing him as he runs, now and then it goes through the walls to come out ahead of him: tune.cut)
-//   giveup       off into the walls, and roaming again, the next look at his part of the house a long way off.
+//   giveup       off into the walls, and roaming again, the next look at his part of the house a long way off. If it had him in
+//                sight in that hunt (and did not back off for menace), it roams near where it last had him for a while first (tune.patrol).
 // It tears free of a glue board in tune.tear seconds (js/traps.js), and loses hp while it is stuck, as any bug does.
 // The modes do not count it (a Hunt is still won by the nests, a Waves round does not wait on it); a kill is worth T.cost[kind].
 // Address: ?stalker forces it on (even with the menu's box clear, and with noe), ?stalker=off off; a kind's name picks that kind
@@ -86,6 +87,8 @@
     camp: [15, 30],                               // seconds it waits at the mouth of a hollow thing he is in
     quit: [3, 5],                                 // seconds it runs off into the walls when it gives up
     hurtNear: 200,                                // hurt with no clear line to him: it knows where he is only within this (cm)
+    patrol: [40, 70, 60, 300],                    // after a hunt in which it had him in sight it gives up but stays about: seconds it roams near where it last had
+                                                  // him (more with Stealth.diff('patrol')), going from spot to spot [2] to [3] cm from there. Backed off by menace: no
     cut: [0.35, 10, 40, 200],                     // it has just lost him as he ran: the chance it goes through the walls to come out ahead of him, at most every
                                                   // [1] seconds, when he was going at [2] cm/s or more; it comes out near where he will be, [3] cm on along his way
     spot: [0.7, 0.45, 0.35, 12],                  // it has just seen him: seconds it freezes and rears before it comes (his chance to run or hide); [1] when he
@@ -241,7 +244,13 @@
     if (mood === 'investigate' || mood === 'search' || mood === 'camp') { a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time; }
     if (mood === 'search') { a.srT = time + pick(T.search); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
     if (mood === 'camp') a.cpT = time + pick(T.camp);
-    if (mood === 'giveup') { a.back = pick(T.quit); a.menace = 0; a.aware = 0; }
+    if (mood === 'giveup') {
+      // (it had him in sight not long ago and did not back off because it was on him too long: it stays about there a while)
+      const k = a.know, had = ST && k && k.sure && time - k.t < 90 && a.menace < 1;
+      a.patrol = had ? time + pick(T.patrol) * ST.diff('patrol') : 0; if (had) { a.pcx = k.x; a.pcy = k.y; a.pcz = k.z; }
+      a.back = pick(T.quit); a.menace = 0; a.aware = 0;
+    }
+    if (mood === 'flee') a.patrol = 0;
     if (mood === 'spotted') {
       const S2 = T.spot, beat = a.d < ST.tune.close + 4 ? S2[1] : time - (a.spotAt || -99) < S2[3] ? S2[2] : S2[0];
       a.spT = time + beat; a.spotAt = time;
@@ -312,8 +321,14 @@
     Snd.at('scratch', e.x, e.y, e.z, 1, 0.6);
     return true;
   }
-  // the next place to wander to: a vent, a nest site or its lair, somewhere else
+  // the next place to wander to: a vent, a nest site or its lair, somewhere else. Patrolling (after a hunt: tune.patrol), a spot near
+  // where it last had him instead.
   function wander(e, a) {
+    if (time < (a.patrol || 0)) {
+      const P2 = T.patrol, ss = Nav.spotsNear(a.pcx, a.pcy + 20, a.pcz, P2[3], 14, { size: 2, apart: 40 }).filter(s => len(s.x - a.pcx, s.y - a.pcy, s.z - a.pcz) >= P2[2] && len(s.x - e.x, s.y - e.y, s.z - e.z) >= 50 && !inHollow(s.x, s.y, s.z, s.up));
+      const s = ss[Math.random() * ss.length | 0];
+      if (s) { a.has = true; a.gx = s.x; a.gy = s.y; a.gz = s.z; return; }
+    }
     const all = (L.vents || []).concat(L.nests || [], L.lairs || []);
     for (let i = 0; i < 6 && all.length; i++) {
       const v = all[Math.random() * all.length | 0];
@@ -685,7 +700,7 @@
     if (e.hp < floorOf(e)) { e.hp = floorOf(e); wound(e); }         // (a glue board takes hp off by itself)
     if (!a) return;
     // the player was sent back to where he came in (squished): it lets him be for a while
-    if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight' || (ST && QUIET[e.mood] && e.mood !== 'roam'))) { to(e, 'roam'); if (ST) { a.know = null; a.aware = 0; a.menace = 0; a.hn = false; } }
+    if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight' || (ST && QUIET[e.mood] && e.mood !== 'roam'))) { to(e, 'roam'); if (ST) { a.know = null; a.aware = 0; a.menace = 0; a.hn = false; a.patrol = 0; } }
     px0 = p.x; py0 = p.y; pz0 = p.z;
     // coming down from a leap: a thump (and, near, the floor shakes)
     if (a.air) a.was = true;

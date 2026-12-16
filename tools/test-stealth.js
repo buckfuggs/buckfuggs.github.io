@@ -229,6 +229,17 @@ T('it does not cut him off when he was walking slowly, or by chance two times in
    return { slow: go(30, 0.1), unlucky: go(100, 0.5), err: ERRORS };`,
   v => v.err.length === 0 && v.slow === false && v.unlucky === false);
 
+T('after a hunt in which it saw him it gives up but patrols near where it last had him; after a hunt on a noise, or backing off for menace, it roams the house', Q,
+  `hold(); putP(576, 0, 252); hidden(); st(4); var s = clearAt(150); putB(s.x, s.y, s.z, 10); st(2); var at = { x: p.x, y: p.y, z: p.z };
+   var goals = () => { var out = []; for (var i = 0; i < 60 * 40 && out.length < 4; i++) { a.hunger = 9999; st(1); if (e.mood === 'roam' && a.has && (!out.length || out[out.length - 1] !== a.gx + ',' + a.gz)) out.push(a.gx + ',' + a.gz); } return out.map(q => q.split(',').map(Number)); };
+   var near = g => g.every(q => Math.hypot(q[0] - at.x, q[1] - at.z) <= 310);
+   e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, true, 'sight'); a.menace = 0; a.aware = 0;
+   a.places = []; a.srT = time; st(1); var m1 = e.mood, patrol = a.patrol > time, g1 = goals();
+   e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, false, 'noise'); a.places = []; a.srT = time; st(1); var p2 = a.patrol > time;
+   e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, true, 'sight'); a.menace = 1; a.places = []; a.srT = time; st(1); var p3 = a.patrol > time;
+   return { m1, patrol, g1: g1.length, near1: near(g1), p2, p3, err: ERRORS };`,
+  v => v.err.length === 0 && v.m1 === 'giveup' && v.patrol && v.g1 >= 2 && v.near1 && v.p2 === false && v.p3 === false);
+
 // ---------------- from the fresh-eyes review ----------------
 T('the Mother gathers herself to pounce and he gets into a hollow thing meanwhile: she does not leap in, she camps', Q.replace('longone', 'mother') + ',now',
   `putP(189, 0, 140); AI.dark = false; st(4); putB(189, 0, 95, 20); st(4); e.mood = 'strike'; a.aware = 1; a.wu = 0.3; a.wq = null; putP(189, 1, 190); var hp = p.hp, inside = 0, ms = [];
