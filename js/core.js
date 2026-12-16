@@ -73,6 +73,9 @@ const Snd = {                    // js/audio.js: sound. These two do nothing unt
   ui(name, vol) {}               // a one-off sound that is not in the world
 };
 const Pad = {};                  // js/pad.js: a game controller. Pad.inUse: played from it, the game runs without the pointer lock
+// js/touch.js: a touch screen (a phone). Touch.inUse: played from it, the game runs without the pointer lock. Touch.phone: no mouse
+// at all (js/render.js draws fewer pixels there)
+const Touch = { phone: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches };
 
 // ================= the world's boxes =================
 // L.boxes is everything drawn; solids is everything you can bump into (all but material 'D').
@@ -486,7 +489,7 @@ for (const b of document.querySelectorAll('#menu .tab')) b.addEventListener('cli
 showTab('game');
 let menuMode = null;
 function updateMenu() {
-  const mode = params.has('play') ? '' : state === 'title' ? 'title' : state === 'win' ? 'win' : state === 'over' ? 'over' : locked || Pad.inUse ? '' : 'pause';
+  const mode = params.has('play') ? '' : state === 'title' ? 'title' : state === 'win' ? 'win' : state === 'over' ? 'over' : locked || Pad.inUse || Touch.inUse ? '' : 'pause';
   if (mode === menuMode) return;
   menuMode = mode; menu.style.display = mode ? 'block' : 'none';
   if (!mode) return;

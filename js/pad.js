@@ -193,8 +193,8 @@
   function start() {
     wake(true);
     if (onward()) return goLevel({ mode: 'campaign', campaign: onward() });
-    if (state === 'play' && (locked || Pad.inUse)) {
-      Pad.inUse = false;
+    if (state === 'play' && (locked || Pad.inUse || Touch.inUse)) {
+      Pad.inUse = Touch.inUse = false;
       if (locked && document.exitPointerLock) document.exitPointerLock();
       return;
     }

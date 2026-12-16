@@ -9,7 +9,8 @@
 
 const HEADLESS = typeof Image === 'undefined';       // under tools/harness.js nothing is really drawn
 const BRIGHT = params.has('bright');                 // ?bright: no shadows, everything evenly lit (for looking at a dark place while building it)
-const gl = glc.getContext('webgl', { antialias: true, alpha: false });
+// (a phone, Touch.phone: no antialiasing, and fewer pixels in resize() below: its graphics chip has to keep up)
+const gl = glc.getContext('webgl', { antialias: !Touch.phone, alpha: false });
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
 function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole in the list leaves that location to the one before: a mat4 takes four)
   const pr = gl.createProgram(); gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
@@ -945,8 +946,13 @@ const R = {
   TEX_PLAIN: 0, TEX_WOOD: 2, TEX_METAL: 6
 };
 
+// On a phone (Touch.phone) the picture is drawn at most PHONE_PIXELS pixels, then stretched to the screen: a phone's screen has two
+// to three pixels to each of the page's, several times what its graphics chip can fill in time.
+const PHONE_PIXELS = 1.0e6;
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (Touch.phone) dpr = Math.min(dpr, Math.sqrt(PHONE_PIXELS / Math.max(1, innerWidth * innerHeight)));
+  const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
   if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
   if (hud.width !== innerWidth || hud.height !== innerHeight) { hud.width = innerWidth; hud.height = innerHeight; }
 }
