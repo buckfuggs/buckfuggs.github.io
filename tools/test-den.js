@@ -71,9 +71,9 @@ test('in Waves the Megaroach is mortal: it is not undying there', '?mode=waves&l
 const FIN = `var NESTS = () => { for (const e of enemies) if (e.type === 'nest' && !e.dead) dmgEnemy(e, 1e9); };
 var fin = () => { st(30); NESTS(); st(200); return Megaroach.boss; };
 var MS = e => Megaroach.st(e);
-var put = (e, x, z, yaw) => { e.x = x; e.z = z; e.y = 0; e.up = undefined; e.fwd = undefined; e.vy = 0; e.mr.fy = 0; e.mr.st = 1; e.mr.t = 99; e.yaw = yaw * Math.PI / 180; e.noTouch = false; };
-var charge = (e, x, z, yaw) => { put(e, x, z, yaw); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = Math.sin(e.yaw); e.mr.dz = -Math.cos(e.yaw); let i = 0; for (; i < 150 && MS(e) === 'charge'; i++) st(1); return MS(e); };
-var shot = (e, d) => { const m = mid(e), h0 = e.hp; e.struck = [m[0], m[1], m[2], time]; dmgEnemy(e, d); return +(h0 - e.hp).toFixed(2); };
+var MPUT = (e, x, z, yaw) => { e.x = x; e.z = z; e.y = 0; e.up = undefined; e.fwd = undefined; e.vy = 0; e.mr.fy = 0; e.mr.st = 1; e.mr.t = 99; e.yaw = yaw * Math.PI / 180; e.noTouch = false; };
+var MCH = (e, x, z, yaw) => { MPUT(e, x, z, yaw); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = Math.sin(e.yaw); e.mr.dz = -Math.cos(e.yaw); let i = 0; for (; i < 150 && MS(e) === 'charge'; i++) st(1); return MS(e); };
+var MSHOT = (e, d) => { const m = mid(e), h0 = e.hp; e.struck = [m[0], m[1], m[2], time]; dmgEnemy(e, d); return +(h0 - e.hp).toFixed(2); };
 `;
 test('the last nest gone: it bursts out of the trash, the big one of the Hunt taken over; the Hunt is not won while it lives', HUNT + '&god', FIN + `(function () {
   const old = Prowler.bug; st(30); NESTS(); st(30); const early = !!Megaroach.boss; st(170);
@@ -87,21 +87,21 @@ test('with ?stalker=off it is not loose all game, but still comes out at the end
 test('on its way to him it gets round the furniture (from the trash to the start, a corner away)', HUNT + '&god', FIN + `(function () { const e = fin(); let i = 0; for (; i < 60 * 20 && Math.hypot(e.x - p.x, e.z - p.z) > 30; i++) st(1); return { secs: +(i / 60).toFixed(1), d: Math.round(Math.hypot(e.x - p.x, e.z - p.z)), err: ERRORS }; })()`,
   v => clean(v) && v.d <= 30 && v.secs < 20);
 test('its shell turns shots; a charge into a wall or the furniture throws it on its back, and then its belly takes more', HUNT + '&god', FIN + `(function () {
-  const e = fin(); st(30); put(e, 170, 240, 0); const shell = shot(e, 12), fl = [0, 90, 180, 270].map(y => { const s = charge(e, 170, 240, y); return s; });
-  const back = MS(e), belly = shot(e, 12), up = e.up && e.up[1];
+  const e = fin(); st(30); MPUT(e, 170, 240, 0); const shell = MSHOT(e, 12), fl = [0, 90, 180, 270].map(y => { const s = MCH(e, 170, 240, y); return s; });
+  const back = MS(e), belly = MSHOT(e, 12), up = e.up && e.up[1];
   for (let i = 0; i < 400 && MS(e) !== 'track'; i++) st(1);
   return { shell, fl: fl.join(), back, belly, up, again: MS(e), err: ERRORS }; })()`,
   v => clean(v) && v.shell > 0 && v.shell < 2 && v.fl.split(',').filter(s => s === 'flip').length >= 3 && v.back === 'flip' && v.belly === 18 && v.up === -1 && v.again === 'track');
 test('it climbs onto what is low without going over; a charge that stops at once against a wall does not throw it over', HUNT + '&god', FIN + `(function () {
-  const e = fin(); st(30); put(e, 135, 314, 0); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = 0; e.mr.dz = -1; let top = 0; for (let i = 0; i < 20; i++) { st(1); top = Math.max(top, e.y); }
-  const a = MS(e); put(e, 200, 445, 180); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = 0; e.mr.dz = 1; st(5);
+  const e = fin(); st(30); MPUT(e, 135, 314, 0); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = 0; e.mr.dz = -1; let top = 0; for (let i = 0; i < 20; i++) { st(1); top = Math.max(top, e.y); }
+  const a = MS(e); MPUT(e, 200, 445, 180); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = 0; e.mr.dz = 1; st(5);
   return { a, top: +top.toFixed(1), b: MS(e), err: ERRORS }; })()`,
   v => clean(v) && v.a !== 'flip' && v.top >= 2 && v.b === 'track');
 test('a rocket blast throws it on its back', HUNT + '&god', FIN + `(function () {
-  const e = fin(); st(30); put(e, 170, 240, 0); const m = mid(e); e.blastAt = [m[0] + 10, m[1], m[2]]; dmgEnemy(e, 20); e.blastAt = undefined; return { st: MS(e), err: ERRORS }; })()`,
+  const e = fin(); st(30); MPUT(e, 170, 240, 0); const m = mid(e); e.blastAt = [m[0] + 10, m[1], m[2]]; dmgEnemy(e, 20); e.blastAt = undefined; return { st: MS(e), err: ERRORS }; })()`,
   v => clean(v) && v.st === 'flip');
 test('its charge throws the player and costs him two hearts', HUNT, FIN + `(function () {
-  const e = fin(); st(30); p.x = 200; p.z = 160; p.y = 0; p.vx = p.vz = 0; p.inv = 0; const hp = p.hp; put(e, 200, 240, 0); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = 0; e.mr.dz = -1;
+  const e = fin(); st(30); p.x = 200; p.z = 160; p.y = 0; p.vx = p.vz = 0; p.inv = 0; const hp = p.hp; MPUT(e, 200, 240, 0); e.mr.st = 3; e.mr.t = 1.8; e.mr.run = 0; e.mr.dx = 0; e.mr.dz = -1;
   let k = null; for (let i = 0; i < 60 && !k; i++) { st(1); if (p.hp < hp) k = [p.hp, Math.round(Math.hypot(p.vx, p.vz)), Math.round(p.vy)]; }
   return { hp, k, err: ERRORS }; })()`,
   v => clean(v) && v.k && v.hp - v.k[0] === 2 && v.k[1] >= 100);
@@ -115,20 +115,20 @@ test('he stays up high out of its reach: before long it flies up to him, rage or
   return { seen, rage: e.mr.rage, err: ERRORS }; })()`,
   v => clean(v) && v.seen && !v.rage);
 test('a blast while it flies throws it on its back and it falls to the floor; it gets up again', HUNT + '&god', FIN + `(function () {
-  const e = fin(); st(30); put(e, 170, 240, 0); e.mr.rage = true; e.mr.flyCd = 0; let i = 0; for (; i < 300 && MS(e) !== 'fly'; i++) st(1);
+  const e = fin(); st(30); MPUT(e, 170, 240, 0); e.mr.rage = true; e.mr.flyCd = 0; let i = 0; for (; i < 300 && MS(e) !== 'fly'; i++) st(1);
   const high = Math.round(e.y), m = mid(e); e.blastAt = [m[0] + 10, m[1], m[2]]; dmgEnemy(e, 20); e.blastAt = undefined; const a = MS(e);
   st(120); const fy = Math.round(e.mr.fy); for (let j = 0; j < 600 && MS(e) !== 'track'; j++) st(1);
   return { high, a, fy, b: MS(e), y: Math.round(e.y), err: ERRORS }; })()`,
   v => clean(v) && v.high >= 15 && v.a === 'flip' && v.fy <= 9 && v.b === 'track' && v.y <= 9);
 test('killed, it wins the Hunt a moment later', HUNT + '&god', FIN + `(function () {
   const e = fin(); st(30); let n = 0;
-  while (!e.dead && n++ < 60) { if (MS(e) !== 'flip') charge(e, 170, 240, 90); shot(e, 12); st(1); }
+  while (!e.dead && n++ < 60) { if (MS(e) !== 'flip') MCH(e, 170, 240, 90); MSHOT(e, 12); st(1); }
   const dead = e.dead, title = msg && msg.title; st(30); const s1 = state; st(200);
   return { dead, n, title, s1, s2: state, err: ERRORS }; })()`,
   v => clean(v) && v.dead && v.title === 'THE MEGAROACH IS DEAD' && v.s1 === 'play' && v.s2 === 'win');
 test('the models: the roach and the Megaroach drawn walking, on its back, flying and dead, throw nothing', HUNT + '&god', FIN + `(function () {
   const e = fin(); p.x = 170; p.z = 330; p.yaw = 0; stDraw(30); const s1 = e.rig && e.rig.s;
-  charge(e, 170, 240, 90); stDraw(20); const back = e.up && e.up[1]; put(e, 170, 240, 0); e.hp = e.maxhp * 0.45; e.mr.rage = true; e.mr.flyCd = 0; for (let i = 0; i < 300 && !(e.wings > 0.5); i++) stDraw(1); const w = e.wings;
+  MCH(e, 170, 240, 90); stDraw(20); const back = e.up && e.up[1]; MPUT(e, 170, 240, 0); e.hp = e.maxhp * 0.45; e.mr.rage = true; e.mr.flyCd = 0; for (let i = 0; i < 300 && !(e.wings > 0.5); i++) stDraw(1); const w = e.wings;
   dmgEnemy(e, 1e6); stDraw(40);
   return { s1, back, w, roach: MODELS.roach.corpse, mega: MODELS.megaroach.corpse, err: ERRORS }; })()`,
   v => clean(v) && v.s1 === 4 && v.back === -1 && v.w > 0.5 && v.roach === 6 && v.mega === 600);

@@ -59,6 +59,7 @@
   // ---- its way about the room: a grid of the floor where its body fits (made once, when it comes out), and a flood from him ----
   // G.ok[i]: the height it stands at on cell i (NaN: it does not fit); G.d[i]: steps from the cell nearest him (made again every G.every s)
   const CELL = 8;
+  const floorY = () => L.megaroach && L.megaroach.from ? L.megaroach.from.y : 0;      // the floor it fights on
   function grid(cx, cz, r, h) {
     const rooms = L.rooms && L.rooms.length ? L.rooms : [[cx - 300, 0, cz - 300, cx + 300, 250, cz + 300]];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -222,6 +223,9 @@
       else if (b.y1 - e.y > T.climb) wall = b;
       else a.low = true;                       // (low, but no room for it on top: it stops, it does not go over)
     }
+    // a hole in its floor (levels/kingdom.js): walking on that floor it does not go off the edge; it stops there as at something low
+    const fy = floorY();
+    if (e.y > fy - 2 && e.y < fy + T.climb + 1 && free(e.x, fy - 30, e.z, 2, 29)) { e.x = x0; e.z = z0; a.low = true; }
     // gravity: down onto what is under it
     e.vy = Math.max((e.vy || 0) - GRAV * dt, -300);
     const g = moveEnt(e, 0, e.vy * dt, 0);
@@ -261,6 +265,10 @@
       if (Math.random() < dt * 12) puff(e.x + rnd(-e.r, e.r), a.fy + 2, e.z + rnd(-e.r, e.r), 3, [0.42, 0.37, 0.3], 40, 0.5, 100, 0.6);
       if ((a.t -= dt) <= 0) { e.y = a.fy; stand(e); a.st = TRACK; a.t = rnd(T.track[0], T.track[1]) * 0.6; }
       return;
+    }
+    if (a.st === TRACK && e.ground && e.y < floorY() - 20) {      // fallen through a hole in its floor (a dive, a blast): it scrambles
+      const f = L.megaroach && L.megaroach.from, s = f && spot(f.x, f.y, f.z, e.r, e.h);           // back up out of sight and comes out where it first did
+      if (s) { e.x = s[0]; e.y = s[1]; e.z = s[2]; e.vy = 0; a.fy = s[1]; a.t = 0.6; snd('scratch', e, 1, 0.5); puff(e.x, e.y + 6, e.z, 20, [0.45, 0.4, 0.32], 50, 0.8, 100, 0.9); }
     }
     if (a.st === TRACK) {                     // walking at him
       const w = way(e), turned = face(e, e.x + w[0], e.z + w[1], dt, 4);

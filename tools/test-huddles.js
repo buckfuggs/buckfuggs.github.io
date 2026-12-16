@@ -1,5 +1,5 @@
 // Tests for the hollow things (levels/house-hollows.js, levels/farmhouse-hollows.js) and the huddles asleep in them (js/huddles.js),
-// in the bungalow, the farmhouse and the gamer's den (levels/den.js): each hollow thing is got into on foot and walked into by the player's own keys; its pocket
+// in the bungalow, the farmhouse, the gamer's den (levels/den.js) and the Roach Kingdom (levels/kingdom.js): each hollow thing is got into on foot and walked into by the player's own keys; its pocket
 // lies inside it; a huddle there sleeps (still, off the motion tracker) until he comes near, shines his light on it from a way
 // off, makes a noise near it or hurts one, then bursts out of the mouth and scatters, ordinary bugs from then on; the Hunt deals
 // them (3, 4 or 5 by difficulty, ants on Ant Night), Waves and the Campaign none; and what lies inside the hollow things (a
@@ -7,8 +7,8 @@
 // Run:  node tools/test-huddles.js
 'use strict';
 const { test, done } = require('./harness');
-const LEVELS = ['house', 'farmhouse', 'den'];
-const NAME = lvl => lvl === 'house' ? 'the bungalow' : lvl === 'den' ? "the gamer's den" : 'the farmhouse';
+const LEVELS = ['house', 'farmhouse', 'den', 'kingdom'];
+const NAME = lvl => lvl === 'house' ? 'the bungalow' : lvl === 'den' ? "the gamer's den" : lvl === 'kingdom' ? 'the Roach Kingdom' : 'the farmhouse';
 
 // helpers that run inside the page, in front of each test's own code
 const PRE = `
@@ -50,7 +50,7 @@ for (const lvl of LEVELS) {
       const P = h.pocket, T0 = h.thing, w = h.way, e = w[w.length - 1], d = inside(h), m = midOf(P), bad = [];
       if (!(P[0] >= T0[0] && P[3] <= T0[3] && P[1] >= T0[1] && P[4] <= T0[4] && P[2] >= T0[2] && P[5] <= T0[5])) bad.push('pocket not inside');
       if (!pointSolid(m[0], P[1] - 0.25, m[2])) bad.push('no floor');
-      if (nearQ(P[0] + 0.01, P[1] + 0.01, P[2] + 0.01, P[3] - 0.01, P[1] + 5, P[5] - 0.01).some(b => b.x0 < P[3] && b.x1 > P[0] && b.y0 < P[1] + 5 && b.y1 > P[1] + 0.01 && b.z0 < P[5] && b.z1 > P[2])) bad.push('solid in the pocket');
+      if (nearQ(P[0] + 0.01, P[1] + 0.01, P[2] + 0.01, P[3] - 0.01, P[1] + 5, P[5] - 0.01).some(b => b.x0 < P[3] && b.x1 > P[0] && b.y0 < P[1] + 5 && b.y1 > P[1] + 0.01 && b.z0 < P[5] && b.z1 > P[2] && (!b.planes || spaceIn(b, P[0], P[1] + 0.01, P[2], P[3], P[1] + 5, P[5])))) bad.push('solid in the pocket');
       if (P[3] - P[0] < 10.5 || P[5] - P[2] < 10.5) bad.push('narrower than a roach');
       if (inBox(T0, e[0], e[1], e[2])) bad.push('way ends inside');
       if (!L.zones.some(z => z.name === h.zone)) bad.push('no zone');
@@ -77,10 +77,10 @@ for (const lvl of LEVELS) {
   t(at + ': the inside of every hollow thing (the middle of its pocket) is got to on foot' + (lvl === 'farmhouse' ? ' (upstairs: from the head of the stairs)' : ' from the start'),
     CAMP, `(function () {
     const R = 1.5, H = 6, UP = 12, G = 4;
-    const clear = (x, y, z) => { const q = nearQ(x - R, y + 0.01, z - R, x + R, y + H, z + R); for (const b of q) if (b.x0 < x + R && b.x1 > x - R && b.y0 < y + H && b.y1 > y + 0.01 && b.z0 < z + R && b.z1 > z - R) return false; return true; };
+    const clear = (x, y, z) => { const q = nearQ(x - R, y + 0.01, z - R, x + R, y + H, z + R); for (const b of q) if (b.x0 < x + R && b.x1 > x - R && b.y0 < y + H && b.y1 > y + 0.01 && b.z0 < z + R && b.z1 > z - R && (!b.planes || spaceIn(b, x - R, y + 0.01, z - R, x + R, y + H, z + R))) return false; return true; };      // (a slope only where its planes have it)
     const col = new Map();
     const stands = (x, z) => { const k = x + ',' + z; let s = col.get(k); if (s) return s; s = []; const tops = new Set();
-      for (const b of nearQ(x - R, -200, z - R, x + R, 460, z + R)) if (b.x0 < x + R && b.x1 > x - R && b.z0 < z + R && b.z1 > z - R) tops.add(b.y1);
+      for (const b of nearQ(x - R, -260, z - R, x + R, 460, z + R)) if (b.x0 < x + R && b.x1 > x - R && b.z0 < z + R && b.z1 > z - R) { const t = b.planes ? topAt(b, x, z) : b.y1; if (Number.isFinite(t)) tops.add(t); }
       for (const y of tops) if (clear(x, y, z)) s.push(y);
       col.set(k, s); return s; };
     const seen = new Set(), Q = [];
@@ -100,7 +100,7 @@ for (const lvl of LEVELS) {
     }
     const reached = (x0, y0, z0) => { for (let x = Math.floor(x0 / G) * G - G; x <= x0 + G; x += G) for (let z = Math.floor(z0 / G) * G - G; z <= z0 + G; z += G) for (const y of stands(x, z)) if (Math.abs(y - y0) <= 1 && seen.has(x + ',' + y + ',' + z)) return true; return false; };
     return { seeds: seeds.length, places: seen.size, missed: L.huddles.filter(h => { const m = midOf(h.pocket); return !reached(m[0], m[1], m[2]); }).map(h => h.what) };
-  })()`, v => v.places > (lvl === 'den' ? 8000 : 20000) && v.missed.length === 0);      // (the den is one room)
+  })()`, v => v.places > (lvl === 'den' || lvl === 'kingdom' ? 8000 : 20000) && v.missed.length === 0);      // (the den and the kingdom are one room each)
 
   // ---- asleep ----
   t(at + ': a huddle in every pocket (huddles=all): asleep while he is away they hold still, do not show on the motion tracker, and are not woken',
