@@ -16,7 +16,8 @@
 //            one (js/prowler.js shuns those spots, and does not lunge or pounce at him in there): it camps at the mouth.
 //            Stealth.spots: the places he hides in most, which it learns to check first (the hollow things by number, other
 //            dark corners by a 100 cm cell); the counts fade over a few minutes.
-// On the HUD: an eye at the top that fills as it grows aware of him (grey, amber, red), a light gem by the hearts (how visible
+// On the HUD: an eye at the top that fills as it grows aware of him (grey, amber, red; when it spots him, Stealth.spotted: a sting,
+// a red flash, the eye jumping big with a "!", a jolt and a kick of the controller), a light gem by the hearts (how visible
 // he is, with a ring that grows with his noise), a faint red edge to the view while it hunts him, "IT HEARD YOU" the first time.
 // Its heartbeat and breath (js/audio.js asks Stealth.dread()) and the controller's pulse follow its state.
 // The address: ?stealth=off gives the old always-knows stalker (Stealth.on false). Every number is in Stealth.tune: guesses to tune.
@@ -143,7 +144,7 @@
   }
 
   // ---- for the ear and the hand: how frightening it is now, 0..1 (js/audio.js's heartbeat takes the larger of this and its own) ----
-  const HUNTING = { stalk: 1, strike: 1, fight: 1, camp: 1 }, LOOKING = { alert: 1, investigate: 1, search: 1 };
+  const HUNTING = { spotted: 1, stalk: 1, strike: 1, fight: 1, camp: 1 }, LOOKING = { alert: 1, investigate: 1, search: 1 };
   function dread() {
     const e = window.Prowler && Prowler.bug, a = e && e.ai;
     if (!e || !a || !ST.on || e.dead) return 0;
@@ -153,7 +154,7 @@
     return 0.4 * clamp(1 - d / 130, 0, 1);
   }
   let beatT = 0, breathT = 0;
-  on('reset', () => { ST.spots.clear(); ST.told = {}; hideT = 0; hideKey = ''; beatT = breathT = 0; });
+  on('reset', () => { ST.spots.clear(); ST.told = {}; hideT = 0; hideKey = ''; beatT = breathT = 0; ST.spotT = -99; });
   on('update', dt => {
     if (!ST.on || state !== 'play') return;
     const e = window.Prowler && Prowler.bug, a = e && e.ai;
@@ -172,10 +173,20 @@
   });
   // one line, once a game
   ST.tell = (key, title, sub) => { if (ST.told[key]) return; ST.told[key] = true; say(title, sub, 4); };
+  // it has just seen him (js/prowler.js's 'spotted'): the moment is made much of. A sting in his head, the screen flashes red at
+  // the edges, the eye jumps big and red with a "!", the view jolts and the controller kicks. The first time, a line says what to do.
+  ST.spotT = -99;
+  ST.spotted = e => {
+    ST.spotT = time;
+    Snd.ui('sting', 1, 0.8);
+    shake = Math.max(shake, 0.1);
+    if (Pad.rumble) Pad.rumble(1, 0.8, 380);
+    ST.tell('seen', 'IT SEES YOU', 'Get out of its sight now: behind something, into the dark, into a hiding place. Or run.');
+  };
 
   // ---- the HUD: the eye, the light gem, the red edge ----
   on('hud', (c, w, h) => {
-    if (!ST.on || state !== 'play' || S.mode === 'campaign') return;
+    if (!ST.on || state !== 'play' || GAME === MODES.campaign) return;
     const e = window.Prowler && Prowler.bug, a = e && e.ai;
     if (!e || e.dead) return;                          // (no stalker in this game: nothing to hide from)
     // the light gem, right of the hearts: dark, dim or lit, and a ring that grows with his noise
@@ -186,11 +197,21 @@
     if (!a || a.aware === undefined) return;
     // the eye, top centre: only while it is about or believes he is near here
     const k = a.know, about = a.d < T.show || (k && len(k.x - p.x, k.y - p.y, k.z - p.z) < 300 && time - k.t < 30);
+    const sp = time - ST.spotT;                       // seconds since it last spotted him
     if (about && e.mood !== 'flee' && e.mood !== 'lair') {
+      // (hunting it is bigger and throbs; just spotted it jumps to twice its size and shrinks back over half a second)
       const hunt = HUNTING[e.mood], aw = hunt ? 1 : a.aware, x = w / 2, y = 92, col = hunt ? '#ff4a36' : aw >= T.suspect || LOOKING[e.mood] ? '#ffb84a' : '#9aa3b2';
-      c.lineWidth = 2; c.strokeStyle = col; c.fillStyle = 'rgba(10,10,14,0.6)';
-      c.beginPath(); c.moveTo(x - 16, y); c.quadraticCurveTo(x, y - 12, x + 16, y); c.quadraticCurveTo(x, y + 12, x - 16, y); c.fill(); c.stroke();
-      c.beginPath(); c.arc(x, y, 1.5 + 4.5 * aw, 0, 6.283); c.fillStyle = col; c.fill();
+      const k = hunt ? 1.3 + 0.08 * Math.sin(time * 9) + 0.9 * clamp(1 - sp / 0.5, 0, 1) : 1;
+      c.lineWidth = 2 * Math.min(k, 1.6); c.strokeStyle = col; c.fillStyle = 'rgba(10,10,14,0.6)';
+      c.beginPath(); c.moveTo(x - 16 * k, y); c.quadraticCurveTo(x, y - 12 * k, x + 16 * k, y); c.quadraticCurveTo(x, y + 12 * k, x - 16 * k, y); c.fill(); c.stroke();
+      c.beginPath(); c.arc(x, y, (1.5 + 4.5 * aw) * k, 0, 6.283); c.fillStyle = col; c.fill();
+      if (e.mood === 'spotted' || (hunt && sp < 2)) { c.font = 'bold ' + (18 * Math.min(k, 1.8) | 0) + 'px monospace'; c.textAlign = 'center'; c.fillStyle = col; c.fillText('!', x, y - 14 * k - 4); }
+    }
+    // just spotted: a red flash, strongest at the edges, gone in under a second
+    if (sp < 0.9) {
+      const f = 1 - sp / 0.9, gr = c.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.85);
+      gr.addColorStop(0, 'rgba(255,30,20,' + (0.1 * f * f).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(255,30,20,' + (0.55 * f).toFixed(3) + ')');
+      c.fillStyle = gr; c.fillRect(0, 0, w, h);
     }
     // hunted: the edges of the view go a faint red
     if (HUNTING[e.mood] && a.know && a.know.sure) {

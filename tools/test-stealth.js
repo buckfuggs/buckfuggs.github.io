@@ -20,6 +20,7 @@ var moods = (s, stop) => { const seen = [e.mood]; for (let i = 0; i < s * 60; i+
 // a floor spot d cm from him with a clear line to his chest
 var clearAt = (d, i0) => { for (let i = i0 || 0; i < (i0 || 0) + 24; i++) { const an = i * 0.2618, dx = Math.cos(an), dz = Math.sin(an); if (raycast(p.x, p.y + 3, p.z, dx, 0, dz, d + 10)) continue;
   const s = Nav.nearest(p.x + dx * d, p.y + 2, p.z + dz * d, 14, 2); if (s && s.up[1] > 0.7) return s; } return null; };
+var look = () => { e.mood = 'search'; a.places = [{ x: e.x, y: e.y, z: e.z, fav: false, hollow: -1 }]; a.srT = time + 30; a.pi = 0; a.look = 9; a.menace = 0; };      // it stands searching where it is
 var hidden = () => { p.torch = false; AI.dark = true; };      // standing still in the dark with the light off
 var hold = () => { e.ai.hunger = 9999; };                       // it is not sent to look
 // a stand-in stalker for the senses alone: d cm in front of him, turned by 'turn' radians away from facing him
@@ -189,6 +190,22 @@ T('how frightening it is (the heartbeat, the pulse): by its mood and how near; t
    e.mood = 'search'; var look = Stealth.dread(); e.mood = 'roam'; var roam = Stealth.dread(); a.d = 400; var farOff = Stealth.dread(); e.mood = m;
    return { hunt: hunt > 0.6, look: look > 0.4 && look < hunt, roam: roam < look, farOff, err: ERRORS };`,
   v => v.err.length === 0 && v.hunt && v.look && v.roam && v.farOff === 0);
+
+// ---------------- 12-16: the moment it sees him ----------------
+T('it sees him while it looks about: it freezes for a beat (spotted), facing him, before it comes; the HUD flashes, the eye jumps with a "!", "IT SEES YOU" once', Q,
+  `hold(); putP(576, 0, 252); AI.dark = false; st(4); var s = clearAt(100); putB(s.x, s.y, s.z, 10); st(4); a.aware = 0.9; Stealth.know(a, p.x, p.y, p.z, false, 'noise'); look();
+   var ms = moods(4, 'spotted'), t0 = time, x0 = e.x, z0 = e.z, said = msg && msg.title, flash = time - Stealth.spotT;
+   var texts = [], c = new Proxy({}, { get: (t, k) => k in t ? t[k] : k === 'fillText' ? (x => texts.push(x)) : () => ({ addColorStop() {} }), set: (t, k, v) => { t[k] = v; return true; } }); fire('hud', c, 960, 540);
+   var held = 0; while (e.mood === 'spotted' && held < 120) { st(1); held++; } var moved = Math.round(Math.hypot(e.x - x0, e.z - z0)), after = e.mood;
+   return { ms, said, flash, bang: texts.includes('!'), held, moved, after, err: ERRORS };`,
+  v => v.err.length === 0 && v.ms[v.ms.length - 1] === 'spotted' && v.said === 'IT SEES YOU' && v.flash < 0.05 && v.bang && v.held >= 36 && v.held <= 46 && v.moved < 3 && /stalk|strike/.test(v.after));
+
+T('walked right into it, the beat is shorter; seen again soon after, shorter too; hurt during the beat, it comes at once', Q,
+  `hold(); putP(576, 0, 252); AI.dark = false; st(4); var s = clearAt(20); putB(s.x, s.y, s.z, 4); st(2); var n = 0; for (; n < 60 && e.mood !== 'spotted'; n++) st(1); var close = 0; while (e.mood === 'spotted' && close < 120) { st(1); close++; }
+   s = clearAt(100); putB(s.x, s.y, s.z, 10); look(); a.aware = 0.9; for (n = 0; n < 120 && e.mood !== 'spotted'; n++) st(1); var again = 0; while (e.mood === 'spotted' && again < 120) { st(1); again++; }
+   look(); a.spotAt = -99; a.aware = 0.9; for (n = 0; n < 120 && e.mood !== 'spotted'; n++) st(1); var was = e.mood; dmgEnemy(e, 1); st(2);
+   return { close, again, was, hurt: e.mood, err: ERRORS };`,
+  v => v.err.length === 0 && v.close >= 24 && v.close <= 30 && v.again >= 18 && v.again <= 24 && v.was === 'spotted' && /strike|fight/.test(v.hurt));
 
 // ---------------- from the fresh-eyes review ----------------
 T('the Mother gathers herself to pounce and he gets into a hollow thing meanwhile: she does not leap in, she camps', Q.replace('longone', 'mother') + ',now',

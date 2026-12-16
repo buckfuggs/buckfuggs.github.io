@@ -26,6 +26,8 @@
 // from what it believes (bug.ai.know), so he can hide from it. The hunger no longer brings it onto him: it sends it to look at
 // a place in his part of the house (Stealth.hint). `stalk` then chases the last place it had him, and there are five more moods:
 //   alert        it has half seen or heard something: it stops and turns to it for a second or two, with a sting. His warning.
+//   spotted      it has seen him (from any of the calm moods): it freezes, faces him and rears for tune.spot seconds, with a hiss,
+//                and the HUD makes a big thing of it (Stealth.spotted). Then strike if he is near, else stalk. His chance to run or hide.
 //   investigate  it goes to the place it believes in, at stalking speed. Seeing him on the way: stalk. There: search.
 //   search       it looks at 4 to 6 places round there, the mouths of the hollow things near among them, the ones he has hidden
 //                in before first (Stealth.places), pausing at each, for tune.search seconds. Nothing: giveup.
@@ -39,7 +41,7 @@
 // Prowler.tune the numbers (tune.kinds: each kind's own); Prowler.bug the one in play (null: none); Prowler.lair { x, y, z, zone };
 // Prowler.drips the trail.
 // Bug fields for tests: bug.prowler (true), bug.mood ('roam' 'stalk' 'strike' 'fight' 'flee' 'lair', and with js/stealth.js 'alert'
-// 'investigate' 'search' 'camp' 'giveup'), bug.wounds (0..3), bug.segs, bug.heardT (when he last heard it: the tracker shows it then).
+// 'investigate' 'search' 'camp' 'giveup' 'spotted'), bug.wounds (0..3), bug.segs, bug.heardT (when he last heard it: the tracker shows it then).
 (function () {
   'use strict';
   if (!AI.kit || !Nav.attach) return;
@@ -82,6 +84,8 @@
     camp: [15, 30],                               // seconds it waits at the mouth of a hollow thing he is in
     quit: [3, 5],                                 // seconds it runs off into the walls when it gives up
     hurtNear: 200,                                // hurt with no clear line to him: it knows where he is only within this (cm)
+    spot: [0.7, 0.45, 0.35, 12],                  // it has just seen him: seconds it freezes and rears before it comes (his chance to run or hide); [1] when he
+                                                  // walked right into it; [2] when it had him [3] seconds ago or less (it has seen him before: it is quicker)
     // Each kind: speed by mood; leap, how far (cm) it leaps at him (0: only the Long One's drops); pounce, how fast it flies at him
     // (cm/s); wind, seconds it rears or crouches first; cool, seconds between leaps at him.
     //   Mother: wait [far, near] she waits at her place from [0] to [1] cm off him, at most `wait[2]` seconds before she comes anyway.
@@ -213,8 +217,12 @@
   const kind = e => T.kinds[e.type];
   const speed = (e, k) => kind(e).speed[k] * D.espd * (1 + T.angrier * e.wounds);
   const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump', megaroach: 'legs' };      // the sound of it setting off
+  // the calm moods: seeing him from one of these, it stops for a beat first (spotted), and that is the moment the HUD and the sound make much of
+  const CALM = { roam: 1, alert: 1, investigate: 1, search: 1, giveup: 1 };
   function to(e, mood) {
-    const a = e.ai; e.mood = mood;
+    const a = e.ai;
+    if (ST && a && mood === 'stalk' && CALM[e.mood] && a.sees) mood = 'spotted';
+    e.mood = mood;
     if (!a) return;
     a.pt = time; a.has = false; a.back = 0; a.cw = false; a.wu = 0; a.amb = false; e.cd = 9;
     if (ST) { if (mood !== 'alert') a.hn = false; if (mood === 'roam') a.aware = 0; }      // (a noise heard in the last mood is not held over, but for the one it stops to look at; roaming again it has to find him afresh)
@@ -230,6 +238,12 @@
     if (mood === 'search') { a.srT = time + pick(T.search); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
     if (mood === 'camp') a.cpT = time + pick(T.camp);
     if (mood === 'giveup') { a.back = pick(T.quit); a.menace = 0; a.aware = 0; }
+    if (mood === 'spotted') {
+      const S2 = T.spot, beat = a.d < ST.tune.close + 4 ? S2[1] : time - (a.spotAt || -99) < S2[3] ? S2[2] : S2[0];
+      a.spT = time + beat; a.spotAt = time;
+      const m = mid(e); voice(e, 'hiss', m, 1, e.type === 'mother' ? 0.45 : 0.6);
+      ST.spotted(e);
+    }
   }
   // one of its own sounds, at m ([x, y, z]): placed all round him where the sound card can (Snd.big, js/audio.js), and noted as
   // heard when it is near enough to be (the motion tracker shows it for a moment then: js/modes.js)
@@ -355,7 +369,7 @@
     return true;
   }
 
-  const QUIET = { roam: 1, stalk: 1, alert: 1, investigate: 1, search: 1, camp: 1, giveup: 1 };      // the moods a hurt, or a blunder into it, breaks
+  const QUIET = { roam: 1, stalk: 1, alert: 1, investigate: 1, search: 1, camp: 1, giveup: 1, spotted: 1 };      // the moods a hurt, or a blunder into it, breaks
   function think(e, a, dt) {
     const mood = e.mood, sp = k => speed(e, k), K2 = kind(e);
     if (ST) {
@@ -498,6 +512,15 @@
     return to(e, 'search');
   }
   const STEALTHY = {
+    // it has just seen him: it freezes, faces him and rears (the Mother and the Jumper read bug.cd), then it comes for him
+    spotted(e, a, dt) {
+      if (ST.hiding() >= 0) return to(e, 'camp');
+      Nav.hold(e, dt); KIT.face(e, dt);
+      if (a.los) ST.know(a, p.x, p.y, p.z, true, 'sight');
+      e.cd = Math.max(0, a.spT - time);
+      if (time < a.spT) return;
+      to(e, a.d < T.strike * (1 + 0.2 * e.wounds) ? 'strike' : 'stalk');
+    },
     alert(e, a, dt) {
       const k = a.know;
       a.hn = false;
@@ -657,7 +680,7 @@
   });
   on('noise', (x, y, z, loud) => {
     const e = PR.bug;
-    if (ST) { if (e && e.ai && QUIET[e.mood] && e.mood !== 'giveup') ST.heard(e, x, y, z, loud); return; }      // (it goes to look at the noise, whoever made it)
+    if (ST) { if (e && e.ai && QUIET[e.mood] && e.mood !== 'giveup' && e.mood !== 'spotted') ST.heard(e, x, y, z, loud); return; }      // (it goes to look at the noise, whoever made it)
     if (!e || e.mood !== 'roam' || !e.ai) return;
     if (len(e.x - x, e.y - y, e.z - z) < T.hear * Math.max(0.33, loud)) e.ai.hunger = Math.min(e.ai.hunger, 1.5);
   });
