@@ -480,12 +480,17 @@ for (const [name, key, mine] of [['clevel', 'campaign', MODE === 'campaign'], ['
   r.disabled = !LEVELS[r.value];
   r.addEventListener('change', () => { if (!r.checked) return; if (mine) goLevel({ [key]: r.value }); else { S[key] = r.value; saveSettings(); } });
 }
+// the menu's tabs (Game, Options, Controls): one panel shows at a time, Game first
+function showTab(t) { for (const el of document.querySelectorAll('#menu [data-tab]')) el.classList.toggle('on', el.dataset.tab === t); }
+for (const b of document.querySelectorAll('#menu .tab')) b.addEventListener('click', () => showTab(b.dataset.tab));
+showTab('game');
 let menuMode = null;
 function updateMenu() {
   const mode = params.has('play') ? '' : state === 'title' ? 'title' : state === 'win' ? 'win' : state === 'over' ? 'over' : locked || Pad.inUse ? '' : 'pause';
   if (mode === menuMode) return;
   menuMode = mode; menu.style.display = mode ? 'block' : 'none';
   if (!mode) return;
+  menu.className = 'm-' + mode;      // (index.html's style: the title, the pause menu and the end of a game look a little different)
   let t;
   try { t = (GAME.text || MODES.campaign.text)(mode); } catch (e) { oops('mode text', e); t = MODES.campaign.text(mode); }
   $('mtext').textContent = t[0]; $('play').textContent = t[1];
