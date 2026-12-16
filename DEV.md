@@ -1,7 +1,8 @@
 # Tiny Bug Hunter: how the code is laid out
 
 A first-person game in the browser: you are Buck Fuggs (its working title too), 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
-step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. The pictures, textures
+step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. A push to master puts it on GitHub Pages
+(`.github/workflows/pages.yml`: only index.html, js/, levels/ and the lightmaps' .js are served). The pictures, textures
 and sounds are all made by the code.
 
 Modes: **Campaign** (two levels: the kitchen, tools found one by one, a queen to beat; then the garage, where the Widow hangs
