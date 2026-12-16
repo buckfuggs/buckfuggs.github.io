@@ -415,6 +415,10 @@ obvious from there:
   it shuns every spot inside `L.huddles[i].thing`, and does not lunge, pounce or hop there) and `giveup` are added, `stalk` chases the last place it
   had him, and the tracker shows it only while it moves or for 2 s after he hears it (`bug.heardT`), grey / amber / red by mood. Its own sounds go
   through `Snd.big` (placed all round his head, HRTF, three at once at most). `tools/test-stealth.js`.
+  Since 12-16: seen from a calm mood it goes `spotted` first (a beat, `tune.spot`, with `Stealth.spotted`: sting, red flash, big eye with
+  "!", rumble); searching, it sniffs him out within `Stealth.tune.sniff`; losing him as he runs it may come out ahead of him through the
+  walls (`tune.cut`); after a hunt in which it saw him it patrols near there (`tune.patrol`, `bug.ai.patrol`). `Stealth.diff(name)` scales
+  its senses and those by the menu's difficulty (`Stealth.diffs`).
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`, `AI.rouse` (a bug awake now, as if it had
   just noticed the player: js/huddles.js); `Nav.dist`, `Nav.nearest`. `AI.kit`: the pieces of
   js/ai.js's brains for another part's brain (js/prowler.js).

@@ -240,6 +240,13 @@ T('after a hunt in which it saw him it gives up but patrols near where it last h
    return { m1, patrol, g1: g1.length, near1: near(g1), p2, p3, err: ERRORS };`,
   v => v.err.length === 0 && v.m1 === 'giveup' && v.patrol && v.g1 >= 2 && v.near1 && v.p2 === false && v.p3 === false);
 
+T('Hard sharpens its wits, Easy dulls them: running heard from 300 cm only on Hard; walking in the light seen from a tenth past its Normal sight only on Hard; the beat before it comes shorter on Hard', Q,
+  `hold(); putP(576, 0, 252); AI.dark = false; var d0 = S.diff, out = {};
+   for (var dv of ['easy', 'normal', 'hard']) { S.diff = dv; p.noise = 0.5; var q = fake(300, 0); q.e.ai = q.a; time += 1; Stealth.watch(q.e, q.a, 1 / 60); var heard = !!q.a.hn; p.noise = 0;
+     p.vx = 55; time += 1; var v = Math.min(1, Stealth.visibility()), far = (110 + 440 * v) * 1.1; var seen = grow(far, 0, 8).sees; p.vx = 0; out[dv] = [heard, seen, Stealth.diff('spot')].join(); }
+   S.diff = d0; return { out, err: ERRORS };`,
+  v => v.err.length === 0 && v.out.easy === 'false,false,1.4' && v.out.normal === 'false,false,1' && v.out.hard === 'true,true,0.6');
+
 // ---------------- from the fresh-eyes review ----------------
 T('the Mother gathers herself to pounce and he gets into a hollow thing meanwhile: she does not leap in, she camps', Q.replace('longone', 'mother') + ',now',
   `putP(189, 0, 140); AI.dark = false; st(4); putB(189, 0, 95, 20); st(4); e.mood = 'strike'; a.aware = 1; a.wu = 0.3; a.wq = null; putP(189, 1, 190); var hp = p.hp, inside = 0, ms = [];

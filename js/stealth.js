@@ -45,7 +45,14 @@
     show: 400,                    // the eye shows while it is within this far of him (or believes he is near where he is)
     breath: 2.4                   // seconds between his breaths while he crouches hidden with it about
   };
-  const DIFF = { easy: {}, normal: {}, hard: {} };      // each number its own difficulty scales (B7): Stealth.diff(name), 1 when not given
+  // The difficulty (the menu's Easy / Normal / Hard) scales its wits too, not only its speed and toughness (core.js D): how far it
+  // sees and hears and sniffs, the beat before it comes when it spots him (shorter is harder), how long it searches and camps, how
+  // often it cuts him off, how long it stays about after a hunt. Stealth.diff(name): the scale now, 1 for one not given.
+  const DIFF = {
+    easy: { sight: 0.85, hear: 0.8, sniff: 0.75, spot: 1.4, search: 0.7, camp: 0.7, cut: 0.4, patrol: 0.6 },
+    normal: {},
+    hard: { sight: 1.2, hear: 1.25, sniff: 1.25, spot: 0.6, search: 1.4, camp: 1.3, cut: 1.7, patrol: 1.5 }
+  };
   const ST = window.Stealth = { on: params.get('stealth') !== 'off', tune: T, spots: new Map(), visibility, watch, heard, hint, hollowAt, hiding, places, searched, dread, told: {} };
   const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
   const HOL = L.huddles || [];
@@ -75,7 +82,7 @@
   // ---- sight and awareness: called for the stalker every frame it thinks (a.los and a.d are js/ai.js's, a few frames old at most) ----
   function watch(e, a, dt) {
     if (a.aware === undefined) { a.aware = 0; a.menace = 0; a.know = null; a.sees = false; }
-    const v = visibility(), range = T.sight[0] + (T.sight[1] - T.sight[0]) * clamp(v, 0, 1), d = a.d;
+    const v = visibility(), range = (T.sight[0] + (T.sight[1] - T.sight[0]) * clamp(v, 0, 1)) * ST.diff('sight'), d = a.d;
     let can = false;
     if (a.los && d < range) {
       const m = mid(e), f = e.fwd || [Math.sin(e.yaw), 0, -Math.cos(e.yaw)], dx = p.x - m[0], dy = p.y + 3 - m[1], dz = p.z - m[2], l = len(dx, dy, dz) || 1;
@@ -90,7 +97,7 @@
     else if (can && a.aware >= T.suspect && !(a.know && a.know.sure && time - a.know.t < 1)) know(a, p.x, p.y, p.z, false, 'sight');
     // his own noise, as loud as he is now
     const n = p.noise || 0;
-    if (n > 0.01 && !a.sees && d < T.hear * n * (a.los ? 1 : T.wall)) heard(e, p.x, p.y, p.z, n, true);
+    if (n > 0.01 && !a.sees && d < T.hear * ST.diff('hear') * n * (a.los ? 1 : T.wall)) heard(e, p.x, p.y, p.z, n, true);
     // menace
     a.menace = clamp(a.menace + (a.sees || d < T.menace[2] ? dt / T.menace[0] : -dt / T.menace[1]), 0, 1);
   }
@@ -107,8 +114,9 @@
     const a = e.ai; if (!a || a.sees || e.dead) return false;
     if (!near) {
       const m = mid(e), dx = x - m[0], dy = y - m[1], dz = z - m[2], d = len(dx, dy, dz) || 1;
-      if (d > T.hear * loud) return false;
-      if (d > T.hear * loud * T.wall && d > 4 && raycast(m[0], m[1], m[2], dx / d, dy / d, dz / d, d - 2)) return false;
+      const far = T.hear * ST.diff('hear') * loud;
+      if (d > far) return false;
+      if (d > far * T.wall && d > 4 && raycast(m[0], m[1], m[2], dx / d, dy / d, dz / d, d - 2)) return false;
     }
     know(a, x, y, z, false, 'noise'); a.hn = true; a.hT = time;
     return true;

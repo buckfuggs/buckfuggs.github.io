@@ -242,8 +242,8 @@
     if (mood === 'flee') { a.route = null; a.best = Infinity; a.bestT = time; Snd.at(RUN[e.type], e.x, e.y, e.z, 1, 1.1); }
     if (mood === 'alert') { a.alT = time + pick(T.alert); const m = mid(e); voice(e, 'sting', m, 0.9, 1); }
     if (mood === 'investigate' || mood === 'search' || mood === 'camp') { a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time; }
-    if (mood === 'search') { a.srT = time + pick(T.search); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
-    if (mood === 'camp') a.cpT = time + pick(T.camp);
+    if (mood === 'search') { a.srT = time + pick(T.search) * ST.diff('search'); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
+    if (mood === 'camp') a.cpT = time + pick(T.camp) * (ST ? ST.diff('camp') : 1);
     if (mood === 'giveup') {
       // (it had him in sight not long ago and did not back off because it was on him too long: it stays about there a while)
       const k = a.know, had = ST && k && k.sure && time - k.t < 90 && a.menace < 1;
@@ -253,7 +253,7 @@
     if (mood === 'flee') a.patrol = 0;
     if (mood === 'spotted') {
       const S2 = T.spot, beat = a.d < ST.tune.close + 4 ? S2[1] : time - (a.spotAt || -99) < S2[3] ? S2[2] : S2[0];
-      a.spT = time + beat; a.spotAt = time;
+      a.spT = time + beat * ST.diff('spot'); a.spotAt = time;
       const m = mid(e); voice(e, 'hiss', m, 1, e.type === 'mother' ? 0.45 : 0.6);
       ST.spotted(e);
     }
@@ -596,7 +596,7 @@
     search(e, a, dt, sp) {
       if (a.aware >= 1) return to(e, 'stalk');
       // it sniffs him out, close by, however dark it is: hiding right where it searches does not work
-      const sn = ST.tune.sniff, hol = ST.hiding() >= 0;
+      const sn = ST.tune.sniff * ST.diff('sniff'), hol = ST.hiding() >= 0;
       if (a.d < sn && (hol || a.los || a.d < sn * 0.6)) {
         ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1;
         if (hol) { ST.tell('sniffed', 'IT SNIFFED YOU OUT', 'It knows you are in there. It cannot get in: wait it out, or slip out the other way.'); return to(e, 'camp'); }
