@@ -5,11 +5,11 @@ step, no libraries, nothing downloaded: `index.html` runs straight from `file://
 and sounds are all made by the code.
 
 Modes: **Campaign** (two levels: the kitchen, tools found one by one, a queen to beat; then the garage, where the Widow hangs
-over the loft) and two **Sandbox** modes in a whole house at night, the bungalow or the farmhouse: **Hunt** (find and destroy
+over the loft) and two **Sandbox** modes in a whole house at night, the bungalow or the farmhouse, or in one room, the gamer's den: **Hunt** (find and destroy
 the nests) and **Waves** (survive rounds). In the sandbox you start with your fists
 and find the weapons, and jars of bug poison, lying about the house. `?mode=campaign|hunt|waves`,
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
-`&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`).
+`&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`).
 The menu's two rows pick the campaign level (`S.campaign`) and the sandbox's house (`S.house`); `CAMPAIGN` and `HOUSES` in
 `js/core.js` list them in order, and a campaign level that is won offers the next (`GAME.next()`: the "Next level" button, or Start on a controller; going on saves it as `S.campaign`, so the Campaign opens there next time).
 
@@ -23,6 +23,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `levels/<name>.js` | a level: boxes, lights, where things are | `LEVELS.<name>` |
 | `levels/house-<room>.js` | the house's furniture, a room to a file (`house-living`: the living room and its piano; `house-workshop`: the synth repair bench; `house-bedroom`: the bedroom and its closet; `house-bathroom`; `house-utility`: the furnace, water heater and laundry; `house-attic`: the stored things and the hidden room; `house-crawl`: the crawl space's junk and the dug hole); `house-courses`: the jumping courses; `house-secrets`: the first three secrets and the helpers the rooms' own use; `house-wiring`: the open outlets' frayed wires and the bug zapper; `house-clutter-<room>` (living, workshop, bedroom, bathroom, utility, attic): the household things lying about (brooms, cords, shelves and what stands on them) and the old food where small bugs feed (`L.food`); `house-hollows`: the hollow things to crawl into (a cardboard box, a grocery bag, a work boot, a laundry pile, a guitar amp, a keyboard bag, a trash can) and their pockets (`L.huddles`) | `LEVELS.house` |
 | `levels/farmhouse.js`, `levels/farmhouse-down.js`, `levels/farmhouse-up.js`, `levels/farmhouse-secrets.js`, `levels/farmhouse-wiring.js`, `levels/farmhouse-hollows.js` | the sandbox's second house: its shell (two storeys, a staircase, a cellar, joists to crawl between the floors), its two furniture parts (ground floor and cellar; upstairs), its three secrets, its cables and live wires, and its hollow things (an apple crate, a coal scuttle, a flour sack, a work boot, a hatbox, a laundry basket) | `LEVELS.farmhouse` |
+| `levels/den.js` | the sandbox's third place, the Gamer's Den: one messy gamer's bedroom and its closet at night (a desk with three monitors, the chair, the bed, a mini fridge, a mountain of trash bags and pizza boxes, a hoodie heap), its hollow things (an energy drink case, a shipping box, a trash can, a delivery bag, the hoodie heap, a gym bag), three sealed nests for the cutter; the Megaroach lives here (`L.stalker`, `L.megaroach`) | `LEVELS.den` |
+| `js/megaroach.js` | the den's end fight: when the last nest of a Hunt is gone the Megaroach (js/prowler.js's big one there) bursts out of the trash and the Hunt is held until it dies; its shell, its charge, its flip, its belly, its rage (flight, roaches called), its bar | `Megaroach`, `BRAINS.megaroach`, a hold on `MODES.hunt.holds` |
 | `levels/garage.js` | the campaign's second level: a garage by day, a car to get into, a loft, the Widow | `LEVELS.garage` |
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
@@ -54,7 +56,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/lure.js` | Bottle Caps, a lure in the weapon wheel: fire throws one in an arc; where it lands it clinks and fires the `noise` hook at 0.55, so the stalker goes to look there (`know.by` 'lure') and the small bugs react; a huddle hears it at 0.35 and is not woken (`Lure.landing`). Caps are ammo (`Ammo.tune.guns.cap`; `Ammo.tune.rare`: kills seldom leave them, running dry never picks them), a tier 1 find | `Lure` (`.caps`, `.tune`, `.toss`), `WEAPONS.cap` |
 | `js/clutter-noise.js` | clutter that clatters: walking fast into, or landing on, a thing whose colour a level names in `L.NOISE` (`livingCan: 'clank'`; also `'crinkle'`, `'rattle'`; filled in beside the `paint()` lines of the clutter parts) plays that sound and fires the `noise` hook at 0.2 to 0.5. Nothing moves. js/player.js notes `p.bumpB`/`p.bumpV` and `p.landB`/`p.landV` | `ClutterNoise` (`.tune`, `.last`, `.sound(box)`) |
 | `js/stealth.js` | what the big one loose in the house can know of him (loaded before js/prowler.js; `?stealth=off` is the old all-knowing one): how visible he is (light on him, flashlight, moving, crouched), its sight and cone, its hearing of `p.noise` and the `noise` hook, what it believes (`bug.ai.know`, `aware`, `menace`), where its hunger sends it to look, the hollow things it never enters and the hiding places it remembers; the HUD's eye and light gem, the red edge, the heartbeat's level and the controller pulse | `Stealth` (`.tune` holds every number) |
-| `js/prowler.js` | something big loose in the house (the sandbox, when asked for): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair | `Prowler`, `BRAINS.prowler` |
+| `js/prowler.js` | something big loose in the house (the sandbox, when asked for, or where the level names one: `L.stalker`): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair; the Megaroach (`undying` in a Hunt) never dies here | `Prowler`, `BRAINS.prowler` |
 | `js/toast.js` | the pickup cards: every "you picked that up" notice as a small card at the right edge (name, a second line, a fill bar), the same thing again soon joins its card, four at most; a grey card for a refusal ("PINS FULL"). `Toast.add({ key, title, sub, color, n, bar, grey })`; `Toast.first(kind)` is true once a page load, so the long how-to goes in the bottom panel only the first time. Ammo, glue, the jar, hearts, crumbs, found weapons and tools all use it. `tools/test-toast.js` | `Toast` |
 | `js/remains.js` | dying in the Hunt drops his found weapons, all his ammo and the glue boards as one pile where he fell (he keeps the fists, the cutter, the gloves, hook and jetpack), with his body beside it: a window to get it back (`Remains.tune.window`: 180 / 120 / 90 s), then it is carried off to a far find place and he is told the room. A line at the top, a yellow ring on the tracker, a pin on the blueprint (`Blueprint.pins`), a ping in the room; the nearest small bugs feed at the body; kills leave ammo for the pile's guns (`Remains.guns()`). `p.safe` is his last safe standing place (a fall out of the world drops the pile there). `tools/test-remains.js` | `Remains`, `PICKMODELS.remains` |
 | `js/hud.js` | hearts, weapon, messages | |
@@ -314,6 +316,18 @@ obvious from there:
   the secrets part has its own `cutOut`, which keeps `L.shell` right. It has no zapper.
   `tools/test-farmhouse.js` judges it: the bungalow's checks and floods, its ways walked, a Hunt, Waves, the bugs' map,
   the three big bugs and the blueprint played in it, and each secret opened and each wire sparking.
+* **The Gamer's Den** (`levels/den.js`, its header has the plan and the ways through): one room, 420 by 460 and 250 high, and its
+  closet; built like the farmhouse (hollow walls with studs, a `plate()` builder for walls with holes), its own 13 + 3 textures.
+  A level may give the Hunt its own words: `L.heading` (the title, "THE DEN AT NIGHT"), `L.scene` (the win screen's line),
+  `L.quiet` (the win's title). `L.stalker: 'megaroach'` puts the Megaroach loose in every Hunt there (js/prowler.js: kind
+  `megaroach`, `undying` in a Hunt: brought down it only runs home and heals; in Waves it is mortal like the others).
+  When the last nest goes, js/megaroach.js takes it over (or makes it, with `stalker=off`) at `L.megaroach.from`: it holds the
+  Hunt's win (`MODES.hunt.holds`: functions, any true holds it) until it is dead. The fight: its shell lets `Megaroach.tune.armor`
+  of a hit through; it tracks him over a floor grid of where its body fits (made when it comes out), stops, hisses and charges;
+  a charge into anything taller than it climbs, or a rocket blast, throws it on its back (`up` [0, -1, 0]) and its belly takes
+  `tune.belly` times; under half its life it rages, flies at him and calls roaches out of `L.megaroach.piles`; it also flies up
+  when he stays out of its reach. The model is the roach drawn four times over (`MODELS.megaroach`; `bug.wings` spreads its
+  hind wings). `tools/test-den.js` judges the room and the fight.
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
   and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
@@ -335,7 +349,7 @@ obvious from there:
   storey (`L.storeys` names them: "FROM THE ATTIC"; a storey needs two vents). It is said in place of the round's words and the HUD's
   round line names it; `Tonight.now` is the latest. `tonight=` and `twist=` in the address force them, and tools/harness.js adds
   `tonight=none&twist=none` to every test's address that names neither. tools/test-tonight.js tests it.
-* **Hollow things and huddles** (`levels/house-hollows.js`, `levels/farmhouse-hollows.js`, `js/huddles.js`; the headers have the
+* **Hollow things and huddles** (`levels/house-hollows.js`, `levels/farmhouse-hollows.js`, the den's in `levels/den.js`, `js/huddles.js`; the headers have the
   whole of it): things lying about at real size that the player walks into (a way in, a turn or a second way out, something to
   climb, and a find, a heart or old food inside), each a named zone. `L.huddles` lists them: `{ what, zone, thing, pocket, way, out }`
   (`thing` its box; `pocket` the box deep inside where a huddle packs, its `y0` the floor; `way` the points from the pocket out of the
@@ -416,7 +430,7 @@ obvious from there:
   somewhere: options `walk` or `walk=radius`, `up=x,y,z`, `yaw=deg`, `speed=n`, `brain=name`, `dead`; default brain
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
-  `stalker=longone` (or `mother`, `jumper`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none), `stealth=off` (the stalker always knows where he is, as before js/stealth.js),
+  `stalker=longone` (or `mother`, `jumper`, `megaroach`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none), `stealth=off` (the stalker always knows where he is, as before js/stealth.js),
   `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js),
   `huddles=all` (a huddle in every hollow thing's pocket; or a number of them, `deal` the usual deal even with `noe`, `none`) in the Hunt (js/huddles.js),
   `noinst` (the meshes drawn one call each, not instanced: to compare).

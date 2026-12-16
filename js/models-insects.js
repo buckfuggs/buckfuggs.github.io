@@ -121,27 +121,30 @@
         return legC(K.tube([hip, Rig.knee(hip, foot, l.a, l.b, s, KNEE), foot, [foot[0] + (foot[0] - hip[0]) / out * l.toe, 0.05, foot[2] + (foot[2] - hip[2]) / out * l.toe]], [0.32 * l.w, 0.24 * l.w, 0.12, 0.05], { sides: 3, caps: 0 }));
       })))));
 
-    MODELS.roach = {
-      corpse: 6,
+    // its hind wings, for the Megaroach in flight (js/megaroach.js sets bug.wings, 0..1): a thin clear leaf from a hinge at the origin, back along +z
+    const WING = R.addMesh(wingC(K.move(K.ellipsoid(1.7, 0.05, 3.4, { lo: true }), 0, 0, 3.2)));
+    // make(Z, look): the roach drawn Z times its size (Z 1: the roach). look: { corpse (seconds), shade (its darkness) } for a big one
+    const make = (Z, look) => ({
+      corpse: look ? look.corpse : 6,
       draw(b) {
-        const lod = Rig.lod(b, 13);
+        const lod = Rig.lod(b, 13 * Z, 250 * Math.sqrt(Z));
         if (!lod) return;
         if (lod === 1) {
-          const M = Rig.place(R.mat(), b, BACK);
-          Rig.solid(O, b, TEX); O.gloss = 0.6;
+          const M = Rig.place(R.mat(), b, BACK, Z);
+          Rig.solid(O, b, TEX, look ? look.shade : undefined); O.gloss = 0.6;
           R.mesh(FAR[b.corpse === undefined && b.moving && (b.t * 9 & 1) ? 1 : 0], M, O);
           Rig.eyes(O, b, M, EYE_FAR, GLOW);
           return;
         }
-        const left = b.corpseT - b.corpse, rg = Rig.update(b, LEGS, left < 0.4 ? max(0.02, left / 0.4) : 1), M = rg.M, T = rg.T, live = 1 - rg.curl;      // it shrivels away at the very end
+        const left = b.corpseT - b.corpse, rg = Rig.update(b, LEGS, (left < 0.4 ? max(0.02, left / 0.4) : 1) * Z), M = rg.M, T = rg.T, live = 1 - rg.curl;      // it shrivels away at the very end
         // a shiver now and then while it stands: the body trembles on its planted legs
         const sh = fr(T * 0.29 + rg.seed * 5);
         if (!rg.mode && rg.walk < 0.2 && sh < 0.05) { const k = sin(T * 85) * sin(sh * 20 * PI) * 0.06; M[12] += M[4] * k; M[13] += M[5] * k; M[14] += M[6] * k; }
-        Rig.solid(O, b, TEX, 0.88 + rg.seed * 0.24); O.gloss = 0.9;
+        Rig.solid(O, b, TEX, look ? look.shade : 0.88 + rg.seed * 0.24); O.gloss = 0.9;
         R.mesh(TORSO, M, O);
 
         // the head: it looks about, and turns to you when you are close
-        const near = step(85, 45, rg.td) * live, toYou = atan2(rg.tx, -rg.tz);
+        const near = step(85 * Z, 45 * Z, rg.td) * live, toYou = atan2(rg.tx, -rg.tz);
         const HM = Rig.at(R.mat(), M, HEAD_AT[0], HEAD_AT[1], HEAD_AT[2], (max(-0.6, min(0.6, toYou)) * near + sin(T * 0.9) * 0.14 * (1 - near)) * live, -0.2 + sin(T * 1.7 + 1) * 0.05 * live, 0);
         O.gloss = 0.75; R.mesh(HEAD, HM, O);
         // the mouth never stops working: jaws open and shut (faster when it has you), the feelers under them paw the air
@@ -176,9 +179,22 @@
           const J = Rig.leg(rg, i), sd = LEGS.side[i], k = i >> 1;
           R.mesh(THIGH[k], Rig.bone(R.mat(), J, 0, sd, rg.s), O); R.mesh(SHIN[k], Rig.bone(R.mat(), J, 1, sd, rg.s), O); R.mesh(TOE[k], Rig.toe(R.mat(), rg, J, sd, rg.s), O);
         }
+        // the hind wings, spread out from under the wing cases and beating, while it flies (bug.wings 0..1)
+        const w = b.wings > 0 && b.corpse === undefined ? min(1, b.wings) : 0;
+        if (w) {
+          O.gloss = 0.9; O.alpha = 0.45;
+          for (let s = -1; s <= 1; s += 2) {
+            const A = Rig.at(R.mat(), M, s * 1.1, 3.2, -1.6, s * (0.25 + 0.75 * w), 0, s * (0.15 + sin(T * 38) * 0.55) * w);
+            R.mesh(WING, s < 0 ? Rig.mirror(A) : A, O);
+          }
+          O.alpha = 1;
+        }
         Rig.eyes(O, b, HM, EYE, GLOW);
       }
-    };
+    });
+    MODELS.roach = make(1);
+    // the Megaroach (js/megaroach.js): the same roach four times over, darker, and slow to go away when it dies
+    MODELS.megaroach = make(4, { corpse: 600, shade: 0.7 });
   }
 
   // ================= the ant: 3.6 long, 3.3 across the legs; cheap, because there are many =================

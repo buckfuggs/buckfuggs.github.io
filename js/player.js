@@ -13,7 +13,7 @@ const STOMP = {
   min: 50,                      // cm/s falling at least, or it does not count
   dmg: [30, 12],                // damage = (falling speed - 30) / 12: a hop onto an ant about 2.6, onto a roach 2; a drop of 60 cm onto a roach 8.5
   cap: 12,                      // the most one stomp does (falling as fast as he can, 230 cm/s, it would be 16.7: all of a stag beetle's 16)
-  most: { queen: 3, matriarch: 3, longone: 3, mother: 3, jumper: 3 },      // the big ones: a stomp takes at most this off them, before their own armour
+  most: { queen: 3, matriarch: 3, longone: 3, mother: 3, jumper: 3, megaroach: 3 },      // the big ones: a stomp takes at most this off them, before their own armour
                                 // (the Widow hangs upside down, so she is never stomped; she is here in case she ever stands)
   bounce: 45,                   // cm/s up after a stomp. A bug that lived is met again at about 45 on the way down: under min, so not stomped twice
   safe: 0.25,                   // seconds he cannot be bitten after a stomp (under 0.6: the HUD's red flash of a hurt does not show)

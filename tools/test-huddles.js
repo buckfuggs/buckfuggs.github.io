@@ -1,5 +1,5 @@
 // Tests for the hollow things (levels/house-hollows.js, levels/farmhouse-hollows.js) and the huddles asleep in them (js/huddles.js),
-// in the bungalow and the farmhouse: each hollow thing is got into on foot and walked into by the player's own keys; its pocket
+// in the bungalow, the farmhouse and the gamer's den (levels/den.js): each hollow thing is got into on foot and walked into by the player's own keys; its pocket
 // lies inside it; a huddle there sleeps (still, off the motion tracker) until he comes near, shines his light on it from a way
 // off, makes a noise near it or hurts one, then bursts out of the mouth and scatters, ordinary bugs from then on; the Hunt deals
 // them (3, 4 or 5 by difficulty, ants on Ant Night), Waves and the Campaign none; and what lies inside the hollow things (a
@@ -7,7 +7,8 @@
 // Run:  node tools/test-huddles.js
 'use strict';
 const { test, done } = require('./harness');
-const LEVELS = ['house', 'farmhouse'];
+const LEVELS = ['house', 'farmhouse', 'den'];
+const NAME = lvl => lvl === 'house' ? 'the bungalow' : lvl === 'den' ? "the gamer's den" : 'the farmhouse';
 
 // helpers that run inside the page, in front of each test's own code
 const PRE = `
@@ -39,7 +40,7 @@ var inside = h => ({ finds: L.finds.filter(f => inBox(h.thing, f.x, f.y, f.z)), 
 const t = (name, query, code, ok) => test(name, query, PRE + code, ok);
 
 for (const lvl of LEVELS) {
-  const CAMP = '?mode=campaign&level=' + lvl + '&all&noe', HUNT = '?mode=hunt&level=' + lvl + '&god&noe', at = lvl === 'house' ? 'the bungalow' : 'the farmhouse';
+  const CAMP = '?mode=campaign&level=' + lvl + '&all&noe', HUNT = '?mode=hunt&level=' + lvl + '&god&noe', at = NAME(lvl);
 
   // ---- the hollow things themselves ----
   t(at + ': 6 to 8 hollow things, each named; its pocket inside it, on a floor, with room for a roach; its way out ends outside it; and inside it a find, a heart or old food',
@@ -99,7 +100,7 @@ for (const lvl of LEVELS) {
     }
     const reached = (x0, y0, z0) => { for (let x = Math.floor(x0 / G) * G - G; x <= x0 + G; x += G) for (let z = Math.floor(z0 / G) * G - G; z <= z0 + G; z += G) for (const y of stands(x, z)) if (Math.abs(y - y0) <= 1 && seen.has(x + ',' + y + ',' + z)) return true; return false; };
     return { seeds: seeds.length, places: seen.size, missed: L.huddles.filter(h => { const m = midOf(h.pocket); return !reached(m[0], m[1], m[2]); }).map(h => h.what) };
-  })()`, v => v.places > 20000 && v.missed.length === 0);
+  })()`, v => v.places > (lvl === 'den' ? 8000 : 20000) && v.missed.length === 0);      // (the den is one room)
 
   // ---- asleep ----
   t(at + ': a huddle in every pocket (huddles=all): asleep while he is away they hold still, do not show on the motion tracker, and are not woken',
@@ -207,7 +208,7 @@ t('the deal: Waves and the Campaign none (even with huddles=all); the Hunt with 
   && v.picked >= 6 && v.near === 0 && v.night === 'ants' && v.ants.split(' ').length === 4 && v.ants.split(' ').every(s => /^\d+:ant$/.test(s) && +s.split(':')[0] >= 8));
 
 for (const lvl of LEVELS) {
-  const at = lvl === 'house' ? 'the bungalow' : 'the farmhouse';
+  const at = NAME(lvl);
   t(at + ': what lies inside the hollow things is dealt something in some games and not in others (a find: a weapon, a tool, a jar or ammo; a heart; old food: bugs feeding at it)',
     '?mode=hunt&level=' + lvl + '&god', `(function () {
     const places = [];

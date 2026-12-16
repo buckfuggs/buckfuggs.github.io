@@ -20,7 +20,7 @@
   const NEAR = [0, 170 * U, 300 * U, 220 * U];  // how far out the quick flood round the player goes, per size (the medium ones' steps cost more)
   const NRM = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];     // side f: up is NRM[f], and what it stands on lies the other way (f ^ 1)
   const LAT = [[2, 3, 4, 5], [2, 3, 4, 5], [0, 1, 4, 5], [0, 1, 4, 5], [0, 1, 2, 3], [0, 1, 2, 3]];     // the four ways along the surface of side f
-  const SIZE = { larva: 1, ant: 1, silverfish: 1, centipede: 1, nest: 1, fly: 1, moth: 1, roach: 2, spitter: 2, spider: 2, widow: 2, brute: 3, queen: 3 };
+  const SIZE = { larva: 1, ant: 1, silverfish: 1, centipede: 1, nest: 1, fly: 1, moth: 1, roach: 2, spitter: 2, spider: 2, widow: 2, brute: 3, queen: 3, megaroach: 2 };      // (the Megaroach goes where a roach goes, flattening itself: js/prowler.js)
   const LISTS = ['near', 'nb', 'a', 'b'];
   const RANK = new Uint8Array(512), POP = new Uint8Array(64);
   for (let m = 0; m < 64; m++) { let n = 0; for (let f = 0; f < 6; f++) { RANK[m * 8 + f] = n; if (m >> f & 1) n++; } POP[m] = n; }
