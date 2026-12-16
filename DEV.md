@@ -2,7 +2,8 @@
 
 A first-person game in the browser: you are Buck Fuggs (its working title too), 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
 step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. A push to master puts it on GitHub Pages
-(`.github/workflows/pages.yml`: only index.html, js/, levels/ and the lightmaps' .js are served). The pictures, textures
+(`.github/workflows/pages.yml`: only index.html, preview.jpg, js/, levels/ and the lightmaps' .js are served;
+`preview.jpg` is the picture a shared link shows: a headless-Chrome shot, 1200 x 630, of the title screen over the kitchen with the panels hidden). The pictures, textures
 and sounds are all made by the code.
 
 Modes: **Campaign** (two levels: the kitchen, tools found one by one, a queen to beat; then the garage, where the Widow hangs
@@ -11,7 +12,9 @@ the nests) and **Waves** (survive rounds). In the sandbox you start with your fi
 and find the weapons, and jars of bug poison, lying about the house. `?mode=campaign|hunt|waves`,
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
 `&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`, `?mode=hunt&level=kingdom`).
-The menu's two rows pick the campaign level (`S.campaign`) and the sandbox's house (`S.house`); `CAMPAIGN` and `HOUSES` in
+The menu (index.html's `#menu`, the title screen, the pause menu and the end of a game) has the logo and the big buttons on the left
+and three tabs on the right: Game, Options and Controls (`showTab` in `js/core.js`; `#menu`'s class is `m-title`, `m-pause`, `m-win`
+or `m-over`). Its radio buttons are drawn as tiles and chips, the input hidden inside its label. The menu's two rows pick the campaign level (`S.campaign`) and the sandbox's house (`S.house`); `CAMPAIGN` and `HOUSES` in
 `js/core.js` list them in order, and a campaign level that is won offers the next (`GAME.next()`: the "Next level" button, or Start on a controller; going on saves it as `S.campaign`, so the Campaign opens there next time).
 
 ## Files
