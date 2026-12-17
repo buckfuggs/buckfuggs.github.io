@@ -231,6 +231,21 @@
     line(amp(v, band(v, noise(v, t + 0.03, 0.12), 'bandpass', 4200 * k, 1.5)), t + 0.03, [[0, 0], [0.04, 0.12], [0.12, 0]]);
     ticks(v, t + 0.17, 2, 0.012, 2300 * k, 5, 0.006, 0.2);
   });
+  def('saltgun', 0.34, (v, t, k) => {         // the Salt Rifle (js/saltrifle.js): a pop down a copper pipe, the pipe's ring, the salt hissing away
+    hit(amp(v, band(v, noise(v, t, 0.12), 'lowpass', 1400 * k, 2, 300 * k, t, 0.1)), t, 1, 0.025, 0.002);
+    hit(amp(v, band(v, noise(v, t, 0.3), 'bandpass', 720 * k, 14)), t, 0.6, 0.06, 0.002);
+    line(amp(v, band(v, noise(v, t + 0.01, 0.2), 'highpass', 5200 * k, 0)), t + 0.01, [[0, 0], [0.02, 0.35], [0.2, 0]]);
+  });
+  def('swat', 0.5, (v, t, k) => {             // the Flyswatter (js/swatter.js): a flat slap, over at once, a soft thud under it, the plastic's rattle
+    hit(amp(v, band(v, noise(v, t, 0.08), 'bandpass', 1300 * k, 0.6)), t, 1, 0.014, 0.001);
+    hit(amp(v, band(v, noise(v, t, 0.05), 'highpass', 3500 * k, 0)), t, 0.5, 0.008, 0.001);
+    hit(amp(v, osc(v, 'sine', 190 * k, t, 0.14, 70 * k)), t, 0.7, 0.03, 0.002);
+    ticks(v, t + 0.02, 3, 0.018, 2600 * k, 4, 0.005, 0.3, true);
+  });
+  def('zip', 0.22, (v, t, k) => {             // the Tape Measure (js/tape.js): its blade running out (lower: reeled in), a fast ratchet over a thin steel whine
+    ticks(v, t, 12, 0.014, 3600 * k, 3, 0.004, 0.25);
+    line(amp(v, osc(v, 'triangle', 1900 * k, t, 0.2, 2700 * k)), t, [[0, 0], [0.02, 0.12], [0.2, 0]]);
+  }, 0.08);
   def('throb', 0.5, (v, t, k) => {            // a nest: a wet swell as the sac draws in and lets go, a soft low pulse under it, a bubble or two after
     const b = band(v, noise(v, t, 1.0), 'lowpass', 260 * k, 6), f = b.frequency;
     f.setValueAtTime(260 * k, t); f.exponentialRampToValueAtTime(720 * k, t + 0.35); f.exponentialRampToValueAtTime(200 * k, t + 0.95);
