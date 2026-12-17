@@ -21,6 +21,10 @@
     // kind: [how often it is drawn, the level it first shows up at]. In Waves the level is the round; in Hunt see hunt.guard, hunt.wander and hunt.roam
     mix: { roach: [3, 1], ant: [4, 1], larva: [2, 2], silverfish: [2, 2], fly: [2, 3], spider: [2, 3], moth: [1, 4], spitter: [2, 4], centipede: [2, 6], widow: [1, 8], brute: [1, 11] },
     small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
+    // (Greg 12-17) the wall dwellers: these come out of the vents inside the walls (a level's vents marked wall: true) when any is
+    // open, and no other kind does. A nest site is in a wall when its zone's name is one of these.
+    wallKinds: ['silverfish', 'centipede'],
+    wallZones: /^Inside the .* wall$|^Plumbing chase$|^Over the tub$|^Along the wet wall$/,
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts dropped by bugs lying about before the taken ones, then the oldest, are cleared away
     finds: {
@@ -35,6 +39,7 @@
       guards: [2, 2, 3], guardRad: 30,            // bugs standing by each nest, within this of it (twice this, the far side of a wall, where it is walled in tight)
       guard: [2, 2],                              // their level: [at the nest nearest the start, more for each nest further off]. The first guard of a nest is the nastiest kind of its level that has room there.
       roamers: [14, 18, 22], roamRad: 45,         // bugs loose in the house at the start, within roamRad of a vent or an unused nest site, spread room by room (Greg 12-17: more of them; were 8, 10, 12: see small)
+      walls: [2, 3],                              // on a level with vents inside its walls: of the loose ones of a wall kind, walls[0] in every walls[1] go by a site in a wall (a vent inside one, a nest site in one), the rest by any site but a wall vent
       clear: 240,                                 // times D.aggro: a game starts quietly. No loose bug is nearer the player than this, and no nest while the level has sites enough further off.
       roam: 2, heat: 2,                           // level of the loose bugs and of those that come later, plus `heat` for each nest destroyed: it lets in the kinds of the mix that `wander` leaves out
       // (Greg 12-17) the kinds of the loose bugs and of those that come later, by how often each is drawn, all of them from the start.
@@ -59,7 +64,7 @@
       every: [4, 3, 2],                           // seconds between those arrivals
       cap: 72,                                    // never more bugs alive than this (was 56)
       // The numbers from before 12-17, kept on a phone (Touch.phone) and where the place is small: by its count of vents, a place
-      // with full[0] or fewer keeps these, one with full[1] or more (the farmhouse 35, the bungalow 48) gets the whole of the numbers
+      // with full[0] or fewer keeps these, one with full[1] or more (the farmhouse 35, the bungalow 60: 12 of them inside its walls) gets the whole of the numbers
       // above, one in between its share of the step up (the den and the kingdom, 24 each: about a quarter of it). js/tonight.js
       // scales these with the others.
       small: { roamers: [8, 10, 12], low: [20, 26, 32], fill: [30, 38, 46], cap: 56 },
@@ -205,15 +210,19 @@
   }
   // Where bugs can come out now: the vents at least `min` from the player, nearest first (by crawl distance when js/nav.js can
   // tell it; vents with no way to the player only when there are no others), each marked as in the player's view or not.
-  // st: only those of that storey (a twist of js/tonight.js).
-  function vents(min, st) {
-    const all = L.vents && L.vents.length ? L.vents : L.nests && L.nests.length ? L.nests : [L.spawn], out = [];
+  // st: only those of that storey (a twist of js/tonight.js). kind: only those it comes out of (see walled): a wall kind the vents
+  // inside the walls while any of them is open, any other kind the vents that are not inside one; all of them where that leaves none.
+  const walled = k => T.wallKinds.includes(k);
+  function vents(min, st, kind) {
+    const all = L.vents && L.vents.length ? L.vents : L.nests && L.nests.length ? L.nests : [L.spawn];
+    let out = [];
     for (const v of all) {
       const d = far(v);
       if (d < min || st != null && storey(v.y) !== st) continue;
       const c = crawl(v);
       out.push({ v, d: c < Infinity ? c : d, cut: c === Infinity, seen: inView(v.x, v.y + 1, v.z) || inView(v.x, v.y + 5, v.z) });
     }
+    if (kind) { const w = walled(kind), mine = out.filter(c => !!c.v.wall === w); if (w ? mine.some(c => !c.cut) : mine.length) out = mine; }
     const open = out.filter(c => !c.cut);
     return (open.length ? open : out).sort((a, b) => a.d - b.d);
   }
@@ -435,12 +444,17 @@
         for (let g = 0; g < pick3(t.guards); g++) { const b = stand(g ? orSmall(pick(level)) : worst(level), s, t.guardRad, true); if (b && b !== true) b.home = nest; }      // (it keeps the nest: js/ai.js)
       });
       // the loose ones: by the vents and the unused nest sites far enough from the player (where none is, by the farthest), a place of
-      // each zone in turn, so that every room has its share. A share of them go from room to room (travel).
+      // each zone in turn, so that every room has its share. A share of them go from room to room (travel). Where the level has
+      // vents inside its walls, a wall kind goes by the next site in a wall (a vent inside one, a nest site in a wall's zone)
+      // hunt.walls of the time, and no other kind by a wall vent. (A level with none: as before, the same deal.)
+      const inWall = a => (L.vents || []).includes(a) ? !!a.wall : T.wallZones.test(a.zone || ''), inWalls = (L.vents || []).some(v => v.wall);
       const by = (L.vents || []).concat((L.nests || []).filter(s => !sites.includes(s))).sort((a, b) => far(b) - far(a)).filter((a, i) => !i || far(a) >= t.clear * D.aggro + t.roamRad);
       const turn = {}, order = shuffle(by).map(a => ({ a, k: turn[a.zone] = (turn[a.zone] || 0) + 1 })).sort((u, v) => u.k - v.k).map(u => u.a);
-      let go = 1 - t.travel.share;                // (the first one goes about, then every so many: a share of them, spread room by room)
-      for (let i = crowd('roamers'), j = 0, tries = i * 4; i > 0 && tries > 0 && order.length; tries--, j++) {
-        const b = stand(orSmall(loose(t.roam)), order[j % order.length], t.roamRad);
+      const walls = order.filter(inWall), rest = order.filter(a => !a.wall), wk = T.small.filter(walled);      // (wk: the wall kinds' stand-ins)
+      let go = 1 - t.travel.share, jw = 0, jr = 0, nw = 0;      // (the first one goes about, then every so many: a share of them, spread room by room)
+      for (let i = crowd('roamers'), tries = i * 4; i > 0 && tries > 0 && order.length; tries--) {
+        const k = loose(t.roam), w = inWalls && walled(k) && walls.length && nw++ % t.walls[1] < t.walls[0] || !rest.length;
+        const b = w ? stand(walled(k) ? [k].concat(wk.filter(s => s !== k)) : orSmall(k), walls[jw++ % walls.length], t.roamRad) : stand(orSmall(k), rest[jr++ % rest.length], t.roamRad);
         if (!b) continue;
         i--;
         if (b !== true && (go += t.travel.share) >= 1 - 1e-9) { go -= 1; b.trip = H.trip; }
@@ -467,9 +481,9 @@
       if (bugs < crowd('low')) H.more = true; else if (bugs >= crowd('fill')) H.more = false;
       if ((H.cd -= dt) > 0 || !H.more || bugs >= crowd('cap')) return;
       H.cd = pick3(t.every);
-      const v = vents(t.ventMin).filter(c => !c.seen).slice(0, t.ventPick);
+      const k = loose(t.roam + t.heat * (H.total - nests)), v = vents(t.ventMin, null, k).filter(c => !c.seen).slice(0, t.ventPick);      // (the kind first: it says which vents)
       if (v.length) {
-        const c = v[rnd(v.length)].v, e = emerge(loose(t.roam + t.heat * (H.total - nests)), c, true);
+        const c = v[rnd(v.length)].v, e = emerge(k, c, true);
         lure(e, c);
         if (e && e !== true && !e.food && Math.random() < t.travel.later) e.trip = H.trip;      // (of those not off to food, some go about the house)
       }
@@ -588,16 +602,19 @@
       // out they come, a few at a time, each group from another vent (with a twist of one storey, its vents only)
       const c3 = pick3(t.cap), cap = Math.min(c3[2], c3[0] + c3[1] * r);
       if (W.queue.length && (W.cd -= dt) <= 0 && bugs < cap) {
-        const st = W.twist ? W.twist.storey : null, all = vents(t.ventMin, st), hid = all.filter(c => !c.seen).slice(0, t.ventPick);
+        const st = W.twist ? W.twist.storey : null, all = vents(t.ventMin, st, W.queue[0]), hid = all.filter(c => !c.seen).slice(0, t.ventPick);      // (the vents the first of the group comes out of)
         let from = hid.length > 1 ? hid.filter(c => c.v !== W.last) : hid;
         if (!from.length && (W.held += dt) >= t.patience) from = (all.length ? all : vents(0, st)).slice(-1);
         if (from.length) {
-          const c = from[rnd(from.length)], ways = [c].concat(hid.filter(o => o !== c));      // a bug with no room at this vent tries the others
+          const c = from[rnd(from.length)], ways = [c].concat(hid.filter(o => o !== c)), inWalls = (L.vents || []).some(v => v.wall);      // a bug with no room at this vent tries the others
           W.last = c.v;
           for (let n = Math.min(t.burst[0] + ((r - 1) / t.burst[1] | 0), t.burst[2], W.queue.length, cap - bugs); n > 0; n--) {
             const type = W.queue.shift(), back = W.queue.length < W.back;      // the fetched ones wait at the end of the queue
             if (back) W.back--;
-            if (!ways.some(o => send(type, o.v, !o.seen, back))) W.size--;
+            // (where the level has vents inside its walls, one of another sort than the group's vent, in a wall or not, comes out of
+            // the nearest hidden vents of its own)
+            const own = !inWalls || walled(type) === !!c.v.wall ? ways : vents(t.ventMin, st, type).filter(o => !o.seen).slice(0, t.ventPick);
+            if (!(own.length ? own : ways).some(o => send(type, o.v, !o.seen, back))) W.size--;
           }
           W.cd = Math.max(t.gap[2], t.gap[0] - t.gap[1] * (r - 1)); W.held = W.quiet = 0;
         }

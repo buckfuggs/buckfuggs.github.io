@@ -81,7 +81,7 @@ test('food it cannot get right up to (up in the air over the floor): as near as 
 
 test('a bug that comes out does not go for food on another floor, however near in a straight line', HUNT, page(`
   reset(); st(2);
-  L.food = L.vents.filter(v => v.y > -2 && v.y < 5).map((v, i) => ({ x: v.x, y: v.y + 250, z: v.z, zone: 'Attic', what: 'up ' + i }));
+  L.food = L.vents.filter(v => v.y > -2 && v.y < 5 && !v.wall).map((v, i) => ({ x: v.x, y: v.y + 250, z: v.z, zone: 'Attic', what: 'up ' + i }));
   for (const e of enemies) if (e.type !== 'nest') e.dead = true;
   const t = GAME.tune.hunt; t.low = t.fill = [12, 12, 12]; t.every = [0.2, 0.2, 0.2]; AI.brood = 0;
   st(60 * 6);

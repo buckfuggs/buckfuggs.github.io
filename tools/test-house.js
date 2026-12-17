@@ -56,12 +56,12 @@ test('nests, vents and hearts: in free space, on something, in a room, in a name
     !inRoom(k.x, k.y, k.z) && 'outside the rooms', !zoneAt(k.x, k.y, k.z) && 'in no zone', L.pickups.some(h => Math.hypot(h.x - k.x, h.y - k.y, h.z - k.z) < 6) && 'on a heart'].filter(Boolean)));
   return bad; })()`, v => v.length === 0);
 test('the spaces kept clear (doorways, openings, the start) are empty', Q, PRE + `L.keep.filter(k => !empty(k)).map(k => k.join())`, v => v.length === 0);
-test('the plan: every room is there, and its mouse holes, outlets and registers are open', Q, PRE + `(function () {
+test('the plan: every room is there, and its mouse holes, outlets, registers and holes into the walls (levels/house-walls.js) are open', Q, PRE + `(function () {
   const bad = [], P = L.plan.rooms; let n = 0;
   for (const key of ['bedroom', 'closet', 'bathroom', 'utility', 'hall', 'living', 'workshop', 'attic', 'crawl']) {
     const r = P[key]; if (!r) { bad.push('no ' + key); continue; }
     if (!L.zones.some(q => q.name === r.name)) bad.push(key + ' has no zone');
-    for (const kind of ['mouseholes', 'outlets', 'vents']) for (const o of r[kind]) { n++; if (!empty(o.box)) bad.push(key + ' ' + kind + ' ' + o.box.join()); }
+    for (const kind of ['mouseholes', 'outlets', 'vents', 'holes']) for (const o of r[kind] || []) { n++; if (!empty(o.box)) bad.push(key + ' ' + kind + ' ' + o.box.join()); }
   }
   return [n, bad]; })()`, v => v[0] >= 20 && v[1].length === 0);
 

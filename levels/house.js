@@ -528,6 +528,6 @@
     // for the part files
     B, C, T, AUTO, CUT, plan, keep,
     parts: ['house-living', 'house-workshop', 'house-courses', 'house-secrets', 'house-bedroom', 'house-bathroom', 'house-utility', 'house-attic', 'house-crawl', 'house-wiring',
-      'house-clutter-living', 'house-clutter-workshop', 'house-clutter-bedroom', 'house-clutter-bathroom', 'house-clutter-utility', 'house-clutter-attic', 'house-hollows']      // the part files' names, in the order the page loads them: the baker runs them after this file
+      'house-clutter-living', 'house-clutter-workshop', 'house-clutter-bedroom', 'house-clutter-bathroom', 'house-clutter-utility', 'house-clutter-attic', 'house-hollows', 'house-walls']      // the part files' names, in the order the page loads them: the baker runs them after this file
   };
 })();
