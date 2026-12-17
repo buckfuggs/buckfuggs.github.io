@@ -11,6 +11,10 @@
 // side throws it on its back too. It also flies at him when he stays up high out of its reach.
 // The level says (all optional): L.megaroach = { from: {x, y, z}: where it comes out; piles: [[x, y, z], ...]: where its roaches come from }
 // For the model (MODELS.megaroach, js/models-insects.js): bug.wings 0..1 while it flies; on its back: up [0, -1, 0], ground false.
+// The same moves serve the roaming Megaroach everywhere (Greg 12-16: "pretty cool behavior to have all the time"): when js/prowler.js's
+// big one is at him on a floor it calls Megaroach.brawl(bug), and for a while it fights as here (track, hiss, charge, flip, and, hurt
+// twice or with him up out of its reach, fly), on its own grid round that floor (bug.mr.roam: no rage calls, no HUD bar); then
+// js/prowler.js takes it back (Prowler.unbrawl) and it is a stalker again: it roams, loses him, runs home hurt and dies in its lair.
 (function () {
   const T = {
     armor: 0.12, belly: 1.5, most: 60,            // its shell lets this much of a hit through; on its back its belly takes this many times; no one hit takes more than most
@@ -22,7 +26,8 @@
     knock: [150, 70], ram: 2,                     // how hard a charge (or a dive) throws him, out and up; hearts it costs him
     fly: { up: 70, speed: 120, dive: 210, time: 2.6, high: 24, wait: 9, camp: 4, daze: 0.9 },      // flight: cm/s up, across, diving; s across at most; cm over his head; s between flights in a rage; s up high before it comes for him; s dazed after
     call: { n: [3, 5], every: 18, most: 10 },     // roaches called out of the piles in a rage: how many at a time, s apart, the most of them alive at once
-    late: 1.5, win: 3                             // s after the last nest before it comes out; s after it dies before the Hunt is won
+    late: 1.5, win: 3,                            // s after the last nest before it comes out; s after it dies before the Hunt is won
+    roam: 220                                     // roaming (js/prowler.js): how far round where it is its grid of the floor reaches
   };
   const MR = window.Megaroach = { tune: T, boss: null, armed: false, doneT: 0, startT: 0, kids: [], grid: null };
   const OUT = 0, TRACK = 1, WIND = 2, CHARGE = 3, FLIP = 4, RIGHT = 5, RISE = 6, FLY = 7, DIVE = 8, DAZE = 9;
@@ -37,7 +42,7 @@
   if (MODES.hunt && MODES.hunt.holds) MODES.hunt.holds.push(MR.held);
 
   on('start', () => {
-    MR.boss = null; MR.doneT = 0; MR.kids = []; MR.lastT = 0; MR.sawNest = false; MR.hinted = MR.flipSaid = false;
+    MR.boss = null; MR.doneT = 0; MR.kids = []; MR.lastT = 0; MR.sawNest = false; MR.hinted = MR.flipSaid = MR.brawlSaid = false;
     MR.armed = hunt() && !!L.megaroach;      // (only a level that has a place for it: in the other houses the Megaroach is one more big one, and dies in its lair)
   });
   on('reset', () => { MR.boss = null; MR.armed = false; MR.doneT = 0; MR.kids = []; MR.grid = null; });
@@ -59,20 +64,26 @@
   // ---- its way about the room: a grid of the floor where its body fits (made once, when it comes out), and a flood from him ----
   // G.ok[i]: the height it stands at on cell i (NaN: it does not fit); G.d[i]: steps from the cell nearest him (made again every G.every s)
   const CELL = 8;
-  const floorY = () => L.megaroach && L.megaroach.from ? L.megaroach.from.y : 0;      // the floor it fights on
-  function grid(cx, cz, r, h) {
+  const floorY = e => e && e.mr && e.mr.floor !== undefined ? e.mr.floor : L.megaroach && L.megaroach.from ? L.megaroach.from.y : 0;      // the floor it fights on
+  // (lazy: made a few rows a frame, by fill(G, rows) from way(), so that a roaming brawl does not stall the frame it starts in)
+  function grid(cx, cz, r, h, y0, span, lazy) {
     const rooms = L.rooms && L.rooms.length ? L.rooms : [[cx - 300, 0, cz - 300, cx + 300, 250, cz + 300]];
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const q of rooms) { x0 = Math.min(x0, q[0]); z0 = Math.min(z0, q[2]); x1 = Math.max(x1, q[3]); z1 = Math.max(z1, q[5]); }
-    x0 = Math.max(x0, cx - 400); z0 = Math.max(z0, cz - 400); x1 = Math.min(x1, cx + 400); z1 = Math.min(z1, cz + 400);      // (a big house: the part round where it comes out)
-    const nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL), ok = new Float32Array(nx * nz).fill(NaN), y0 = (L.megaroach && L.megaroach.from ? L.megaroach.from.y : 0);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    x0 = Math.max(x0, cx - span); z0 = Math.max(z0, cz - span); x1 = Math.min(x1, cx + span); z1 = Math.min(z1, cz + span);      // (a big house: the part round where it comes out)
+    const nx = Math.ceil((x1 - x0) / CELL), nz = Math.ceil((z1 - z0) / CELL), ok = new Float32Array(nx * nz).fill(NaN);
+    const G = { x0, z0, nx, nz, ok, d: new Int32Array(nx * nz), t: -99, y0, r, h, rows: 0 };
+    fill(G, lazy ? 0 : nz);
+    return G;
+  }
+  function fill(G, n) {
+    const { x0, z0, nx, ok, y0, r, h } = G;
+    for (const end = Math.min(G.nz, G.rows + n); G.rows < end; G.rows++) for (let i = 0, j = G.rows; i < nx; i++) {
       const x = x0 + (i + 0.5) * CELL, z = z0 + (j + 0.5) * CELL, q = { x, y: y0 - 1, z, r, h: T.climb + 1.5 };
       let top = y0;
       for (const b of touching(q)) if (overlap(q, b) && b.y1 <= y0 + T.climb + 0.5 && b.y1 > top) top = b.y1;
       if (free(x, top + 0.05, z, r, h, true)) ok[j * nx + i] = top;
     }
-    return { x0, z0, nx, nz, ok, d: new Int32Array(nx * nz), t: -99 };
   }
   const cellOf = (G, x, z) => { const i = Math.floor((x - G.x0) / CELL), j = Math.floor((z - G.z0) / CELL); return i < 0 || j < 0 || i >= G.nx || j >= G.nz ? -1 : j * G.nx + i; };
   function flood(G) {
@@ -98,8 +109,9 @@
   }
   // the way to go from where it is: towards the neighbouring cell nearest him; straight at him when he is near (or it is off the grid)
   function way(e) {
-    const G = MR.grid, toP = [p.x - e.x, p.z - e.z];
+    const G = e.mr && e.mr.G || MR.grid, toP = [p.x - e.x, p.z - e.z];
     if (!G) return toP;
+    if (G.rows < G.nz) { fill(G, 3); return toP; }        // (still being made: straight at him meanwhile)
     if (time - G.t > 0.4) flood(G);
     const k = cellOf(G, e.x, e.z);
     if (k < 0 || G.d[k] < 0 || G.d[k] <= 2) return toP;
@@ -126,18 +138,37 @@
     } else e = spawn('megaroach', from.x, from.y, from.z, {});
     const r = e.r, h = e.h, s = spot(from.x, from.y, from.z, r, h);
     Object.assign(e, { brain: 'megaroach', prowler: true, boss: false, mood: 'fight', onDmg, tear: 2.5, nv: null, segs: null, segR: SEGR, trail: null, fwd: undefined, up: undefined,
-      ground: true, vy: 0, wings: 0, noTouch: true, x: s[0], y: s[1] - h, z: s[2], hp: Math.ceil(DEFS.megaroach.hp * D.ehp), stay: 600 });
+      ground: true, vy: 0, wings: 0, noTouch: true, brawl: false, brain0: null, x: s[0], y: s[1] - h, z: s[2], hp: Math.ceil(DEFS.megaroach.hp * D.ehp), stay: 600 });
     e.maxhp = e.hp; delete e.ai;
     e.yaw = Math.atan2(p.x - e.x, -(p.z - e.z));
     e.mr = { st: OUT, t: 1.4, fy: s[1], hi: 0, flyCd: 2, callCd: 1, rage: false, stuck: 0, side: 0, sideT: 0, run: 0, dx: 0, dz: 0, cd: 0 };
     MR.boss = e;
-    try { MR.grid = grid(s[0], s[2], r, h); } catch (err) { oops('megaroach grid', err); MR.grid = null; }
+    try { MR.grid = grid(s[0], s[2], r, h, floorY(), 400); } catch (err) { oops('megaroach grid', err); MR.grid = null; }
     const m = [s[0], s[1] + 6, s[2]];
     puff(m[0], m[1], m[2], 40, [0.45, 0.4, 0.32], 70, 1, 120, 1.2); puff(m[0], m[1], m[2], 20, [0.2, 0.12, 0.08], 50, 0.8, 120, 0.9);
     snd('screech', e, 1, 0.35); snd('crunch', e, 1, 0.5);
     shake = Math.max(shake, 0.35);
     say('THE MEGAROACH', 'The trash is moving. Its shell turns your shots: dodge its charge so it slams into something big, or hit it with a rocket. On its back, shoot its belly.', 7);
   }
+
+  // ---- the roaming Megaroach (js/prowler.js) takes up these moves: on the floor it stands on, round where it is ----
+  // (it stays js/prowler.js's bug: its damage, floors and wounds are that file's; a hit on its belly counts as on its weak spot)
+  MR.brawl = e => {
+    const fy = e.y, up = raycast(e.x, fy + e.h, e.z, 0, 1, 0, 400);
+    let G = null;
+    try { G = grid(e.x, e.z, e.r, e.h, fy, T.roam, true); } catch (err) { oops('megaroach brawl grid', err); return false; }
+    e.brain0 = null; e.brain = 'megaroach'; e.brawl = true;
+    e.up = undefined; e.fwd = undefined; e.nv = null; e.ground = true; e.vy = 0; e.wings = 0; e.noTouch = false;
+    e.yaw = Math.atan2(p.x - e.x, -(p.z - e.z));
+    e.mr = { st: TRACK, t: rnd(T.track[0], T.track[1]) * 0.5, fy, floor: fy, G, ceil: up ? fy + up.t - 1 : fy + 225, roam: true, since: time,
+      hi: 0, flyCd: 3, callCd: 99, rage: e.wounds >= 2, stuck: 0, side: 0, sideT: 0, run: 0, dx: 0, dz: 0, cd: 0 };
+    if (!MR.brawlSaid) { MR.brawlSaid = true; say('IT CHARGES', 'Step aside as it comes: a charge into a wall or something big throws it on its back. Then hit its belly.', 5); }
+    return true;
+  };
+  MR.flip = (e, why) => flip(e, why);
+  MR.stand = e => { if (e.mr) stand(e); };
+  MR.onBack = e => !!(e && e.mr && (e.mr.st === FLIP || e.mr.st === RIGHT));
+  MR.calm = e => !!(e && e.mr && (e.mr.st === TRACK || e.mr.st === DAZE));      // (between moves: the brawl may end here)
 
   // ---- the damage it takes: its shell, its belly, a blast that throws it over ----
   function onDmg(e, d) {
@@ -224,7 +255,7 @@
       else a.low = true;                       // (low, but no room for it on top: it stops, it does not go over)
     }
     // a hole in its floor (levels/kingdom.js): walking on that floor it does not go off the edge; it stops there as at something low
-    const fy = floorY();
+    const fy = floorY(e);
     if (e.y > fy - 2 && e.y < fy + T.climb + 1 && free(e.x, fy - 30, e.z, 2, 29)) { e.x = x0; e.z = z0; a.low = true; }
     // gravity: down onto what is under it
     e.vy = Math.max((e.vy || 0) - GRAV * dt, -300);
@@ -247,13 +278,15 @@
     const rg = a.rage ? 1 : 0, sp = D.espd || 1;
     e.yaw = e.yaw || 0;
     segs(e);
+    // roaming (js/prowler.js): its rage is being hurt twice (faster, and it flies); it calls no roaches. Prowler.brawling ends the brawl.
+    if (a.roam) { a.rage = e.wounds >= 2; if (window.Prowler && Prowler.brawling && !Prowler.brawling(e, dt)) return; }
     // the rage: under half its life
-    if (!a.rage && e.hp < e.maxhp / 2 && a.st !== OUT) {
+    else if (!a.rage && e.hp < e.maxhp / 2 && a.st !== OUT) {
       a.rage = true; a.callCd = 0.5; a.flyCd = 3;
       snd('screech', e, 1, 0.45); shake = Math.max(shake, 0.25);
       say('IT IS FURIOUS', 'It calls its young out of the trash, and it can fly.', 4);
     }
-    if (a.rage && (a.callCd -= dt) <= 0 && a.st !== OUT) { a.callCd = T.call.every; call(e); }
+    if (a.rage && !a.roam && (a.callCd -= dt) <= 0 && a.st !== OUT) { a.callCd = T.call.every; call(e); }
     // him, up high and out of reach: it notes how long
     const up = p.y - e.y > 20 && Math.hypot(p.x - e.x, p.z - e.z) < 260;
     a.hi = up ? a.hi + dt : 0;
@@ -266,7 +299,7 @@
       if ((a.t -= dt) <= 0) { e.y = a.fy; stand(e); a.st = TRACK; a.t = rnd(T.track[0], T.track[1]) * 0.6; }
       return;
     }
-    if (a.st === TRACK && e.ground && e.y < floorY() - 20) {      // fallen through a hole in its floor (a dive, a blast): it scrambles
+    if (a.st === TRACK && e.ground && e.y < floorY(e) - 20 && !a.roam) {      // fallen through a hole in its floor (a dive, a blast): it scrambles
       const f = L.megaroach && L.megaroach.from, s = f && spot(f.x, f.y, f.z, e.r, e.h);           // back up out of sight and comes out where it first did
       if (s) { e.x = s[0]; e.y = s[1]; e.z = s[2]; e.vy = 0; a.fy = s[1]; a.t = 0.6; snd('scratch', e, 1, 0.5); puff(e.x, e.y + 6, e.z, 20, [0.45, 0.4, 0.32], 50, 0.8, 100, 0.9); }
     }
@@ -309,7 +342,7 @@
       const g = moveEnt(e, 0, e.vy * dt, 0);
       if (g.by && g.sy < 0) e.vy = 0;
       a.fy = e.y; e.up = [0, -1, 0]; e.y = a.fy + e.h;
-      if (e.y < KILLY) { e.y = a.fy = (L.megaroach && L.megaroach.from ? L.megaroach.from.y : 0); }
+      if (e.y < KILLY) { e.y = a.fy = floorY(e); }
       if ((a.t -= dt) <= 0) { a.st = RIGHT; a.t = T.right; snd('scratch', e, 1, 0.5); }
       return;
     }
@@ -318,7 +351,7 @@
       return;
     }
     if (a.st === RISE || a.st === FLY) {      // up, and across to over his head
-      const F = T.fly, top = Math.min(p.y + F.high, (L.megaroach && L.megaroach.ceiling) || 225);
+      const F = T.fly, top = Math.min(p.y + F.high, (!a.roam && L.megaroach && L.megaroach.ceiling) || a.ceil || 225);
       e.wings = Math.min(1, e.wings + dt * 4); e.moving = true; e.ground = false;
       face(e, p.x, p.z, dt, 3);
       const dx = p.x - e.x, dz = p.z - e.z, dh = Math.hypot(dx, dz) || 1;
