@@ -21,7 +21,7 @@ const CHECK = (gloves, G, limit, from, find) => `(() => {
   enemies.length = 0; pickups.length = 0; p.jet = false; p.grapple = false; p.gloves = ${gloves}; p.hook = null;
   const S0 = L.spawn, DT = 1 / 60, key = (x, y, z) => Math.round(x / ${G}) + ',' + Math.round(z / ${G}) + ',' + Math.round(y / 2);
   const spots = new Map(), list = [], out = [];      // key -> index; list[i] = [x, y, z]; out[i] = Set of indices it got to
-  let how = null; const came = [];      // came[i]: the spot and the try that first got to i
+  let how = null, errs = 0, err1 = ''; const came = [];      // came[i]: the spot and the try that first got to i
   const add = (x, y, z) => { const k = key(x, y, z); let i = spots.get(k); if (i === undefined) { i = list.length; spots.set(k, i); list.push([x, y, z]); out.push(null); came.push(how); } return i; };
   const keys = ['w', 'a', 's', 'd', 'jump', 'grab', 'run', 'creep'];
   const clear = () => { for (const k of keys) K[k] = false; for (const k in J) J[k] = false; };
@@ -45,7 +45,7 @@ const CHECK = (gloves, G, limit, from, find) => `(() => {
       if (kind === 'runjump') K.run = true;
       if (kind === 'creep') { J.creep = f === 0; }
       if (climb) { K.grab = true; J.grab = f === 0; if (!p.cling && f > 4) { K.jump = f % 30 < 10; J.jump = f % 30 === 0; } }
-      try { updPlayer(DT); } catch (e) { return; }
+      try { updPlayer(DT); } catch (e) { errs++; err1 = err1 || String(e); return; }
       for (const k in J) J[k] = false;
       if (p.hp < 50) p.hp = 99;
       if (!isFinite(p.x + p.y + p.z)) return;
@@ -53,7 +53,7 @@ const CHECK = (gloves, G, limit, from, find) => `(() => {
     }
     // then hands off the keys till he lands (a drop off an edge takes longer than the try)
     clear(); K.grab = false;
-    for (let f = 0; f < 240 && !(p.onGround && !p.cling); f++) { try { updPlayer(DT); } catch (e) { return; } if (p.hp < 50) p.hp = 99; }
+    for (let f = 0; f < 240 && !(p.onGround && !p.cling); f++) { try { updPlayer(DT); } catch (e) { errs++; err1 = err1 || String(e); return; } if (p.hp < 50) p.hp = 99; }
     if (p.onGround && !p.cling && isFinite(p.x + p.y + p.z)) got.add(add(p.x, p.y, p.z));
     if (p.creep) { stand(); }
   }
@@ -92,7 +92,7 @@ const CHECK = (gloves, G, limit, from, find) => `(() => {
     traps.push({ n: grp.length, box: b.map(v => Math.round(v)), at: s.map(r1), in: c ? { from: list[c[0]].map(r1), yaw: c[1], how: c[2], to: list[g0].map(r1) } : null });
   }
   traps.sort((a, b) => b.n - a.n);
-  return { level: LEVELNAME, spots: list.length, sim: out.filter(Boolean).length, capped: list.length >= ${limit}, traps };
+  return { level: LEVELNAME, spots: list.length, sim: out.filter(Boolean).length, capped: list.length >= ${limit}, traps, errs, err1 };
 })()`;
 
 const G = opt('grid', 4), limit = opt('limit', 400000);
@@ -107,7 +107,8 @@ for (const lv of levels) {
   r.secs = Math.round((Date.now() - t0) / 1000); r.gloves = flag('gloves');
   results.push(r);
   if (!flag('json')) {
-    console.log(`${r.level}${r.gloves ? ' (gloves)' : ''}: ${r.sim} places tried, ${r.traps.length} trap${r.traps.length === 1 ? '' : 's'}${r.capped ? ' (stopped at the limit)' : ''}, ${r.secs} s`);
+    console.log(`${r.level}${r.gloves ? ' (gloves)' : ''}: ${r.sim} places tried, ${r.traps.length} trap${r.traps.length === 1 ? '' : 's'}${r.capped ? ' (stopped at the limit: not a full check)' : ''}, ${r.secs} s`);
+    if (r.errs) console.log(`  the game threw ${r.errs} times during tries (those tries were cut short): ${r.err1}`);
     for (const t of r.traps) console.log(`  ${t.n} spots, x ${t.box[0]}..${t.box[3]} y ${t.box[1]}..${t.box[4]} z ${t.box[2]}..${t.box[5]}   ?at=${t.at.join(',')}`
       + (t.in ? `\n      in: ${t.in.how} from ${t.in.from.join(',')} facing ${t.in.yaw} deg, landed ${t.in.to.join(',')}` : ''));
   }
