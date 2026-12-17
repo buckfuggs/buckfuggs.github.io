@@ -69,6 +69,11 @@ function stomp(dy) {
 //           for a moment. It is a value, not the 'noise' hook: footsteps do not wake the house.
 //   torch   X (the pad's R3) switches his flashlight (p.torch): js/render.js draws without its beam, js/ai.js's beam() gives none.
 // Every number is a first guess, for Greg to tune by play.
+// how near a thing lying about must be for him to take it (cm): across from his middle; under his feet; over his head.
+// He is 3 across and 6 tall; things lie 3 over what they stand on.
+const PICK = { r: 9, below: 4, above: 5 };
+// a clear line from (his x, y0, his z) to (his x + dx, ky, his z + dz)
+function pickReach(dx, ky, dz, dh, y0) { const dy = ky - y0, d = Math.hypot(dh, dy); return d < 1 || !raycast(p.x, y0, p.z, dx / d, dy / d, dz / d, d - 0.5); }
 const MOVE = {
   run: 1.5, creep: 0.45, winded: 0.8,           // his speed, times the walk (SPEED 55): running 82 cm/s, crouched 25, winded 44
   stamina: 3.5, regain: 0.5, pause: 1,          // seconds of running in him; seconds of it he gets back a second, once he has not run for `pause`
@@ -268,9 +273,13 @@ function updPlayer(dt) {
   }
   if (p.fireCd > cd0 + 0.02 && p.dryT !== time && Pad.rumble) Pad.rumble(0.2, 0.35, 70);      // a shot or a punch: a short buzz (not a dry click)
 
-  // pickups
+  // pickups: within PICK.r cm of him across, from PICK.below cm under his feet to PICK.above over his head, with nothing solid
+  // between his chest and it (12-16, Greg: "really hard to collect"; it was 4.5 cm across, his chest height give or take 6)
   for (const k of pickups) {
-    if (k.taken || Math.hypot(k.x - p.x, k.z - p.z) > 4.5 || Math.abs(k.y - (p.y + 3)) > 6) continue;
+    if (k.taken) continue;
+    const dx = k.x - p.x, dz = k.z - p.z, dh = Math.hypot(dx, dz);
+    if (dh > PICK.r || k.y < p.y - PICK.below || k.y > p.y + p.h + PICK.above) continue;
+    if (!pickReach(dx, k.y, dz, dh, p.y + 3) && !pickReach(dx, k.y, dz, dh, p.y + EYE)) continue;      // (not through a wall or a shelf: from his chest or his eyes)
     if (k.take) { let r; try { r = k.take(k); } catch (err) { oops('pickup ' + k.kind, err); } if (r !== false) k.taken = true; continue; }      // a pickup with its own take(k): return false to leave it lying
     if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; const had = p.hp; p.hp = Math.min(p.maxhp, p.hp + 3); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400);
       if (window.Toast) Toast.add({ key: 'health', title: 'HEARTS', color: PICK_COLOR.health, n: p.hp - had, bar: [had / p.maxhp, p.hp / p.maxhp], sub: c => '+' + c.n + (c.n === 1 ? ' heart' : ' hearts') + '  (' + p.hp + ' of ' + p.maxhp + ')' });
