@@ -456,6 +456,10 @@ obvious from there:
 * `tools/test-all.sh` runs every `tools/test-*.js` (about five minutes). A few tests time themselves, so run it
   with nothing else heavy going on: a busy machine can fail one of them.
 * `node tools/test-campaign.js` must keep printing `all 25 passed`; `node tools/test-calm.js` checks how the campaign's bugs come at you; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
+* After moving boxes, `node tools/stuck-check.js <level> [--gloves]` looks for places he can get into on foot and not out
+  again (no jetpack, no hook): it walks, jumps and climbs from the start to everywhere it can, then checks each spot still
+  has a way back. Slow (minutes to an hour a level, so not in the suite); houses and the garage start with the gloves, so
+  check those with `--gloves`. Fix a trap with a way out (a gap, a step, a notch), then add it to `tools/test-stuck.js`.
 * Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
   Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
   catches models that throw. Put `process.env.TBH_ONLY = '<your parts>'` first, so that a part somebody else is

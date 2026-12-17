@@ -299,8 +299,9 @@
   box(60, 0, 400, 110, 36, 444, 'S', 'bagGrey'); box(40, 12, 400, 60, 30, 420, 'S', 'bag'); box(40, 0, 420, 60, 32, 458, 'S', 'bagGrey');
   box(10, 50, 360, 70, 84, 420, 'S', 'bag');
   nest(50, 0, 410, 'The trash');                                            // (in the shut pocket under the bags: x 40-60, z 400-420, 12 high)
-  // an overflowing can, a tower of pizza boxes
-  round(124, 446, 12, 0, 60, 'S', 'canD'); box(116, 60, 438, 132, 70, 454, 'S', 'bagGrey');
+  // an overflowing can, a step off the front wall: the way out of the corner between the bags and the door (Greg, 12-16: no spot without a way out)
+  round(124, 443, 12, 0, 60, 'S', 'canD'); box(116, 60, 435, 132, 70, 451, 'S', 'bagGrey');
+  // a tower of pizza boxes
   for (let k = 0; k < 7; k++) box(96 + (k & 1) * 2, k * 4, 352 + (k % 3), 132 + (k & 1) * 2, k * 4 + 4, 388 + (k % 3), 'W', 'pizza');
   box(60, 0, 328, 92, 0.4, 338, 'D', 'slime'); meal(76, 0, 334, 'The trash', 'a burst bag of leftovers');
   heart(40, 87, 390); find(150, 3, 405, 1, true);

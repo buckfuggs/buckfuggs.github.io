@@ -191,7 +191,8 @@
   B(300, 20, 200, 62, 44, 60, 'S', 'engine'); B(304, 64, 204, 54, 6, 52, 'S', 'steelDark');                    // the engine, and its cover (70)
   B(362, 44, 204, 10, 16, 52, 'H', 'manifold');                                                                // the exhaust manifold: still hot
   B(280, 20, 180, 112, 54, 8, 'S', 'radiator'); B(376, 20, 262, 18, 26, 24, 'S', 'battery'); B(380, 46, 266, 3, 3, 3, 'S', 'chrome'); B(388, 46, 266, 3, 3, 3, 'S', 'chrome');
-  B(286, 20, 265, 60, 40, 25, 'S', 'steelDark');                                                               // the heater box behind the engine (60): the way to the hole
+  B(272, 20, 265, 74, 40, 25, 'S', 'steelDark');                                                               // the heater box behind the engine (60): the way to the hole
+  // (it reaches the side wall: a slot 14 wide between it and the air box was 40 deep, slick, and no way out of it. Greg, 12-16)
   // -- the firewall, with a hole (x 300-310, y 60-68) --
   B(256, 20, 290, 44, 64, 4, 'S', 'under'); B(310, 20, 290, 104, 64, 4, 'S', 'under'); B(300, 20, 290, 10, 40, 4, 'S', 'under'); B(300, 68, 290, 10, 16, 4, 'S', 'under');
   // -- the windscreen (a ramp up to the roof), the roof, the hatch's glass --
