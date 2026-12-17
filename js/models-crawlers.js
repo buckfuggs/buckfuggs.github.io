@@ -78,12 +78,14 @@
     return out;
   }
   // Eyes that shine back out of the dark, however many: mesh holds the points of light round (x, y, z) of M. Like
-  // Rig.eyes they are drawn only alive and in low light, and bigger when further off than grow, so they show first.
+  // Rig.eyes they are drawn only alive and in low light, and bigger when further off than grow, so they show first; but the
+  // whole cluster grows, spacing and all, so at most CLUSTER times (more and they float off the face).
+  const CLUSTER = 1.8;
   function shine(b, mesh, M, x, y, z, color, grow, dim, least) {
     const k = max(Rig.glint(b), least || 0) * dim;                   // (least: they shine that much even in light)
     if (!(k > 0.01) || b.corpse !== undefined) return;
     O.tex = 4; O.tint = color; O.glow = true; O.alpha = min(1, k);    // (texture 4 is the renderer's plain white)
-    R.mesh(mesh, Rig.at(R.mat(), M, x, y, z, 0, 0, 0, max(1, Rig.dist / grow)), O);
+    R.mesh(mesh, Rig.at(R.mat(), M, x, y, z, 0, 0, 0, Rig.eyeGrow(grow, CLUSTER)), O);
   }
 
   // ================= the wolf spider: body 9.5 long, 15 across the legs, knees at 5 =================

@@ -103,7 +103,9 @@
 // Rig.eyes(o, bug, M, eye, color, grow)   two points of light where its eyes are, drawn only while it is alive and
 //              the light on it is low (2 R.mesh calls then, else none). eye: [x, y, z, size] of the right eye in
 //              the space of M (the head's matrix, or rg.M); the left is its mirror image. color [r,g,b]. Further
-//              off than grow (40) cm they are drawn bigger, so that the eyes show before the body does. Call it
+//              off than grow (40) cm they are drawn bigger, so that the eyes show before the body does: by the square
+//              root of how many times further, at most Rig.EYE_MOST times (12-16, Greg: in proportion; they used to grow
+//              with the distance itself, ten times over for an ant across a room, and spread apart). Call it
 //              after Rig.lod. (For other numbers of eyes draw your own mesh with o.glow = true, o.alpha = Rig.glint(bug).)
 // Rig.knee(hip, foot, a, b, side, knee) -> [x,y,z]: the knee of a leg in the model's own space, for building a
 //              posed leg into a mesh (the far-away version). knee: [up, out] as above.
@@ -462,14 +464,16 @@
     o.tex = tex; o.tint = hit ? HIT_TINT : TINT; o.lit = hit ? HIT_LIT : b.lit; o.glow = false; o.alpha = 1;
     return o;
   }
+  // how much bigger eyes are drawn this far off, for one that start to grow at `grow` cm (also js/models-crawlers.js's shine)
+  const eyeGrow = (grow, most) => min(most || Rig.EYE_MOST, max(1, Math.sqrt(Rig.dist / grow)));
   function eyes(o, b, M, eye, color, grow) {
     const k = glint(b);
     if (!(k > 0) || b.corpse !== undefined) return;
-    const s = max(1, Rig.dist / (grow || 40)), x = eye[0] * (0.7 + 0.3 * s);
+    const s = eyeGrow(grow || 40), x = eye[0];
     o.tex = 4; o.tint = color; o.glow = true; o.alpha = k;            // (texture 4 is the renderer's plain white)
     R.mesh(SPARK, at(R.mat(), M, x, eye[1], eye[2], 0, 0, 0, eye[3] * s), o);
     R.mesh(SPARK, at(R.mat(), M, -x, eye[1], eye[2], 0, 0, 0, eye[3] * s), o);
   }
 
-  Object.assign(Rig, { legs, update, leg, knee, bone, toe, elbow, at, mirror, aim, pt, lod, place, glint, solid, eyes, dist: 0 });
+  Object.assign(Rig, { legs, update, leg, knee, bone, toe, elbow, at, mirror, aim, pt, lod, place, glint, solid, eyes, eyeGrow, EYE_MOST: 2.5, dist: 0 });
 })();
