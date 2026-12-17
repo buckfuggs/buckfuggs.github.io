@@ -283,6 +283,27 @@
     line(amp(v, band(v, noise(v, t, 1.4), 'lowpass', 420 * k, 0.8, 120 * k, t, 1.2)), t, [[0, 0], [0.01, 1], [0.25, 0.5], [1.3, 0]]);
     for (let i = 0; i < 5; i++) { const u = t + 0.25 + 0.6 * rnd(), f = (1200 + 1600 * rnd()) * k; hit(amp(v, band(v, noise(v, u, 0.04), 'bandpass', f, 3)), u, 0.15, 0.012, 0.002); }
   });
+  def('fog', 0.14, (v, t, k) => {             // a fogger going (js/bugbomb.js): a steady jet of hiss with a breathy body, each stretch running into the next
+    const d = 1.15;
+    line(amp(v, band(v, band(v, noise(v, t, d), 'highpass', 1800 * k, 0), 'lowpass', 6500 * k, 0)), t, [[0, 0], [0.15, 1], [d - 0.2, 0.9], [d, 0]]);
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', 700 * k, 1.5)), t, [[0, 0], [0.2, 0.25], [d - 0.2, 0.2], [d, 0]]);
+  }, 0.3);
+  def('cough', 0.3, (v, t, k) => {            // his cough in the fog (js/bugbomb.js): two rough barks of breath, the second softer
+    for (const [u, g] of [[0, 1], [0.24, 0.65]]) {
+      line(amp(v, band(v, noise(v, t + u, 0.2), 'bandpass', 520 * k, 1.4)), t + u, [[0, 0], [0.015, g], [0.08, g * 0.5], [0.2, 0]]);
+      hit(amp(v, band(v, osc(v, 'sawtooth', 140 * k, t + u, 0.12, 110 * k), 'lowpass', 600, 0)), t + u, 0.3 * g, 0.04, 0.005);
+    }
+  }, 0.3);
+  def('boing', 0.3, (v, t, k) => {            // a rubber ball bouncing (js/ball.js): a hard little knock and a springy note that drops
+    hit(amp(v, band(v, noise(v, t, 0.03), 'bandpass', 2400 * k, 2)), t, 0.6, 0.008, 0.001);
+    hit(amp(v, osc(v, 'sine', 620 * k, t, 0.16, 380 * k)), t, 1, 0.05, 0.002);
+    hit(amp(v, osc(v, 'triangle', 1240 * k, t, 0.08, 800 * k)), t, 0.25, 0.025, 0.002);
+  }, 0.04);
+  def('sizzle', 0.12, (v, t, k) => {          // something burning under the magnifying glass (js/glass.js): a soft hiss with crackles in it
+    const d = 0.3;
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', (5200 + 1800 * rnd()) * k, 0.9)), t, [[0, 0], [0.03, 0.6], [d - 0.05, 0.45], [d, 0]]);
+    ticks(v, t + 0.02, 3 + (rnd() * 3 | 0), 0.06, 3000 * k, 4, 0.004, 0.7);
+  }, 0.12);
   def('knock', 0.4, (v, t, k) => {            // knuckles on a wall with nothing behind it worth the name: two short dull knocks
     for (const u of [t, t + 0.16]) { hit(amp(v, osc(v, 'sine', 210 * k, u, 0.12, 150 * k)), u, 1, 0.025, 0.002); hit(amp(v, band(v, noise(v, u, 0.05), 'bandpass', 900 * k, 1)), u, 0.5, 0.012, 0.001); }
   });
