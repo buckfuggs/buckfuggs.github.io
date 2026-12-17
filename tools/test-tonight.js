@@ -35,6 +35,7 @@ const page = body => PRE + '(() => {' + body + '})()';
 const clean = v => v.err && !v.err.length;
 
 // ================= the nights =================
+// (the counts below are the Hunt's since 12-17: roamers 14 / 18 / 22, low 26 / 34 / 42, fill 40 / 50 / 60, times the night's own; tools/test-roam.js tests the rest)
 test('Ant Night: more ants everywhere, the food feeds ants, the nests hatch ants, the trails twice as busy; all put back after', HUNT, page(`
   const before = snap(), trail = Secrets.ants.length, title0 = GAME.text('title')[0];
   night('ants'); const T = TUNE, F = T.hunt.feed;
@@ -48,7 +49,7 @@ test('Ant Night: more ants everywhere, the food feeds ants, the nests hatch ants
   for (const n of nests()) { for (let f = 0; f < 60 * 12; f++) { put(n.x + 20, n.y, n.z); st(1); } for (const k of n.ai.kids || []) kids.push(k.type); }
   const during = snap(); night('none');
   return { a, most, told, trail, kids, same: snap() === before, changed: during !== before, plain: Tonight.night, title0, title1: GAME.text('title')[0], err: ERRORS };`),
-  v => clean(v) && v.a.night === 'ants' && v.a.ant === '16,1' && v.a.roamers === '12,15,18' && v.a.kinds === 'ant' && v.a.share === 0.6 && v.a.per === '1,2,3' && v.a.low === '26,34,42' && v.a.fill === '39,49,60'
+  v => clean(v) && v.a.night === 'ants' && v.a.ant === '16,1' && v.a.roamers === '17,22,26' && v.a.kinds === 'ant' && v.a.share === 0.6 && v.a.per === '1,2,3' && v.a.low === '34,44,55' && v.a.fill === '52,65,78'
     && v.a.hatch === 'ant' && v.a.trail === 2 * v.trail && v.trail > 0 && v.a.feeders >= 15 && v.a.kindsFed === 'ant' && v.a.foodKinds === 'ant'
     && v.a.says.endsWith(' Tonight: Ant Night.') && v.a.title.endsWith(' Tonight: Ant Night.') && /Tonight: Ant Night\./.test(v.a.pause)
     && v.told[0] === 'TONIGHT: ANT NIGHT' && v.told[1].startsWith('The ants are out in force') && v.kids.length >= 3 && v.kids.every(k => k === 'ant')
@@ -86,7 +87,7 @@ test('Cold Snap: the bugs slower (a copy of D), crowded round the warm places; a
   const during = snap(); night('none'); const back = { hard: D === DIFF.hard, espd: D.espd };
   setDifficulty('normal'); night('none');
   return { a, hard, small: small.length, later, toWarm, back, same: snap() === before, changed: during !== before, err: ERRORS };`),
-  v => clean(v) && v.a.night === 'cold' && v.a.espd === 0.8 && v.a.copy && v.a.diff === 1 && v.a.roamers === '5,6,7' && v.a.share === 0.15 && v.a.places === 6
+  v => clean(v) && v.a.night === 'cold' && v.a.espd === 0.8 && v.a.copy && v.a.diff === 1 && v.a.roamers === '8,11,13' && v.a.share === 0.15 && v.a.places === 6
     && v.a.fed >= 12 && v.a.warm >= v.a.fed * 0.6 && v.a.kinds.split(',').length >= 3 && v.a.says.endsWith(' Tonight: Cold Snap.')
     && v.hard.espd === 1 && v.hard.copy && v.hard.ehp === 1.5 && v.hard.diff === 1.25 && v.later >= 2 && v.toWarm === v.later && v.back.hard && v.back.espd === 1.25 && v.changed && v.same);
 
