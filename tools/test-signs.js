@@ -13,6 +13,11 @@ var at = k => L.finds.find(s => s.x === k.x && s.y === k.y && s.z === k.z);
 var to = k => { p.vx = p.vy = p.vz = 0; p.x = k.x; p.y = k.y - 3; p.z = k.z; st(2); };
 var groups = () => Signs.groups;
 var maggots = () => enemies.filter(e => e.maggot && !e.dead);
+// the nest most out in the open, whichever the deal: the one in the biggest named place (one walled in tight, as in the laundry
+// hamper, leaves its maggots no room to squirm off)
+var zoneOf = (x, y, z) => (L.zones || []).find(q => x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1 && z >= q.z0 && z < q.z1);
+var openNest = () => { const vol = n => { const q = zoneOf(n.x, n.y + 3, n.z); return q ? (q.x1 - q.x0) * (q.y1 - q.y0) * (q.z1 - q.z0) : 0; }; return enemies.filter(e => e.type === 'nest' && !e.dead).sort((a, b) => vol(b) - vol(a))[0]; };
+var same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1;
 // the sounds asked for by name, from now on
 var heard = []; { const at0 = Snd.at; Snd.at = (name, x, y, z, v, k) => { heard.push({ name, x, y, z, t: time }); return at0(name, x, y, z, v, k); }; }
 `;
@@ -79,8 +84,8 @@ test('maggots crawl about near their nest, never bite, squirm off from the playe
   const ms = maggots(), from = ms.map(e => [e.x, e.z]); let far = 0, onTracker = 0;
   for (let i = 0; i < 20 * 60; i++) { st(1); for (const e of ms) far = Math.max(far, Math.hypot(e.x - e.nest.x, e.z - e.nest.z)); if (i % 30 === 0) onTracker += GAME.tracker.list.filter(e => e.maggot).length; }
   const moved = ms.filter((e, i) => Math.hypot(e.x - from[i][0], e.z - from[i][1]) > 3).length;
-  // stand right by one: no bite, and it goes
-  const m = ms[0], hp = p.hp; p.inv = 0; p.x = m.x + 6; p.y = m.y; p.z = m.z; p.vx = p.vy = p.vz = 0; const d0 = Math.hypot(m.x - p.x, m.z - p.z);
+  // stand right by one (of the nest out in the open): no bite, and it goes
+  const on = openNest(), m = ms.find(e => same(e.nest, on)) || ms[0], hp = p.hp; p.inv = 0; p.x = m.x + 6; p.y = m.y; p.z = m.z; p.vx = p.vy = p.vz = 0; const d0 = Math.hypot(m.x - p.x, m.z - p.z);
   for (let i = 0; i < 120; i++) { st(1); if (i % 30 === 29) onTracker += GAME.tracker.list.filter(e => e.maggot).length; }
   return { n: ms.length, moved, far: Math.round(far), onTracker, hp: p.hp === hp, away: +(Math.hypot(m.x - p.x, m.z - p.z) - d0).toFixed(1), at: [m.x, m.y, m.z].map(Math.round).join(), err: ERRORS };`),
   v => clean(v) && v.n >= 20 && v.moved >= v.n * 0.7 && v.far <= 125 && v.onTracker === 0 && v.hp && v.away > 4);
@@ -101,8 +106,10 @@ test('every nest throbs every few seconds, quicker with the player near; a dead 
   v => clean(v) && v.far >= 6 && v.far <= 12 && v.near > v.far && v.dead === 0 && v.groups >= 4 && v.fresh);
 
 test('the signs draw: droppings and skins near the camera only', HUNT, run(`
-  st(2); const g = groups()[0]; p.x = g.nest.x + 40; p.y = g.nest.y; p.z = g.nest.z; let n = 0; const m0 = R.mesh; R.mesh = (id, M, o) => { n++; return m0(id, M, o); };
-  draw(); const near = n; p.x = g.nest.x + 600; n = 0; draw(); const far = n; R.mesh = m0;
+  st(2); const on = openNest(), g = groups().find(q => same(q.nest, on)) || groups()[0]; p.x = g.nest.x + 40; p.y = g.nest.y; p.z = g.nest.z; let n = 0; const m0 = R.mesh; R.mesh = (id, M, o) => { n++; return m0(id, M, o); };
+  // then 600 off, the way that is furthest from every nest (not by another one)
+  const gap = q => Math.min(...groups().map(h => Math.hypot(h.nest.x - q[0], h.nest.z - q[1]))), off = [[600, 0], [-600, 0], [0, 600], [0, -600]].map(d => [g.nest.x + d[0], g.nest.z + d[1]]).sort((a, b) => gap(b) - gap(a))[0];
+  draw(); const near = n; p.x = off[0]; p.z = off[1]; n = 0; draw(); const far = n; R.mesh = m0;
   return { near, far, err: ERRORS };`),
   v => clean(v) && v.near > v.far);
 
