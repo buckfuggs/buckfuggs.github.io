@@ -287,6 +287,21 @@
     ticks(v, t, 1, 0.01, 1900 * k, 4, 0.005, 0.7);
     hit(amp(v, osc(v, 'triangle', 620 * k, t + 0.04, 0.16, 940 * k)), t + 0.04, 0.5, 0.05, 0.004);
   });
+  def('duster', 0.16, (v, t, k) => {          // the Canned Air (js/canair.js): a grain of cold, thin hiss. Called again and again while it sprays, the grains run together.
+    const d = 0.2;
+    line(amp(v, band(v, band(v, noise(v, t, d), 'highpass', 3200 * k, 0.5), 'lowpass', 9500, 0)), t, [[0, 0], [0.03, 0.8 + 0.2 * rnd()], [0.14, 0.55 + 0.3 * rnd()], [d, 0]]);
+  }, 0.1);
+  def('shatter', 0.4, (v, t, k) => {          // a frozen bug broken (js/canair.js): a sharp crack, bright glassy pings, and bits of ice tinkling down after
+    hit(amp(v, band(v, noise(v, t, 0.08), 'highpass', 2500 * k, 0.7)), t, 1, 0.02, 0.001);
+    for (let i = 0; i < 5; i++) { const u = t + 0.02 * i + 0.03 * rnd(), f = (2800 + 3200 * rnd()) * k; hit(amp(v, osc(v, 'sine', f, u, 0.15)), u, 0.35, 0.03, 0.001); }
+    ticks(v, t + 0.08, 8, 0.03, 6000 * k, 3, 0.004, 0.6, true);
+  });
+  def('vacuum', 0.12, (v, t, k) => {          // the Hand Vac (js/vacuum.js) running: a motor's whine over a rush of air. One stretch; called again before it ends, they run on.
+    const d = 0.32, s = [[0, 0], [0.04, 1], [d - 0.05, 1], [d, 0]];
+    line(amp(v, band(v, osc(v, 'sawtooth', 620 * k, t, d), 'bandpass', 1300 * k, 2)), t, s.map(q => [q[0], q[1] * 0.6]));
+    line(amp(v, osc(v, 'sine', 1860 * k, t, d)), t, s.map(q => [q[0], q[1] * 0.25]));
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', 2200 * k, 0.7)), t, s.map(q => [q[0], q[1] * 0.7]));
+  }, 0.25);
   def('launch', 0.4, (v, t, k) => {           // a bottle rocket going off: a fizz of the fuse catching, a whoosh, and the whistle climbing away
     hit(amp(v, band(v, noise(v, t, 0.12), 'highpass', 3500 * k, 0.7)), t, 0.5, 0.05, 0.003);
     line(amp(v, band(v, noise(v, t + 0.04, 0.9), 'bandpass', 900 * k, 0.8, 2600 * k, t + 0.04, 0.8)), t + 0.04, [[0, 0], [0.05, 0.9], [0.3, 0.45], [0.85, 0]]);
