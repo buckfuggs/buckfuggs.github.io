@@ -9,8 +9,13 @@
 
 const HEADLESS = typeof Image === 'undefined';       // under tools/harness.js nothing is really drawn
 const BRIGHT = params.has('bright');                 // ?bright: no shadows, everything evenly lit (for looking at a dark place while building it)
-// (a phone, Touch.phone: no antialiasing, and fewer pixels in resize() below: its graphics chip has to keep up)
-const gl = glc.getContext('webgl', { antialias: !Touch.phone, alpha: false });
+// The graphics (S.gfx, the menu's Graphics): how many pixels the picture is drawn at, at most, before it is stretched to the screen,
+// and whether its edges are smoothed (antialiasing: set when the page loads, so a change to it counts from the next load). Auto is
+// Medium on a phone (Touch.phone: its screen has two to three pixels to each of the page's, several times what its graphics chip
+// can fill in time) and High elsewhere. High is as the game always was: the screen's own pixels, up to two to each of the page's.
+const GFX = { low: { pixels: 0.5e6, smooth: false }, medium: { pixels: 1.0e6, smooth: false }, high: { pixels: Infinity, smooth: true } };
+const gfx = () => GFX[S.gfx] || (Touch.phone ? GFX.medium : GFX.high);
+const gl = glc.getContext('webgl', { antialias: gfx().smooth, alpha: false });
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
 function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole in the list leaves that location to the one before: a mat4 takes four)
   const pr = gl.createProgram(); gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
@@ -946,12 +951,9 @@ const R = {
   TEX_PLAIN: 0, TEX_WOOD: 2, TEX_METAL: 6
 };
 
-// On a phone (Touch.phone) the picture is drawn at most PHONE_PIXELS pixels, then stretched to the screen: a phone's screen has two
-// to three pixels to each of the page's, several times what its graphics chip can fill in time.
-const PHONE_PIXELS = 1.0e6;
+// the picture's size: the screen's, at most two pixels to each of the page's, and at most the graphics setting's pixels (GFX, at the top)
 function resize() {
-  let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  if (Touch.phone) dpr = Math.min(dpr, Math.sqrt(PHONE_PIXELS / Math.max(1, innerWidth * innerHeight)));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(gfx().pixels / Math.max(1, innerWidth * innerHeight)));
   const w = Math.floor(innerWidth * dpr), h = Math.floor(innerHeight * dpr);
   if (glc.width !== w || glc.height !== h) { glc.width = w; glc.height = h; }
   if (hud.width !== innerWidth || hud.height !== innerHeight) { hud.width = innerWidth; hud.height = innerHeight; }
@@ -971,7 +973,19 @@ let torchK = 1;
 // The hand and what it holds are drawn at their own field of view (degrees, up and down), whatever the player has set: a wide
 // view would otherwise stretch them toward the edges and pull the sleeves into sight. (R.cam.handTan: tan of half of it.)
 const HAND_FOV = 70;
+// the frame rate (the menu's Show frame rate, S.fps): frames counted over half a second, shown at the bottom left with the picture's size
+// in pixels (clear of the panel under the hearts, which grows with the jetpack and the bug poison, and of a phone's stick ring)
+let fpsN = 0, fpsT = 0, fpsShown = 0;
+on('hud', (c, w, h) => {
+  if (!S.fps) return;
+  const y = h - 26 - (p.glue ? 22 : 0);      // (above the sandbox's glue board count, js/traps.js, when he has some)
+  c.save(); c.textAlign = 'left'; c.font = 'bold 12px monospace'; c.fillStyle = 'rgba(0, 0, 0, 0.55)'; c.fillRect(10, y, 150, 18);
+  c.fillStyle = fpsShown >= 50 ? '#9fd6a8' : fpsShown >= 30 ? '#ffd23f' : '#ff7a5a';
+  c.fillText(fpsShown + ' fps  ' + glc.width + 'x' + glc.height, 14, y + 13); c.restore();
+});
 function draw() {
+  const now = performance.now(); fpsN++;
+  if (now - fpsT >= 500) { fpsShown = fpsT ? Math.round(fpsN * 1000 / (now - fpsT)) : 0; fpsN = 0; fpsT = now; }
   resize();
   gl.viewport(0, 0, glc.width, glc.height);
   gl.clearColor(L.sky[0], L.sky[1], L.sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);

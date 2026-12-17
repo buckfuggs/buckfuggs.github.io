@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house' };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', gfx: 'auto', fps: false };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -460,7 +460,12 @@ function bindRange(id, key, fmt) {
 function bindCheck(id, key) { const el = $(id); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveSettings(); }); }
 bindRange('sens', 'sens', v => v.toFixed(2) + 'x'); bindRange('fov', 'fov', v => v + '°'); bindRange('vol', 'vol', v => Math.round(v * 100) + '%');
 bindCheck('invert', 'invert'); bindCheck('raw', 'raw'); bindCheck('toggle', 'hookToggle');
-bindCheck('rumble', 'rumble');
+bindCheck('rumble', 'rumble'); bindCheck('fps', 'fps');
+// the graphics (js/render.js's GFX): how many pixels it draws, and its smoothing (that one counts from the next time the page loads)
+for (const r of document.querySelectorAll('input[name=gfx]')) {
+  r.checked = r.value === S.gfx;
+  r.addEventListener('change', () => { if (r.checked) { S.gfx = r.value; saveSettings(); } });
+}
 bindCheck('loose', 'loose'); $('loose').addEventListener('change', () => { if (state === 'title') reset(); });      // the sandbox's big bug (js/prowler.js): at once on the title screen, else at the next start
 for (const r of document.querySelectorAll('input[name=diff]')) {
   r.checked = r.value === S.diff;
