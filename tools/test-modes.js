@@ -92,6 +92,7 @@ var fakeAudio = () => {
   Param.prototype.linearRampToValueAtTime = function (v, t) { return this.at('linearRamp', v, t); };
   Param.prototype.exponentialRampToValueAtTime = function (v, t) { if (!(v > 0)) bad('exponential ramp to', v); return this.at('exponentialRamp', v, t); };
   Param.prototype.setTargetAtTime = function (v, t, tau) { if (!(num('time constant', tau) > 0)) bad('time constant', tau); return this.at('setTarget', v, t); };
+  Param.prototype.cancelScheduledValues = function (t) { if (num('cancel at', t) < 0) bad('cancel at', t); F.cancels = (F.cancels || 0) + 1; return this; };
   function Node(kind, params, source) {
     this.kind = kind; this.to = []; this.cut = false; this.source = !!source; this.startAt = this.stopAt = null; this.onended = null;
     for (const k in params) this[k] = new Param(params[k]);
@@ -453,7 +454,7 @@ test('sound: every name makes its sound, and each one ends and is taken apart; o
   Snd.ui('nothing'); Snd.at('nothing', p.x, p.y, p.z); Snd.at('ping'); Snd.ui(); Snd.at('thump', NaN, 0, 0); Snd.ui('ping', NaN); Snd.ui('ping', 0); Snd.ui('ping', -1); Snd.at('thump', p.x - 390, 5, p.z);
   const stray = F.made - m, i = F.nodes.length; F.t += 1; Snd.ui('thump', 50, 99); const loud = F.nodes[i].gain.value;         // asked for fifty times the level: it gets its own, no more
   return { names: Snd.names.length, sources: Object.values(made).join(' '), silent, longest: Math.max(...Object.values(long)), live: F.live.length - 2, left, stray, loud, started: F.started, stopped: F.stopped, err: ERRORS };`),
-  v => clean(v) && v.names === 68 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
+  v => clean(v) && v.names === 67 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
 
 test('sound: a sound at a place is panned to its side, fainter further off, dull and fainter behind a wall, gone past 380 cm', HUNT + '&god&noe', sound(`
   const F = fakeAudio(); put(300, 0, 215, 0); st(1);
@@ -479,6 +480,21 @@ test('sound: a piano note, lowest key to highest: it starts, ends and is taken a
   F.step(9); out.live = F.live.length; out.left = F.made - F.cut; out.err = ERRORS; return out;`),
   v => clean(v) && v.hz.every(h => h[0] >= 3 && h[1] > 0.15 && h[1] <= 0.22) && v.hz[2][2] < 9000 && v.long <= 8 && v.pan === 0.85 && v.far === 0 && v.live === 0);
 
+test('sound: a held sound (the Hand Vac) is one voice kept going, not a stretch played again and again; let go it winds down, taken up again it picks up, and nobody asking it runs out by itself', HUNT + '&god&noe', sound(`
+  const F = fakeAudio(), saw = () => F.nodes.filter(n => n.kind === 'osc' && n.type === 'sawtooth').pop();
+  F.step(0.5); Snd.playing(); const s0 = F.started, e0 = F.ended, left0 = F.made - F.cut;          // (Snd.playing(): the way out is wired first, so what is counted is only the held sound's)
+  for (let i = 0; i < 180; i++) { if (i % 6 === 0) Snd.hold('vacuum', 0.9, i < 90 ? 1 : 1.1); F.step(1 / 60); }           // three seconds held, asked for every tenth of a second
+  const held = { started: F.started - s0, ended: F.ended - e0, playing: Snd.playing(), from: Math.round(saw().frequency.first), names: Snd.held.join() };
+  Snd.hold('vacuum', 0); F.step(0.1); Snd.hold('vacuum', 0.9); const again = F.started - s0;          // let go, and taken up again before it has stopped: the same voice
+  Snd.hold('vacuum', 0); F.step(1.5); const gone = { live: F.live.length, ended: F.ended - e0, left: F.made - F.cut - left0, playing: Snd.playing() };
+  const s1 = F.started; Snd.hold('vacuum', 0.9); F.step(0.3); const still = F.live.length; F.step(1.5);           // asked for once, then not again (the game paused): it runs out by itself
+  const lapsed = { started: F.started - s1, still, live: F.live.length, playing: Snd.playing() };
+  Snd.hold('nothing', 1); Snd.hold('vacuum', NaN); Snd.hold(); const stray = F.started - s1 - 3;
+  return { held, again, gone, lapsed, stray, ui: Snd.names.includes('vacuum'), err: ERRORS };`),
+  v => clean(v) && JSON.stringify(v.held) === JSON.stringify({ started: 3, ended: 0, playing: 1, from: 248, names: 'vacuum' }) && v.again === 3
+    && JSON.stringify(v.gone) === JSON.stringify({ live: 0, ended: 3, left: 0, playing: 0 }) && JSON.stringify(v.lapsed) === JSON.stringify({ started: 3, still: 3, live: 0, playing: 0 })
+    && v.stray === 0 && !v.ui);
+
 test('sound: a busy minute: never more than 24 sounds at once, every source started is stopped, all of it taken apart after', HUNT + '&god', sound(`
   const F = fakeAudio(); F.keep = false;
   let beeps = 0; const sfx0 = sfx; sfx = (...a) => { const m = F.made; sfx0(...a); beeps += F.made - m; };          // core's own beeps are not this part's: they go straight out, and nobody takes them apart
@@ -486,6 +502,7 @@ test('sound: a busy minute: never more than 24 sounds at once, every source star
   let over = 0, most = 0, mostBus = 0, calls = 0, seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (let f = 0; f < 3600; f++) {
     if (f % 20 === 0 && bugs().length < 36) spawn(kinds[f / 20 % kinds.length | 0], 300 + (rnd() - 0.5) * 150, 0.5, 220 + (rnd() - 0.5) * 120);
+    if (f % 6 === 0) Snd.hold('vacuum', f % 900 < 450 ? 0.9 : 0, 1 + f % 450 / 4500);          // the Hand Vac too: held seven and a half seconds, let go as long, over and over
     if (f % 3 === 0) { const name = Snd.names[rnd() * Snd.names.length | 0]; if (rnd() < 0.7) Snd.at(name, p.x + (rnd() - 0.5) * 300, rnd() * 60, p.z + (rnd() - 0.5) * 300, rnd() * 1.5, 0.3 + rnd() * 2); else Snd.ui(name, rnd()); calls++; }
     if (f % 90 === 0) { const b = bugs(); if (b.length > 10) squash(b[0]); }
     if (f % 240 === 0) deg(f / 4 % 360);

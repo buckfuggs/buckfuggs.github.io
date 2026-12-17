@@ -82,7 +82,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
   A top-level `const`, `let`, `function` or `class` with a name another file also uses stops the later file loading.
 * The objects `Rig`, `Nav`, `AI`, `Carve`, `Snd` already exist (empty, in `core.js`), so a missing or broken part
   never breaks another. Before calling into another part, check the function is there (`if (Nav.dist) ...`).
-  `Snd.at` and `Snd.ui` always exist (they do nothing until `audio.js` loads).
+  `Snd.at`, `Snd.ui` and `Snd.hold` always exist (they do nothing until `audio.js` loads). `Snd.hold` is for a steady
+  sound kept going while something runs (the Hand Vac): ask for it again every frame or so, and with vol 0 to let it go.
 * Plug-in code is called inside try/catch: a hook, brain, model or mode that throws is noted in `ERRORS` (and the
   console, once) and the game carries on. Tests should end by checking `ERRORS` is empty.
 * Inside hot loops keep to local variables (copy globals into locals at the top of the function): under the test

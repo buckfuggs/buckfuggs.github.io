@@ -20,7 +20,8 @@
 //   the count     where the ammo count is (js/ammo.js shows only guns with a row there): load / T.most, FULL when full.
 //   Vacuum.tune: the numbers below. Vacuum.load: the bugs in the hopper. Vacuum.pulled: the bugs being pulled in now.
 //   Vacuum.flying: the bodies of a burst still in the air. Vacuum.small: the kinds it takes.
-// Sounds: Snd 'vacuum' (the whine, new in js/audio.js), 'tick' (one into the hopper), 'spit' and 'swish' (the burst).
+// Sounds: Snd.hold 'vacuum' (the motor's whine, js/audio.js: one steady sound that spins up when the trigger is pressed and
+// winds down when it is let go), Snd.ui 'tick' (one into the hopper), 'spit' and 'swish' (the burst).
 (function () {
   'use strict';
   const T = {
@@ -58,11 +59,13 @@
     const Ux = -Rz * F[1], Uy = Rz * F[0] - Rx * F[2], Uz = Rx * F[1];
     N[0] = ex + F[0] * T.mouth[0] + Rx * T.mouth[1] - Ux * T.mouth[2]; N[1] = ey + F[1] * T.mouth[0] - Uy * T.mouth[2]; N[2] = ez + F[2] * T.mouth[0] + Rz * T.mouth[1] - Uz * T.mouth[2];
     if (!K.fire) {
+      if (held) Snd.hold('vacuum', 0);                                   // let go: the motor winds down
       if (held && V.load.length) burst(c, Ux, Uy, Uz);
       held = false; return;
     }
+    if (!held) whineT = 0;                                               // pressed: it starts at once
     held = true; V.on = time;
-    if ((whineT -= dt) <= 0) { whineT = 0.1; Snd.ui('vacuum', 0.9, 1 + 0.015 * V.load.length + (V.pulled.length ? 0.06 : 0)); }
+    if ((whineT -= dt) <= 0) { whineT = 0.1; Snd.hold('vacuum', 0.9, 1 + 0.015 * V.load.length + (V.pulled.length ? 0.06 : 0)); }
     if ((noiseT -= dt) <= 0) { noiseT = T.every; fire('noise', ex, ey, ez, T.noise); }
     // the air going in: specks of dust drawn to the nozzle from round the cone
     for (let i = 0; i < 2; i++) {
@@ -239,7 +242,7 @@
   on('update', dt => {
     for (const e of gone) { const i = corpses.indexOf(e); if (i >= 0) corpses.splice(i, 1); }      // (no body for one gone into the hopper)
     gone.length = 0;
-    if (p.weapons[p.wi] !== 'vacuum') held = false;          // (put away with the trigger held: no burst when it comes back)
+    if (p.weapons[p.wi] !== 'vacuum') { if (held) Snd.hold('vacuum', 0); held = false; }          // (put away with the trigger held: the motor winds down, and no burst when it comes back)
     for (let i = V.pulled.length - 1; i >= 0; i--) if (V.pulled[i].dead || !V.pulled[i].vac || V.pulled[i].brain !== 'sucked') V.pulled.splice(i, 1);      // (a glue board took it over: no longer pulled, and no room taken in the hopper)
     for (let i = V.flying.length - 1; i >= 0; i--) {
       const e = V.flying[i];
@@ -248,7 +251,7 @@
       if (!e.vf) V.flying.splice(i, 1);
     }
   });
-  on('reset', () => { V.load.length = 0; V.pulled.length = 0; V.flying.length = 0; gone.length = 0; held = false; V.on = -1; });
+  on('reset', () => { if (held) Snd.hold('vacuum', 0); V.load.length = 0; V.pulled.length = 0; V.flying.length = 0; gone.length = 0; held = false; V.on = -1; });
 
   // the load, where the ammo count is
   on('hud', (c, w, h) => {
