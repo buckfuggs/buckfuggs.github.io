@@ -98,6 +98,8 @@ Units are about a centimetre. `x` right, `y` up, `z` towards the viewer. Yaw 0 l
 is `[sin(yaw)cos(pitch), sin(pitch), -cos(yaw)cos(pitch)]`.
 
 The player (`p`): a box `r` 1.5 (3 wide), `h` 6, eyes at `p.y + EYE` (5.2; `EYE` is a `let`: crouched, `h` 4.2 and `EYE` 3.6); `p.x, p.z` centre, `p.y` feet.
+He takes a thing lying about (`pickups`) within `PICK.r` (9) cm across, from `PICK.below` (4) cm under his feet to `PICK.above` (5) over his
+head, with a clear line from his chest or his eyes to it (`js/player.js`; `tools/test-pickups.js`).
 How he moves is `MOVE` in `js/player.js` (every number in it is a first guess for Greg to tune): running (Z, the pad's L3, held: 1.5 times
 as fast, 3.5 s of stamina `p.stam`, then winded `p.winded` for 3 s), crouching (C, d-pad down: a switch, `p.creep`, 0.45 of the speed;
 `stand()` stands him only where there is headroom), how loud he is (`p.noise` 0..1, set every step: what the stalker hears), the flashlight
