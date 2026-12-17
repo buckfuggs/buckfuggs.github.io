@@ -22,6 +22,8 @@
 //           the dark (a trail to follow, for tune.dripLife seconds).
 //   lair    there it heals what it lost past that floor, and comes out again angrier (quicker, hungrier sooner). Caught in its lair it
 //           fights there and does not run. The third time it is brought down it crawls home and stays: only there can it be killed.
+//           Shot from out of its reach there, it does not sit and take it: it comes out to hunt him down (stalk, knowing where he
+//           is); dying, it comes at him from home as far as he is while he shoots. It heals only when nothing has hurt it for `rest`.
 // With js/stealth.js (unless ?stealth=off) it does not know where he is: it sees and hears (Stealth.watch, Stealth.heard) and works
 // from what it believes (bug.ai.know), so he can hide from it. The hunger no longer brings it onto him: it sends it to look at
 // a place in his part of the house (Stealth.hint). `stalk` then chases the last place it had him, and there are five more moods:
@@ -190,7 +192,7 @@
     e.struck = null;      // used once: a trap's tick the same frame is not judged by this hit's place
     const weak = weakHit(e, at, s);
     d *= weak ? T.weak : T.armor;
-    e.hitT = time; e.weakT = weak ? time : e.weakT;
+    e.hitT = time; e.weakT = weak ? time : e.weakT; if (at) e.shotT = time;      // (shotT: hit by him, not by a trap)
     if (at) {
       if (weak) puff(at[0], at[1], at[2], 8, ICHOR, 30, 0.5, 90, 0.5);
       else { puff(at[0], at[1], at[2], 4, [1, 0.85, 0.5], 40, 0.18, 0, 0.3); Snd.at('tick', at[0], at[1], at[2], 0.8, 2); }
@@ -505,9 +507,17 @@
       const L2 = PR.lair, me = len(e.x - L2.x, e.y - L2.y, e.z - L2.z), him = len(p.x - L2.x, p.y - L2.y, p.z - L2.z);
       const top = e.wounds && !undying(e) ? T.floors[e.wounds - 1] * e.maxhp : e.maxhp;      // (an undying one heals all the way)
       if (him < T.lairNear || time - (e.hitT || -99) < 3) a.nearL = time;
-      if (time - a.nearL < 1.5 && him < T.lairKeep) {     // cornered at home: it fights, and does not run
+      if (time - (e.shotT || -99) < 0.5 && him >= T.lairKeep) {     // shot from out of its reach (12-16, Greg: he could blast it from afar while it sat)
+        if (e.wounds < 3) {      // it comes out after him, knowing where he is; it heals no more till it is home again
+          if (ST) { ST.know(a, p.x, p.y, p.z, true, 'shot'); ST.tell('lairShot', 'IT IS COMING FOR YOU', 'Shot from afar, it leaves its lair to hunt you down.'); }
+          return to(e, 'stalk');
+        }
+        a.hunt = time;      // dying, it will not leave home for long: it comes at him from there, as far as he is, while he shoots
+      }
+      const loose = time - (a.hunt || -99) < 4;
+      if ((time - a.nearL < 1.5 && him < T.lairKeep) || loose) {     // cornered at home: it fights, and does not run
         if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush') * 0.6, dt); return; }
-        if (me > T.lairKeep) { Nav.goTo(e, L2.x, L2.y, L2.z, sp('rush'), dt); return; }
+        if (me > T.lairKeep && !loose) { Nav.goTo(e, L2.x, L2.y, L2.z, sp('rush'), dt); return; }
         if (ST && ST.hiding() >= 0) { Nav.hold(e, dt); KIT.face(e, dt); return; }      // (he is in a hollow thing: it cannot get at him)
         if (K2.leap && time > (a.pcd || 0) && a.los && a.d > 20 && a.d < Math.min(K2.leap, T.lairNear) && (!K2.hop || e.up[1] > 0.7)) return windup(e, a, null);
         const l = KIT.lunge(e, a, dt, sp('rush') * 1.2);
@@ -516,7 +526,7 @@
         return;
       }
       if (me > 20) { Nav.goTo(e, L2.x, L2.y, L2.z, sp('roam'), dt); } else Nav.hold(e, dt);
-      e.hp = Math.min(top, e.hp + T.heal * e.maxhp * dt);
+      if (time - (e.hitT || -99) > T.rest) e.hp = Math.min(top, e.hp + T.heal * e.maxhp * dt);      // (not while it is being hurt)
       if (e.wounds < 3 && e.hp >= top - 0.01 && time - a.nearL > T.rest && time - a.pt > T.stay) to(e, 'roam');
     }
   }
