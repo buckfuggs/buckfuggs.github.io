@@ -242,7 +242,7 @@
   on('update', dt => {
     for (const e of gone) { const i = corpses.indexOf(e); if (i >= 0) corpses.splice(i, 1); }      // (no body for one gone into the hopper)
     gone.length = 0;
-    if (p.weapons[p.wi] !== 'vacuum') held = false;          // (put away with the trigger held: no burst when it comes back)
+    if (p.weapons[p.wi] !== 'vacuum') { if (held) Snd.hold('vacuum', 0); held = false; }          // (put away with the trigger held: the motor winds down, and no burst when it comes back)
     for (let i = V.pulled.length - 1; i >= 0; i--) if (V.pulled[i].dead || !V.pulled[i].vac || V.pulled[i].brain !== 'sucked') V.pulled.splice(i, 1);      // (a glue board took it over: no longer pulled, and no room taken in the hopper)
     for (let i = V.flying.length - 1; i >= 0; i--) {
       const e = V.flying[i];
@@ -251,7 +251,7 @@
       if (!e.vf) V.flying.splice(i, 1);
     }
   });
-  on('reset', () => { V.load.length = 0; V.pulled.length = 0; V.flying.length = 0; gone.length = 0; held = false; V.on = -1; });
+  on('reset', () => { if (held) Snd.hold('vacuum', 0); V.load.length = 0; V.pulled.length = 0; V.flying.length = 0; gone.length = 0; held = false; V.on = -1; });
 
   // the load, where the ammo count is
   on('hud', (c, w, h) => {

@@ -464,8 +464,8 @@
   function hold(name, lvl, k) {
     const m = HELD[name]; if (!m) return;
     const c = audio(); let h = holding[name];
-    if (h && (!c || voices.indexOf(h.v) < 0 || h.v.end - c.currentTime < 0.06)) h = holding[name] = null;      // it has run out (or is about to), or the AudioContext is a new one
-    if (!c) return;
+    if (!c) return;          // (nothing to play through just now: what is playing is kept, the AudioContext asleep with it, and picked up when it wakes)
+    if (h && (voices.indexOf(h.v) < 0 || h.v.end - c.currentTime < 0.06)) h = holding[name] = null;      // it has run out (or is about to), or the AudioContext is a new one
     if (!(lvl > 0.003)) { if (h && !h.off) { h.off = true; steer(h, c.currentTime, c.currentTime); } return; }
     k = clamp(k || 1, 0.5, 2);
     if (h) { h.lvl = Math.min(lvl, 1) * m.lvl; h.k = k; h.off = false; steer(h, c.currentTime, c.currentTime + A.lease); return; }
