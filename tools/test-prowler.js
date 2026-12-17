@@ -133,4 +133,33 @@ for (const [k, name] of [['longone', 'THE LONG ONE'], ['mother', 'THE MOTHER'], 
   stDraw(30);
   return { dead: e.dead, corpse: corpses.includes(e), near, said: msg && msg.title, err: ERRORS };`), v => clean(v) && v.dead && v.corpse && v.near && v.said === name + ' IS DEAD');
 
+// (him standing on the floor about d cm from its lair, with a clear line to it; then a hit from him every half second for t seconds)
+var LAIRPRE = `var L2 = Prowler.lair, stand = d => { for (let i = 0; i < 36; i++) { const an = i * 0.1745, q = Nav.nearest(L2.x + Math.cos(an) * d, L2.y + 2, L2.z + Math.sin(an) * d, 20, 2);
+  if (q && q.up[1] > 0.7 && !raycast(q.x, q.y + 4, q.z, (L2.x - q.x) / d, 0, (L2.z - q.z) / d, d * 0.8)) { p.x = q.x; p.y = q.y; p.z = q.z; p.vx = p.vy = p.vz = 0; return true; } } return false; },
+  pelt = t => { let most = 0; for (let i = 0; i < t * 60; i++) { if (i % 30 === 0 && e.mood === 'lair') { const m = mid(e); e.struck = [m[0], m[1], m[2], time]; dmgEnemy(e, 3); } st(1); most = Math.max(most, Math.hypot(e.x - L2.x, e.z - L2.z)); } return most; };`;
+test('shot from out of its reach in its lair, it comes out to hunt him down (it does not sit there healing)', NOW, run(LAIRPRE + `
+  e.wounds = 1; e.hp = e.maxhp * 0.6; e.mood = 'lair'; e.ai.nearL = -99; e.ai.pt = time;
+  if (!stand(200)) return 'no spot';
+  const hp0 = e.hp, most = pelt(1), mood = e.mood; secs(8);
+  return { mood, most: Math.round(most), near: Math.round(Math.hypot(e.x - p.x, e.z - p.z)), hp0: Math.round(hp0), hp: Math.round(e.hp), err: ERRORS };`),
+  v => clean(v) && v.mood !== 'lair' && v.near < 120 && v.hp <= v.hp0);
+test('out of its lair to hunt him before it had healed, once the hunt is over it goes back to heal', NOW, run(LAIRPRE + `
+  e.wounds = 1; e.hp = e.maxhp * 0.6; e.mood = 'lair'; e.ai.nearL = -99; e.ai.pt = time;
+  if (!stand(200)) return 'no spot';
+  pelt(0.6); const out = e.mood, unheal = e.ai.unheal; p.x += 3000; st(2); const after = e.mood; let home = false;
+  for (let i = 0; i < 90 * 60 && !home; i++) { st(1); home = e.mood === 'lair'; }
+  return { out, unheal, after, home, err: ERRORS };`),
+  v => clean(v) && v.out !== 'lair' && v.unheal === true && (v.after === 'flee' || v.after === 'lair') && v.home);
+test('dying in its lair and shot from afar, it comes at him from home; it does not heal while being hurt', NOW, run(LAIRPRE + `
+  e.wounds = 3; e.hp = e.maxhp * 0.12; e.mood = 'lair'; e.ai.nearL = -99; e.ai.pt = time;
+  if (!stand(200)) return 'no spot';
+  const most = pelt(6);
+  return { mood: e.mood, most: Math.round(most), dead: !!e.dead, err: ERRORS };`),
+  v => clean(v) && (v.dead || (v.mood === 'lair' && v.most > 130)));
+test('in its lair with nothing hurting it, it heals; hurt by him, not for a few seconds', NOW, run(LAIRPRE + `
+  e.wounds = 1; e.hp = e.maxhp * 0.6; e.mood = 'lair'; e.ai.nearL = -99; e.ai.pt = time; p.x = L2.x + 2000; p.z = L2.z;
+  const a0 = e.hp; secs(2); const rest = e.hp - a0; e.hitT = time; const b0 = e.hp; secs(2); const hurt = e.hp - b0;
+  return { rest: +rest.toFixed(2), hurt: +hurt.toFixed(2), err: ERRORS };`),
+  v => clean(v) && v.rest > 0 && v.hurt === 0);
+
 done();
