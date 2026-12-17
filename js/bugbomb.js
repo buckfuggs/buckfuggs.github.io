@@ -318,7 +318,7 @@
   function flush(c) {
     c.flushed = true;
     if (GAME !== MODES.hunt || !AI.emerge || !L.vents) return;
-    let room = GAME.tune.hunt.cap;
+    let room = GAME.crowd ? GAME.crowd('cap') : GAME.tune.hunt.cap;      // (this game's cap: fewer on a phone and in a small place, js/modes.js)
     for (const e of enemies) if (!e.dead && !e.maggot && !e.prowler && !e.huddled && e.type !== 'nest') room--;
     const vs = L.vents.map(v => ({ v, d: len(v.x - c.cx, v.y - c.cy, v.z - c.cz) })).filter(o => o.d < P.radius + P.vent).sort((a, b) => a.d - b.d)
       .filter(o => { for (const dy of [2, 10]) { const w = where(c, o.v.x, o.v.y + dy, o.v.z); if (w === 1 || w === 3) return true; } return false; }).slice(0, P.vents);      // (those that open into the fog, or by it)

@@ -80,7 +80,7 @@
     }
     if ((litterT -= dt) <= 0) { litterT = T.litter; litter(c); }
   }
-  const takes = e => SMALL[e.type] && !e.dead && !e.vac && !e.ice && !e.glued && !e.prowler && !e.boss && !(e.emerging > 0) && e.brain !== 'trail' && e.brain !== 'sucked';
+  const takes = e => SMALL[e.type] && !e.dead && !e.vac && !e.ice && !e.glued && !e.prowler && !e.boss && !(e.emerging > 0) && e.brain !== 'trail' && e.brain !== 'sucked' && e.brain !== 'reeled';      // (on the tape or dazed by it: js/tape.js keeps its bite to give back)
   // is the point in the cone, with nothing solid between it and the eye? (pad: so much more room round it, a bug's half width)
   function inCone(c, x, y, z, pad) {
     const F = c.look, vx = x - c.ex, vy = y - c.ey, vz = z - c.ez, a = vx * F[0] + vy * F[1] + vz * F[2];
@@ -240,7 +240,7 @@
     for (const e of gone) { const i = corpses.indexOf(e); if (i >= 0) corpses.splice(i, 1); }      // (no body for one gone into the hopper)
     gone.length = 0;
     if (p.weapons[p.wi] !== 'vacuum') held = false;          // (put away with the trigger held: no burst when it comes back)
-    for (let i = V.pulled.length - 1; i >= 0; i--) if (V.pulled[i].dead || !V.pulled[i].vac) V.pulled.splice(i, 1);
+    for (let i = V.pulled.length - 1; i >= 0; i--) if (V.pulled[i].dead || !V.pulled[i].vac || V.pulled[i].brain !== 'sucked') V.pulled.splice(i, 1);      // (a glue board took it over: no longer pulled, and no room taken in the hopper)
     for (let i = V.flying.length - 1; i >= 0; i--) {
       const e = V.flying[i];
       if (!e.vf || corpses.indexOf(e) < 0) { e.vf = null; V.flying.splice(i, 1); continue; }

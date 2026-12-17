@@ -25,7 +25,7 @@
   WEAPONS.glass = { name: 'Magnifying Glass', cd: 0.2, color: [1, 0.85, 0.45], here: () => suns().length > 0, custom: aim };
   PICKUP_TEXT.glass = ['MAGNIFYING GLASS', 'In a beam of sunlight, hold it on a bug and it burns.'];
   const SMOKE = [0.36, 0.34, 0.32], EMBER = [1, 0.55, 0.15];
-  let focus = 0, burnT = 0, smokeT = 0, atT = -1;
+  let focus = 0, burnT = 0, smokeT = 0, atT = -1, heldT = -1;
 
   // ---- the level's suns, made plain as the baker makes them: { back: towards the sun (unit), wins: [[axis, plane, b0, b1, c0, c1], ...] }
   let cacheL = null, cache = [];
@@ -65,6 +65,8 @@
 
   // ---- held: where it is aimed, whether the sun is on it, and the burning ----
   function aim(dt, c) {
+    if (time - heldT > 0.25) { focus = 0; G0.hot = 0; }               // (put away and taken out again: it comes to a point anew)
+    heldT = time;
     if (!K.fire) { focus = Math.max(0, focus - dt * 3); G0.hot = 0; return; }
     const l = c.look, hw = raycast(c.ex, c.ey, c.ez, l[0], l[1], l[2], P.reach), hb = rayBug(c.ex, c.ey, c.ez, l, hw ? hw.t : P.reach, 0.3);
     if (!hw && !hb) { focus = 0; G0.hot = 0; return; }              // nothing near enough to bring it to a point on
@@ -89,7 +91,7 @@
     const a = G0.at;
     KitC.spot(a.x, a.y, a.z, P.spot, a.sun ? G0.hot : 0);
   });
-  on('reset', () => { focus = 0; G0.hot = 0; G0.at = null; atT = -1; cacheL = null; });
+  on('reset', () => { focus = 0; heldT = -1; G0.hot = 0; G0.at = null; atT = -1; cacheL = null; });
 
   window.Glass = G0;
 })();

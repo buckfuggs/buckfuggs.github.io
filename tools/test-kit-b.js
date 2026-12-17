@@ -2,7 +2,7 @@
 // the hopper, the burst), and their models (js/models-kit-b.js). 12-17.
 // Run:  node tools/test-kit-b.js
 'use strict';
-process.env.TBH_ONLY = 'house,modes,audio,kills,ammo,rig,models-,canair,vacuum,traps';
+process.env.TBH_ONLY = 'house,modes,audio,kills,ammo,rig,models-,canair,vacuum,traps,tape';
 const { test, done } = require('./harness');
 const FIND = '?mode=hunt&noe&god', ALL = '?mode=hunt&noe&god&all';
 
@@ -206,5 +206,24 @@ test('?all: Canned Air and the Hand Vac in the kit, the can full; key 5 goes spr
   const keys = []; for (let i = 0; i < 3; i++) { J.w5 = true; st(1); keys.push(p.weapons[p.wi]); }
   return { has, air: p.ammo.air, vac: 'vacuum' in p.ammo, keys: keys.join(), err: ERRORS };`),
   v => clean(v) && v.has && v.air === 300 && !v.vac && v.keys === 'spray,air,vacuum');
+
+// ================= with the Tape Measure (js/tape.js) =================
+test('Canned Air and the Tape Measure: the hook does not take a frozen roach: it bonks it, and it shatters', ALL, run(`
+  stand(); const a = bug('roach', 60); CanAir.freeze(a); gun('tape'); aimAt(a); K.fire = true; st(1); K.fire = false;
+  for (let i = 0; i < 120 && !a.dead; i++) st(1);
+  return { dead: !!a.dead, shattered: !!a.shattered, reel: a.reel || null, err: ERRORS };`),
+  v => clean(v) && v.dead && v.shattered && v.reel === null);
+
+test('Canned Air, the Hand Vac and the Tape Measure: a roach dazed by the tape is not frozen or pulled in, and bites again once it comes to', ALL, run(`
+  stand(); BRAINS.still = e => { e.moving = false; }; const r = bug('roach', 100, 0, { brain: 'still', noTouch: false }); gun('tape');      // (a brain that leaves its bite alone: 'pose' takes it away)
+  for (let i = 0; i < 300 && Tape.st !== 'home'; i++) st(1);      // (the blade home from the test before: the page is shared)
+  aimAt(r); K.fire = true; st(1); K.fire = false;
+  for (let i = 0; i < 300 && !(r.reel && r.reel.st === 'daze'); i++) st(1);
+  const dazed = !!(r.reel && r.reel.st === 'daze');
+  gun('air', 300); aimAt(r); spray(45); const ice = !!r.ice;      // (a roach freezes in 0.54 s of spray; the daze lasts 1.2 s)
+  gun('vacuum'); aimAt(r); suck(10); const vac = !!r.vac; K.fire = false; st(1);
+  st(60 * 1.5);
+  return { dazed, ice, vac, brain: r.brain, bites: !r.noTouch, err: ERRORS };`),
+  v => clean(v) && v.dazed && !v.ice && !v.vac && v.brain === 'still' && v.bites);
 
 done();

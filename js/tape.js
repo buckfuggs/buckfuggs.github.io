@@ -43,7 +43,7 @@
   PICK_COLOR.tape = [1, 0.82, 0.2];
   PICKUP_TEXT.tape = ['TAPE MEASURE', 'Shoot the blade out: it catches a bug and drags it to you, off a ceiling or out of a hole.'];
 
-  const heavy = e => e.type === 'nest' || ((DEFS[e.type] || {}).hp || 0) >= P.heavy || !!e.segs || !!e.glued || e.emerging > 0 || e.brain === 'reeled';
+  const heavy = e => e.type === 'nest' || ((DEFS[e.type] || {}).hp || 0) >= P.heavy || !!e.segs || !!e.glued || e.emerging > 0 || e.brain === 'reeled' || !!e.ice || !!e.vac;      // (frozen: the bonk shatters it, js/canair.js; in the Hand Vac's pull: js/vacuum.js)
   // where the blade comes out of the case: low and to the right of his eye, as the guns' shots do
   const M0 = [0, 0, 0];
   function mouth() {
