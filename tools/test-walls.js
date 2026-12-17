@@ -70,6 +70,13 @@ test('  and back down: off the soffit\'s floor through the cut, down the chase, 
 test('over the tub: off the fan\'s housing onto the foil duct, up it and up onto the insulation in the attic; back down it to the soffit\'s floor',
   WALK + '&at=590,216,46', `NOE(); const a = ${walk(-90, 400, 'p.x < 531')}, b = ${hop(180)}; const c = ${walk(0, 120, 'p.z < 47')}, d = ${walk(90, 300, 'p.x > 565')}, e = ${walk(180, 100, 'p.onGround && p.y < 202.1')}; [a, b, c, d, e]`,
   v => !!v[0] && v[0].x < 532 && v[0].y > 242 && v[1].y === 250 && v[1].z > 58 && !!v[2] && v[2].y > 236 && !!v[3] && v[3].y > 206 && on(v[4], 540, 202, 53, 576, 78), BODY);
+// (a slab for the duct left room under its high end: walking south-east into it with a jump now and then, as tools/stuck-check.js
+// tries, he was pushed into the floor and thrown 83 cm west through the soffit's end, down into the bathroom)
+test('over the tub: walking into the foil duct\'s side and jumping, he stays over the tub, never thrown out through its end',
+  WALK + '&at=541.5,202,33.5', `NOE(); (function () { p.gloves = true; deg(135); K.w = K.grab = true; let west = 1e9, low = 1e9;
+  for (let f = 0; f < 150; f++) { if (f > 4) { K.jump = f % 30 < 10; J.jump = f % 30 === 0; } st(1); J.jump = false; west = Math.min(west, p.x); low = Math.min(low, p.y); }
+  K.w = K.grab = K.jump = false; st(60); return { west, low, at: pos() }; })()`,
+  v => v.west >= 478.5 && v.low >= 201.9 && v.at.y >= 202, BODY);
 test('over the tub: north through the cut in the back wall, down into the bay over the window (the mouse\'s cache), and a jump back up',
   WALK + '&at=540,202,12', `NOE(); const a = ${walk(0, 120, 'p.onGround && p.y < 197')}; const b = ${hop(180)}; [a, b]`,
   v => !!v[0] && v[0].y === 194 && v[0].z < -2 && on(v[1], 477, 202, 0, 629, 78), BODY);

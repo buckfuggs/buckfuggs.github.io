@@ -39,7 +39,7 @@
 //   3  soffit, west end                475-477; 202-240; 0-78           S   wallBath        1
 //   4  bath fan housing                576-598; 202-216; 32-56          S   duct            0
 //   5  its grille (looks only)         578-596; 199.5-200; 34-54        D   bathroomGrille
-//   6  foil flex duct (a slab, 10 up)  528-576; 202-244; 40-52          S   uFoil           1   top 244 at x 528 to 202 at x 576
+//   6  foil flex duct (a wedge)        528-576; 202-244; 40-52          S   uFoil           1   top 244 at x 528 to 202 at x 576
 //   7  cut: ceiling and insulation     522-558; 240-250; 36-58              ceil, pink
 //   8  cut: chase into the soffit      629-631; 202-234; 44-76              wallBath
 //   9  plumber's board                 631-633; 1-202; 46-58            W   ladder          2
@@ -109,8 +109,10 @@
   box(475, 202, 0, 477, 240, 78, 'S', 'wallBath');                               // 3: its west end, over the tub's end panel
   box(576, 202, 32, 598, 216, 56, 'S', 'duct');                                  // 4: the bath fan's housing: a ledge 14 up
   box(578, 199.5, 34, 596, 200, 54, 'D', 'bathroomGrille');                      // 5: its grille, seen from the tub
-  // 6: the foil duct from the fan up through the ceiling, dumping in the attic: a slab 10 thick, up 42 over 48 going west
-  box(528, 202, 40, 576, 244, 52, 'S', 'uFoil').planes = [slope(0, 528, 244, 576, 202, true), slope(0, 528, 234, 576, 192, false)];
+  // 6: the foil duct from the fan up through the ceiling, dumping in the attic, up 42 over 48 going west. A wedge down to the
+  // floor, not a slab 10 thick (the design's): under a slab's high end he could walk, and a jump there with the slab's underside
+  // over him pushed him down into the floor, and the next step threw him 83 cm west through the soffit's end (js/core.js moveEnt)
+  box(528, 202, 40, 576, 244, 52, 'S', 'uFoil').planes = [slope(0, 528, 244, 576, 202, true)];
   box(482, 202, 58, 508, 210, 73, 'S', 'kraft');                                 // 12: a builder's lunch bag on its side
   box(509, 202, 61, 515, 203.5, 68, 'W', 'crust');                               // 13: a sandwich crust spilled from it
   box(606, 202, 60, 618, 208.5, 66.5, 'S', 'sodaCan');                           // 14: a soda can on its side
