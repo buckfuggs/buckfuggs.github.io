@@ -163,9 +163,9 @@
   // the count, at the right of the hearts (white for a moment when it grows)
   on('hud', (c, w, h) => {
     if (!p.ammo || state === 'title') return;
-    const w = p.weapons[p.wi], k = ammoOf(w);
+    const wk = p.weapons[p.wi], k = ammoOf(wk);
     c.textAlign = 'right'; c.font = 'bold 14px monospace';
-    if (A[k]) { const n = p.ammo[k] || 0; c.fillStyle = flash > 0 && n ? '#fff' : n ? 'rgb(' + WEAPONS[w].color.map(v => v * 255 | 0) + ')' : '#f44'; if (flash > 0 && n) c.font = 'bold 16px monospace'; c.fillText(n ? n + ' / ' + A[k].max : 'EMPTY', 290, 30); }
+    if (A[k]) { const n = p.ammo[k] || 0; c.fillStyle = flash > 0 && n ? '#fff' : n ? 'rgb(' + WEAPONS[wk].color.map(v => v * 255 | 0) + ')' : '#f44'; if (flash > 0 && n) c.font = 'bold 16px monospace'; c.fillText(n ? n + ' / ' + A[k].max : 'EMPTY', 290, 30); }
     c.textAlign = 'left';
   });
   on('reset', () => { toast = null; flash = 0; });
