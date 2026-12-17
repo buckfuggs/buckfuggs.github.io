@@ -125,6 +125,7 @@
   box(680, 0, 625, 720, 2.5, 630, 'S', [0.88, 0.88, 0.86]); box(682, 2.5, 626, 686, 3, 629, 'S', 'redGlow');      // power strip
   tub(530, 0, 606, 554, 36, 632, 1, 'S', 'binGrey');                                               // the bin: slick inside
   box(536, 1, 612, 541, 6, 617, 'W', 'paper'); box(543, 1, 620, 548, 5, 625, 'W', 'paper');
+  box(544, 1, 607, 553, 16, 616, 'W', 'cardboard'); box(547, 16, 607, 553, 31, 612, 'W', 'cardboard');      // two crushed boxes in a corner: the steps out (Greg, 12-16)
 
   // ================= the stool =================
   box(638, 2, 544, 674, 4, 546, 'W', 'synthCase'); box(655, 2, 527, 657, 4, 544, 'W', 'synthCase'); box(655, 2, 546, 657, 4, 563, 'W', 'synthCase');

@@ -29,8 +29,9 @@
 //      440 | heap            '------'           |
 //      480 +-----------[ door ]-----------------+    start (196, 466)
 // Walls: the two knee walls are drywall (the cutter's, fast) with mouse holes at their foot into the knee spaces; the gable walls (back and
-//   front) do not cut. Gaps in the knee spaces' floorboards go down between the joists, a crawl under the whole loft, and the broken
-//   ceiling below it opens into the room below.
+//   front) do not cut. Gaps in the knee spaces' floorboards go down between the joists, a crawl under the whole loft (the joists notched
+//   at their foot under the gaps' line, bay to bay), and the broken ceiling below it opens into the room below: the way back up is
+//   through the hole, by the broken board.
 // Ways that need no cutter: the mouse holes, the floor's gaps behind the knee walls, the holes. Up: a desk leg (wood: the gloves), the
 //   hoodie hung over the chair's front, the blanket's slope onto the bed, two boxes on the desk to the sill; down in the room below, the
 //   broken board leaning up through the hole (a slope to walk up). The attic needs the hook or the jetpack.
@@ -152,9 +153,17 @@
   // the ceiling of the rooms below under those, broken open under the hole
   const HOLE = [150, 214, 330, 390];
   plate('y', -4, 0, -114, 514, 0, D0, [HOLE, [-40, -30, 140, 150], [-40, -30, 380, 390], [430, 440, 100, 110], [430, 440, 300, 310]], 'S', 'boards');
+  // each joist notched at its foot (10 wide, 10 high) under the gaps' line on both sides, so the crawl runs from bay to bay to the hole
+  // (12-16, Greg: "I'm able to get stuck under the floor": a bay was 24 deep under a gap he could not jump back up through)
+  const NOTCH = [[-40, -30], [430, 440]];
+  const joist = (x0, x1, g) => {
+    let a = x0;
+    for (const [n0, n1] of NOTCH) if (n0 > x0 && n1 < x1) { box(a, -24, g - 2, n0, -4, g + 2, 'W', 'joist'); box(n0, -14, g - 2, n1, -4, g + 2, 'W', 'joist'); a = n1; }
+    box(a, -24, g - 2, x1, -4, g + 2, 'W', 'joist');
+  };
   for (let g = 40; g < D0; g += 40) {
-    if (g === 360) { box(-110, -24, g - 2, HOLE[0], -4, g + 2, 'W', 'joist'); box(HOLE[1], -24, g - 2, 510, -4, g + 2, 'W', 'joist'); box(HOLE[0], -14, g - 1, HOLE[0] + 8, -4, g + 1, 'W', 'joist'); }
-    else box(-110, -24, g - 2, 510, -4, g + 2, 'W', 'joist');
+    if (g === 360) { joist(-110, HOLE[0], g); joist(HOLE[1], 510, g); box(HOLE[0], -14, g - 1, HOLE[0] + 8, -4, g + 1, 'W', 'joist'); }
+    else joist(-110, 510, g);
   }
   box(-114, -24, 0, -110, -4, D0, 'W', 'joist'); box(510, -24, 0, 514, -4, D0, 'W', 'joist');
   plate('y', -26, -24, -114, 514, 0, D0, [[146, 218, 326, 394]], 'S', 'ceilLow');
