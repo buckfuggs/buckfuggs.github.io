@@ -143,6 +143,13 @@ test('shot from out of its reach in its lair, it comes out to hunt him down (it 
   const hp0 = e.hp, most = pelt(1), mood = e.mood; secs(8);
   return { mood, most: Math.round(most), near: Math.round(Math.hypot(e.x - p.x, e.z - p.z)), hp0: Math.round(hp0), hp: Math.round(e.hp), err: ERRORS };`),
   v => clean(v) && v.mood !== 'lair' && v.near < 120 && v.hp <= v.hp0);
+test('out of its lair to hunt him before it had healed, once the hunt is over it goes back to heal', NOW, run(LAIRPRE + `
+  e.wounds = 1; e.hp = e.maxhp * 0.6; e.mood = 'lair'; e.ai.nearL = -99; e.ai.pt = time;
+  if (!stand(200)) return 'no spot';
+  pelt(0.6); const out = e.mood, unheal = e.ai.unheal; p.x += 3000; st(2); const after = e.mood; let home = false;
+  for (let i = 0; i < 90 * 60 && !home; i++) { st(1); home = e.mood === 'lair'; }
+  return { out, unheal, after, home, err: ERRORS };`),
+  v => clean(v) && v.out !== 'lair' && v.unheal === true && (v.after === 'flee' || v.after === 'lair') && v.home);
 test('dying in its lair and shot from afar, it comes at him from home; it does not heal while being hurt', NOW, run(LAIRPRE + `
   e.wounds = 3; e.hp = e.maxhp * 0.12; e.mood = 'lair'; e.ai.nearL = -99; e.ai.pt = time;
   if (!stand(200)) return 'no spot';
