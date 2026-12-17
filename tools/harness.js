@@ -12,7 +12,7 @@
 // Random numbers are seeded, so a test gives the same answer every run.
 //
 // test(name, query, code, ok, { only: 'nav,ai' }) or the environment's TBH_ONLY=nav,ai leaves out the optional part files
-// (rig, models-*, nav, audio, ai, carve, modes, tonight, huddles, kills, rifle, rocket, ammo, signs, the house level) other than the ones named: use it so that a part
+// (rig, models-*, nav, audio, ai, carve, modes, tonight, huddles, kills, rifle, rocket, ammo, signs, the new weapons, the house level) other than the ones named: use it so that a part
 // somebody else is in the middle of writing cannot break your tests. { only: '' } loads none of them.
 // An address that names neither tonight= nor twist= gets tonight=none&twist=none added: a plain night and no twists (js/tonight.js),
 // and so no random number drawn for them. Name either to test them. One that does not name huddles= gets huddles=none: no huddles
@@ -52,7 +52,7 @@ function boot(query = '', opts = {}) {
   let m;
   // TBH_ONLY=nav,ai (or opts.only) loads, of the optional part files, only those whose path contains one of these words.
   // The parts every test needs (levels/kitchen, core, render, bugs, player, hud, main, meshkit) always load.
-  const OPTIONAL = /js\/(rig|models-|nav|audio|ai|carve|modes|tonight|huddles|kills|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler|stealth|lure|clutter)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
+  const OPTIONAL = /js\/(rig|models-|nav|audio|ai|carve|modes|tonight|huddles|kills|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler|stealth|lure|clutter|saltrifle|swatter|tape|canair|vacuum|bugbomb|ball|glass)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
   const keep = only === undefined ? null : String(only).split(',').filter(Boolean);
   while ((m = re.exec(html))) {
     const name = m[1] || 'inline script';

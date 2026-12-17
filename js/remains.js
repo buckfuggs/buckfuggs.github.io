@@ -106,7 +106,7 @@
     if (window.Toast) {
       const shown = got.slice(0, got.length > 3 ? 2 : 3);
       for (const w of shown) Toast.add({ key: 'back-' + w, title: nameOf(w).toUpperCase(), color: PICK_COLOR[w] || (WEAPONS[w] || {}).color,
-        sub: 'back' + (p.ammo && kit.ammo[w] !== undefined ? '  (' + p.ammo[w] + ' of ' + Ammo.tune.guns[w].max + ')' : '') + '  Key ' + (p.weapons.indexOf(w) + 1) });
+        sub: 'back' + (p.ammo && kit.ammo[ammoOf(w)] !== undefined ? '  (' + p.ammo[ammoOf(w)] + ' of ' + Ammo.tune.guns[ammoOf(w)].max + ')' : '') + '  Key ' + keyOf(w) });
       if (got.length > shown.length) Toast.add({ key: 'back-more', title: 'AND ' + (got.length - shown.length) + ' MORE', color: YELLOW, sub: got.slice(shown.length).map(nameOf).join(', ') });
       if (kit.glue) Toast.add({ key: 'glue', title: 'GLUE BOARDS', color: PICK_COLOR.glue || YELLOW, n: kit.glue, sub: c => '+' + c.n + '  (' + p.glue + ' in hand)' });
     }

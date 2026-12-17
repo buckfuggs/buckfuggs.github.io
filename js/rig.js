@@ -99,7 +99,8 @@
 // Rig.glint(bug)                 0 in good light .. 1 in the dark: how strongly its eyes should shine (from bug.lit).
 // Rig.solid(o, bug, tex, shade)  makes o, your R.mesh options, ready for the bug's solid parts: its texture, its own
 //              shade of it (default 1) and the light where it stands; or white-hot for a tenth of a second after a
-//              hit. Sets tex, tint, lit, glow and alpha: gloss is yours. Call it again after Rig.eyes.
+//              hit; frozen (bug.ice, js/canair.js), that light made pale and cold. Sets tex, tint, lit, glow and alpha:
+//              gloss is yours. Call it again after Rig.eyes.
 // Rig.eyes(o, bug, M, eye, color, grow)   two points of light where its eyes are, drawn only while it is alive and
 //              the light on it is low (2 R.mesh calls then, else none). eye: [x, y, z, size] of the right eye in
 //              the space of M (the head's matrix, or rg.M); the left is its mirror image. color [r,g,b]. Further
@@ -457,11 +458,13 @@
 
   // ---- the same flash when hit and the same glint in the eyes for every creature ----
   const TINT = [1, 1, 1], HIT_TINT = [2.6, 2.4, 2.2], HIT_LIT = [1.7, 1.7, 1.7];
+  const ICE = [1.45, 1.7, 2.1], ICE_LIT = [0, 0, 0];                   // frozen solid (bug.ice, js/canair.js): its light made pale and cold
   const SPARK = R.addMesh(MeshKit.ellipsoid(1, 1.2, 0.7, { lo: true }));
   function solid(o, b, tex, shade) {
     const hit = b.flash > (b.corpse || 0);                             // (nothing counts a corpse's flash down: its time dead does)
     TINT[0] = TINT[1] = TINT[2] = shade === undefined ? 1 : shade;
     o.tex = tex; o.tint = hit ? HIT_TINT : TINT; o.lit = hit ? HIT_LIT : b.lit; o.glow = false; o.alpha = 1;
+    if (b.ice && !hit && b.lit) { for (let i = 0; i < 3; i++) ICE_LIT[i] = b.lit[i] * ICE[i]; o.lit = ICE_LIT; }      // (on the light, not the tint: a kind's own look.tint, js/models-crawlers.js, still shows through)
     return o;
   }
   // how much bigger eyes are drawn this far off, for one that start to grow at `grow` cm (also js/models-crawlers.js's shine)

@@ -22,12 +22,17 @@
     plasma: { max: 20, found: 8, pack: 5, what: 'hot sauce sachets' },
     rifle: { max: 30, found: 10, pack: 8, what: 'pins' },
     rocket: { max: 8, found: 3, pack: 2, what: 'bottle rockets' },
-    cap: { max: 12, found: 6, pack: 4, what: 'bottle caps' }          // (js/lure.js: thrown to draw the stalker off, not a gun)
+    cap: { max: 12, found: 6, pack: 4, what: 'bottle caps' },         // (js/lure.js: thrown to draw the stalker off, not a gun)
+    air: { max: 300, found: 150, pack: 100, what: 'canned air' },     // (12-17: js/canair.js, held: like the spray, a little a frame)
+    bomb: { max: 4, found: 2, pack: 1, what: 'bug bombs' },           // (js/bugbomb.js)
+    ball: { max: 5, found: 3, pack: 2, what: 'bouncy balls' }         // (js/ball.js: a ball thrown can be picked up again)
+    // The Salt Rifle has no row: it fires the Salt Shaker's packets (its def's ammo: 'scatter'). The Flyswatter, the Tape Measure
+    // and the Magnifying Glass never run out; the Hand Vac's load is what it has sucked up (js/vacuum.js).
   };
   const T = {
     guns: A,
-    weight: { blaster: 3, scatter: 2, spray: 2, plasma: 2, rifle: 2, rocket: 1, cap: 1 },        // how often each kind of pack is laid out at a Hunt's start
-    rare: { cap: 0.15 },                          // kinds a kill seldom leaves (the chance one is in the running at all), that do not count as a gun being empty, and that running dry never puts in hand
+    weight: { blaster: 3, scatter: 2, spray: 2, plasma: 2, rifle: 2, rocket: 1, cap: 1, air: 2, bomb: 1, ball: 1 },        // how often each kind of pack is laid out at a Hunt's start
+    rare: { cap: 0.15, bomb: 0.3, ball: 0.3 },                          // kinds a kill seldom leaves (the chance one is in the running at all), that do not count as a gun being empty, and that running dry never puts in hand
     lying: [28, 24, 20],                          // loose packs lying about at a Hunt's start: easy / normal / hard
     stash: [4, 3, 2], stashOf: 3,                 // and stashes: so many, of this many packs together, at far find places the deal left over
     // the chance a kill leaves a pack, by kind; how many the big ones leave (others: one); and how much likelier when low: the chance
@@ -44,7 +49,11 @@
   const level = a => a[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1];
   const nameOf = k => WEAPONS[k] ? WEAPONS[k].name : k;
 
+  // the kinds of ammo the guns in this list use, each once (the Salt Shaker and the Salt Rifle share one)
+  const kinds = ws => { const out = []; for (const w of ws) { const k = ammoOf(w); if (A[k] && !out.includes(k)) out.push(k); } return out; };
+  const uses = of => (p.weapons || []).some(w => ammoOf(w) === of);      // a gun in hand fires this kind
   function give(k, n) {
+    k = ammoOf(k);
     if (!p.ammo || !A[k]) return 0;
     const had = p.ammo[k] || 0, now = Math.min(A[k].max, had + n);
     p.ammo[k] = now;
@@ -55,7 +64,7 @@
       if (!p.ammo) return false;
       const had = p.ammo[of] || 0, got = give(of, A[of].pack), short = A[of].what.replace(/^.* /, '').toUpperCase();
       if (!got) {                                 // full up: it stays where it is, and a grey card says why (only for a gun he has)
-        if (window.Toast && p.weapons.includes(of)) Toast.add({ key: 'full-' + of, title: short + ' FULL', sub: nameOf(of) + ': ' + had + ' of ' + A[of].max, grey: true });
+        if (window.Toast && uses(of)) Toast.add({ key: 'full-' + of, title: short + ' FULL', sub: nameOf(of) + ': ' + had + ' of ' + A[of].max, grey: true });
         return false;
       }
       toast = { text: '+' + got + ' ' + A[of].what, color: PICK_COLOR[k.kind], t: T.toast };
@@ -66,13 +75,13 @@
       puff(k.x, k.y, k.z, 8, PICK_COLOR[k.kind], 14, 0.4);
     } };
   }
-  // the guns the player has that use ammo and are not full, the emptiest (for its size) first
+  // the kinds of ammo the player's guns use that are not full, the emptiest (for its size) first
   // (the guns lying in a pile where he died count as his: js/remains.js, so the kills on the way back rebuild his ammo)
-  const hungry = () => ((p.weapons || []).concat(window.Remains ? Remains.guns() : []).filter(k => A[k] && (p.ammo[k] || 0) < A[k].max).sort((a, b) => (p.ammo[a] || 0) / A[a].max - (p.ammo[b] || 0) / A[b].max));
+  const hungry = () => kinds((p.weapons || []).concat(window.Remains ? Remains.guns() : [])).filter(k => (p.ammo[k] || 0) < A[k].max).sort((a, b) => (p.ammo[a] || 0) / A[a].max - (p.ammo[b] || 0) / A[b].max);
   // how full the guns in hand are, 0 (all empty) to 1 (all full; no guns: 1)
   function fill() {
     let s = 0, n = 0;
-    for (const k of p.weapons || []) if (A[k] && T.rare[k] === undefined) { s += Math.min(1, (p.ammo[k] || 0) / A[k].max); n++; }
+    for (const k of kinds(p.weapons || [])) if (T.rare[k] === undefined) { s += Math.min(1, (p.ammo[k] || 0) / A[k].max); n++; }
     return n ? s / n : 1;
   }
   // a kind of pack, the commoner kinds more often; not one of `not` while there are others
@@ -121,7 +130,7 @@
   // the player's ammo at the start of a sandbox game: guns already in hand come full (none are, when the guns are to be found)
   function start() {
     const a = {};
-    for (const k in A) if (WEAPONS[k]) a[k] = (p.weapons || []).includes(k) ? A[k].max : 0;      // (a kind whose part is not loaded is left out)
+    for (const k in A) if (WEAPONS[k]) a[k] = uses(k) ? A[k].max : 0;      // (a kind whose part is not loaded is left out)
     return a;
   }
 
@@ -129,7 +138,7 @@
   on('dry', k => {
     Snd.ui('click', 0.9);
     const ws = p.weapons, n = ws.length;
-    for (let i = 1; i < n; i++) { const w = ws[(p.wi + i) % n]; if (A[w] && T.rare[w] === undefined && p.ammo[w] > 0) { p.wi = (p.wi + i) % n; return; } }
+    for (let i = 1; i < n; i++) { const w = ws[(p.wi + i) % n], a = ammoOf(w); if (A[a] && T.rare[a] === undefined && p.ammo[a] > 0) { p.wi = (p.wi + i) % n; return; } }
     const h = ws.indexOf('hands'); if (h >= 0) p.wi = h;
   });
   on('died', e => {
@@ -154,9 +163,9 @@
   // the count, at the right of the hearts (white for a moment when it grows)
   on('hud', (c, w, h) => {
     if (!p.ammo || state === 'title') return;
-    const k = p.weapons[p.wi];
+    const wk = p.weapons[p.wi], k = ammoOf(wk);
     c.textAlign = 'right'; c.font = 'bold 14px monospace';
-    if (A[k]) { const n = p.ammo[k] || 0; c.fillStyle = flash > 0 && n ? '#fff' : n ? 'rgb(' + WEAPONS[k].color.map(v => v * 255 | 0) + ')' : '#f44'; if (flash > 0 && n) c.font = 'bold 16px monospace'; c.fillText(n ? n + ' / ' + A[k].max : 'EMPTY', 290, 30); }
+    if (A[k]) { const n = p.ammo[k] || 0; c.fillStyle = flash > 0 && n ? '#fff' : n ? 'rgb(' + WEAPONS[wk].color.map(v => v * 255 | 0) + ')' : '#f44'; if (flash > 0 && n) c.font = 'bold 16px monospace'; c.fillText(n ? n + ' / ' + A[k].max : 'EMPTY', 290, 30); }
     c.textAlign = 'left';
   });
   on('reset', () => { toast = null; flash = 0; });
