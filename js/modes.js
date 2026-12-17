@@ -26,6 +26,7 @@
     finds: {
       tier: { blaster: 1, grapple: 1, scatter: 2, saltrifle: 2, jet: 2, swatter: 1, spray: 2, air: 2, tape: 1, ball: 2, plasma: 3, rifle: 3, cutter: 3, vacuum: 3, rocket: 3, bomb: 3, glass: 2, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
       extra: ['saltrifle', 'swatter', 'tape', 'air', 'vacuum', 'bomb', 'ball', 'glass'],      // (12-17) dealt after the others, in a new order each game, to the places left once the jars have theirs: a small house has room for only some of them
+      spare: 0.25,                                // and this share of the level's find places is kept free of them, so a small place's deal still changes from game to game
       tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
@@ -295,7 +296,8 @@
     for (const k of T2.tools) p[k] = !deal(k, s => s.foot);
     for (const k in T2.tier) if (WEAPONS[k] && !T2.extra.includes(k) && left.length) deal(k, () => true);
     const jars = window.Hands ? pick3(T2.poison) : 0;
-    for (const k of shuffle(T2.extra.filter(usable))) if (left.length > jars) deal(k, () => true);
+    const keep = jars + Math.ceil(L.finds.length * T2.spare);
+    for (const k of shuffle(T2.extra.filter(usable))) if (left.length > keep) deal(k, () => true);
     for (let n = jars; n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
     if (window.Ammo) Ammo.scatter(pick3(Ammo.tune.lying), left);    // and ammo lying about, and stashes of it at far places left over (js/ammo.js)
   }
