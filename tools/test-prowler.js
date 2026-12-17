@@ -194,6 +194,13 @@ test('brought down to its next floor while it brawls, it stops and runs for its 
   const mood = beat();
   return { mood, brain: e.brain, brawl: e.brawl, mr: e.mr, nv: !!e.nv, wounds: e.wounds, err: ERRORS };`),
   v => clean(v) && v.mood === 'flee' && v.brain === 'prowler' && !v.brawl && v.mr === null && v.nv && v.wounds === 1);
+test('wounded in the air, it comes down where it is and runs for its lair from there (not put in its lair)', MEGA, run(BR + `
+  if (!brawl(60)) return { brawl: false, err: ERRORS };
+  const fy = e.mr.floor; let up = false;
+  for (let i = 0; i < 8 * 60 && !up; i++) { p.y = fy + 45; p.vy = 0; p.onGround = true; st(1); up = /fly|dive/.test(MS()) && e.y > fy + 15; }
+  const at = [e.x, e.z], L2 = Prowler.lair; const mood = beat();
+  return { up, mood, nv: !!e.nv, dy: Math.round(e.y - fy), moved: Math.round(Math.hypot(e.x - at[0], e.z - at[1])), lairD: Math.round(Math.hypot(e.x - L2.x, e.z - L2.z)), err: ERRORS };`),
+  v => clean(v) && v.up && v.mood === 'flee' && v.nv && Math.abs(v.dy) < 12 && v.moved < 60 && v.lairD > 60);
 test('the Long One does not brawl: only the Megaroach has those moves', NOW, run(`
   let b = false; for (let i = 0; i < 30 * 60; i++) { st(1); b = b || !!e.brawl || e.brain !== 'prowler'; }
   return { b, err: ERRORS };`), v => clean(v) && !v.b);

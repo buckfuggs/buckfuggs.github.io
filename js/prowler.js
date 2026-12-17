@@ -148,6 +148,7 @@
     if (!tr.length || len(e.x - tr[0][0], e.y - tr[0][1], e.z - tr[0][2]) >= 2) { tr.unshift([e.x, e.y, e.z, u[0], u[1], u[2]]); if (tr.length > 24) tr.pop(); }
     e.segR = B.segR;
     if (B.parts) {
+      if (e.brawl) return;      // (brawling, js/megaroach.js places its head and tail)
       const f = fwdOf(e), segs = e.segs || (e.segs = B.parts.map(() => [0, 0, 0]));
       for (let i = 0; i < B.parts.length; i++) { const q = B.parts[i], s = segs[i]; s[0] = e.x + f[0] * q[0] + u[0] * q[1]; s[1] = e.y + f[1] * q[0] + u[1] * q[1]; s[2] = e.z + f[2] * q[0] + u[2] * q[1]; }
       return;
@@ -575,8 +576,11 @@
   function unbrawl(e) {
     const a = e.ai;
     e.brawl = false;
+    const air = !!e.mr && !e.ground && !e.up && !e.glued;      // (flying: down onto what is under it first)
     if (window.Megaroach) Megaroach.stand(e);
-    e.mr = null; e.wings = 0; e.noTouch = false; e.vx = e.vy = e.vz = 0;
+    if (air) { const g = raycast(e.x, e.y + 1, e.z, 0, -1, 0, 400); if (g) e.y += 1 - g.t; }
+    e.mr = null; e.wings = 0; e.vx = e.vy = e.vz = 0;
+    if (!e.glued) e.noTouch = false;                    // (on a glue board it stays untouchable till it tears free)
     if (e.brain === 'megaroach') e.brain = 'prowler'; else if (e.brain0 === 'megaroach') e.brain0 = 'prowler';      // (on a glue board: its own brain when it tears free)
     if (a) { a.air = a.off = false; a.lg = 0; a.hp = e.hp; a.brawlCd = time + T.brawlCd; }
     e.up = [0, 1, 0]; e.fwd = undefined; e.nv = null;
@@ -808,7 +812,7 @@
     if (len(e.x - x, e.y - y, e.z - z) < T.hear * Math.max(0.33, loud)) e.ai.hunger = Math.min(e.ai.hunger, 1.5);
   });
   on('died', e => {
-    if (!e.prowler || e.hp > 0 || e.mr) return;      // (the Megaroach of the Hunt's end fight: js/megaroach.js says its own)
+    if (!e.prowler || e.hp > 0 || (e.mr && !e.mr.roam)) return;      // (the Megaroach of the Hunt's end fight: js/megaroach.js says its own)
     e.stay = 600;
     const m = mid(e);
     Snd.at('screech', m[0], m[1], m[2], 1, 0.4);
