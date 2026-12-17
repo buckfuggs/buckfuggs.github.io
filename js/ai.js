@@ -4,7 +4,7 @@
 // walls, ceilings, cracks. What the brains share:
 //   * A bug is asleep (standing about, strolling a little) until the player comes within its kind's notice distance, it is
 //     hurt, or it hears something (the 'noise' hook): then it goes to look where the noise came from. Bugs let out by
-//     AI.emerge are awake from the start and stay so.
+//     AI.emerge are awake from the start and stay so. Asleep, a bug with bug.trip goes from room to room instead (see trip()).
 //   * A few times a second a bug works out whether the player SEES it: inside the screen, nothing solid between, and lit
 //     (the flashlight's beam, or baked light above 0.35).
 //   * The stalkers (roach, spider, widow) come on while unseen; seen, they freeze, then slip out of the light or behind
@@ -182,7 +182,9 @@
       st: 0, t: 0, n2: 0, tok: false, cool: 0, since: time, back: 0, cw: false, fz: 0, d0: 0, cv: false, cvT: 0, hx: 0, hy: 0, hz: 0, shy: 0, wt: 0, lg: 0, lgT: 0, bit: -9,
       air: false, off: false, stuck: 0, mx: 0, my: 0, mz: 0, v: 0, low: 0, cx: 0, cz: 0, left: 0,   // off the map: in the air (its middle), on a thread, charging
       has: false, via: false, next: 0, gx: 0, gy: 0, gz: 0, side: rnd(-2.3, 2.3), ring: rnd(58, 100), ang: rnd(0, 6.28), rad: rnd(38, 66),
-      deep: 0, sx: 0, sy: 0, sz: 0, nt: !!e.noTouch, es: false, kids: null, lx: e.x, ly: e.y, lz: e.z };
+      deep: 0, sx: 0, sy: 0, sz: 0, nt: !!e.noTouch, es: false, kids: null, lx: e.x, ly: e.y, lz: e.z,
+      tg: false, tx: 0, ty: 0, tz: 0, tt: 0, tq: 0, qx: 0, qy: 0, qz: 0,                            // going about the house (bug.trip): on its way, to where, until when; where it was at tq
+      nw: 0, nx: 0, ny: 0, nz: 0 };                                                                // a noise it found no way to: let be until nw
     if (FLYER[e.type]) return free(e), a;
     if (e.brain === 'widow') {        // she starts on whatever is over the place she is put, ready to come down
       const h = raycast(e.x, e.y + 1, e.z, 0, 1, 0, 330);
@@ -228,7 +230,7 @@
       a.heard = NT;
       if ((mx - NX) * (mx - NX) + (my - NY) * (my - NY) + (mz - NZ) * (mz - NZ) < r * r) {
         a.alert = time + 8;
-        if (!a.awake) { if (t && PREY[e.type] && !e.home) { if (d < 2 * TM.sight[0]) rouse(e, a); } else { a.inv = time + 12; a.gx = NX; a.gy = NY; a.gz = NZ; } }
+        if (!a.awake) { if (t && PREY[e.type] && !e.home) { if (d < 2 * TM.sight[0]) rouse(e, a); } else if (!deaf(a)) { if (a.inv <= time) look(e, a); a.inv = time + 12; a.gx = NX; a.gy = NY; a.gz = NZ; } }
       }
     }
     if (t) { if (!temper(e, a, d, mx, my, mz)) return; flags |= LOS; }
@@ -252,12 +254,25 @@
     a.awake = true; a.near = a.since = time; a.inv = 0; a.st = 0; a.t = 0; a.has = false;
     if (WAKE[e.type] && a.d < 260) snd(WAKE[e.type], e, 0.8, 1.5);
   }
+  // A noise from where it found no way to, or none it got anywhere on (a live wire sparking inside a wall, every few seconds), is
+  // let be for NOWAY seconds. Else it sets out to look again at every spark, each time a new search for js/nav.js, and a bug
+  // going about the house (trip) never gets anywhere.
+  const NOWAY = 20;
+  const deaf = a => time < a.nw && Math.abs(NX - a.nx) + Math.abs(NY - a.ny) + Math.abs(NZ - a.nz) < 20;
+  function look(e, a) { a.tq = time + TRIP.check; a.qx = e.x; a.qy = e.y; a.qz = e.z; }      // (setting out: see budged)
   // asleep: stand about, stroll a little, or go and look where a noise came from. False once the bug is awake.
   function idle(e, a, dt) {
     if (a.awake) return false;
     const sp = SPEED[e.type] * D.espd;
-    if (a.inv > time) { if (Nav.goTo(e, a.gx, a.gy, a.gz, sp * 0.8, dt) !== 1) a.inv = 0; return true; }
+    if (a.inv > time) {
+      const r = Nav.goTo(e, a.gx, a.gy, a.gz, sp * 0.8, dt);
+      if (r === 1 && budged(e, a)) return true;
+      a.inv = 0;
+      if (r !== 2) { a.nw = time + NOWAY; a.nx = a.gx; a.ny = a.gy; a.nz = a.gz; }
+      return true;
+    }
     if ((e.food || e.home) && feed(e, a, dt, sp)) return true;
+    if (e.trip && !e.food && !e.home && trip(e, a, dt, sp)) return true;
     if ((a.it -= dt) <= 0) { a.it = rnd(1.5, 5); a.roam = !a.roam && Math.random() < 0.5; a.wa = rnd(0, 6.28); }
     if (!a.roam) { e.moving = false; return true; }
     WX = Math.cos(a.wa); WZ = Math.sin(a.wa); weights(0, 0, 0, 0, 12, 0, 0, 1);
@@ -278,6 +293,54 @@
     if (r === 2) a.fr = len(e.x - f.x, e.y - f.y, e.z - f.z) + 6;      // as near as it gets (food up on a shelf): that counts as there from now on
     else a.ft = time + FEED.again;
     return false;
+  }
+  // A bug with bug.trip ({ from, next(bug) -> { x, y, z } or null }: js/modes.js gives it to a share of the Hunt's loose bugs) goes
+  // about the house while it minds its own business: at a stroll by the crawl map to the place next() names (in another room),
+  // a few seconds there, then on to the next. None sets out before trip.from seconds of the game, and in the whole house only one
+  // sets out every TRIP.gap seconds: finding a new way is the dear part of it (js/nav.js looks for one bug's way at a time, a
+  // little each frame). A flyer's trip moves the place it hovers round (bug.hx, hy, hz). It notices the player as any loose bug
+  // does, and once it has calmed down again it carries on. trip(): true while it is on its way; false while it stays (its usual
+  // idling then).
+  const TRIP = {
+    walk: 0.5,          // its pace, times its kind's speed (strolling about is 0.3, going back to food 0.55)
+    stay: [3, 8],       // seconds it stays at a place before it goes on (from..to)
+    again: 4,           // seconds before it asks again when no place would do
+    gap: 0.5,           // seconds between two bugs setting out, anywhere in the house
+    late: 2.5, pad: 8,  // it gives a place up after `late` times as long as the straight line there would take, and `pad` seconds more,
+    check: 6, budge: 8, //   or when it has not got `budge` cm from where it was `check` seconds ago (stuck, or waiting on others' searches; going to look at a noise too)
+    there: 25           // a flyer is there within this many cm (across the floor) of its place
+  };
+  let tripT = 0;        // when the next bug may set out
+  function trip(e, a, dt, sp) {
+    if (!a.tg && !setOut(e, a, sp * TRIP.walk)) return false;
+    if (Nav.goTo(e, a.tx, a.ty, a.tz, sp * TRIP.walk, dt) === 1 && time < a.tt && budged(e, a)) return true;
+    a.tg = false; a.tt = time + rnd(TRIP.stay[0], TRIP.stay[1]);      // there (or no way there, or too long about it): it stays a while
+    return false;
+  }
+  // has it got anywhere since the last look (every TRIP.check seconds: on a trip, or going to look where a noise came from). A
+  // bug may stand still on its way: js/nav.js finds a way whose first step its body has no room for, again and again.
+  function budged(e, a) {
+    if (time < a.tq) return true;
+    const ok = len(e.x - a.qx, e.y - a.qy, e.z - a.qz) >= TRIP.budge;
+    a.tq = time + TRIP.check; a.qx = e.x; a.qy = e.y; a.qz = e.z;
+    return ok;
+  }
+  // a new place to go to: true when it has one (a.tx, ty, tz; given up at a.tt). sp: its pace there.
+  function setOut(e, a, sp) {
+    const T = e.trip;
+    if (time < a.tt || time < T.from + (a.n & 7) || time < tripT) return false;      // (a.n & 7: they do not all go the moment the wait is over)
+    tripT = time + TRIP.gap;
+    const q = T.next(e);
+    if (!q) { a.tt = time + TRIP.again; return false; }
+    a.tg = true; a.tx = q.x; a.ty = q.y; a.tz = q.z; a.tt = time + TRIP.pad + TRIP.late * len(q.x - e.x, q.y - e.y, q.z - e.z) / Math.max(1, sp);
+    look(e, a);
+    return true;
+  }
+  // a flyer's trip, as it hovers asleep: the place it hovers round moves on to the next place, and it flies there
+  function hop(e, a) {
+    if (a.tg) {
+      if (len(e.x - e.hx, 0, e.z - e.hz) < TRIP.there || time > a.tt) { a.tg = false; a.tt = time + rnd(TRIP.stay[0], TRIP.stay[1]); }
+    } else if (setOut(e, a, SPEED[e.type] * D.espd * 0.5)) { e.hx = a.tx; e.hy = a.ty; e.hz = a.tz; }
   }
   // hurt, or done biting: off into the dark for a moment. True while that lasts.
   function retreat(e, a, dt, sp) {
@@ -692,7 +755,7 @@
   // The fly circles him, buzzing, and dives at his head.
   BRAINS.fly = brain((e, a, dt) => {
     const sp = SPEED[e.type] * D.espd;
-    if (!a.awake) return Nav.fly(e, e.hx + Math.sin(e.t) * 14, e.hy + Math.cos(e.t * 1.3) * 5, e.hz + Math.cos(e.t * 0.8) * 14, sp * 0.5, dt);
+    if (!a.awake) { if (e.trip) hop(e, a); return Nav.fly(e, e.hx + Math.sin(e.t) * 14, e.hy + Math.cos(e.t * 1.3) * 5, e.hz + Math.cos(e.t * 0.8) * 14, sp * 0.5, dt); }
     e.cd -= dt;
     if (a.back > 0) { a.back -= dt; a.st = 0; return Nav.fly(e, e.x * 2 - p.x, p.y + 40, e.z * 2 - p.z, sp * 1.3, dt); }       // stung, or its dive is done: up and away
     if (a.st) {                       // the dive
@@ -708,7 +771,7 @@
   // The moth goes for the light: it flutters in front of his eyes, and now and then right into his face.
   BRAINS.moth = brain((e, a, dt) => {
     const sp = SPEED[e.type] * D.espd, t = e.t;
-    if (!a.awake) return Nav.fly(e, e.hx + Math.sin(t * 1.7) * 12, e.hy + Math.sin(t * 2.9) * 6, e.hz + Math.cos(t * 1.3) * 12, sp * 0.5, dt);
+    if (!a.awake) { if (e.trip) hop(e, a); return Nav.fly(e, e.hx + Math.sin(t * 1.7) * 12, e.hy + Math.sin(t * 2.9) * 6, e.hz + Math.cos(t * 1.3) * 12, sp * 0.5, dt); }
     e.cd -= dt;
     if (a.back > 0) { a.back -= dt; return Nav.fly(e, e.x * 2 - p.x, p.y + 30, e.z * 2 - p.z, sp * 1.2, dt); }
     if (!a.los && a.d > 30) return seek(e, a, dt, sp);
@@ -810,7 +873,7 @@
     pressing = n; hunting = h;
     if (charging && (charging.dead || !enemies.includes(charging))) charging = null;
   });
-  on('reset', () => { pressing = 0; hunting = 0; charging = null; NT = -9; NL = 0; pickF = -1; for (const k in quiet) quiet[k] = 0; });
+  on('reset', () => { pressing = 0; hunting = 0; charging = null; NT = -9; NL = 0; pickF = -1; tripT = 0; for (const k in quiet) quiet[k] = 0; });
 
   Object.assign(AI, {
     dark: null,         // for tests: true says it is dark everywhere, false lit everywhere; null asks the lightmap
@@ -818,6 +881,7 @@
     temper: null,       // false: the plain ways, even in a mode that asks for the Hunt's temper (for tests)
     hunters: null,      // the Hunt's temper: how many big ones may hunt the player at once (null: 1, and 2 on hard)
     tune: TM,           // the Hunt's temper's numbers
+    trip: TRIP,         // the numbers of going about the house (bug.trip)
     brood: 4,           // how many of its own hatchlings a nest keeps alive at once
     hatch: null,        // the kind a nest hatches (js/tonight.js sets it for a night); null: a grub 7 times in 10, else an ant
     // brainFor(kind) or brainFor[kind] -> the name of the kind's brain in BRAINS
