@@ -6,7 +6,10 @@
 //   jumper   the Jumper, a camel cricket grown huge: it goes about by long leaps across rooms (a thump as it lands is how it is
 //            heard), lands right by him, kicks and is off again. Its shell turns everything while it stands: hit it in the air.
 //   megaroach  the Megaroach, a roach grown four times over: slower, and the hardest to bring down; it goes about as the Long One does.
-//            Weak spot: its head. (In the Gamer's Den it cannot die until the last nest is gone: js/megaroach.js.)
+//            Weak spot: its head. (In the Gamer's Den it cannot die until the last nest is gone: js/megaroach.js.) At him on a floor
+//            it fights as in the den's end fight (tune.brawl, js/megaroach.js's Megaroach.brawl): it tracks him, stops and hisses,
+//            charges in a straight line; a charge into something big, or a blast, throws it on its back, and its belly is a weak spot
+//            all over; hurt twice, or with him up out of its reach, it flies at him. Then it is off into the walls as after any fight.
 // (js/models-crawlers.js draws the first two, js/models-insects.js the other two.) It is never on a schedule:
 //   roam    it wanders the house on the crawl map (walls, ceilings, ducts), from vent to nest site to lair, now and then pausing. A
 //           hunger counts down meanwhile (tune.first, then tune.again); a loud noise near it, or the player blundering into it, ends that.
@@ -80,6 +83,7 @@
                                                   // `rest` seconds and it has been there `stay` seconds at least
     lairNear: 75, lairKeep: 110,                  // in its lair, it fights him within lairNear and does not follow further than lairKeep from it
     tear: 2.5,                                    // seconds on a glue board
+    brawl: [12, 20], brawlCd: 8,                  // the Megaroach on the floor with him: seconds it fights so (js/megaroach.js's moves), and at least this long before it does again
     drip: 5, drips: 500, dripLife: 240,           // the trail: a drop every `drip` cm while it runs home; at most `drips`; seconds each one glows
     wall: [0.7, 3.2, 380],                        // the scratching in the walls while it stalks: every [0] s when on him, [1] s at [2] cm and further
     // with js/stealth.js (guesses to tune):
@@ -144,6 +148,7 @@
     if (!tr.length || len(e.x - tr[0][0], e.y - tr[0][1], e.z - tr[0][2]) >= 2) { tr.unshift([e.x, e.y, e.z, u[0], u[1], u[2]]); if (tr.length > 24) tr.pop(); }
     e.segR = B.segR;
     if (B.parts) {
+      if (e.brawl) return;      // (brawling, js/megaroach.js places its head and tail)
       const f = fwdOf(e), segs = e.segs || (e.segs = B.parts.map(() => [0, 0, 0]));
       for (let i = 0; i < B.parts.length; i++) { const q = B.parts[i], s = segs[i]; s[0] = e.x + f[0] * q[0] + u[0] * q[1]; s[1] = e.y + f[1] * q[0] + u[1] * q[1]; s[2] = e.z + f[2] * q[0] + u[2] * q[1]; }
       return;
@@ -191,7 +196,9 @@
   function onDmg(e, d) {
     const s = e.struck && e.struck[3] === time ? e.struck : null, at = s || e.blastAt;
     e.struck = null;      // used once: a trap's tick the same frame is not judged by this hit's place
-    const weak = weakHit(e, at, s);
+    const MR = e.brawl && window.Megaroach, back = !!MR && MR.onBack(e);      // (the Megaroach brawling: on its back, its belly is soft all over;
+    if (MR && e.blastAt && !back) MR.flip(e, 'blast');                         //  a blast throws it over)
+    const weak = back || weakHit(e, at, s);
     d *= weak ? T.weak : T.armor;
     e.hitT = time; e.weakT = weak ? time : e.weakT; if (at) e.shotT = time;      // (shotT: hit by him, not by a trap)
     if (at) {
@@ -231,6 +238,7 @@
   const CALM = { roam: 1, alert: 1, investigate: 1, search: 1, giveup: 1 }, HOT = { spotted: 1, stalk: 1, strike: 1, fight: 1, investigate: 1, camp: 1 };
   function to(e, mood) {
     const a = e.ai;
+    if (e.brawl) unbrawl(e);
     if (ST && a && mood === 'stalk' && CALM[e.mood] && a.sees) mood = 'spotted';
     if (a && mood === 'roam' && a.unheal) mood = 'flee';      // (it came out of its lair to hunt him before it had healed: the hunt over, it goes back)
     if (a && (mood === 'flee' || mood === 'lair')) a.unheal = false;
@@ -480,6 +488,7 @@
       }
       if (mood === 'fight' && time > a.ft) return to(e, 'roam');
       if (a.d > 260) { if ((a.far = (a.far || 0) + dt) > 5) return to(e, 'roam'); } else a.far = 0;
+      if (e.type === 'megaroach' && brawlNow(e, a)) return;
       if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush'), dt); return; }
       if (mood === 'strike' && time - a.pt > T.bite) return to(e, 'fight');
       const u = e.up, dh = Math.hypot(p.x - e.x, p.z - e.z), ready = time > (a.pcd || 0) && a.los;
@@ -537,6 +546,49 @@
       if (e.wounds < 3 && e.hp >= top - 0.01 && time - a.nearL > T.rest && time - a.pt > T.stay) to(e, 'roam');
     }
   }
+  // ---- the Megaroach's brawl: on a floor with him, the den's end fight moves (js/megaroach.js), then back to being a stalker ----
+  function brawlNow(e, a) {
+    const MR = window.Megaroach, u = e.up;
+    if (!MR || !MR.brawl || MR.boss === e || time < (a.brawlCd || 0) || a.air || a.lg > 0 || a.wu > 0 || e.glued) return false;
+    if (!u || u[1] < 0.9 || !a.los || a.d > 300 || p.y < e.y - 20 || p.y > e.y + 120) return false;      // (on a floor, him in sight on it or above it)
+    if (e.mood !== 'fight') to(e, 'fight');
+    if (!MR.brawl(e)) { a.brawlCd = time + 5; return false; }
+    a.bt = time + pick(T.brawl); a.lostT = 0; a.far = 0;
+    return true;
+  }
+  // each frame of a brawl (js/megaroach.js asks): what it sees of him (its own senses rest meanwhile); false once the brawl is over.
+  // Between its moves it stops when he is out of its sight too long, has got into a hollow thing, or the time is up (off into the
+  // walls, hungry again later); fallen through a hole it is back on the crawl map. A wound ends it at once (wound: it runs home).
+  PR.brawling = (e, dt) => {
+    const a = e.ai;
+    if (!a || e.dead) return true;
+    const m = mid(e), dx = p.x - m[0], dy = p.y + EYE - m[1], dz = p.z - m[2], d = len(dx, dy, dz) || 1;
+    a.d = d; a.los = d < 330 && !raycast(m[0], m[1], m[2], dx / d, dy / d, dz / d, d - 1);
+    if (a.los) { a.lostT = 0; if (ST) { ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1; } } else a.lostT = (a.lostT || 0) + dt;
+    a.hp = e.hp;
+    if (!window.Megaroach.calm(e)) return true;           // (charging, on its back, in the air: it finishes that first)
+    if (e.y < e.mr.floor - 20) { to(e, 'stalk'); return false; }
+    if (ST && ST.hiding() >= 0) { to(e, 'camp'); return false; }
+    if (a.lostT > T.lost) { to(e, ST && a.know && a.know.sure ? 'search' : 'roam'); return false; }
+    if (time > a.bt) { to(e, 'roam'); return false; }
+    return true;
+  };
+  function unbrawl(e) {
+    const a = e.ai;
+    e.brawl = false;
+    const air = !!e.mr && !e.ground && !e.up && !e.glued;      // (flying: down onto what is under it first)
+    if (window.Megaroach) Megaroach.stand(e);
+    if (air) { const g = raycast(e.x, e.y + 1, e.z, 0, -1, 0, 400); if (g) e.y += 1 - g.t; }
+    e.mr = null; e.wings = 0; e.vx = e.vy = e.vz = 0;
+    if (!e.glued) e.noTouch = false;                    // (on a glue board it stays untouchable till it tears free)
+    if (e.brain === 'megaroach') e.brain = 'prowler'; else if (e.brain0 === 'megaroach') e.brain0 = 'prowler';      // (on a glue board: its own brain when it tears free)
+    if (a) { a.air = a.off = false; a.lg = 0; a.hp = e.hp; a.brawlCd = time + T.brawlCd; }
+    e.up = [0, 1, 0]; e.fwd = undefined; e.nv = null;
+    if (e.glued) return;
+    if (!Nav.attach(e)) { const s = Nav.nearest(e.x, e.y + 2, e.z, 80, 2); if (s) { e.x = s.x; e.y = s.y; e.z = s.z; e.up = s.up.slice(); Nav.attach(e); } else if (PR.lair) home(e); }
+  }
+  PR.unbrawl = e => { if (e && e.brawl) unbrawl(e); };
+
   // He ran out of its sight: now and then it does not follow but goes through the walls to come out ahead of him, out of his
   // sight, near where he is heading (tune.cut), and makes for there. The scratching as it comes out is his warning. True if it did.
   function cutOff(e, a, k) {
@@ -760,7 +812,7 @@
     if (len(e.x - x, e.y - y, e.z - z) < T.hear * Math.max(0.33, loud)) e.ai.hunger = Math.min(e.ai.hunger, 1.5);
   });
   on('died', e => {
-    if (!e.prowler || e.hp > 0 || e.mr) return;      // (the Megaroach of the Hunt's end fight: js/megaroach.js says its own)
+    if (!e.prowler || e.hp > 0 || (e.mr && !e.mr.roam)) return;      // (the Megaroach of the Hunt's end fight: js/megaroach.js says its own)
     e.stay = 600;
     const m = mid(e);
     Snd.at('screech', m[0], m[1], m[2], 1, 0.4);

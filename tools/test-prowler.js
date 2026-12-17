@@ -2,7 +2,8 @@
 // at random; it roams, hunts the player and bites him (the Mother from where she lies in wait, the Jumper by leaps); its armour and its
 // weak spot (the Long One's head, the Mother's hind body, the Jumper in the air); brought down to each floor it runs home through the house's ways down, bleeding a
 // glowing trail, heals there and comes out again; the third time it stays home, and only there can it be killed; it tears free of a glue
-// board; the modes do not wait on it and the tracker shows it big; the model draws, near, far and dead.
+// board; the modes do not wait on it and the tracker shows it big; the model draws, near, far and dead; the Megaroach, on a floor with
+// him, fights with the den's end-fight moves (track, hiss, charge, flip, fly) and then is a stalker again.
 // Run:  node tools/test-prowler.js
 'use strict';
 process.env.TBH_ONLY = 'house,modes,audio,ammo,traps,rig,models-,nav,ai,kills,prowler';
@@ -161,5 +162,47 @@ test('in its lair with nothing hurting it, it heals; hurt by him, not for a few 
   const a0 = e.hp; secs(2); const rest = e.hp - a0; e.hitT = time; const b0 = e.hp; secs(2); const hurt = e.hp - b0;
   return { rest: +rest.toFixed(2), hurt: +hurt.toFixed(2), err: ERRORS };`),
   v => clean(v) && v.rest > 0 && v.hurt === 0);
+
+// ---- the Megaroach's brawl: on the floor with him it fights as in the den's end fight (js/megaroach.js), then it is a stalker again ----
+const MEGA = '?mode=hunt&noe&god&stalker=megaroach,now';
+const BR = `var brawl = s => { for (let i = 0; i < s * 60 && !e.brawl; i++) st(1); return !!e.brawl; };
+var MS = () => Megaroach.st(e);`;
+test('the Megaroach at him on a floor tracks him, hisses and charges, then goes back into the walls', MEGA, run(BR + `
+  const seen = new Set(); let back = null;
+  if (!brawl(60)) return { brawl: false, err: ERRORS };
+  for (let i = 0; i < 40 * 60; i++) { st(1); if (e.brawl) seen.add(MS()); else { back = { brain: e.brain, mood: e.mood, mr: e.mr, nv: !!e.nv, up: e.up && e.up.join() }; break; } }
+  return { brawl: true, seen: [...seen].sort().join(), back, err: ERRORS };`),
+  v => clean(v) && v.brawl && /charge/.test(v.seen) && /track/.test(v.seen) && /wind/.test(v.seen) && v.back && v.back.brain === 'prowler' && v.back.mr === null && v.back.nv);
+test('on its back its belly is soft all over (1.6 times, not a fifth), and a blast throws it over', MEGA, run(BR + `
+  if (!brawl(60)) return { brawl: false, err: ERRORS };
+  const h0 = e.hp; dmgEnemy(e, 10); const up = +(h0 - e.hp).toFixed(2);
+  Megaroach.flip(e, 'wall'); const h1 = e.hp; dmgEnemy(e, 10); const belly = +(h1 - e.hp).toFixed(2), st0 = MS();
+  for (let i = 0; i < 8 * 60 && MS() !== 'track'; i++) st(1);
+  e.blastAt = [e.x, e.y + 5, e.z]; dmgEnemy(e, 5); e.blastAt = null; const blast = MS();
+  return { up, belly, st0, blast, err: ERRORS };`), v => clean(v) && v.up === 2 && v.belly === 16 && v.st0 === 'flip' && v.blast === 'flip');
+test('him up out of its reach, it flies at him; hurt twice, it flies on its own', MEGA, run(BR + `
+  if (!brawl(60)) return { brawl: false, err: ERRORS };
+  const fy = e.mr.floor; let high = false;
+  for (let i = 0; i < 8 * 60 && !high; i++) { p.y = fy + 45; p.vy = 0; p.onGround = true; st(1); high = /rise|fly|dive/.test(MS()); }
+  p.y = fy; st(60); e.ai.bt = 0; for (let i = 0; i < 10 * 60 && e.brawl; i++) st(1);
+  e.wounds = 2; e.ai.brawlCd = 0; let own = false;
+  if (!brawl(60)) return { high, again: false, err: ERRORS };
+  for (let i = 0; i < 12 * 60 && !own && e.brawl; i++) { st(1); own = /rise|fly|dive/.test(MS()); }
+  return { high, again: true, own, rage: e.mr && e.mr.rage, err: ERRORS };`), v => clean(v) && v.high && v.again && v.own);
+test('brought down to its next floor while it brawls, it stops and runs for its lair as ever', MEGA, run(BR + `
+  if (!brawl(60)) return { brawl: false, err: ERRORS };
+  const mood = beat();
+  return { mood, brain: e.brain, brawl: e.brawl, mr: e.mr, nv: !!e.nv, wounds: e.wounds, err: ERRORS };`),
+  v => clean(v) && v.mood === 'flee' && v.brain === 'prowler' && !v.brawl && v.mr === null && v.nv && v.wounds === 1);
+test('wounded in the air, it comes down where it is and runs for its lair from there (not put in its lair)', MEGA, run(BR + `
+  if (!brawl(60)) return { brawl: false, err: ERRORS };
+  const fy = e.mr.floor; let up = false;
+  for (let i = 0; i < 8 * 60 && !up; i++) { p.y = fy + 45; p.vy = 0; p.onGround = true; st(1); up = /fly|dive/.test(MS()) && e.y > fy + 15; }
+  const at = [e.x, e.z], L2 = Prowler.lair; const mood = beat();
+  return { up, mood, nv: !!e.nv, dy: Math.round(e.y - fy), moved: Math.round(Math.hypot(e.x - at[0], e.z - at[1])), lairD: Math.round(Math.hypot(e.x - L2.x, e.z - L2.z)), err: ERRORS };`),
+  v => clean(v) && v.up && v.mood === 'flee' && v.nv && Math.abs(v.dy) < 12 && v.moved < 60 && v.lairD > 60);
+test('the Long One does not brawl: only the Megaroach has those moves', NOW, run(`
+  let b = false; for (let i = 0; i < 30 * 60; i++) { st(1); b = b || !!e.brawl || e.brain !== 'prowler'; }
+  return { b, err: ERRORS };`), v => clean(v) && !v.b);
 
 done();
