@@ -34,4 +34,15 @@ test('crouched, he still takes a thing lying by him', Q, run(`
   return { got: put(p.x + o[0] * 7, p.z + o[1] * 7), err: ERRORS };`),
   v => v.err && v.err.length === 0 && v.got === true);
 
+test('a thing that says no (ammo FULL) is not asked again every frame while he stands by it, only every 3 s or when he comes back', Q, run(`
+  st(4); var o = dir('open'), n = 0, k = { kind: 'ammo-test', x: p.x + o[0] * 5, y: p.y + 3, z: p.z + o[1] * 5, taken: false, take() { n++; return false; } }; pickups.push(k);
+  st(60); var still = n; st(150); var later = n; p.x += o[0] * 30; p.z += o[1] * 30; st(2); p.x -= o[0] * 30; p.z -= o[1] * 30; st(2); var back = n;
+  pickups.splice(pickups.indexOf(k), 1); return { still, later, back, err: ERRORS };`),
+  v => v.err && v.err.length === 0 && v.still === 1 && v.later === 2 && v.back === 3);
+
+test('taking a weapon in the air sets the place he comes back to where it lay, not in the air', '?mode=hunt&noe', run(`
+  st(4); var o = dir('open'); p.onGround = false; p.vy = 0; var x = p.x + o[0] * 4, z = p.z + o[1] * 4, y = p.y + 3; pickups.push({ kind: 'scatter', x, y, z, taken: false });
+  var y0 = p.y; p.y += 4; p.vy = 0; update(1 / 60); return { cp: p.cp && [Math.round(p.cp.x - x), Math.round(p.cp.y - (y - 2)), Math.round(p.cp.z - z)].join(), got: p.weapons.includes('scatter'), err: ERRORS };`),
+  v => v.err && v.err.length === 0 && v.got && v.cp === '0,0,0');
+
 done();

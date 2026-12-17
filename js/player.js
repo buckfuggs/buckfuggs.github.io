@@ -73,7 +73,7 @@ function stomp(dy) {
 // He is 3 across and 6 tall; things lie 3 over what they stand on.
 const PICK = { r: 9, below: 4, above: 5 };
 // a clear line from (his x, y0, his z) to (his x + dx, ky, his z + dz)
-function pickReach(dx, ky, dz, dh, y0) { const dy = ky - y0, d = Math.hypot(dh, dy); return d < 1 || !raycast(p.x, y0, p.z, dx / d, dy / d, dz / d, d - 0.5); }
+function pickReach(dx, ky, dz, dh, y0) { const dy = ky - y0, d = Math.hypot(dh, dy); return d < 1 || !raycast(p.x, y0, p.z, dx / d, dy / d, dz / d, d - 0.2); }
 const MOVE = {
   run: 1.5, creep: 0.45, winded: 0.8,           // his speed, times the walk (SPEED 55): running 82 cm/s, crouched 25, winded 44
   stamina: 3.5, regain: 0.5, pause: 1,          // seconds of running in him; seconds of it he gets back a second, once he has not run for `pause`
@@ -278,9 +278,10 @@ function updPlayer(dt) {
   for (const k of pickups) {
     if (k.taken) continue;
     const dx = k.x - p.x, dz = k.z - p.z, dh = Math.hypot(dx, dz);
-    if (dh > PICK.r || k.y < p.y - PICK.below || k.y > p.y + p.h + PICK.above) continue;
+    if (dh > PICK.r || k.y < p.y - PICK.below || k.y > p.y + p.h + PICK.above) { k.no = 0; continue; }
+    if (k.no && time - k.no < 3) continue;      // (it said no, "FULL": not asked again while he stays by it, for 3 s)
     if (!pickReach(dx, k.y, dz, dh, p.y + 3) && !pickReach(dx, k.y, dz, dh, p.y + EYE)) continue;      // (not through a wall or a shelf: from his chest or his eyes)
-    if (k.take) { let r; try { r = k.take(k); } catch (err) { oops('pickup ' + k.kind, err); } if (r !== false) k.taken = true; continue; }      // a pickup with its own take(k): return false to leave it lying
+    if (k.take) { let r; try { r = k.take(k); } catch (err) { oops('pickup ' + k.kind, err); } if (r !== false) k.taken = true; else k.no = time; continue; }      // a pickup with its own take(k): return false to leave it lying
     if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; const had = p.hp; p.hp = Math.min(p.maxhp, p.hp + 3); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400);
       if (window.Toast) Toast.add({ key: 'health', title: 'HEARTS', color: PICK_COLOR.health, n: p.hp - had, bar: [had / p.maxhp, p.hp / p.maxhp], sub: c => '+' + c.n + (c.n === 1 ? ' heart' : ' hearts') + '  (' + p.hp + ' of ' + p.maxhp + ')' });
       continue; }
@@ -290,7 +291,7 @@ function updPlayer(dt) {
       continue; }
     if (k.kind === 'gloves') p.gloves = true; else if (k.kind === 'grapple') p.grapple = true; else if (k.kind === 'jet') p.jet = true;
     else if (!p.weapons.includes(k.kind)) { p.weapons.push(k.kind); p.wi = p.weapons.length - 1; }
-    p.hp = p.maxhp; p.cp = { x: p.x, y: p.y, z: p.z };
+    p.hp = p.maxhp; p.cp = p.onGround ? { x: p.x, y: p.y, z: p.z } : { x: k.x, y: k.y - 2, z: k.z };      // (taken in the air: where it lay)
     if (PICKUP_TEXT[k.kind] && (!window.Toast || Toast.first(k.kind))) say(...PICKUP_TEXT[k.kind]);      // the how-to, the first time; the card (js/toast.js) every time
     if (window.Toast) Toast.add({ key: k.kind, title: (PICKUP_TEXT[k.kind] || [WEAPONS[k.kind] ? WEAPONS[k.kind].name : k.kind])[0].toUpperCase(), color: PICK_COLOR[k.kind], sub: WEAPONS[k.kind] ? 'Key ' + (p.wi + 1) + '   hearts full' : 'hearts full' });
     puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
