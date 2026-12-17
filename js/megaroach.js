@@ -347,7 +347,7 @@
       return;
     }
     if (a.st === RIGHT) {                     // rolling back onto its feet
-      if ((a.t -= dt) <= 0) { stand(e); a.st = TRACK; a.t = rnd(T.track[0], T.track[1]) * 0.7; a.flyCd = Math.max(a.flyCd, 2); }
+      if ((a.t -= dt) <= 0) { stand(e); a.st = TRACK; a.t = rnd(T.track[0], T.track[1]) * 0.7; a.flyCd = Math.max(a.flyCd, a.roam ? 0 : 2); }      // (roaming and hurt twice it may take off as soon as it is up: else the short track before its next charge never lets it)
       return;
     }
     if (a.st === RISE || a.st === FLY) {      // up, and across to over his head
