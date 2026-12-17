@@ -112,6 +112,14 @@ for (const seed of [1, 7]) test('Hand Vac (seed ' + seed + '): held on three ant
   return { t, load: Vacuum.load.length, left: enemies.filter(e => e.type === 'ant').length, bodies: corpses.length, splats: Kills.splats.length, hud: hud.includes('3 / 12'), err: ERRORS };`),
   v => clean(v) && v.t < 150 && v.load === 3 && v.left === 0 && v.bodies === 0 && v.splats === 0 && v.hud, { seed });
 
+test('Hand Vac: its whine is one held sound, asked for all the time the trigger is held and let go with it, not a stretch played over and over (which stuttered)', ALL, run(`
+  stand(); const calls = [], h0 = Snd.hold, u0 = Snd.ui;
+  Snd.hold = (n, v) => { calls.push(n + ':' + v); }; Snd.ui = (n, ...a) => { if (n === 'vacuum') calls.push('ui'); return u0(n, ...a); };
+  let on, off;
+  try { gun('vacuum'); deg(-90, -10); suck(60); on = calls.slice(); K.fire = false; st(5); off = calls.slice(on.length); } finally { Snd.hold = h0; Snd.ui = u0; }
+  return { first: on[0], on: on.length, held: on.every(c => c.startsWith('vacuum:') && +c.split(':')[1] > 0), off: off.join(' '), err: ERRORS };`),
+  v => clean(v) && v.first && v.on >= 9 && v.on <= 11 && v.held && v.off === 'vacuum:0');
+
 test('Hand Vac: it does not take a spider, a nest, a bug on a glue board or a frozen one', ALL, run(`
   stand(); const s = bug('spider', 20), n = bug('nest', 32), g = bug('roach', 44, 0, { tear: 1e9 }), f = bug('roach', 12, 0, { z: 255 }); f.z = 255;
   Traps.boards.push({ x: g.x, y: 0, z: g.z, yaw: 0, held: [], spent: false }); st(5); CanAir.freeze(f);

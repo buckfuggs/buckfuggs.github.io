@@ -2,6 +2,8 @@
 //   Snd.at(name, x, y, z, vol, pitch)   a sound at a place: panned by where it is, fainter with distance, dull behind anything solid
 //   Snd.ui(name, vol, pitch)            a sound in the player's head
 //   Snd.note(x, y, z, hz, vol)          a piano note at a place, any pitch (js/piano.js)
+//   Snd.hold(name, vol, pitch)          a held sound in his head, one steady voice kept going while it is asked for again and
+//                                       again (vol 0: let go). The held names: vacuum (the Hand Vac's motor: js/vacuum.js)
 // vol 0..1 (1 if left out), pitch 0.5..2 (1 if left out). A name it does not know does nothing. The names:
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
@@ -35,6 +37,7 @@
     campaign: 0.5,                    // footsteps and buzz in the Campaign: this much of their sandbox level
     dread: [95, 25, 0.6],             // the heartbeat listens for bugs within 95 cm (full at 25) that are off to the side, behind (under this cosine from straight ahead) or hidden
     heart: [0.7, 0.3, 1.15, 0.6],     // it comes up this fast and dies down this fast (per second); seconds between beats when faint, and when full
+    lease: 0.35,                      // a held sound (Snd.hold) not asked for again within this many seconds lets itself go: the game paused, the tab hidden, the thing put away
     clock: 1.2, odd: [9, 28],         // the night: seconds between the clock's ticks, and between creaks and drips (from, to)
     odds: [60, 220, 0.6]              // where those come from: this far off (from, to) across, in the ceiling over the player this often, else under the floor
   };
@@ -90,6 +93,7 @@
   // start a source at t and stop it d seconds later. When the last source of a voice has ended the voice is taken apart.
   function run(v, s, t, d, off) {
     v.nodes.push(s); v.n++; v.end = Math.max(v.end, t + d + 0.03);
+    if (v.src) v.src.push(s);          // (v.src: a held sound's sources, to be stopped later than they were first told)
     s.onended = () => { if (--v.n <= 0) free(v); };
     if (off === undefined) s.start(t); else s.start(t, off);
     s.stop(t + d);
@@ -124,6 +128,13 @@
   // ================= the sounds =================
   // def(name, level, make(v, t, k)[, gap]): t is when it starts, k the pitch asked for
   const def = (name, lvl, make, gap) => { N[name] = { lvl, make, gap: gap || 0.03, at: -9 }; };
+  // hdef(name, level, make(v, t, d, k), shape): a held sound (Snd.hold). make builds it on voice v at full level and pitch k, its
+  // sources running d seconds from t, and hands back the frequencies that follow the pitch: [[AudioParam, Hz at pitch 1], ...].
+  // shape: its level comes up with time constant `up`; its pitch starts at `from` of itself and rises with time constant `spin` (a
+  // motor spinning up), and glides the same way when the pitch asked for changes; let go, its level dies with time constant `down`
+  // and its pitch sinks towards `to` of itself (winding down).
+  const HELD = {}, holding = {};      // name -> { lvl, make, shape }; name -> the one playing now: { m, v, hz, lvl, k, off }
+  const hdef = (name, lvl, make, shape) => { HELD[name] = { lvl, make, shape }; };
 
   def('skitter', 0.2, (v, t, k) => ticks(v, t, 7 + (rnd() * 4 | 0), 0.034, 4200 * k, 1.6, 0.007, 0.45));
   def('legs', 0.4, (v, t, k) => { ticks(v, t, 22 + (rnd() * 10 | 0), 0.019, 1500 * k, 1.1, 0.011, 0.35, true); ticks(v, t + 0.009, 14, 0.031, 3300 * k, 2, 0.006, 0.4, true); }, 0.3);      // a great many legs drumming, falling away (js/prowler.js)
@@ -296,12 +307,6 @@
     for (let i = 0; i < 5; i++) { const u = t + 0.02 * i + 0.03 * rnd(), f = (2800 + 3200 * rnd()) * k; hit(amp(v, osc(v, 'sine', f, u, 0.15)), u, 0.35, 0.03, 0.001); }
     ticks(v, t + 0.08, 8, 0.03, 6000 * k, 3, 0.004, 0.6, true);
   });
-  def('vacuum', 0.12, (v, t, k) => {          // the Hand Vac (js/vacuum.js) running: a motor's whine over a rush of air. One stretch; called again before it ends, they run on.
-    const d = 0.32, s = [[0, 0], [0.04, 1], [d - 0.05, 1], [d, 0]];
-    line(amp(v, band(v, osc(v, 'sawtooth', 620 * k, t, d), 'bandpass', 1300 * k, 2)), t, s.map(q => [q[0], q[1] * 0.6]));
-    line(amp(v, osc(v, 'sine', 1860 * k, t, d)), t, s.map(q => [q[0], q[1] * 0.25]));
-    line(amp(v, band(v, noise(v, t, d), 'bandpass', 2200 * k, 0.7)), t, s.map(q => [q[0], q[1] * 0.7]));
-  }, 0.25);
   def('launch', 0.4, (v, t, k) => {           // a bottle rocket going off: a fizz of the fuse catching, a whoosh, and the whistle climbing away
     hit(amp(v, band(v, noise(v, t, 0.12), 'highpass', 3500 * k, 0.7)), t, 0.5, 0.05, 0.003);
     line(amp(v, band(v, noise(v, t + 0.04, 0.9), 'bandpass', 900 * k, 0.8, 2600 * k, t + 0.04, 0.8)), t + 0.04, [[0, 0], [0.05, 0.9], [0.3, 0.45], [0.85, 0]]);
@@ -313,6 +318,12 @@
     line(amp(v, band(v, noise(v, t, 1.4), 'lowpass', 420 * k, 0.8, 120 * k, t, 1.2)), t, [[0, 0], [0.01, 1], [0.25, 0.5], [1.3, 0]]);
     for (let i = 0; i < 5; i++) { const u = t + 0.25 + 0.6 * rnd(), f = (1200 + 1600 * rnd()) * k; hit(amp(v, band(v, noise(v, u, 0.04), 'bandpass', f, 3)), u, 0.15, 0.012, 0.002); }
   });
+  hdef('vacuum', 0.12, (v, t, d, k) => {      // the Hand Vac (js/vacuum.js) running: a motor's whine over a rush of air, steady while the trigger is held
+    const saw = osc(v, 'sawtooth', 620 * k, t, d), bp = band(v, saw, 'bandpass', 1300 * k, 2), sine = osc(v, 'sine', 1860 * k, t, d);
+    const air = band(v, noise(v, t, d), 'bandpass', 2200 * k, 0.7);
+    amp(v, bp).value = 0.6; amp(v, sine).value = 0.25; amp(v, air).value = 0.7;
+    return [[saw.frequency, 620], [bp.frequency, 1300], [sine.frequency, 1860], [air.frequency, 2200]];
+  }, { up: 0.05, from: 0.4, spin: 0.15, down: 0.12, to: 0.45 });
   def('fog', 0.14, (v, t, k) => {             // a fogger going (js/bugbomb.js): a steady jet of hiss with a breathy body, each stretch running into the next
     const d = 1.15;
     line(amp(v, band(v, band(v, noise(v, t, d), 'highpass', 1800 * k, 0), 'lowpass', 6500 * k, 0)), t, [[0, 0], [0.15, 1], [d - 0.2, 0.9], [d, 0]]);
@@ -447,6 +458,40 @@
     m.at = c.currentTime; v.in.gain.value = Math.min(lvl, 1) * m.lvl;
     try { m.make(v, v.t, clamp(k || 1, 0.5, 2)); } catch (e) { free(v); oops('sound ' + name, e); }
   }
+  // keep a held sound going (lvl above 0: its level and pitch glide to these) or let it go (lvl 0): one voice for as long as it is
+  // asked for, never one stretch after another (those stuttered where they met). Asked for again while it winds down, it picks up
+  // again from where it is. Not asked for within A.lease seconds, it lets itself go.
+  function hold(name, lvl, k) {
+    const m = HELD[name]; if (!m) return;
+    const c = audio(); let h = holding[name];
+    if (h && (!c || voices.indexOf(h.v) < 0 || h.v.end - c.currentTime < 0.06)) h = holding[name] = null;      // it has run out (or is about to), or the AudioContext is a new one
+    if (!c) return;
+    if (!(lvl > 0.003)) { if (h && !h.off) { h.off = true; steer(h, c.currentTime, c.currentTime); } return; }
+    k = clamp(k || 1, 0.5, 2);
+    if (h) { h.lvl = Math.min(lvl, 1) * m.lvl; h.k = k; h.off = false; steer(h, c.currentTime, c.currentTime + A.lease); return; }
+    const v = voice(false); if (!v) return;
+    v.src = []; v.in.gain.value = 0;
+    const S0 = m.shape, t = v.t;
+    let hz;
+    try { hz = m.make(v, t, A.lease + S0.down * 6, k * S0.from); } catch (e) { free(v); oops('sound ' + name, e); return; }
+    holding[name] = h = { m, v, hz, lvl: Math.min(lvl, 1) * m.lvl, k, off: false };
+    steer(h, t, t + A.lease, true);
+  }
+  // a held sound from `now`: its level and pitch gliding to h.lvl and h.k; from `off` winding down, its sources stopping once it has
+  // died away. Each call puts off what the last one set for later (fresh: there is nothing yet to put off).
+  function steer(h, now, off, fresh) {
+    const S0 = h.m.shape, g = h.v.in.gain, end = off + S0.down * 6;
+    if (!fresh) g.cancelScheduledValues(now);
+    if (off > now) g.setTargetAtTime(h.lvl, now, S0.up);
+    g.setTargetAtTime(0, off, S0.down);
+    for (const [q, f] of h.hz) {
+      if (!fresh) q.cancelScheduledValues(now);
+      if (off > now) q.setTargetAtTime(f * h.k, now, S0.spin);
+      q.setTargetAtTime(f * h.k * S0.to, off, S0.down * 2);
+    }
+    for (const s of h.v.src) s.stop(end);
+    h.v.end = end + 0.03;
+  }
   // how a sound at (x, y, z) reaches the player's head: [level, pan, low-pass in Hz or 0], or null when it is too far off to hear
   function hear(x, y, z) {
     const ex = p.x, ey = p.y + EYE, ez = p.z, dx = x - ex, dy = y - ey, dz = z - ez, d = Math.hypot(dx, dy, dz);
@@ -553,6 +598,7 @@
   Object.assign(Snd, {
     at(name, x, y, z, vol, pitch) { if (!N[name] || !audio()) return; const h = hear(x, y, z); if (h) play(name, h[0] * (vol === undefined ? 1 : vol), pitch, h[1], h[2]); },
     ui(name, vol, pitch) { play(name, vol === undefined ? 1 : vol, pitch); },
+    hold(name, vol, pitch) { hold(name, vol === undefined ? 1 : vol, pitch); },
     // a sound at a place, placed all round his head (front, behind, above) where the sound card can: the stalker's own sounds (js/prowler.js)
     big(name, x, y, z, vol, pitch) {
       if (!N[name] || !audio()) return; const h = hear(x, y, z); if (!h) return;
@@ -568,7 +614,7 @@
     // how many sounds are playing now, and the most there can be
     playing() { const c = audio(); if (c) for (let i = voices.length - 1; i >= 0; i--) if (voices[i].end <= c.currentTime) free(voices[i]); return voices.length; },
     max: A.max,
-    names: Object.keys(N),
+    names: Object.keys(N), held: Object.keys(HELD),
     fear: () => fear,           // how far the heartbeat has come up, 0..1
     tune: A
   });
