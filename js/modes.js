@@ -24,7 +24,8 @@
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts dropped by bugs lying about before the taken ones, then the oldest, are cleared away
     finds: {
-      tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3, rocket: 3, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      tier: { blaster: 1, grapple: 1, scatter: 2, saltrifle: 2, jet: 2, swatter: 1, spray: 2, air: 2, tape: 1, ball: 2, plasma: 3, rifle: 3, cutter: 3, vacuum: 3, rocket: 3, bomb: 3, glass: 2, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      extra: ['saltrifle', 'swatter', 'tape', 'air', 'vacuum', 'bomb', 'ball', 'glass'],      // (12-17) dealt after the others, in a new order each game, to the places left once the jars have theirs: a small house has room for only some of them
       tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
@@ -207,11 +208,22 @@
   const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
     plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.',
     rocket: 'One bottle rocket at a time, and a blast that clears a room. Mind your feet: up close it throws you, and it stings.',
-    cap: 'Throw one: where it lands it clinks, and whatever is hunting you goes to look there, not at you.' };
+    cap: 'Throw one: where it lands it clinks, and whatever is hunting you goes to look there, not at you.',
+    saltrifle: 'The Salt Shaker\'s packets, in a tight shot that carries across a room.',
+    swatter: 'Swing it: a wide swat that flattens the small ones together, and knocks flies out of the air. It never runs out.',
+    tape: 'Shoot the blade out: it catches a bug and drags it to you, off a ceiling or out of a hole.',
+    air: 'Held upside down it sprays cold: a bug frozen solid shatters at a punch, a stomp or a shot.',
+    vacuum: 'Hold the trigger to suck up the small ones, let go to fire them back out.',
+    bomb: 'Set it off and get clear: the fog fills the room, hurts every bug in it and drives them out of the walls.',
+    ball: 'Throw it hard: it bounces round the room and hits whatever it meets, again and again. Pick it up after.',
+    glass: 'In a beam of sunlight, hold it on a bug and it burns.' };
   // the short version, for the pickup card (js/toast.js): it shows every time, the long text above only the first
   const TIP = { blaster: 'quick, long reach', scatter: 'short, wide spray', spray: 'hold: melts close', plasma: 'slow, big splash', rifle: 'right-click: scope', cutter: 'cuts drywall, wood',
-    rocket: 'big blast: stand back', cap: 'throw: draws it off', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
+    rocket: 'big blast: stand back', cap: 'throw: draws it off', saltrifle: 'salt, tight and far', swatter: 'swing: swats a few', tape: 'catch and drag in',
+    air: 'freeze, then shatter', vacuum: 'hold: suck, let go: shoot', bomb: 'fogs the room', ball: 'bounces: pick it up', glass: 'burns in sunlight', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
   const tool = k => T.finds.tools.includes(k);
+  // a weapon whose part is loaded and that is some use in this level (js/core.js: a def's here())
+  const usable = k => { const w = WEAPONS[k]; if (!w) return false; try { return !w.here || !!w.here(); } catch (e) { oops('here ' + k, e); return false; } };
   const have = k => tool(k) ? !!p[k] : p.weapons.includes(k);
   const named = k => WEAPONS[k] ? WEAPONS[k].name : k === 'jet' ? 'the jetpack' : 'the grapple hook';
   // a weapon or a tool lying somewhere: picked up, a weapon goes in hand (no hearts, and where the player comes back to stays where it was)
@@ -222,10 +234,10 @@
       else {
         if (!p.weapons.includes(kind)) p.weapons.push(kind);
         p.wi = p.weapons.indexOf(kind);
-        if (window.Ammo && Ammo.tune.guns[kind]) Ammo.give(kind, Ammo.tune.guns[kind].found);      // (it comes with a little ammo)
-        if (first) say(name, (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
+        if (window.Ammo && Ammo.tune.guns[ammoOf(kind)]) Ammo.give(kind, WEAPONS[kind].found || Ammo.tune.guns[ammoOf(kind)].found);      // (it comes with a little ammo: its own count, or its ammo's)
+        if (first) say(name, (FOUND[kind] || '') + ' Key ' + keyOf(kind) + '.', 5);
       }
-      if (window.Toast) Toast.add({ key: kind, title: name, color: PICK_COLOR[kind] || (WEAPONS[kind] || {}).color, sub: tool(kind) ? TIP[kind] || '' : 'Key ' + (p.wi + 1) + (TIP[kind] ? '  ' + TIP[kind] : '') });
+      if (window.Toast) Toast.add({ key: kind, title: name, color: PICK_COLOR[kind] || (WEAPONS[kind] || {}).color, sub: tool(kind) ? TIP[kind] || '' : 'Key ' + keyOf(kind) + (TIP[kind] ? '  ' + TIP[kind] : '') });
       puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
       sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
     } };
@@ -239,6 +251,7 @@
     p.weapons = WEAPONS.hands ? ['hands'] : [];
     if (!finding()) {
       p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); if (WEAPONS.rifle) p.weapons.push('rifle'); if (WEAPONS.rocket) p.weapons.push('rocket'); if (WEAPONS.cap) p.weapons.push('cap');
+      for (const k of T.finds.extra) if (usable(k)) p.weapons.push(k);
       p.wi = p.weapons.indexOf('blaster'); p.ammo = window.Ammo ? Ammo.start() : null;     // (every gun full)
       return;
     }
@@ -252,12 +265,14 @@
       const s = left.splice(i, 1)[0]; pickups.push(found(k, s.x, s.y, s.z)); return true;
     };
     for (const k of T2.tools) p[k] = !deal(k, s => s.foot);
-    for (const k in T2.tier) if (WEAPONS[k] && left.length) deal(k, () => true);
-    if (window.Hands) for (let n = pick3(T2.poison); n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
+    for (const k in T2.tier) if (WEAPONS[k] && !T2.extra.includes(k) && left.length) deal(k, () => true);
+    const jars = window.Hands ? pick3(T2.poison) : 0;
+    for (const k of shuffle(T2.extra.filter(usable))) if (left.length > jars) deal(k, () => true);
+    for (let n = jars; n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
     if (window.Ammo) Ammo.scatter(pick3(Ammo.tune.lying), left);    // and ammo lying about, and stashes of it at far places left over (js/ammo.js)
   }
   // the first thing of the deal not yet found (none: undefined)
-  const missing = () => finding() ? Object.keys(T.finds.tier).find(k => (WEAPONS[k] || tool(k)) && !have(k)) : undefined;
+  const missing = () => finding() ? Object.keys(T.finds.tier).find(k => (usable(k) || tool(k)) && !have(k)) : undefined;
 
   // ================= hunt =================
   // n of the level's nest sites, different each game, kept apart while the level has room, the ones close to where the player

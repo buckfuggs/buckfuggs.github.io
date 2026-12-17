@@ -698,4 +698,31 @@
     const STICKS = R.addMesh(woodC(K.join(K.tube([[-0.36, -0.28, 0.6], [-0.36, -0.3, 5.0]], 0.07, { sides: 4 }), K.tube([[0.36, -0.28, 1.0], [0.36, -0.3, 5.4]], 0.07, { sides: 4 }))));
     pickup('ammo-rocket', 3.4, 0.2, (x, y, z, spin) => { const M = at(R.mat(), null, x, y, z, spin, 0.5, 0, 0.75); put(RKTS, M, 0.6); put(TIE, M, 0.9); put(STICKS, M, 0.1); });
   }
+
+  // ================= for the other model files =================
+  // window.Gear: what a weapon's models need, for a file of its own (js/models-kit-*.js, loaded after this one). Its meshes go on
+  // this file's one texture through the same cell helpers, so a new weapon looks like the rest.
+  //   Gear.gun(key, { pose, mid, size, shake, draw(M) })   a weapon: GUNS[key] as above, its view model (the hand and arm drawn
+  //                    with it) and its floating pickup (halo 4.5)
+  //   Gear.pickup(kind, size, own, draw)   a pickup, as above (an ammo pack: 'ammo-' + its kind)
+  //   Gear.world(x, y, z)   before putting meshes out in the world that are not pickups (a ball in flight, a bomb on the floor):
+  //                    put() then draws in the world, lit by the room's light there (a glow ignores it)
+  //   Gear.put(id, M, gloss, tint, glow, alpha), Gear.at(out, P, x, y, z, yaw, pitch, roll, s), Gear.stretch, Gear.shade
+  //   Gear.G   { k: how much of the reload is left (1 just fired .. 0 ready), fire: held, t: seconds }, set before draw(M)
+  //   Gear.K   MeshKit. Mesh colors: Gear.chrome, brass, enamel, black (painted reflections), and the plain squares whiteC, saltC,
+  //            glassC, sauceC, ropeC, flameC, cyanC, rubberC, orangeC, gripC, leatherC, dialC, hazardC, cupC, holeC, woodC; then
+  //            R.addMesh(theMesh) gives the id to put. Parts: gripOf(cell), guard(), trigger(), up(m, y), lean(m); POSE, poseFor;
+  //            BALL (a ball of light); colors WHITE, YEL, RED, INK, LIME, BLACK, GREEN, WORK.
+  const WL = [0, 0, 0];
+  window.Gear = {
+    K, G, GUNS, POSE, poseFor, at, put, stretch, shade, pickup, BALL,
+    chrome, brass, enamel, black, whiteC, saltC, glassC, sauceC, ropeC, flameC, cyanC, rubberC, orangeC, gripC, leatherC, dialC, hazardC, cupC, holeC, woodC,
+    gripOf, guard, trigger, up, lean, WHITE, YEL, RED, INK, LIME, BLACK, GREEN, WORK,
+    gun(key, g) {
+      GUNS[key] = g; VIEWMODELS[key] = { draw: inHand };
+      const c = g.mid;
+      pickup(key, 4.5, 0, (x, y, z, spin) => { G.k = 0; G.fire = false; G.t = spin; g.draw(at(R.mat(), at(R.mat(), null, x, y, z, spin, 0.35, 0, g.size), -c[0], -c[1], -c[2], 0, 0, 0, 1)); });
+    },
+    world(x, y, z) { view = false; const l = R.lightAt(x, y, z); for (let i = 0; i < 3; i++) WL[i] = l[i] * 0.8 + 0.12; O.lit = WL; }
+  };
 })();

@@ -250,7 +250,7 @@ function updPlayer(dt) {
   // weapons
   if (J.next) p.wi = (p.wi + 1) % p.weapons.length;
   if (J.prev) p.wi = (p.wi + p.weapons.length - 1) % p.weapons.length;      // (the controller's d-pad left: no key has it)
-  for (let i = 0; i < 9; i++) if (J['w' + (i + 1)] && p.weapons[i]) p.wi = i;
+  for (let i = 1; i <= 9; i++) if (J['w' + i]) { const w = slotPick(i); if (w >= 0) p.wi = w; }      // (js/core.js: in the sandbox a key holds a group)
   const wk = p.weapons[p.wi];
   // a weapon with its own custom(dt, ctx) runs that every frame it is in hand (ctx: eye position, look direction, right vector, what is aimed at)
   if (WEAPONS[wk].custom) { try { WEAPONS[wk].custom(dt, { ex, ey, ez, look, Rx, Rz, aimHit }); } catch (err) { oops('weapon ' + wk, err); } }
@@ -293,7 +293,7 @@ function updPlayer(dt) {
     else if (!p.weapons.includes(k.kind)) { p.weapons.push(k.kind); p.wi = p.weapons.length - 1; }
     p.hp = p.maxhp; p.cp = p.onGround ? { x: p.x, y: p.y, z: p.z } : { x: k.x, y: k.y - 2, z: k.z };      // (taken in the air: where it lay)
     if (PICKUP_TEXT[k.kind] && (!window.Toast || Toast.first(k.kind))) say(...PICKUP_TEXT[k.kind]);      // the how-to, the first time; the card (js/toast.js) every time
-    if (window.Toast) Toast.add({ key: k.kind, title: (PICKUP_TEXT[k.kind] || [WEAPONS[k.kind] ? WEAPONS[k.kind].name : k.kind])[0].toUpperCase(), color: PICK_COLOR[k.kind], sub: WEAPONS[k.kind] ? 'Key ' + (p.wi + 1) + '   hearts full' : 'hearts full' });
+    if (window.Toast) Toast.add({ key: k.kind, title: (PICKUP_TEXT[k.kind] || [WEAPONS[k.kind] ? WEAPONS[k.kind].name : k.kind])[0].toUpperCase(), color: PICK_COLOR[k.kind], sub: WEAPONS[k.kind] ? 'Key ' + keyOf(k.kind) + '   hearts full' : 'hearts full' });
     puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
     sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
   }

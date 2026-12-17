@@ -258,6 +258,25 @@ const WEAPONS = {
   plasma: { name: 'Hot Sauce Launcher', cd: 0.9, color: [1, 0.3, 0.1] },
   spray: { name: 'Bug Spray', cd: 0.045, color: [0.7, 1, 0.6] }
 };
+// A weapon's def may also carry ammo: 'other' (it fires that weapon's ammo: the Salt Rifle shares the Salt Shaker's packets),
+// and here(): false in a level where it is no use (it is not dealt there). ammoOf(k): the kind of ammo the weapon k uses.
+const ammoOf = k => (WEAPONS[k] && WEAPONS[k].ammo) || k;
+// The number keys in the sandbox (12-17, with more weapons than keys): each key holds a group, and pressing it again goes to the
+// next of the group the player has. The Campaign keeps keys 1-9 as the weapons in the order they came.
+const SLOT = { hands: 1, swatter: 1, tape: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, ball: 4, spray: 5, air: 5, vacuum: 5,
+  cutter: 6, rifle: 7, glass: 7, rocket: 8, bomb: 8, cap: 9 };
+const slotted = () => !!p.ammo;      // (the sandbox: p.ammo is null in the Campaign)
+// the number key that brings the weapon k to hand
+const keyOf = k => slotted() && SLOT[k] ? SLOT[k] : p.weapons.indexOf(k) + 1;
+// key n pressed: the weapon it brings to hand (an index into p.weapons), or -1 for none
+function slotPick(n) {
+  if (!slotted()) return p.weapons[n - 1] ? n - 1 : -1;
+  const ws = p.weapons, at = [];
+  for (let i = 0; i < ws.length; i++) if ((SLOT[ws[i]] || 9) === n) at.push(i);
+  if (!at.length) return -1;
+  const j = at.indexOf(p.wi);
+  return at[(j + 1) % at.length];      // (not one of them in hand: j is -1, so the first)
+}
 // r: half width, h: height, hp, dmg: hearts a touch costs. Other files add their own kinds here.
 const DEFS = {
   roach: { r: 5, h: 5, hp: 4, dmg: 1 }, brute: { r: 9, h: 10, hp: 16, dmg: 2 }, fly: { r: 2.5, h: 3, hp: 2, dmg: 1 },
@@ -298,10 +317,10 @@ const MID = [0, 0, 0];
 // the middle of a bug's body. One shared array comes back: use the numbers before calling again.
 // the first live bug a ray meets within max: { e, t } (t: cm along the ray), or null. d is a unit vector. A bug's body is a box
 // round mid(bug), pad bigger every way than r wide and h tall standing, or on a wall or ceiling as wide every way as the larger of the two.
-// Ammo (js/ammo.js, sandbox only): may the weapon `k` fire, at a cost of n (1)? Takes it off p.ammo[k] if so. A weapon
+// Ammo (js/ammo.js, sandbox only): may the weapon `k` fire, at a cost of n (1)? Takes it off p.ammo[ammoOf(k)] if so. A weapon
 // with no count (fists, cutter), or no ammo in this game (p.ammo null: the Campaign), always may. Out: 'dry', and a pause.
 function spend(k, n) {
-  const a = p.ammo; n = n || 1;
+  const a = p.ammo; n = n || 1; k = ammoOf(k);
   if (!a || !(k in a)) return true;
   if (a[k] >= n) { a[k] -= n; return true; }
   p.fireCd = Math.max(p.fireCd, 0.35); p.dryT = time; fire('dry', k);
