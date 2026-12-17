@@ -225,7 +225,7 @@ test('hunt: while a nest lives more bugs come, up to the fill mark, and never wh
   AI.brood = 0;           // (js/ai.js, when it is loaded: nothing hatches at the nests, so every bug that comes was sent by the house)
   watch(); st(10); for (const e of bugs()) squash(e); st(2); born.length = 0;
   let most = 0; for (let i = 0; i < 8; i++) { deg(i * 45, i % 3 * 10 - 10); for (let f = 0; f < 600; f++) { st(1); const n = bugs().length; if (n > most) most = n; } }
-  return { came: born.length, seen: born.filter(b => b.seen).length, nearest: Math.min(...born.map(b => b.d)), most, fill: TUNE.hunt.fill[1], kinds: [...new Set(born.map(b => b.type))].sort().join(), err: ERRORS };`),
+  return { came: born.length, seen: born.filter(b => b.seen).length, nearest: Math.min(...born.map(b => b.d)), most, fill: GAME.crowd('fill'), kinds: [...new Set(born.map(b => b.type))].sort().join(), err: ERRORS };`),
   v => clean(v) && v.came >= 10 && v.seen === 0 && v.nearest >= 40 && v.most <= v.fill && v.kinds.split(',').every(k => SANDBOX.includes(k)));
 
 test('hunt: a vent the player is looking at stays shut; they turn away and it opens', HUNT + '&god', page(`
@@ -234,12 +234,13 @@ test('hunt: a vent the player is looking at stays shut; they turn away and it op
   return { watched, turned: born.length, seen: born.filter(b => b.seen).length, from: Math.round(Math.max(...born.map(b => Math.hypot(b.x - 300, b.z - 140)))), err: ERRORS };`),
   v => clean(v) && v.watched === 0 && v.turned >= 4 && v.seen === 0 && v.from <= 30);
 
+// (the kitchen is a small place: since 12-17 its counts are hunt.small's, the numbers from before; see js/modes.js crowd)
 test('hunt: never more than 56 bugs alive, and none come once the nests are gone', HUNT + '&god', page(`
-  const t = TUNE.hunt; t.low = t.fill = [99, 99, 99]; t.every = [0.1, 0.1, 0.1]; deg(0, -85); AI.brood = 0; watch();
+  const t = TUNE.hunt; t.low = t.fill = t.small.low = t.small.fill = [99, 99, 99]; t.every = [0.1, 0.1, 0.1]; deg(0, -85); AI.brood = 0; watch();
   let most = 0; for (let f = 0; f < 60 * 40; f++) { st(1); const n = bugs().length; if (n > most) most = n; }
   for (const e of nests().slice(1)) squash(e); for (const e of bugs()) squash(e); st(60 * 5); const still = bugs().length;          // one nest left: they still come
   squash(nests()[0]); for (const e of bugs()) squash(e); st(60 * 5);
-  return { cap: t.cap, most, still, after: bugs().filter(e => !e.kid).length, state, err: ERRORS };`),
+  return { cap: GAME.crowd('cap'), most, still, after: bugs().filter(e => !e.kid).length, state, err: ERRORS };`),
   v => clean(v) && v.cap === 56 && v.most === 56 && v.still > 10 && v.after === 0 && v.state === 'win');
 
 test('hunt: a restart starts clean', HUNT, page(`
@@ -395,7 +396,7 @@ test('tracker: a walking bug shows on it; standing still it fades off; walking a
   v => clean(v) && v.a.list === 1 && v.a.it && v.a.near > 40 && v.a.near < 75 && v.stopped.list === 1 && v.stopped.near && v.faded === 0 && v.again === 1);
 
 test('tracker: sees 160 cm; hollow for what is well above; nests only close by; ticks faster the nearer, silent when all is still', HUNT + '&god&noe', page(`
-  TUNE.hunt.low = [0, 0, 0];           // a nest is stood here by hand further down: the house is not to send bugs for it
+  TUNE.hunt.low = TUNE.hunt.small.low = [0, 0, 0];           // a nest is stood here by hand further down: the house is not to send bugs for it
   const tr = GAME.tracker, ticks = []; const ui = Snd.ui; Snd.ui = (name, vol, pitch) => { if (name === 'ping') ticks.push(time); return ui(name, vol, pitch); };
   const blips = () => { const c = hudCalls(), out = { full: 0, hollow: 0, nests: 0 }; let amber = false;
     for (let i = 0; i < c.length; i++) { if (c[i][0] === 'fillStyle=') amber = c[i][1] === '#ffb84a'; if (c[i][0] === 'moveTo' && amber) out.nests++; if (c[i][0] === 'arc' && c[i][3] === 3) out[c[i + 1][0] === 'stroke' ? 'hollow' : 'full']++; } return out; };
@@ -452,7 +453,7 @@ test('sound: every name makes its sound, and each one ends and is taken apart; o
   Snd.ui('nothing'); Snd.at('nothing', p.x, p.y, p.z); Snd.at('ping'); Snd.ui(); Snd.at('thump', NaN, 0, 0); Snd.ui('ping', NaN); Snd.ui('ping', 0); Snd.ui('ping', -1); Snd.at('thump', p.x - 390, 5, p.z);
   const stray = F.made - m, i = F.nodes.length; F.t += 1; Snd.ui('thump', 50, 99); const loud = F.nodes[i].gain.value;         // asked for fifty times the level: it gets its own, no more
   return { names: Snd.names.length, sources: Object.values(made).join(' '), silent, longest: Math.max(...Object.values(long)), live: F.live.length - 2, left, stray, loud, started: F.started, stopped: F.stopped, err: ERRORS };`),
-  v => clean(v) && v.names === 58 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
+  v => clean(v) && v.names === 68 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
 
 test('sound: a sound at a place is panned to its side, fainter further off, dull and fainter behind a wall, gone past 380 cm', HUNT + '&god&noe', sound(`
   const F = fakeAudio(); put(300, 0, 215, 0); st(1);

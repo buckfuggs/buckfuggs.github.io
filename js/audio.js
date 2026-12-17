@@ -231,6 +231,21 @@
     line(amp(v, band(v, noise(v, t + 0.03, 0.12), 'bandpass', 4200 * k, 1.5)), t + 0.03, [[0, 0], [0.04, 0.12], [0.12, 0]]);
     ticks(v, t + 0.17, 2, 0.012, 2300 * k, 5, 0.006, 0.2);
   });
+  def('saltgun', 0.34, (v, t, k) => {         // the Salt Rifle (js/saltrifle.js): a pop down a copper pipe, the pipe's ring, the salt hissing away
+    hit(amp(v, band(v, noise(v, t, 0.12), 'lowpass', 1400 * k, 2, 300 * k, t, 0.1)), t, 1, 0.025, 0.002);
+    hit(amp(v, band(v, noise(v, t, 0.3), 'bandpass', 720 * k, 14)), t, 0.6, 0.06, 0.002);
+    line(amp(v, band(v, noise(v, t + 0.01, 0.2), 'highpass', 5200 * k, 0)), t + 0.01, [[0, 0], [0.02, 0.35], [0.2, 0]]);
+  });
+  def('swat', 0.5, (v, t, k) => {             // the Flyswatter (js/swatter.js): a flat slap, over at once, a soft thud under it, the plastic's rattle
+    hit(amp(v, band(v, noise(v, t, 0.08), 'bandpass', 1300 * k, 0.6)), t, 1, 0.014, 0.001);
+    hit(amp(v, band(v, noise(v, t, 0.05), 'highpass', 3500 * k, 0)), t, 0.5, 0.008, 0.001);
+    hit(amp(v, osc(v, 'sine', 190 * k, t, 0.14, 70 * k)), t, 0.7, 0.03, 0.002);
+    ticks(v, t + 0.02, 3, 0.018, 2600 * k, 4, 0.005, 0.3, true);
+  });
+  def('zip', 0.22, (v, t, k) => {             // the Tape Measure (js/tape.js): its blade running out (lower: reeled in), a fast ratchet over a thin steel whine
+    ticks(v, t, 12, 0.014, 3600 * k, 3, 0.004, 0.25);
+    line(amp(v, osc(v, 'triangle', 1900 * k, t, 0.2, 2700 * k)), t, [[0, 0], [0.02, 0.12], [0.2, 0]]);
+  }, 0.08);
   def('throb', 0.5, (v, t, k) => {            // a nest: a wet swell as the sac draws in and lets go, a soft low pulse under it, a bubble or two after
     const b = band(v, noise(v, t, 1.0), 'lowpass', 260 * k, 6), f = b.frequency;
     f.setValueAtTime(260 * k, t); f.exponentialRampToValueAtTime(720 * k, t + 0.35); f.exponentialRampToValueAtTime(200 * k, t + 0.95);
@@ -272,6 +287,21 @@
     ticks(v, t, 1, 0.01, 1900 * k, 4, 0.005, 0.7);
     hit(amp(v, osc(v, 'triangle', 620 * k, t + 0.04, 0.16, 940 * k)), t + 0.04, 0.5, 0.05, 0.004);
   });
+  def('duster', 0.16, (v, t, k) => {          // the Canned Air (js/canair.js): a grain of cold, thin hiss. Called again and again while it sprays, the grains run together.
+    const d = 0.2;
+    line(amp(v, band(v, band(v, noise(v, t, d), 'highpass', 3200 * k, 0.5), 'lowpass', 9500, 0)), t, [[0, 0], [0.03, 0.8 + 0.2 * rnd()], [0.14, 0.55 + 0.3 * rnd()], [d, 0]]);
+  }, 0.1);
+  def('shatter', 0.4, (v, t, k) => {          // a frozen bug broken (js/canair.js): a sharp crack, bright glassy pings, and bits of ice tinkling down after
+    hit(amp(v, band(v, noise(v, t, 0.08), 'highpass', 2500 * k, 0.7)), t, 1, 0.02, 0.001);
+    for (let i = 0; i < 5; i++) { const u = t + 0.02 * i + 0.03 * rnd(), f = (2800 + 3200 * rnd()) * k; hit(amp(v, osc(v, 'sine', f, u, 0.15)), u, 0.35, 0.03, 0.001); }
+    ticks(v, t + 0.08, 8, 0.03, 6000 * k, 3, 0.004, 0.6, true);
+  });
+  def('vacuum', 0.12, (v, t, k) => {          // the Hand Vac (js/vacuum.js) running: a motor's whine over a rush of air. One stretch; called again before it ends, they run on.
+    const d = 0.32, s = [[0, 0], [0.04, 1], [d - 0.05, 1], [d, 0]];
+    line(amp(v, band(v, osc(v, 'sawtooth', 620 * k, t, d), 'bandpass', 1300 * k, 2)), t, s.map(q => [q[0], q[1] * 0.6]));
+    line(amp(v, osc(v, 'sine', 1860 * k, t, d)), t, s.map(q => [q[0], q[1] * 0.25]));
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', 2200 * k, 0.7)), t, s.map(q => [q[0], q[1] * 0.7]));
+  }, 0.25);
   def('launch', 0.4, (v, t, k) => {           // a bottle rocket going off: a fizz of the fuse catching, a whoosh, and the whistle climbing away
     hit(amp(v, band(v, noise(v, t, 0.12), 'highpass', 3500 * k, 0.7)), t, 0.5, 0.05, 0.003);
     line(amp(v, band(v, noise(v, t + 0.04, 0.9), 'bandpass', 900 * k, 0.8, 2600 * k, t + 0.04, 0.8)), t + 0.04, [[0, 0], [0.05, 0.9], [0.3, 0.45], [0.85, 0]]);
@@ -283,6 +313,27 @@
     line(amp(v, band(v, noise(v, t, 1.4), 'lowpass', 420 * k, 0.8, 120 * k, t, 1.2)), t, [[0, 0], [0.01, 1], [0.25, 0.5], [1.3, 0]]);
     for (let i = 0; i < 5; i++) { const u = t + 0.25 + 0.6 * rnd(), f = (1200 + 1600 * rnd()) * k; hit(amp(v, band(v, noise(v, u, 0.04), 'bandpass', f, 3)), u, 0.15, 0.012, 0.002); }
   });
+  def('fog', 0.14, (v, t, k) => {             // a fogger going (js/bugbomb.js): a steady jet of hiss with a breathy body, each stretch running into the next
+    const d = 1.15;
+    line(amp(v, band(v, band(v, noise(v, t, d), 'highpass', 1800 * k, 0), 'lowpass', 6500 * k, 0)), t, [[0, 0], [0.15, 1], [d - 0.2, 0.9], [d, 0]]);
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', 700 * k, 1.5)), t, [[0, 0], [0.2, 0.25], [d - 0.2, 0.2], [d, 0]]);
+  }, 0.3);
+  def('cough', 0.3, (v, t, k) => {            // his cough in the fog (js/bugbomb.js): two rough barks of breath, the second softer
+    for (const [u, g] of [[0, 1], [0.24, 0.65]]) {
+      line(amp(v, band(v, noise(v, t + u, 0.2), 'bandpass', 520 * k, 1.4)), t + u, [[0, 0], [0.015, g], [0.08, g * 0.5], [0.2, 0]]);
+      hit(amp(v, band(v, osc(v, 'sawtooth', 140 * k, t + u, 0.12, 110 * k), 'lowpass', 600, 0)), t + u, 0.3 * g, 0.04, 0.005);
+    }
+  }, 0.3);
+  def('boing', 0.3, (v, t, k) => {            // a rubber ball bouncing (js/ball.js): a hard little knock and a springy note that drops
+    hit(amp(v, band(v, noise(v, t, 0.03), 'bandpass', 2400 * k, 2)), t, 0.6, 0.008, 0.001);
+    hit(amp(v, osc(v, 'sine', 620 * k, t, 0.16, 380 * k)), t, 1, 0.05, 0.002);
+    hit(amp(v, osc(v, 'triangle', 1240 * k, t, 0.08, 800 * k)), t, 0.25, 0.025, 0.002);
+  }, 0.04);
+  def('sizzle', 0.12, (v, t, k) => {          // something burning under the magnifying glass (js/glass.js): a soft hiss with crackles in it
+    const d = 0.3;
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', (5200 + 1800 * rnd()) * k, 0.9)), t, [[0, 0], [0.03, 0.6], [d - 0.05, 0.45], [d, 0]]);
+    ticks(v, t + 0.02, 3 + (rnd() * 3 | 0), 0.06, 3000 * k, 4, 0.004, 0.7);
+  }, 0.12);
   def('knock', 0.4, (v, t, k) => {            // knuckles on a wall with nothing behind it worth the name: two short dull knocks
     for (const u of [t, t + 0.16]) { hit(amp(v, osc(v, 'sine', 210 * k, u, 0.12, 150 * k)), u, 1, 0.025, 0.002); hit(amp(v, band(v, noise(v, u, 0.05), 'bandpass', 900 * k, 1)), u, 0.5, 0.012, 0.001); }
   });

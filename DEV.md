@@ -29,7 +29,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `levels/farmhouse.js`, `levels/farmhouse-down.js`, `levels/farmhouse-up.js`, `levels/farmhouse-secrets.js`, `levels/farmhouse-wiring.js`, `levels/farmhouse-hollows.js` | the sandbox's second house: its shell (two storeys, a staircase, a cellar, joists to crawl between the floors), its two furniture parts (ground floor and cellar; upstairs), its three secrets, its cables and live wires, and its hollow things (an apple crate, a coal scuttle, a flour sack, a work boot, a hatbox, a laundry basket) | `LEVELS.farmhouse` |
 | `levels/den.js` | the sandbox's third place, the Gamer's Den: one messy gamer's bedroom and its closet at night (a desk with three monitors, the chair, the bed, a mini fridge, a mountain of trash bags and pizza boxes, a hoodie heap), its hollow things (an energy drink case, a shipping box, a trash can, a delivery bag, the hoodie heap, a gym bag), three sealed nests for the cutter; the Megaroach lives here (`L.stalker`, `L.megaroach`) | `LEVELS.den` |
 | `levels/kingdom.js` | the sandbox's fourth place, the Roach Kingdom: a gamer's attic bedroom at dawn under a sloping roof (knee walls with low crawl spaces behind them, a flat ceiling with the attic over it, the joists under the floor, and a room below), after the lore of a famously filthy streamer's room: the dead rat "alarm clock" baking in the patch of morning sun on the floor, a hole in the ceiling and one in the floor under it (a broken board leans up out of the room below), five rotten burritos, a flag on the sloping ceiling, an L-shaped corner desk; six hollow things; the Megaroach and its end fight as in the den | `LEVELS.kingdom` |
-| `js/megaroach.js` | the end fight of the den and the kingdom: when the last nest of a Hunt is gone the Megaroach (js/prowler.js's big one there) bursts out of the trash and the Hunt is held until it dies; its shell, its charge, its flip, its belly, its rage (flight, roaches called), its bar | `Megaroach`, `BRAINS.megaroach`, a hold on `MODES.hunt.holds` |
+| `js/megaroach.js` | the end fight of the den and the kingdom: when the last nest of a Hunt is gone the Megaroach (js/prowler.js's big one there) bursts out of the trash and the Hunt is held until it dies; its shell, its charge, its flip, its belly, its rage (flight, roaches called), its bar; the same moves for the roaming Megaroach's brawls (`Megaroach.brawl`) | `Megaroach`, `BRAINS.megaroach`, a hold on `MODES.hunt.holds` |
 | `levels/garage.js` | the campaign's second level: a garage by day, a car to get into, a loft, the Widow | `LEVELS.garage` |
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
@@ -47,6 +47,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
 | `js/rifle.js` | the Pin Rifle: one pin straight and far, pinned kills, the scope | `WEAPONS.rifle`, `Rifle` |
 | `js/rocket.js` | the Bottle Rocket Launcher: a rocket that gathers speed, a blast that throws bugs, bodies and the player | `WEAPONS.rocket`, `Rocket` |
+| `js/saltrifle.js` `js/swatter.js` `js/tape.js` `js/canair.js` `js/vacuum.js` `js/bugbomb.js` `js/ball.js` `js/glass.js` | the weapons added 12-17: the Salt Rifle, Flyswatter, Tape Measure, Canned Air, Hand Vac, Bug Bomb, Bouncy Ball, Magnifying Glass (each file's header says how it works) | `WEAPONS.saltrifle`, `.swatter`, `.tape`, `.air`, `.vacuum`, `.bomb`, `.ball`, `.glass` |
+| `js/models-kit-a.js` `js/models-kit-b.js` `js/models-kit-c.js` | those weapons' models, built with `window.Gear` | `VIEWMODELS`, `PICKMODELS` |
 | `js/ammo.js` | ammo in the sandbox: what each gun carries, packs lying about and dropped by kills, running dry | `Ammo` |
 | `js/jumps.js` | help for jumping: the dark spot under the player in the air (the jump buffer and the ledge allowance are in `js/player.js`) | `Jumps` |
 | `js/secrets.js` | the use key (G), the things in the house that move, knocking, finding secrets, ant trails | `Secrets` |
@@ -337,6 +339,12 @@ obvious from there:
   `tune.belly` times; under half its life it rages, flies at him and calls roaches out of `L.megaroach.piles`; it also flies up
   when he stays out of its reach. The model is the roach drawn four times over (`MODELS.megaroach`; `bug.wings` spreads its
   hind wings). `tools/test-den.js` judges the room and the fight.
+  The roaming Megaroach has the same moves (Greg 12-16): in js/prowler.js, striking or fighting with him in sight on a floor, it
+  calls `Megaroach.brawl(bug)` and its brain is `megaroach` for `Prowler.tune.brawl` seconds (`bug.brawl`, `bug.mr.roam`: a grid
+  `Megaroach.tune.roam` round it, no roaches called, no bar). Its damage stays js/prowler.js's (armour, floors, wounds), but on
+  its back every hit counts as its weak spot and a blast throws it over; hurt twice it rages (flies every `fly.wait`). Between
+  moves `Prowler.brawling` ends it (lost him `tune.lost` s, he hid, the time is up) and `Prowler.unbrawl` puts it back on the
+  crawl map; any mood change (a wound: flee) ends it at once. `tools/test-prowler.js` checks it.
 * **The Roach Kingdom** (`levels/kingdom.js`, its header has the cut across the roof, the plan and the ways through): an attic
   bedroom 400 by 480 between knee walls 100 high; the roof's underside is y = 100 + x on the west and 500 - x on the east, the
   ridge at x 200, 300 high, a flat ceiling at 230 over x 132-268. Slopes are boxes with `planes` (the roof, the drywall under it,
@@ -407,6 +415,16 @@ obvious from there:
   is a pack; the sandbox lays some out at its start (`Ammo.scatter`: loose ones by the heart places, the find places and the old food,
   and stashes of three at far find places the deal left over), kills drop them (`Ammo.tune.drop`, likelier the emptier the guns in hand,
   always with every one empty; `tune.many` for the big ones and nests), and Waves' supplies bring them for a gun under half. tools/test-ammo.js tests it and the Bottle Rocket Launcher.
+  A weapon may fire another's ammo: its def's `ammo: 'scatter'` (the Salt Rifle shares the Salt Shaker's packets); `ammoOf(key)` in
+  core.js gives the kind, and spend, the count, the drops and the supplies all go by it (`Ammo.hungry()` lists kinds of ammo, not guns).
+* **Weapon keys** (core.js `SLOT`, 12-17): in the sandbox each number key holds a group, and pressing it again goes to the next of that group
+  the player has (1 fists, swatter, tape; 2 Zapper; 3 Salt Shaker, Salt Rifle; 4 Hot Sauce, ball; 5 spray, canned air, vac; 6 cutter;
+  7 Pin Rifle, glass; 8 rockets, bug bomb; 9 caps). `keyOf(key)` is the key a weapon is on, for the messages. The Campaign keeps keys 1-9
+  as the weapons in the order they came. The weapons added 12-17 (`T.finds.extra` in modes.js) are dealt after the others, in a new order
+  each game, to the find places left once the jars have theirs, so a small house has only some of them; a def's `here()` false keeps
+  one out of a level (the Magnifying Glass needs sunlight).
+* **A weapon's models in a file of its own**: `window.Gear` (the end of js/models-gear.js) has what they need (`Gear.gun(key, def)`,
+  `Gear.pickup`, `Gear.world`, `Gear.put`, the mesh colours). `js/models-kit-a.js`, `-b`, `-c` hold the 12-17 weapons' models.
 * **Something loose in the house** (`js/prowler.js`, the sandbox only): the menu's "Something's loose in the house" (`S.loose`), or the address, puts
   one big bug in the house, in one of the level's `L.lairs` (`{ x, y, z, zone, via }`: via, the ways to it from the house's own floor, places to go by
   in turn, because the bugs' way-finding gives up on long ways between floors). One of four kinds, at random: the Long One (`longone`: the house

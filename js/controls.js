@@ -21,7 +21,7 @@
   const GROUPS = [
     { acts: ['w', 'a', 's', 'd'], keys: 'W A S D', pad: 'left stick', does: 'move (the stick pushed half way: slower, quieter)' },
     { acts: ['lookU', 'lookD', 'lookL', 'lookR'], keys: 'Mouse, arrows', pad: 'right stick', does: 'look' },
-    { acts: ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9'], keys: '1 to 9', pad: '', does: 'pick a weapon' }
+    { acts: ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8', 'w9'], keys: '1 to 9', pad: '', does: 'pick a weapon (sandbox: again for the next on that key)' }
   ];
   const MOUSE = { fire: 'Click', hook: 'Right-click' };      // what the mouse does besides (js/core.js's mousedown)
   const ORDER = ['fire', 'hook', 'jump', 'run', 'creep', 'grab', 'torch', 'next', 'prev', 'use', 'map', 'trap', 'controls'];

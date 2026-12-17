@@ -18,13 +18,15 @@
   const T = {
     // what a kind is worth: its bite out of a round's budget in Waves, and (times waves.kill) the points for killing it
     cost: { ant: 1, larva: 1, silverfish: 1, roach: 2, fly: 2, moth: 2, spitter: 3, spider: 4, centipede: 4, widow: 7, brute: 9, queen: 40, longone: 250, mother: 250, jumper: 250, megaroach: 400 },      // (longone, mother, jumper, megaroach: js/prowler.js's big ones)
-    // kind: [how often it is drawn, the level it first shows up at]. In Waves the level is the round; in Hunt see hunt.roam and hunt.guard
+    // kind: [how often it is drawn, the level it first shows up at]. In Waves the level is the round; in Hunt see hunt.guard, hunt.wander and hunt.roam
     mix: { roach: [3, 1], ant: [4, 1], larva: [2, 2], silverfish: [2, 2], fly: [2, 3], spider: [2, 3], moth: [1, 4], spitter: [2, 4], centipede: [2, 6], widow: [1, 8], brute: [1, 11] },
     small: ['ant', 'silverfish', 'larva'],        // stand-ins where the kind that was drawn has no room
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts dropped by bugs lying about before the taken ones, then the oldest, are cleared away
     finds: {
-      tier: { blaster: 1, grapple: 1, scatter: 2, jet: 2, spray: 2, plasma: 3, rifle: 3, cutter: 3, rocket: 3, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      tier: { blaster: 1, grapple: 1, scatter: 2, saltrifle: 2, jet: 2, swatter: 1, spray: 2, air: 2, tape: 1, ball: 2, plasma: 3, rifle: 3, cutter: 3, vacuum: 3, rocket: 3, bomb: 3, glass: 2, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      extra: ['saltrifle', 'swatter', 'tape', 'air', 'vacuum', 'bomb', 'ball', 'glass'],      // (12-17) dealt after the others, in a new order each game, to the places left once the jars have theirs: a small house has room for only some of them
+      spare: 0.25,                                // and this share of the level's find places is kept free of them, so a small place's deal still changes from game to game
       tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
     },
@@ -33,9 +35,20 @@
       nests: [4, 5, 6], apart: 150,               // nests in a game, and how far apart they are kept while the level has room
       guards: [2, 2, 3], guardRad: 30,            // bugs standing by each nest, within this of it (twice this, the far side of a wall, where it is walled in tight)
       guard: [2, 2],                              // their level: [at the nest nearest the start, more for each nest further off]. The first guard of a nest is the nastiest kind of its level that has room there.
-      roamers: [8, 10, 12], roamRad: 45,          // bugs loose in the house at the start, within roamRad of a vent or an unused nest site, spread room by room
+      roamers: [14, 18, 22], roamRad: 45,         // bugs loose in the house at the start, within roamRad of a vent or an unused nest site, spread room by room (Greg 12-17: more of them; were 8, 10, 12: see small)
       clear: 240,                                 // times D.aggro: a game starts quietly. No loose bug is nearer the player than this, and no nest while the level has sites enough further off.
-      roam: 2, heat: 2,                           // level of the loose bugs and of those that come later, plus `heat` for each nest destroyed
+      roam: 2, heat: 2,                           // level of the loose bugs and of those that come later, plus `heat` for each nest destroyed: it lets in the kinds of the mix that `wander` leaves out
+      // (Greg 12-17) the kinds of the loose bugs and of those that come later, by how often each is drawn, all of them from the start.
+      // The kinds of the mix not named here (the widow, the stag beetle, the moth) still come by the mix and its level (roam, heat).
+      // The nests' guards are drawn from the mix as before. Ant Night and Moths at the Window change these too (js/tonight.js).
+      wander: { roach: 3, ant: 3, spider: 2, spitter: 2, larva: 1, silverfish: 1, centipede: 1, fly: 1 },
+      // (Greg 12-17) loose bugs that go from room to room while they mind their own business (js/ai.js trip()): this share of those
+      // at the start, and this chance for each that comes out later and is not off to food. None sets out before `wait` seconds
+      // of the game (the opening stays quiet, as `clear` wants). Each goes to a place (a vent, old food, a find place, a nest site
+      // with no nest) in another room, between min and max cm off in a straight line, on its own storey or no more than `climb`
+      // off, never inside a hollow thing or a secret's space, nor within `start` of where the player comes back to; `tries` places
+      // at random are looked at for one that will do. hover: how high over its place a flyer goes to.
+      travel: { share: 1 / 3, later: 0.3, wait: 10, min: 90, max: 450, climb: 160, start: 80, tries: 12, hover: 10 },
       // the level's old food (L.food): a share of it, a new deal each game, has small bugs feeding at it, this many to a place, within
       // rad of it and no nearer the player than near. They scatter when they notice him and come back to it when it is quiet (js/ai.js).
       // A small bug that comes out later goes to the nearest food within lure of where it came out.
@@ -43,9 +56,15 @@
       // food with its own kinds and bugs, and flyers' hover points round it (hover: [[x, y, z], ...]). pull: { kinds, reach }: a bug of
       // these kinds that comes out later goes to the nearest of them on its floor within reach, in place of food.
       feed: { share: 0.5, bugs: [1, 2, 3], rad: 16, near: 100, lure: 300, kinds: ['roach', 'ant', 'fly'], extra: null, pull: null },
-      low: [20, 26, 32], fill: [30, 38, 46],      // while a nest lives: fewer bugs than `low` and more come out, until there are `fill`
+      low: [26, 34, 42], fill: [40, 50, 60],      // while a nest lives: fewer bugs than `low` and more come out, until there are `fill` (Greg 12-17: were 20, 26, 32 and 30, 38, 46)
       every: [4, 3, 2],                           // seconds between those arrivals
-      cap: 56,                                    // never more bugs alive than this
+      cap: 72,                                    // never more bugs alive than this (was 56)
+      // The numbers from before 12-17, kept on a phone (Touch.phone) and where the place is small: by its count of vents, a place
+      // with full[0] or fewer keeps these, one with full[1] or more (the farmhouse 35, the bungalow 48) gets the whole of the numbers
+      // above, one in between its share of the step up (the den and the kingdom, 24 each: about a quarter of it). js/tonight.js
+      // scales these with the others.
+      small: { roamers: [8, 10, 12], low: [20, 26, 32], fill: [30, 38, 46], cap: 56 },
+      full: [20, 35],
       ventMin: 60, ventPick: 3,                   // they come out of one of the `ventPick` nearest vents that are out of sight and at least ventMin from the player
       // points: per unit of a kind's cost (maggots none), a nest, a secret found, being squished; when the house is quiet, quick[1]
       // for every second under quick[0]. The best is kept for each difficulty.
@@ -123,6 +142,17 @@
     let r = Math.random() * sum;
     for (const k of ok) if ((r -= T.mix[k][0]) < 0) return k;
     return ok[ok.length - 1];
+  }
+  // A kind for the Hunt's loose bugs and those that come later (one random number, as pick): the hunt.wander table by its weights,
+  // and the kinds of the mix it leaves out by the mix's own weights once the level lets them in.
+  function loose(level) {
+    const Wd = T.hunt.wander, M = T.mix; let sum = 0, last;
+    for (const k in Wd) if (DEFS[k]) sum += Wd[k];
+    for (const k in M) if (!(k in Wd) && M[k][1] <= Math.max(1, level) && DEFS[k]) sum += M[k][0];
+    let r = Math.random() * sum;
+    for (const k in Wd) if (DEFS[k]) { last = k; if ((r -= Wd[k]) < 0) return k; }
+    for (const k in M) if (!(k in Wd) && M[k][1] <= Math.max(1, level) && DEFS[k]) { last = k; if ((r -= M[k][0]) < 0) return k; }
+    return last;
   }
   // the kinds a level lets in, the nastiest first (of two as nasty, the one that came in later)
   const worst = level => Object.keys(T.mix).filter(k => T.mix[k][1] <= level && DEFS[k]).sort((a, b) => T.cost[b] - T.cost[a] || T.mix[b][1] - T.mix[a][1]);
@@ -207,11 +237,22 @@
   const FOUND = { blaster: 'A ray pistol: quick shots that reach across a room.', scatter: 'Short range, a wide spray of salt.', spray: 'Hold the trigger: short reach, melts anything close.',
     plasma: 'Lobs a slow shot with a big splash.', rifle: 'One pin, straight and far. Hold right-click (or E) for the scope.', cutter: 'Hold the trigger on drywall or wood to cut a way through.',
     rocket: 'One bottle rocket at a time, and a blast that clears a room. Mind your feet: up close it throws you, and it stings.',
-    cap: 'Throw one: where it lands it clinks, and whatever is hunting you goes to look there, not at you.' };
+    cap: 'Throw one: where it lands it clinks, and whatever is hunting you goes to look there, not at you.',
+    saltrifle: 'The Salt Shaker\'s packets, in a tight shot that carries across a room.',
+    swatter: 'Swing it: a wide swat that flattens the small ones together, and knocks flies out of the air. It never runs out.',
+    tape: 'Shoot the blade out: it catches a bug and drags it to you, off a ceiling or out of a hole.',
+    air: 'Held upside down it sprays cold: a bug frozen solid shatters at a punch, a stomp or a shot.',
+    vacuum: 'Hold the trigger to suck up the small ones, let go to fire them back out.',
+    bomb: 'Set it off and get clear: the fog fills the room, hurts every bug in it and drives them out of the walls.',
+    ball: 'Throw it hard: it bounces round the room and hits whatever it meets, again and again. Pick it up after.',
+    glass: 'In a beam of sunlight, hold it on a bug and it burns.' };
   // the short version, for the pickup card (js/toast.js): it shows every time, the long text above only the first
   const TIP = { blaster: 'quick, long reach', scatter: 'short, wide spray', spray: 'hold: melts close', plasma: 'slow, big splash', rifle: 'right-click: scope', cutter: 'cuts drywall, wood',
-    rocket: 'big blast: stand back', cap: 'throw: draws it off', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
+    rocket: 'big blast: stand back', cap: 'throw: draws it off', saltrifle: 'salt, tight and far', swatter: 'swing: swats a few', tape: 'catch and drag in',
+    air: 'freeze, then shatter', vacuum: 'hold: suck, let go: shoot', bomb: 'fogs the room', ball: 'bounces: pick it up', glass: 'burns in sunlight', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
   const tool = k => T.finds.tools.includes(k);
+  // a weapon whose part is loaded and that is some use in this level (js/core.js: a def's here())
+  const usable = k => { const w = WEAPONS[k]; if (!w) return false; try { return !w.here || !!w.here(); } catch (e) { oops('here ' + k, e); return false; } };
   const have = k => tool(k) ? !!p[k] : p.weapons.includes(k);
   const named = k => WEAPONS[k] ? WEAPONS[k].name : k === 'jet' ? 'the jetpack' : 'the grapple hook';
   // a weapon or a tool lying somewhere: picked up, a weapon goes in hand (no hearts, and where the player comes back to stays where it was)
@@ -222,10 +263,10 @@
       else {
         if (!p.weapons.includes(kind)) p.weapons.push(kind);
         p.wi = p.weapons.indexOf(kind);
-        if (window.Ammo && Ammo.tune.guns[kind]) Ammo.give(kind, Ammo.tune.guns[kind].found);      // (it comes with a little ammo)
-        if (first) say(name, (FOUND[kind] || '') + ' Key ' + (p.wi + 1) + '.', 5);
+        if (window.Ammo && Ammo.tune.guns[ammoOf(kind)]) Ammo.give(kind, WEAPONS[kind].found || Ammo.tune.guns[ammoOf(kind)].found);      // (it comes with a little ammo: its own count, or its ammo's)
+        if (first) say(name, (FOUND[kind] || '') + ' Key ' + keyOf(kind) + '.', 5);
       }
-      if (window.Toast) Toast.add({ key: kind, title: name, color: PICK_COLOR[kind] || (WEAPONS[kind] || {}).color, sub: tool(kind) ? TIP[kind] || '' : 'Key ' + (p.wi + 1) + (TIP[kind] ? '  ' + TIP[kind] : '') });
+      if (window.Toast) Toast.add({ key: kind, title: name, color: PICK_COLOR[kind] || (WEAPONS[kind] || {}).color, sub: tool(kind) ? TIP[kind] || '' : 'Key ' + keyOf(kind) + (TIP[kind] ? '  ' + TIP[kind] : '') });
       puff(k.x, k.y, k.z, 24, [1, 1, 0.4], 25, 0.7);
       sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
     } };
@@ -239,6 +280,7 @@
     p.weapons = WEAPONS.hands ? ['hands'] : [];
     if (!finding()) {
       p.weapons.push('blaster', 'scatter', 'plasma', 'spray'); giveCutter(); if (WEAPONS.rifle) p.weapons.push('rifle'); if (WEAPONS.rocket) p.weapons.push('rocket'); if (WEAPONS.cap) p.weapons.push('cap');
+      for (const k of T.finds.extra) if (usable(k)) p.weapons.push(k);
       p.wi = p.weapons.indexOf('blaster'); p.ammo = window.Ammo ? Ammo.start() : null;     // (every gun full)
       return;
     }
@@ -252,12 +294,15 @@
       const s = left.splice(i, 1)[0]; pickups.push(found(k, s.x, s.y, s.z)); return true;
     };
     for (const k of T2.tools) p[k] = !deal(k, s => s.foot);
-    for (const k in T2.tier) if (WEAPONS[k] && left.length) deal(k, () => true);
-    if (window.Hands) for (let n = pick3(T2.poison); n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
+    for (const k in T2.tier) if (WEAPONS[k] && !T2.extra.includes(k) && left.length) deal(k, () => true);
+    const jars = window.Hands ? pick3(T2.poison) : 0;
+    const keep = jars + Math.ceil(L.finds.length * T2.spare);
+    for (const k of shuffle(T2.extra.filter(usable))) if (left.length > keep) deal(k, () => true);
+    for (let n = jars; n > 0 && left.length; n--) { const s = left.pop(); pickups.push(jar(s.x, s.y, s.z)); }
     if (window.Ammo) Ammo.scatter(pick3(Ammo.tune.lying), left);    // and ammo lying about, and stashes of it at far places left over (js/ammo.js)
   }
   // the first thing of the deal not yet found (none: undefined)
-  const missing = () => finding() ? Object.keys(T.finds.tier).find(k => (WEAPONS[k] || tool(k)) && !have(k)) : undefined;
+  const missing = () => finding() ? Object.keys(T.finds.tier).find(k => (usable(k) || tool(k)) && !have(k)) : undefined;
 
   // ================= hunt =================
   // n of the level's nest sites, different each game, kept apart while the level has room, the ones close to where the player
@@ -305,6 +350,49 @@
       e.hx = h ? h[0] : best.x; e.hy = h ? h[1] : best.y + 10; e.hz = h ? h[2] : best.z;
     }
   }
+  // How many bugs (hunt.roamers, low, fill, cap) for this game: the numbers of hunt.small, and the step up to the full ones by the
+  // place's size (H.size: 0 on a phone, see hunt.full). js/tonight.js's night has scaled both already.
+  const tri = v => Array.isArray(v) ? pick3(v) : v;
+  function crowd(key) { const t = T.hunt, a = tri(t.small[key]), b = tri(t[key]); return Math.round(a + (b - a) * (H ? H.size : 1)); }
+  function size() { const f = T.hunt.full; return Touch.phone ? 0 : clamp(((L.vents || []).length - f[0]) / (f[1] - f[0]), 0, 1); }
+  // ---- loose bugs that go from room to room (js/ai.js trip(): bug.trip is H.trip) ----
+  // a place's room: the widest of the level's zones that holds it (they are listed the most particular first), '' none
+  function room(x, y, z) { let r = ''; for (const q of L.zones || []) if (x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1 && z >= q.z0 && z < q.z1) r = q.name; return r; }
+  // the places they go to: vents, old food, find places and the nest sites left without a nest; none inside a hollow thing (a
+  // huddle's pocket) or a secret's space, nor near where the player starts
+  function places(sites) {
+    const tv = T.hunt.travel, inside = (q, b, m) => b && q.x > b[0] - m && q.y > b[1] - m && q.z > b[2] - m && q.x < b[3] + m && q.y < b[4] + m && q.z < b[5] + m;
+    const shut = (L.huddles || []).map(h => h.thing).concat((L.secrets || []).map(s => s.box)), s0 = L.spawn || p;
+    const all = (L.vents || []).concat(L.food || [], L.finds || [], (L.nests || []).filter(s => !sites.includes(s)));
+    return all.filter(q => !shut.some(b => inside(q, b, 4)) && Math.hypot(q.x - s0.x, q.y - s0.y, q.z - s0.z) >= tv.start).map(q => ({ x: q.x, y: q.y, z: q.z, room: room(q.x, q.y + 1, q.z) }));
+  }
+  // Where a bug that goes about goes next: a place in another room, between travel.min and max off in a straight line, on its own
+  // storey or no more than `climb` off (js/nav.js's search gives up on long ways between floors), and not by where the player comes
+  // back to (p.cp); for a flyer, `hover` over it with a clear line from where it is. `tries` places looked at at random (for a
+  // flyer every place, from one at random on: few have a clear line); where none of them is in another room, one in its own room
+  // will do (a bug in the attic, a flyer in a corner). None: null (a flyer then goes off along some clear line).
+  function nextPlace(e) {
+    const tv = T.hunt.travel, P = H && H.places;
+    if (!P || !P.length) return null;
+    const air = e.type === 'fly' || e.type === 'moth', m = mid(e), here = air ? room(e.hx, e.hy, e.hz) : room(m[0], m[1], m[2]), st = storey(e.y), cp = p.cp || p;
+    let own = null;
+    for (let i = 0, k = air ? rnd(P.length) : 0, n = air ? P.length : tv.tries; i < n; i++) {
+      const q = P[air ? (k + i) % P.length : rnd(P.length)], y = air ? q.y + tv.hover : q.y, dx = q.x - m[0], dy = y - m[1], dz = q.z - m[2], d = Math.hypot(dx, dy, dz);
+      if (d < tv.min || d > tv.max || (storey(q.y) !== st && d > tv.climb) || Math.hypot(q.x - cp.x, q.y - cp.y, q.z - cp.z) < tv.start || (q.room === here && own)) continue;
+      if (air && (pointSolid(q.x, y, q.z) || raycast(m[0], m[1], m[2], dx / d, dy / d, dz / d, d))) continue;
+      const to = air ? { x: q.x, y, z: q.z } : q;
+      if (q.room !== here) return to;
+      own = to;
+    }
+    if (own || !air) return own;
+    // a flyer that sees no place at all (low down among things): off along the longest clear line of a few, at its height or a little over
+    let best = 0, bx = 0, by = 0, bz = 0;
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * 6.283, dx = Math.cos(a), dz = Math.sin(a), dy = (i & 1) * 0.3, l = Math.hypot(1, dy), h = raycast(m[0], m[1], m[2], dx / l, dy / l, dz / l, tv.max), d = (h ? h.t : tv.max) - 10;
+      if (d > best) { best = d; bx = m[0] + dx / l * d; by = m[1] + dy / l * d; bz = m[2] + dz / l * d; }
+    }
+    return best >= tv.min / 2 ? { x: bx, y: by, z: bz } : null;
+  }
   // the Hunt's points: what was earned, and a line of it by the score for a moment
   function gain(n, why) { if (!H || !n) return; H.pts += n; H.pop.push({ n, why, t: 2.2 }); }
   const score = () => Math.max(0, H.pts);
@@ -331,25 +419,34 @@
   MODES.hunt = {
     ...shared, name: 'Sandbox: hunt',
     temper: true,                                 // js/ai.js: the small bugs run from the player, the big ones hunt him now and then, the guards keep their nests
+    crowd,                                        // crowd('roamers' | 'low' | 'fill' | 'cap'): how many bugs in this game (for tests)
     get game() { return H; },
     holds: [], win: () => won(),
     setup() {
       if (window.Tonight) try { Tonight.deal(); } catch (e) { oops('Tonight.deal', e); }      // tonight's night first: it changes the numbers below
       const t = T.hunt, sites = noBugs ? [] : nestSites(pick3(t.nests)), n = sites.length;
-      H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0, pts: 0, pop: [], found: 0, quick: 0, old: huntBest(), tell: null };
+      H = { total: n, left: n, kills: {}, deaths: 0, cuts: cuts(), more: false, cd: 0, pts: 0, pop: [], found: 0, quick: 0, old: huntBest(), tell: null,
+        size: size(), places: null, trip: null };      // (how many bugs: see crowd; the loose bugs that go about: H.trip, given to js/ai.js as bug.trip)
       const hearts = shuffle((L.pickups || []).filter(k => k.kind === 'health'));
       pickups = hearts.slice(0, Math.min(hearts.length, Math.max(1, Math.round(hearts.length * t.hearts)))).map(k => ({ ...k, taken: false }));
       arm();
+      H.places = places(sites); H.trip = { from: t.travel.wait, next: nextPlace };      // (there with no nests too: for tests)
       if (!n) return;
       sites.forEach((s, i) => {
         const nest = put('nest', s.x, s.y, s.z), level = t.guard[0] + t.guard[1] * i;
         for (let g = 0; g < pick3(t.guards); g++) { const b = stand(g ? orSmall(pick(level)) : worst(level), s, t.guardRad, true); if (b && b !== true) b.home = nest; }      // (it keeps the nest: js/ai.js)
       });
       // the loose ones: by the vents and the unused nest sites far enough from the player (where none is, by the farthest), a place of
-      // each zone in turn, so that every room has its share
+      // each zone in turn, so that every room has its share. A share of them go from room to room (travel).
       const by = (L.vents || []).concat((L.nests || []).filter(s => !sites.includes(s))).sort((a, b) => far(b) - far(a)).filter((a, i) => !i || far(a) >= t.clear * D.aggro + t.roamRad);
       const turn = {}, order = shuffle(by).map(a => ({ a, k: turn[a.zone] = (turn[a.zone] || 0) + 1 })).sort((u, v) => u.k - v.k).map(u => u.a);
-      for (let i = pick3(t.roamers), j = 0, tries = i * 4; i > 0 && tries > 0 && order.length; tries--, j++) if (stand(orSmall(pick(t.roam)), order[j % order.length], t.roamRad)) i--;
+      let go = 1 - t.travel.share;                // (the first one goes about, then every so many: a share of them, spread room by room)
+      for (let i = crowd('roamers'), j = 0, tries = i * 4; i > 0 && tries > 0 && order.length; tries--, j++) {
+        const b = stand(orSmall(loose(t.roam)), order[j % order.length], t.roamRad);
+        if (!b) continue;
+        i--;
+        if (b !== true && (go += t.travel.share) >= 1 - 1e-9) { go -= 1; b.trip = H.trip; }
+      }
       feeders();
       const key = p.weapons.indexOf('cutter') + 1;
       say(L.heading || 'THE HOUSE AT NIGHT', n + (n === 1 ? ' nest is' : ' nests are') + ' hidden in its walls and dark corners. ' + (key ? 'Cut your way in (key ' + key + ')' : 'Find them') + ' and destroy them all.'
@@ -369,11 +466,15 @@
       track(dt); tidy();
       if (!nests) { if (H.total && !held()) won(); return; }
       // while a nest lives the house never empties
-      if (bugs < pick3(t.low)) H.more = true; else if (bugs >= pick3(t.fill)) H.more = false;
-      if ((H.cd -= dt) > 0 || !H.more || bugs >= t.cap) return;
+      if (bugs < crowd('low')) H.more = true; else if (bugs >= crowd('fill')) H.more = false;
+      if ((H.cd -= dt) > 0 || !H.more || bugs >= crowd('cap')) return;
       H.cd = pick3(t.every);
       const v = vents(t.ventMin).filter(c => !c.seen).slice(0, t.ventPick);
-      if (v.length) { const c = v[rnd(v.length)].v; lure(emerge(pick(t.roam + t.heat * (H.total - nests)), c, true), c); }
+      if (v.length) {
+        const c = v[rnd(v.length)].v, e = emerge(loose(t.roam + t.heat * (H.total - nests)), c, true);
+        lure(e, c);
+        if (e && e !== true && !e.food && Math.random() < t.travel.later) e.trip = H.trip;      // (of those not off to food, some go about the house)
+      }
     },
     onKill(e) {
       if (e.type !== 'nest') { H.kills[e.type] = (H.kills[e.type] || 0) + 1; if (!e.maggot) gain((T.cost[e.type] || 2) * T.hunt.points.kill); return; }

@@ -27,7 +27,7 @@
     nights: {
       ants: { weight: 1, title: 'Ant Night', line: 'The ants are out in force: trails to every scrap of food, and the nests are hatching ants.',
         mix: 4,                                   // the ant is drawn this many times as often
-        roamers: 1.5,                             // times the loose bugs at the start
+        roamers: 1.2,                             // times the loose bugs at the start (12-17: was 1.5; with the Hunt's new numbers that made 71 at the bungalow's start on normal, past the 70 the nests stop hatching at)
         kinds: ['ant'], share: 0.6, more: 0,      // the food feeds ants only, this share of it, this many more bugs to a place (0.8 and 1: 91 bugs at the bungalow's start, too many)
         crowd: 1.3,                               // times the Hunt's low and fill marks
         hatch: 'ant',                             // what the nests hatch (AI.hatch)
@@ -106,20 +106,24 @@
   const top = () => (L.storeys || []).length - 1;
 
   // ================= the nights =================
+  // a count of the Hunt's (roamers, low, fill) times f: both the full numbers and the small ones (js/modes.js hunt.small: a phone, a small place)
+  function times(h, key, f) { for (const o of [h, h.small]) if (o && o[key]) set(o, key, o[key].map(v => Math.round(v * f))); }
   const NIGHT = {
     ants() {
       const T = tune(), h = T.hunt, F = h.feed, n = NIGHTS.ants;
       set(T.mix, 'ant', [T.mix.ant[0] * n.mix, T.mix.ant[1]]);
-      set(h, 'roamers', h.roamers.map(v => Math.round(v * n.roamers)));
+      if (h.wander && h.wander.ant) set(h.wander, 'ant', h.wander.ant * n.mix);      // (the loose bugs' own table: js/modes.js hunt.wander)
+      times(h, 'roamers', n.roamers);
       set(F, 'kinds', n.kinds); set(F, 'share', n.share); set(F, 'bugs', F.bugs.map(v => v + n.more));
       for (const f of L.food || []) if (f.kinds) set(f, 'kinds', n.kinds);      // (food that draws its own kinds draws ants tonight)
-      set(h, 'low', h.low.map(v => Math.round(v * n.crowd))); set(h, 'fill', h.fill.map(v => Math.round(v * n.crowd)));
+      times(h, 'low', n.crowd); times(h, 'fill', n.crowd);
       set(AI, 'hatch', n.hatch);
       for (const tr of L.trails || []) set(tr, 'ants', Math.round(tr.ants * n.trail));
     },
     moths(lit) {
       const T = tune(), F = T.hunt.feed, n = NIGHTS.moths;
       set(T.mix, 'fly', n.fly); set(T.mix, 'moth', n.moth);
+      if (T.hunt.wander) set(T.hunt.wander, 'fly', n.fly[0]);      // (the loose bugs' table names the fly; the moth comes by the mix, from level 1 tonight)
       set(F, 'extra', lit.map(l => Object.assign(l, { kinds: n.kinds, bugs: n.bugs })));
       set(F, 'pull', { kinds: n.pull, reach: n.reach });
       if (window.Traps && Traps.tune && Traps.tune.zap) set(Traps.tune.zap, 'lure', Traps.tune.zap.lure * n.zap);
@@ -129,7 +133,7 @@
       chill();
       set(F, 'extra', warm().map(w => ({ x: w.x, y: w.y, z: w.z, zone: w.zone, what: w.what, kinds: n.kinds, bugs: n.bugs })));
       set(F, 'share', n.share);
-      set(h, 'roamers', h.roamers.map(v => Math.round(v * n.roamers)));
+      times(h, 'roamers', n.roamers);
       set(F, 'pull', { kinds: n.pull, reach: n.reach });
     }
   };
