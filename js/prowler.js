@@ -26,12 +26,17 @@
 // from what it believes (bug.ai.know), so he can hide from it. The hunger no longer brings it onto him: it sends it to look at
 // a place in his part of the house (Stealth.hint). `stalk` then chases the last place it had him, and there are five more moods:
 //   alert        it has half seen or heard something: it stops and turns to it for a second or two, with a sting. His warning.
+//   spotted      it has seen him (from any of the calm moods): it freezes, faces him and rears for tune.spot seconds, with a hiss,
+//                and the HUD makes a big thing of it (Stealth.spotted). Then strike if he is near, else stalk. His chance to run or hide.
 //   investigate  it goes to the place it believes in, at stalking speed. Seeing him on the way: stalk. There: search.
 //   search       it looks at 4 to 6 places round there, the mouths of the hollow things near among them, the ones he has hidden
-//                in before first (Stealth.places), pausing at each, for tune.search seconds. Nothing: giveup.
+//                in before first (Stealth.places), pausing at each, for tune.search seconds. Nothing: giveup. Within
+//                Stealth.tune.sniff of him it sniffs him out, dark or not: spotted, or camp if he is in a hollow thing.
 //   camp         he is inside a hollow thing and it knows: it never goes in (it shuns those spots, and does not lunge or pounce
 //                at him there); it waits at the mouth, scratching, for tune.camp seconds, then gives up. Out the other way is his play.
-//   giveup       off into the walls, and roaming again, the next look at his part of the house a long way off.
+//   (cutting him off: hunting him and losing him as he runs, now and then it goes through the walls to come out ahead of him: tune.cut)
+//   giveup       off into the walls, and roaming again, the next look at his part of the house a long way off. If it had him in
+//                sight in that hunt (and did not back off for menace), it roams near where it last had him for a while first (tune.patrol).
 // It tears free of a glue board in tune.tear seconds (js/traps.js), and loses hp while it is stuck, as any bug does.
 // The modes do not count it (a Hunt is still won by the nests, a Waves round does not wait on it); a kill is worth T.cost[kind].
 // Address: ?stalker forces it on (even with the menu's box clear, and with noe), ?stalker=off off; a kind's name picks that kind
@@ -39,7 +44,7 @@
 // Prowler.tune the numbers (tune.kinds: each kind's own); Prowler.bug the one in play (null: none); Prowler.lair { x, y, z, zone };
 // Prowler.drips the trail.
 // Bug fields for tests: bug.prowler (true), bug.mood ('roam' 'stalk' 'strike' 'fight' 'flee' 'lair', and with js/stealth.js 'alert'
-// 'investigate' 'search' 'camp' 'giveup'), bug.wounds (0..3), bug.segs, bug.heardT (when he last heard it: the tracker shows it then).
+// 'investigate' 'search' 'camp' 'giveup' 'spotted'), bug.wounds (0..3), bug.segs, bug.heardT (when he last heard it: the tracker shows it then).
 (function () {
   'use strict';
   if (!AI.kit || !Nav.attach) return;
@@ -82,6 +87,12 @@
     camp: [15, 30],                               // seconds it waits at the mouth of a hollow thing he is in
     quit: [3, 5],                                 // seconds it runs off into the walls when it gives up
     hurtNear: 200,                                // hurt with no clear line to him: it knows where he is only within this (cm)
+    patrol: [40, 70, 60, 300],                    // after a hunt in which it had him in sight it gives up but stays about: seconds it roams near where it last had
+                                                  // him (more with Stealth.diff('patrol')), going from spot to spot [2] to [3] cm from there. Backed off by menace: no
+    cut: [0.35, 10, 40, 200],                     // it has just lost him as he ran: the chance it goes through the walls to come out ahead of him, at most every
+                                                  // [1] seconds, when he was going at [2] cm/s or more; it comes out near where he will be, [3] cm on along his way
+    spot: [0.7, 0.45, 0.35, 12],                  // it has just seen him: seconds it freezes and rears before it comes (his chance to run or hide); [1] when he
+                                                  // walked right into it; [2] when it had him [3] seconds ago or less (it has seen him before: it is quicker)
     // Each kind: speed by mood; leap, how far (cm) it leaps at him (0: only the Long One's drops); pounce, how fast it flies at him
     // (cm/s); wind, seconds it rears or crouches first; cool, seconds between leaps at him.
     //   Mother: wait [far, near] she waits at her place from [0] to [1] cm off him, at most `wait[2]` seconds before she comes anyway.
@@ -213,8 +224,12 @@
   const kind = e => T.kinds[e.type];
   const speed = (e, k) => kind(e).speed[k] * D.espd * (1 + T.angrier * e.wounds);
   const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump', megaroach: 'legs' };      // the sound of it setting off
+  // the calm moods: seeing him from one of these, it stops for a beat first (spotted), and that is the moment the HUD and the sound make much of
+  const CALM = { roam: 1, alert: 1, investigate: 1, search: 1, giveup: 1 }, HOT = { spotted: 1, stalk: 1, strike: 1, fight: 1, investigate: 1, camp: 1 };
   function to(e, mood) {
-    const a = e.ai; e.mood = mood;
+    const a = e.ai;
+    if (ST && a && mood === 'stalk' && CALM[e.mood] && a.sees) mood = 'spotted';
+    e.mood = mood;
     if (!a) return;
     a.pt = time; a.has = false; a.back = 0; a.cw = false; a.wu = 0; a.amb = false; e.cd = 9;
     if (ST) { if (mood !== 'alert') a.hn = false; if (mood === 'roam') a.aware = 0; }      // (a noise heard in the last mood is not held over, but for the one it stops to look at; roaming again it has to find him afresh)
@@ -227,9 +242,21 @@
     if (mood === 'flee') { a.route = null; a.best = Infinity; a.bestT = time; Snd.at(RUN[e.type], e.x, e.y, e.z, 1, 1.1); }
     if (mood === 'alert') { a.alT = time + pick(T.alert); const m = mid(e); voice(e, 'sting', m, 0.9, 1); }
     if (mood === 'investigate' || mood === 'search' || mood === 'camp') { a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time; }
-    if (mood === 'search') { a.srT = time + pick(T.search); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
-    if (mood === 'camp') a.cpT = time + pick(T.camp);
-    if (mood === 'giveup') { a.back = pick(T.quit); a.menace = 0; a.aware = 0; }
+    if (mood === 'search') { a.srT = time + pick(T.search) * (ST ? ST.diff('search') : 1); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
+    if (mood === 'camp') a.cpT = time + pick(T.camp) * (ST ? ST.diff('camp') : 1);
+    if (mood === 'giveup') {
+      // (it had him in sight not long ago and did not back off because it was on him too long: it stays about there a while)
+      const k = a.know, had = ST && k && k.sure && time - k.t < 90 && a.menace < 1;
+      a.patrol = had ? time + pick(T.patrol) * ST.diff('patrol') : 0; if (had) { a.pcx = k.x; a.pcy = k.y; a.pcz = k.z; }
+      a.back = pick(T.quit); a.menace = 0; a.aware = 0;
+    }
+    if (mood === 'flee' || HOT[mood]) a.patrol = 0;      // (on him again, or off to its lair: the old patrol is over)
+    if (mood === 'spotted') {
+      const S2 = T.spot, beat = a.d < ST.tune.close + 4 ? S2[1] : time - (a.spotAt || -99) < S2[3] ? S2[2] : S2[0];
+      a.spT = time + beat * ST.diff('spot'); a.spotAt = time;
+      const m = mid(e); voice(e, 'hiss', m, 1, e.type === 'mother' ? 0.45 : 0.6);
+      ST.spotted(e);
+    }
   }
   // one of its own sounds, at m ([x, y, z]): placed all round him where the sound card can (Snd.big, js/audio.js), and noted as
   // heard when it is near enough to be (the motion tracker shows it for a moment then: js/modes.js)
@@ -294,8 +321,14 @@
     Snd.at('scratch', e.x, e.y, e.z, 1, 0.6);
     return true;
   }
-  // the next place to wander to: a vent, a nest site or its lair, somewhere else
+  // the next place to wander to: a vent, a nest site or its lair, somewhere else. Patrolling (after a hunt: tune.patrol), a spot near
+  // where it last had him instead.
   function wander(e, a) {
+    if (time < (a.patrol || 0)) {
+      const P2 = T.patrol, ss = Nav.spotsNear(a.pcx, a.pcy + 20, a.pcz, P2[3], 14, { size: 2, apart: 40 }).filter(s => len(s.x - a.pcx, s.y - a.pcy, s.z - a.pcz) >= P2[2] && len(s.x - e.x, s.y - e.y, s.z - e.z) >= 50 && !inHollow(s.x, s.y, s.z, s.up));
+      const s = ss[Math.random() * ss.length | 0];
+      if (s) { a.has = true; a.gx = s.x; a.gy = s.y; a.gz = s.z; return; }
+    }
     const all = (L.vents || []).concat(L.nests || [], L.lairs || []);
     for (let i = 0; i < 6 && all.length; i++) {
       const v = all[Math.random() * all.length | 0];
@@ -355,7 +388,7 @@
     return true;
   }
 
-  const QUIET = { roam: 1, stalk: 1, alert: 1, investigate: 1, search: 1, camp: 1, giveup: 1 };      // the moods a hurt, or a blunder into it, breaks
+  const QUIET = { roam: 1, stalk: 1, alert: 1, investigate: 1, search: 1, camp: 1, giveup: 1, spotted: 1 };      // the moods a hurt, or a blunder into it, breaks
   function think(e, a, dt) {
     const mood = e.mood, sp = k => speed(e, k), K2 = kind(e);
     if (ST) {
@@ -434,7 +467,11 @@
       if (ST) {
         if (ST.hiding() >= 0) return to(e, 'camp');                               // he has got into a hollow thing: it cannot follow
         if (a.los) { a.lostT = 0; ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1; }
-        else if ((a.lostT = (a.lostT || 0) + dt) > T.lost && a.d > 50) { a.lostT = 0; return to(e, 'search'); }      // he broke its line of sight and got away
+        else if ((a.lostT = (a.lostT || 0) + dt) > T.lost && a.d > 50) {          // he broke its line of sight and got away
+          a.lostT = 0;
+          if (a.know && a.know.sure && cutOff(e, a, a.know)) return to(e, 'stalk');      // (or it heads him off)
+          return to(e, 'search');
+        }
       }
       if (mood === 'fight' && time > a.ft) return to(e, 'roam');
       if (a.d > 260) { if ((a.far = (a.far || 0) + dt) > 5) return to(e, 'roam'); } else a.far = 0;
@@ -483,12 +520,40 @@
       if (e.wounds < 3 && e.hp >= top - 0.01 && time - a.nearL > T.rest && time - a.pt > T.stay) to(e, 'roam');
     }
   }
+  // He ran out of its sight: now and then it does not follow but goes through the walls to come out ahead of him, out of his
+  // sight, near where he is heading (tune.cut), and makes for there. The scratching as it comes out is his warning. True if it did.
+  function cutOff(e, a, k) {
+    const C = T.cut, v = Math.hypot(k.vx, k.vz);
+    if (time < (a.cutT || 0) || v < C[2] || a.los) return false;      // (it has a clear line to him: he could see it go. It cuts him off only out of sight)
+    a.cutT = time + C[1];
+    if (Math.random() >= C[0] * ST.diff('cut')) return false;
+    const ux = k.vx / v, uz = k.vz / v, ax = k.x + ux * C[3], az = k.z + uz * C[3];
+    let best = null, bs = Infinity;
+    for (const s of Nav.spotsNear(ax, k.y + 20, az, 110, 14, { size: 2, apart: 20 })) {
+      const dx = s.x - p.x, dz = s.z - p.z;
+      if (dx * ux + dz * uz < 50 || Math.hypot(dx, dz) < 90 || KIT.exposed(s.x, s.y, s.z, s.up) || inHollow(s.x, s.y, s.z, s.up)) continue;
+      const c = len(s.x - ax, s.y - k.y, s.z - az);
+      if (c < bs) { bs = c; best = s; }
+    }
+    if (!best) return false;
+    const was = [e.x, e.y, e.z, e.up, e.nv, e.trail];
+    e.x = best.x; e.y = best.y; e.z = best.z; e.up = best.up.slice(); e.nv = null; e.trail = null;
+    if (!Nav.attach(e)) { e.x = was[0]; e.y = was[1]; e.z = was[2]; e.up = was[3]; e.nv = was[4]; e.trail = was[5]; Nav.attach(e); return false; }      // (no hold there: as it was)
+    a.snk = time;
+    // it believes he will come by where it is going to wait: a spot on the map near the place ahead of him (or where it came out)
+    const q = Nav.nearest(ax, k.y + 2, az, 60, 2) || best;
+    k.x = q.x; k.y = q.y; k.z = q.z; k.pred = true; a.sT = time;
+    voice(e, 'scratch', mid(e), 1, 0.6);
+    ST.tell('cut', 'IT WENT THROUGH THE WALLS', 'It is somewhere ahead of you now. Listen for the scratching.');
+    return true;
+  }
   // ---- the moods js/stealth.js adds (each: what it does this frame) ----
   // hunting, and he is out of its sight: to the last place it had him, on the way he was going for a moment, then it searches
   function lostHim(e, a, dt, sp, K2, hops) {
     const k = a.know;
     a.amb = false; a.cw = false;
     if (!k) return to(e, 'search');
+    if (k.sure && !k.pred && time - k.t < 0.5 && cutOff(e, a, k)) return;      // (just lost him, as he ran: ahead of him through the walls)
     if (a.hn) a.hn = false;                        // (a noise: the belief has moved to it already)
     const d = len(e.x - k.x, e.y - k.y, e.z - k.z);
     if (hops && time > (a.pcd || 0) && d > 70) { a.pcd = time + pick(K2.rest[1]); const q = hopSpot(e, k.x, k.y, k.z, 30); if (q) return windup(e, a, q); }
@@ -498,6 +563,15 @@
     return to(e, 'search');
   }
   const STEALTHY = {
+    // it has just seen him: it freezes, faces him and rears (the Mother and the Jumper read bug.cd), then it comes for him
+    spotted(e, a, dt) {
+      if (ST.hiding() >= 0) return to(e, 'camp');
+      Nav.hold(e, dt); KIT.face(e, dt);
+      if (a.los) ST.know(a, p.x, p.y, p.z, true, 'sight');
+      e.cd = Math.max(0, a.spT - time);
+      if (time < a.spT) return;
+      to(e, a.d < T.strike * (1 + 0.2 * e.wounds) ? 'strike' : 'stalk');
+    },
     alert(e, a, dt) {
       const k = a.know;
       a.hn = false;
@@ -524,6 +598,13 @@
     },
     search(e, a, dt, sp) {
       if (a.aware >= 1) return to(e, 'stalk');
+      // it sniffs him out, close by, however dark it is: hiding right where it searches does not work
+      const sn = ST.tune.sniff * ST.diff('sniff'), hol = ST.hiding() >= 0;
+      if (a.d < sn && (hol || a.los || a.d < sn * 0.6)) {
+        ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1;
+        if (hol) { ST.tell('sniffed', 'IT SNIFFED YOU OUT', 'It knows you are in there. It cannot get in: wait it out, or slip out the other way.'); return to(e, 'camp'); }
+        a.sees = true; return to(e, 'stalk');      // (seen from a calm mood: 'spotted' first)
+      }
       if (a.hn) { a.hn = false; return to(e, 'investigate'); }
       if (a.menace >= 1 || time > a.srT || a.pi >= a.places.length) return to(e, 'giveup');
       const q = a.places[a.pi];
@@ -622,7 +703,7 @@
     if (e.hp < floorOf(e)) { e.hp = floorOf(e); wound(e); }         // (a glue board takes hp off by itself)
     if (!a) return;
     // the player was sent back to where he came in (squished): it lets him be for a while
-    if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight' || (ST && QUIET[e.mood] && e.mood !== 'roam'))) { to(e, 'roam'); if (ST) { a.know = null; a.aware = 0; a.menace = 0; a.hn = false; } }
+    if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight' || (ST && QUIET[e.mood] && e.mood !== 'roam'))) { to(e, 'roam'); if (ST) { a.know = null; a.aware = 0; a.menace = 0; a.hn = false; a.patrol = 0; } }
     px0 = p.x; py0 = p.y; pz0 = p.z;
     // coming down from a leap: a thump (and, near, the floor shakes)
     if (a.air) a.was = true;
@@ -657,7 +738,7 @@
   });
   on('noise', (x, y, z, loud) => {
     const e = PR.bug;
-    if (ST) { if (e && e.ai && QUIET[e.mood] && e.mood !== 'giveup') ST.heard(e, x, y, z, loud); return; }      // (it goes to look at the noise, whoever made it)
+    if (ST) { if (e && e.ai && QUIET[e.mood] && e.mood !== 'giveup' && e.mood !== 'spotted') ST.heard(e, x, y, z, loud); return; }      // (it goes to look at the noise, whoever made it)
     if (!e || e.mood !== 'roam' || !e.ai) return;
     if (len(e.x - x, e.y - y, e.z - z) < T.hear * Math.max(0.33, loud)) e.ai.hunger = Math.min(e.ai.hunger, 1.5);
   });

@@ -20,6 +20,7 @@ var moods = (s, stop) => { const seen = [e.mood]; for (let i = 0; i < s * 60; i+
 // a floor spot d cm from him with a clear line to his chest
 var clearAt = (d, i0) => { for (let i = i0 || 0; i < (i0 || 0) + 24; i++) { const an = i * 0.2618, dx = Math.cos(an), dz = Math.sin(an); if (raycast(p.x, p.y + 3, p.z, dx, 0, dz, d + 10)) continue;
   const s = Nav.nearest(p.x + dx * d, p.y + 2, p.z + dz * d, 14, 2); if (s && s.up[1] > 0.7) return s; } return null; };
+var look = () => { e.mood = 'search'; a.places = [{ x: e.x, y: e.y, z: e.z, fav: false, hollow: -1 }]; a.srT = time + 30; a.pi = 0; a.look = 9; a.menace = 0; };      // it stands searching where it is
 var hidden = () => { p.torch = false; AI.dark = true; };      // standing still in the dark with the light off
 var hold = () => { e.ai.hunger = 9999; };                       // it is not sent to look
 // a stand-in stalker for the senses alone: d cm in front of him, turned by 'turn' radians away from facing him
@@ -38,12 +39,12 @@ T('how visible he is: the light on him plus his flashlight, times how he moves, 
    return [lit, litOff, dark, torch, walk, ran, creep].map(v => +v.toFixed(3));`,
   v => near(v[0], 0.3) && near(v[1], 0.24) && near(v[2], 0.015) && near(v[3], 0.135) && near(v[4], 0.45) && near(v[5], 0.81) && near(v[6], 0.225));
 
-T('sight: walking in the light it has him in about a second from 150 cm; still in the dark with the light off it never does, not at 150 nor at 70; within 26 cm at once; walking in the dark at 100 cm it is his flashlight that gives him away', Q,
+T('sight: walking in the light it has him in about a second from 150 cm; still in the dark with the light off it never does, not at 150, and at 70 not in 10 s; within 26 cm at once; walking in the dark at 100 cm it is his flashlight that gives him away', Q,
   `hold(); putP(576, 0, 252); AI.dark = false; p.vx = 55; var lit = grow(150, 0, 1.2); p.vx = 0;
    hidden(); var dark = grow(150, 0, 10), close = grow(70, 0, 10), touch = grow(20, 0, 0.05);
    p.vx = 55; var walkDark = grow(100, 0, 6).aware; p.torch = true; var walkTorch = grow(100, 0, 4).aware; p.vx = 0; var stillTorch = grow(100, 0, 4).aware;
    return [lit.aware, lit.sees, lit.know && lit.know.sure, dark.aware, dark.know, close.aware, touch.aware, walkDark, walkTorch, stillTorch < 0.3];`,
-  v => v[0] === 1 && v[1] === true && v[2] === true && v[3] === 0 && v[4] === null && v[5] === 0 && v[6] === 1 && v[7] === 0 && v[8] === 1 && v[9] === true);
+  v => v[0] === 1 && v[1] === true && v[2] === true && v[3] === 0 && v[4] === null && v[5] < 0.5 && v[6] === 1 && v[7] < 0.3 && v[8] === 1);
 
 T('its cone: far off it must be facing him (turned away it sees nothing); close up it sees nearly all round; no clear line, nothing', Q,
   `hold(); putP(576, 0, 252); AI.dark = false; p.vx = 55;
@@ -58,12 +59,12 @@ T('awareness falls again out of its sight; at 0.35 it believes he is there but i
    return [k, +(up - q.a.aware).toFixed(2)];`,
   v => String(v[0]) === 'false,sight,false' && near(v[1], 0.2, 0.02));
 
-T('hearing: running carries 170 cm (85 through a wall), walking 68, a crouched shuffle 34; a shot 204; and it then believes something is there', Q,
+T('hearing: running carries 275 cm (137 through a wall), walking 110, a crouched shuffle 55; a shot 330; and it then believes something is there', Q,
   `hold(); putP(576, 0, 252); hidden();
    var hears = (d, n, los) => { p.noise = n; var q = fake(d, 0, los); q.e.ai = q.a; time += 1; Stealth.watch(q.e, q.a, 1 / 60); return !!q.a.hn; };
-   var out = [hears(165, 0.5), hears(175, 0.5), hears(80, 0.5, false), hears(90, 0.5, false), hears(65, 0.2), hears(72, 0.2), hears(30, 0.1), hears(38, 0.1)]; p.noise = 0;
+   var out = [hears(270, 0.5), hears(280, 0.5), hears(130, 0.5, false), hears(145, 0.5, false), hears(105, 0.2), hears(115, 0.2), hears(50, 0.1), hears(60, 0.1)]; p.noise = 0;
    st(4); var s = clearAt(190); putB(s.x, s.y, s.z, 6); var shot = Stealth.heard(e, p.x, p.y + 3, p.z, 0.6), k = [a.know.sure, a.know.by, far(a.know, { x: p.x, y: p.y + 3, z: p.z })]; a.know = null; a.hn = false;
-   var faint = Stealth.heard(e, p.x, p.y + 3, p.z, 0.5), none = a.know;
+   var faint = Stealth.heard(e, p.x, p.y + 3, p.z, 0.3), none = a.know;
    return [out.join(), shot, k.join(), faint, none];`,
   v => v[0] === 'true,false,true,false,true,false,true,false' && v[1] === true && v[2] === 'false,noise,0' && v[3] === false && v[4] === null);
 
@@ -189,6 +190,62 @@ T('how frightening it is (the heartbeat, the pulse): by its mood and how near; t
    e.mood = 'search'; var look = Stealth.dread(); e.mood = 'roam'; var roam = Stealth.dread(); a.d = 400; var farOff = Stealth.dread(); e.mood = m;
    return { hunt: hunt > 0.6, look: look > 0.4 && look < hunt, roam: roam < look, farOff, err: ERRORS };`,
   v => v.err.length === 0 && v.hunt && v.look && v.roam && v.farOff === 0);
+
+// ---------------- 12-16: the moment it sees him ----------------
+T('it sees him while it looks about: it freezes for a beat (spotted), facing him, before it comes; the HUD flashes, the eye jumps with a "!", "IT SEES YOU" once', Q,
+  `hold(); putP(576, 0, 252); AI.dark = false; st(4); var s = clearAt(100); putB(s.x, s.y, s.z, 10); st(4); a.aware = 0.9; Stealth.know(a, p.x, p.y, p.z, false, 'noise'); look();
+   var ms = moods(4, 'spotted'), t0 = time, x0 = e.x, z0 = e.z, said = msg && msg.title, flash = time - Stealth.spotT;
+   var texts = [], c = new Proxy({}, { get: (t, k) => k in t ? t[k] : k === 'fillText' ? (x => texts.push(x)) : () => ({ addColorStop() {} }), set: (t, k, v) => { t[k] = v; return true; } }); fire('hud', c, 960, 540);
+   var held = 0; while (e.mood === 'spotted' && held < 120) { st(1); held++; } var moved = Math.round(Math.hypot(e.x - x0, e.z - z0)), after = e.mood;
+   return { ms, said, flash, bang: texts.includes('!'), held, moved, after, err: ERRORS };`,
+  v => v.err.length === 0 && v.ms[v.ms.length - 1] === 'spotted' && v.said === 'IT SEES YOU' && v.flash < 0.05 && v.bang && v.held >= 36 && v.held <= 46 && v.moved < 3 && /stalk|strike/.test(v.after));
+
+T('walked right into it, the beat is shorter; seen again soon after, shorter too; hurt during the beat, it comes at once', Q,
+  `hold(); putP(576, 0, 252); AI.dark = false; st(4); var s = clearAt(20); putB(s.x, s.y, s.z, 4); st(2); var n = 0; for (; n < 60 && e.mood !== 'spotted'; n++) st(1); var close = 0; while (e.mood === 'spotted' && close < 120) { st(1); close++; }
+   s = clearAt(100); putB(s.x, s.y, s.z, 10); look(); a.aware = 0.9; for (n = 0; n < 120 && e.mood !== 'spotted'; n++) st(1); var again = 0; while (e.mood === 'spotted' && again < 120) { st(1); again++; }
+   look(); a.spotAt = -99; a.aware = 0.9; for (n = 0; n < 120 && e.mood !== 'spotted'; n++) st(1); var was = e.mood; dmgEnemy(e, 1); st(2);
+   return { close, again, was, hurt: e.mood, err: ERRORS };`,
+  v => v.err.length === 0 && v.close >= 24 && v.close <= 30 && v.again >= 18 && v.again <= 24 && v.was === 'spotted' && /strike|fight/.test(v.hurt));
+
+T('searching, it sniffs him out within 40 cm in the dark (spotted), not at 60; in the box with it at the mouth, it camps', Q,
+  `hold(); putP(576, 0, 252); hidden(); p.creep = true; p.h = 4.2; st(4); var s = clearAt(33); putB(s.x, s.y, s.z, 4); st(2); look(); var near = moods(2, 'spotted');
+   reset(); state = 'play'; e = Prowler.bug; a = e.ai; hold(); putP(576, 0, 252); hidden(); p.creep = true; p.h = 4.2; st(4); s = clearAt(62); putB(s.x, s.y, s.z, 4); st(2); look(); var farOff = moods(3), aw = a.aware;
+   reset(); state = 'play'; e = Prowler.bug; a = e.ai; hold(); hidden(); putP(189, 1, 175); st(4); putB(189, 0, 148, 10); st(2); look(); var box = moods(2, 'camp'), said = msg && msg.title;
+   return { near, d: Math.round(a.d), farOff, aw, box, said, err: ERRORS };`,
+  v => v.err.length === 0 && v.near[v.near.length - 1] === 'spotted' && v.farOff.join() === 'search' && v.box[v.box.length - 1] === 'camp' && v.said === 'IT SNIFFED YOU OUT');
+
+T('it loses him as he runs: now and then it goes through the walls and comes out ahead of him, out of his sight, and makes for where he is going', Q,
+  `hold(); putP(576, 0, 252); hidden(); st(4); var ahead = clearAt(200), ux = (ahead.x - p.x) / 200, uz = (ahead.z - p.z) / 200; var back = clearAt(150, 12); putB(back.x, back.y, back.z, 10); st(2);
+   e.mood = 'stalk'; a.pt = time; a.sees = false; a.aware = 0.9; Stealth.know(a, p.x, p.y, p.z, true, 'sight'); a.know.vx = ux * 100; a.know.vz = uz * 100; a.los = false;
+   var r = Math.random; Math.random = () => 0.1; var x0 = e.x, z0 = e.z; BRAINS.prowler(e, 1 / 60); Math.random = r;
+   var jumped = Math.round(Math.hypot(e.x - x0, e.z - z0)), on = Math.round((e.x - p.x) * ux + (e.z - p.z) * uz), said = msg && msg.title, k = a.know.pred, again = a.cutT > time;
+   Math.random = () => 0.1; a.know.pred = false; a.know.t = time; x0 = e.x; BRAINS.prowler(e, 1 / 60); Math.random = r; var twice = e.x !== x0 && Math.abs(e.x - x0) > 30;
+   return { jumped, on, said, k, again, twice, mood: e.mood, err: ERRORS };`,
+  v => v.err.length === 0 && v.jumped > 100 && v.on > 50 && v.said === 'IT WENT THROUGH THE WALLS' && v.k === true && v.again && !v.twice && v.mood === 'stalk');
+
+T('it does not cut him off when he was walking slowly, or by chance two times in three, or while it still has a clear line to him', Q,
+  `hold(); putP(576, 0, 252); hidden(); st(4); var back = clearAt(150, 12); putB(back.x, back.y, back.z, 10); st(2);
+   var go = (v, rnd, los) => { e.mood = 'stalk'; a.pt = time; a.cutT = 0; a.sees = false; Stealth.know(a, p.x, p.y, p.z, true, 'sight'); a.know.vx = v; a.know.vz = 0; a.los = !!los; var x0 = e.x, z0 = e.z, r = Math.random; Math.random = () => rnd; BRAINS.prowler(e, 1 / 60); Math.random = r; return Math.hypot(e.x - x0, e.z - z0) > 30; };
+   return { slow: go(30, 0.1), unlucky: go(100, 0.5), inView: go(100, 0.1, true), err: ERRORS };`,
+  v => v.err.length === 0 && v.slow === false && v.unlucky === false && v.inView === false);
+
+T('after a hunt in which it saw him it gives up but patrols near where it last had him; after a hunt on a noise, or backing off for menace, it roams the house', Q,
+  `hold(); putP(576, 0, 252); hidden(); st(4); var s = clearAt(150); putB(s.x, s.y, s.z, 10); st(2); var at = { x: p.x, y: p.y, z: p.z };
+   var goals = () => { var out = []; for (var i = 0; i < 60 * 40 && out.length < 4; i++) { a.hunger = 9999; st(1); if (e.mood === 'roam' && a.has && (!out.length || out[out.length - 1] !== a.gx + ',' + a.gz)) out.push(a.gx + ',' + a.gz); } return out.map(q => q.split(',').map(Number)); };
+   var near = g => g.every(q => Math.hypot(q[0] - at.x, q[1] - at.z) <= 310);
+   e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, true, 'sight'); a.menace = 0; a.aware = 0;
+   a.places = []; a.srT = time; st(1); var m1 = e.mood, patrol = a.patrol > time, g1 = goals();
+   e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, false, 'noise'); a.places = []; a.srT = time; st(1); var p2 = a.patrol > time;
+   e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, true, 'sight'); a.menace = 1; a.places = []; a.srT = time; st(1); var p3 = a.patrol > time;
+   return { m1, patrol, g1: g1.length, near1: near(g1), p2, p3, err: ERRORS };`,
+  v => v.err.length === 0 && v.m1 === 'giveup' && v.patrol && v.g1 >= 2 && v.near1 && v.p2 === false && v.p3 === false);
+
+T('Hard sharpens its wits, Easy dulls them: running heard from 300 cm only on Hard; walking in the light seen from a tenth past its Normal sight only on Hard; the beat before it comes shorter on Hard', Q,
+  `hold(); putP(576, 0, 252); AI.dark = false; var d0 = S.diff, out = {};
+   for (var dv of ['easy', 'normal', 'hard']) { S.diff = dv; p.noise = 0.5; var q = fake(300, 0); q.e.ai = q.a; time += 1; Stealth.watch(q.e, q.a, 1 / 60); var heard = !!q.a.hn; p.noise = 0;
+     p.vx = 55; time += 1; var v = Math.min(1, Stealth.visibility()), far = (110 + 440 * v) * 1.1; var seen = grow(far, 0, 8).sees; p.vx = 0; out[dv] = [heard, seen, Stealth.diff('spot')].join(); }
+   S.diff = d0; return { out, err: ERRORS };`,
+  v => v.err.length === 0 && v.out.easy === 'false,false,1.4' && v.out.normal === 'false,false,1' && v.out.hard === 'true,true,0.6');
 
 // ---------------- from the fresh-eyes review ----------------
 T('the Mother gathers herself to pounce and he gets into a hollow thing meanwhile: she does not leap in, she camps', Q.replace('longone', 'mother') + ',now',
