@@ -141,17 +141,17 @@
   // 4 to 6 places to look at round a belief, the order it will take them in: the mouths of the hollow things near, and standing
   // spots about; nearest first, a place he has hidden in before counted nearer by tune.fav cm a visit (seven times in ten)
   function places(e, k) {
-    const out = [], byMemory = Math.random() < T.favOdds;
+    const out = [], byMemory = Math.random() < T.favOdds, fits = s => !window.Prowler || !Prowler.fits || Prowler.fits(e, s.x, s.y, s.z, s.up);      // (no place its body does not fit: js/prowler.js)
     for (let i = 0; i < HOL.length; i++) {
       const m = ST.mouth(i), d = len(m[0] - k.x, m[1] - k.y, m[2] - k.z); if (d > 220) continue;
-      const s = Nav.nearest(m[0], m[1] + 2, m[2], 30, 2); if (!s || hollowAt(s.x, s.y + 2, s.z) >= 0) continue;
+      const s = Nav.nearest(m[0], m[1] + 2, m[2], 30, 2); if (!s || hollowAt(s.x, s.y + 2, s.z) >= 0 || !fits(s)) continue;
       const n = count('h' + i);
-      out.push({ x: s.x, y: s.y, z: s.z, v: d - (byMemory ? n * T.fav : 0) - 30, fav: n >= 1, hollow: i });
+      out.push({ x: s.x, y: s.y, z: s.z, up: s.up, v: d - (byMemory ? n * T.fav : 0) - 30, fav: n >= 1, hollow: i });
     }
     for (const s of Nav.spotsNear(k.x, k.y + 20, k.z, 150, 8, { size: 2, apart: 45 })) {
-      if (hollowAt(s.x, s.y + 2, s.z) >= 0) continue;
+      if (hollowAt(s.x, s.y + 2, s.z) >= 0 || !fits(s)) continue;
       const n = count(keyAt(s.x, s.y, s.z));
-      out.push({ x: s.x, y: s.y, z: s.z, v: (byMemory ? len(s.x - k.x, s.y - k.y, s.z - k.z) - n * T.fav : Math.random() * 150), fav: n >= 1, hollow: -1 });
+      out.push({ x: s.x, y: s.y, z: s.z, up: s.up, v: (byMemory ? len(s.x - k.x, s.y - k.y, s.z - k.z) - n * T.fav : Math.random() * 150), fav: n >= 1, hollow: -1 });
     }
     out.sort((a, b) => a.v - b.v);
     return out.slice(0, 4 + (Math.random() * 3 | 0));

@@ -1020,7 +1020,7 @@ function draw() {
 
   dyn.n = 0;
   for (const pr of props) queueMesh(mq, pr.id, pr.m, pr);
-  for (const e of enemies) { litBug(e); drawBug(e); }
+  for (const e of enemies) { if (e.unseen) continue; litBug(e); drawBug(e); }      // (unseen: squeezed through a wall, js/prowler.js)
   for (const e of corpses) { litBug(e); drawBug(e); }
   for (const k of pickups) if (!k.taken) {
     const a = time * 2 + k.x, y = k.y + Math.sin(time * 3 + k.x) * 0.5, c = PICK_COLOR[k.kind] || WHITE, pm = PICKMODELS[k.kind];
