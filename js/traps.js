@@ -7,7 +7,8 @@
 //   the zapper    a bug zapper lamp (the level's L.zappers): its blue light draws the flyers within `zap.lure` cm that can see it;
 //                 they fly into it and die in a crackle.
 //   live wires    the level's L.wires: frayed ends of cables, `wire.live` of them (a new deal each game) sparking every few seconds. A spark kills a small bug within
-//                 `wire.reach` cm and hurts a big one, costs the player a heart, and is loud enough for the hunters to come and
+//                 `wire.reach` cm and hurts a big one (not the big one loose in the house, js/prowler.js: only he wounds it, Greg
+//                 12-17: "its health is slowly draining ... I haven't even touched it"), costs the player a heart, and is loud enough for the hunters to come and
 //                 look. Cutting through one of the level's L.cables (looks-only boxes, upright in the walls) leaves its cut ends
 //                 sparking too.
 //   Traps.tune the numbers. Traps.boards, Traps.sparks: what is out now (for tests). Traps.lay() lays a board as T does.
@@ -140,7 +141,7 @@
       s.t = rnd(T.wire.every[0], T.wire.every[1]);
       Snd.at('spark', s.x, s.y, s.z); puff(s.x, s.y, s.z, 10, [1, 0.9, 0.5], 40, 0.25, 160, 0.3); puff(s.x, s.y, s.z, 4, [0.7, 0.8, 1], 15, 0.15, 0, 0.4);
       fire('noise', s.x, s.y, s.z, T.wire.loud);
-      for (const e of enemies) { if (e.dead || e.type === 'nest') continue; const m = mid(e); if (Math.hypot(m[0] - s.x, m[1] - s.y, m[2] - s.z) < T.wire.reach + e.r * 0.5) dmgEnemy(e, T.wire.dmg); }
+      for (const e of enemies) { if (e.dead || e.type === 'nest' || e.prowler) continue; const m = mid(e); if (Math.hypot(m[0] - s.x, m[1] - s.y, m[2] - s.z) < T.wire.reach + e.r * 0.5) dmgEnemy(e, T.wire.dmg); }
       if (Math.hypot(p.x - s.x, p.y + 3 - s.y, p.z - s.z) < T.wire.reach) hurt(1, s.x, s.z);
     }
   }

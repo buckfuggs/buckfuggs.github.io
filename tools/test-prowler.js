@@ -113,6 +113,14 @@ test('on a glue board it is stuck, loses hp, and tears free in 2.5 s', NOW, run(
   const stuck = e.brain === 'glued', hp = e.hp; secs(1.5); const less = e.hp < hp, still = e.brain === 'glued'; secs(1.5);
   return { stuck, less, still, free: e.brain === 'prowler', err: ERRORS };`), v => clean(v) && v.stuck && v.less && v.still && v.free);
 
+// (Greg 12-17: "I haven't even seen the jumper yet and for some reason its health is slowly draining": a frayed wire in the wall
+// it searched sparked on it, 2 hp a spark through its armour, till at 70% it ran home)
+test('a live wire\'s spark beside it does not hurt it (only he wounds it); a roach beside it still dies', '?mode=hunt&noe&god&stalker=jumper', run(`
+  const m = mid(e), hp = e.hp, r = spawn('roach', m[0], m[1] - 1, m[2], { brain: 'pose' }), n = Traps.sparks.length;
+  Traps.sparks.push({ x: m[0], y: m[1], z: m[2], t: 0.05 }); st(30);
+  return { type: e.type, hp0: hp, hp: e.hp, wounds: e.wounds, mood: e.mood, roach: r.dead, sparked: Traps.sparks[n].t > 1, err: ERRORS };`),
+  v => clean(v) && v.type === 'jumper' && v.hp === v.hp0 && v.wounds === 0 && v.roach && v.sparked);
+
 test('Waves do not wait on it, and the tracker shows it from further off than other bugs', '?mode=waves&god&stalker=longone,now', run(`
   NOE(); e = Prowler.bug || e; enemies.push(e); e.dead = false;
   const W = GAME.game; W.rest = 0.01; st(2); W.queue = []; W.size = 0; W.gone = 0; for (const o of enemies) if (o !== e) o.dead = true; st(3);
