@@ -104,17 +104,18 @@
     // (cm/s); wind, seconds it rears or crouches first; cool, seconds between leaps at him.
     //   Mother: wait [far, near] she waits at her place from [0] to [1] cm off him, at most `wait[2]` seconds before she comes anyway.
     //   Jumper: hop, how fast it flies in a leap from place to place; rest [roaming, hunting], seconds between those leaps.
+    //   tight: in a gap narrower than this (cm) any way round its middle, it is in a wall (a wall's bay is 10 between the drywalls):
+    //   out of sight there (see squeeze). room (the Megaroach): what its body needs; it never stops where it has less (see fits).
     kinds: {
-      longone: { speed: { roam: 34, stalk: 48, rush: 92, flee: 105 }, leap: 0, pounce: 150, wind: 0, cool: 3 },
-      mother: { speed: { roam: 26, stalk: 36, rush: 72, flee: 90 }, leap: 150, pounce: 190, wind: 0.5, cool: 3.5, wait: [140, 60, 14] },
-      jumper: { speed: { roam: 24, stalk: 30, rush: 55, flee: 80 }, leap: 200, pounce: 230, wind: 0.3, cool: 2.5, hop: 220, rest: [[1.2, 3], [0.5, 1.2]] },
+      longone: { speed: { roam: 34, stalk: 48, rush: 92, flee: 105 }, leap: 0, pounce: 150, wind: 0, cool: 3, tight: 12 },
+      mother: { speed: { roam: 26, stalk: 36, rush: 72, flee: 90 }, leap: 150, pounce: 190, wind: 0.5, cool: 3.5, wait: [140, 60, 14], tight: 12 },
+      jumper: { speed: { roam: 24, stalk: 30, rush: 55, flee: 80 }, leap: 200, pounce: 230, wind: 0.3, cool: 2.5, hop: 220, rest: [[1.2, 3], [0.5, 1.2]], tight: 12 },
       // the Megaroach goes about as the Long One does (ceilings, drops onto him), a little slower; undying: see DEFS above.
-      // room: cm its body needs every way (see fits below): the crawl map takes it where a roach goes, in through an outlet and
-      // along a wall's bays, but it never stops where it does not fit, and squeezed through there it is out of sight once it has
-      // been so for `hide` seconds (and back in sight once it has had room that long: no blinking at a hole's edge). Greg 12-18:
-      // in the bungalow "it's kind of stuck in the wall ... by one of the outlets": it stood on the outlet's block inside the hall wall.
-      megaroach: { speed: { roam: 30, stalk: 42, rush: 84, flee: 100 }, leap: 0, pounce: 150, wind: 0, cool: 3, undying: true, room: 14, hide: 0.3 }
-    }
+      // The crawl map takes it where a roach goes, in through an outlet and along a wall's bays, where its body (40 long, 14 high)
+      // does not fit (Greg 12-18, in the bungalow: "it's kind of stuck in the wall ... by one of the outlets").
+      megaroach: { speed: { roam: 30, stalk: 42, rush: 84, flee: 100 }, leap: 0, pounce: 150, wind: 0, cool: 3, undying: true, room: 14, tight: 14 }
+    },
+    hide: 0.3,                                    // seconds in a wall before it is out of sight, and out of one before it is seen again (no blinking at a hole's edge)
   };
   const pick = a => a[0] + Math.random() * (a[1] - a[0]);
   const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
@@ -237,14 +238,11 @@
 
   // ---- moods ----
   const kind = e => T.kinds[e.type];
-  // Is there room for its body at the spot (x, y, z) with its back to `up`? Only a kind with `room` asks (the Megaroach, 40 long and
-  // 14 high, on the crawl map as a roach): from where its middle would be, room/2 out from the surface, there must be `room` cm free
-  // along each of the three axes (one way and the other together). A wall's bay (8 between the drywalls), an outlet's block, the
-  // gap behind a shelf, under a low sofa: no. A room's floor, wall or ceiling, the soffit, the crawl space, the attic: yes.
+  // `need` cm free at the spot (x, y, z) with its back to `up`: from need/2 out from the surface, along each of the three axes (one
+  // way and the other together). A wall's bay (10 between the drywalls), an outlet's block, the gap behind a shelf, under a low
+  // sofa: no. A room's floor, wall or ceiling, the soffit, the crawl space, the attic: yes.
   const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  function fits(e, x, y, z, up) {
-    const need = kind(e) && kind(e).room;
-    if (!need) return true;
+  function roomy(x, y, z, up, need) {
     const u = up || [0, 1, 0], k = need / 2, mx = x + u[0] * k, my = y + u[1] * k, mz = z + u[2] * k;
     for (const d of AXES) {
       const f = raycast(mx, my, mz, d[0], d[1], d[2], need), b = raycast(mx, my, mz, -d[0], -d[1], -d[2], need);
@@ -252,14 +250,17 @@
     }
     return true;
   }
-  // squeezed where it does not fit, for kind.hide seconds: not drawn (bug.unseen, js/render.js); still heard, still on the tracker.
+  // is there room for its body there? Only a kind with `room` asks (the Megaroach, on the crawl map as a roach)
+  function fits(e, x, y, z, up) { const need = kind(e) && kind(e).room; return !need || roomy(x, y, z, up, need); }
+  // In a wall (less than kind.tight free round it) for tune.hide seconds: out of sight (bug.unseen: js/render.js does not draw it),
+  // so that he cannot see it through the drywall as it stalks him; still heard (the scratching), still on the tracker when heard.
   // Striking or fighting, brawling or in the air it is seen at once (he is never bitten by something he cannot see).
   const SEEN = { strike: 1, fight: 1 };
   function squeeze(e, dt) {
     const k = kind(e);
-    if (!k.room || !e.up || e.brawl || SEEN[e.mood]) { e.sqT = 0; e.unseen = false; return; }
-    e.sqT = clamp((e.sqT || 0) + (fits(e, e.x, e.y, e.z, e.up) ? -dt : dt), 0, k.hide);
-    if (e.sqT >= k.hide) e.unseen = true; else if (e.sqT <= 0) e.unseen = false;
+    if (!k.tight || !e.up || e.brawl || SEEN[e.mood]) { e.sqT = 0; e.unseen = false; return; }
+    e.sqT = clamp((e.sqT || 0) + (roomy(e.x, e.y, e.z, e.up, k.tight) ? -dt : dt), 0, T.hide);
+    if (e.sqT >= T.hide) e.unseen = true; else if (e.sqT <= 0) e.unseen = false;
   }
   const speed = (e, k) => kind(e).speed[k] * D.espd * (1 + T.angrier * e.wounds);
   const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump', megaroach: 'legs' };      // the sound of it setting off

@@ -366,8 +366,10 @@ obvious from there:
   outlet and along a wall's bays, where its body (40 long, 14 high) does not fit. `Prowler.fits(bug, x, y, z, up)` asks whether a kind
   with `room` (`Prowler.tune.kinds.megaroach.room`, cm) has that much free along each axis round its middle there. It never picks a
   place to stop where it does not fit (wander targets, the wall dwellers' vents, patrol, sneak and cut-off spots, js/stealth.js's
-  search places), and squeezed through such a place for `kind.hide` s it is `bug.unseen` (js/render.js does not draw it; it is still
-  heard and on the tracker) until it has had room that long, or at once when it strikes, fights, brawls or leaps. `tools/test-squeeze.js`.
+  search places). Every Big One (Greg 12-18: "it's too easy to see it in the walls"): in a gap narrower than `kind.tight` any way
+  round its middle (12 cm, the Megaroach 14; a wall's bay is 10 between the drywalls) for `Prowler.tune.hide` s it is `bug.unseen`
+  (js/render.js does not draw it; it is still heard and on the tracker) until it has been out that long, or at once when it strikes,
+  fights, brawls or leaps. `tools/test-squeeze.js`.
 * **The Roach Kingdom** (`levels/kingdom.js`, its header has the cut across the roof, the plan and the ways through): an attic
   bedroom 400 by 480 between knee walls 100 high; the roof's underside is y = 100 + x on the west and 500 - x on the east, the
   ridge at x 200, 300 high, a flat ceiling at 230 over x 132-268. Slopes are boxes with `planes` (the roof, the drywall under it,
