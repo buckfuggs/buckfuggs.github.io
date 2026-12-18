@@ -469,6 +469,6 @@
     ],
     // for the part files
     B, put, C, T, AUTO, CUT, plan, keep, UP, TOP, CELLAR, SHELF, paint, kit,      // put(x0, y0, z0, x1, y1, z1, mat, color, pattern): a box by its two corners
-    parts: ['farmhouse-down', 'farmhouse-up', 'farmhouse-secrets', 'farmhouse-wiring', 'farmhouse-hollows']      // the part files' names, in the order the page loads them: the baker runs them after this file
+    parts: ['farmhouse-down', 'farmhouse-up', 'farmhouse-secrets', 'farmhouse-wiring', 'farmhouse-hollows', 'farmhouse-walls']      // the part files' names, in the order the page loads them: the baker runs them after this file
   };
 })();

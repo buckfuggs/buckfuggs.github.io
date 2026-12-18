@@ -61,7 +61,7 @@ test('the plan: every room is there, and its mouse holes, outlets and registers 
   for (const key of ['kitchen', 'parlour', 'hall', 'kids', 'bedroom', 'landing', 'linen', 'cellar', 'shelf', 'between']) {
     const r = P[key]; if (!r) { bad.push('no ' + key); continue; }
     if (!L.zones.some(q => q.name === r.name)) bad.push(key + ' has no zone');
-    for (const kind of ['mouseholes', 'outlets', 'vents']) for (const o of r[kind]) { n++; if (!empty(o.box)) bad.push(key + ' ' + kind + ' ' + o.box.join()); }
+    for (const kind of ['mouseholes', 'outlets', 'vents', 'holes']) for (const o of r[kind] || []) { n++; if (!empty(o.box)) bad.push(key + ' ' + kind + ' ' + o.box.join()); }
   }
   return [n, bad]; })()`, v => v[0] >= 10 && v[1].length === 0);
 
