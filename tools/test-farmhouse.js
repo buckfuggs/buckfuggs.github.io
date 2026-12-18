@@ -190,6 +190,13 @@ test('knocks at the other two: the use key on the hall wall from the stairs\' se
   return { a, ay, c, cx, more: [Secrets.knock(455, 60, 241), Secrets.knock(306, U + 20, 20), Secrets.knock(330, 137, 260), Secrets.knock(320, U + 5, 180)].join(), shut: L.movers.map(m => mv(m.name).state).join(''), err: ERRORS };`),
   v => clean(v) && v.a === 'hollow' && v.ay === 44 && v.c === 'hollow' && v.more === 'hollow,hollow,dull,dull' && v.shut === '000', FULL);
 
+test('an open secret sounds no more (Greg 12-18): with the stone, the clock and the wardrobe opened and each gone into, the knocks that sounded hollow at them are dull', SEC, run(`
+  const CE = L.CELLAR, U = L.UP, hit = (x, y, z, yaw) => { put(x, y, z, yaw); const d = [Math.sin(p.yaw), 0, -Math.cos(p.yaw)], f = raycast(p.x, p.y + EYE, p.z, d[0], d[1], d[2], 12); return f && [p.x + d[0] * f.t, p.y + EYE, p.z + d[2] * f.t]; };
+  const stone = hit(471, CE, 248, 90), pts = [stone, [455, 60, 241], [306, U + 20, 20]], before = pts.map(q => Secrets.knock(...q)).join();
+  for (const m of L.movers) { open(m); enter(m); }
+  return { before, after: pts.map(q => Secrets.knock(...q)).join(), found: Secrets.found.length, err: ERRORS };`),
+  v => clean(v) && v.before === 'hollow,hollow,hollow' && v.after === 'dull,dull,dull' && v.found === 3, FULL);
+
 test('starting over puts the stone, the weight and its panel, and the board back, takes the found ones off the list and stocks the three afresh', SEC, run(`
   const where = () => L.movers.map(m => m.parts.map((q, i) => box0(m.name, i)).join()).join(';'), b0 = where();
   for (const m of L.movers) { open(m); enter(m); } const f = Secrets.found.length, open3 = where() !== b0;

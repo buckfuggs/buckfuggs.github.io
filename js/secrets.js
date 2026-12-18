@@ -2,7 +2,8 @@
 // you in, and the tells (levels/house-secrets.js lists them: L.secrets, L.movers, L.trails; its header says what each looks like).
 //   the use key (G)   at what the player looks at within P.reach: a mover moves, once a game (its boxes slide through their steps,
 //                     carrying anything lying on them, and the player is shoved out of the way). Anything else gets a knock: dull,
-//                     or hollow where a secret lies within P.hollow cm behind it, and then what is in there rattles. A punch on a wall
+//                     or hollow where a secret lies within P.hollow cm behind it, and then what is in there rattles. A secret that
+//                     is open (its way in moved, or found) sounds no more: in it or by it the knock is dull. A punch on a wall
 //                     knocks the same way (js/hands.js fires 'knock').
 //   finding one       the first time the player is inside its space: a chime and its name. Secrets.found lists those found this
 //                     game; the Hunt says how many at the end and when paused (js/modes.js). Each game they are stocked afresh with
@@ -115,10 +116,13 @@
   }
 
   // ================= knocking =================
-  // the secret whose space lies nearest a point, if within P.hollow
+  // a secret that is open: its way in has moved, or the player has been in it (found)
+  const opened = s => S2.found.includes(s.name) || movers.some(m => m.secret === s.name && m.state);
+  // the shut secret whose space lies nearest a point, if within P.hollow
   function behind(x, y, z) {
     let best = null, bd = P.hollow;
     for (const s of S2.list) {
+      if (opened(s)) continue;
       const b = s.box, dx = Math.max(b[0] - x, 0, x - b[3]), dy = Math.max(b[1] - y, 0, y - b[4]), dz = Math.max(b[2] - z, 0, z - b[5]), d = Math.hypot(dx, dy, dz);
       if (d <= bd) { bd = d; best = s; }
     }
