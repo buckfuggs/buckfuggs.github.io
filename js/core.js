@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', gfx: 'auto', fps: false };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', gfx: 'auto', fps: false, deathScene: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -481,7 +481,7 @@ function bindRange(id, key, fmt) {
 function bindCheck(id, key) { const el = $(id); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveSettings(); }); }
 bindRange('sens', 'sens', v => v.toFixed(2) + 'x'); bindRange('fov', 'fov', v => v + '°'); bindRange('vol', 'vol', v => Math.round(v * 100) + '%');
 bindCheck('invert', 'invert'); bindCheck('raw', 'raw'); bindCheck('toggle', 'hookToggle');
-bindCheck('rumble', 'rumble'); bindCheck('fps', 'fps');
+bindCheck('rumble', 'rumble'); bindCheck('fps', 'fps'); bindCheck('deathscene', 'deathScene');
 // the graphics (js/render.js's GFX): how many pixels it draws, and its smoothing (that one counts from the next time the page loads)
 for (const r of document.querySelectorAll('input[name=gfx]')) {
   r.checked = r.value === S.gfx;
@@ -539,17 +539,22 @@ function say(title, sub, t = 7) { msg = { title, sub, t }; }
 function lookDir() { const cp = Math.cos(p.pitch); return [Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp]; }
 // take d hearts off the player and knock them away from (fx, fz)
 function hurt(d, fx, fz) {
-  if (p.inv > 0 || state !== 'play' || params.has('god')) return;
+  if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
   p.hp -= S.diff === 'easy' ? 1 : d; p.inv = D.inv; p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
   const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
   p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
   sfx(160, 0.2, 'sawtooth', 0.06, -100);
   if (Pad.rumble) Pad.rumble(0.9, 0.6, 220);
-  if (p.hp <= 0) die();
+  if (p.hp <= 0) die(true, fx, fz);
 }
-function die() {
+// bug damage took his last heart (by: true, with where it came from): in the Hunt that is the death beat (js/death.js), the mode's own
+// onDeath running as ever at its start; a fall out of the house or from a height calls die() with no argument: no beat
+function die(by, fx, fz) {
   p.creep = false; p.h = 6; p.run = false; p.winded = 0; p.stam = 1; p.fallD = 0;      // (he comes back standing, with his breath back, and not falling)
-  if (GAME.onDeath && GAME.onDeath()) return;
+  const beat = by && GAME.onDeath && window.Death && Death.want();
+  if (beat) Death.begin(fx, fz);
+  if (GAME.onDeath && GAME.onDeath()) { if (beat) Death.after(); return; }
+  if (beat) Death.cancel();
   p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null;
   spits = []; say('SQUISHED', 'Back to the last thing you picked up.', 3);
 }

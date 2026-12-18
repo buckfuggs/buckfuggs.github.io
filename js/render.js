@@ -994,6 +994,7 @@ function draw() {
   // the camera, written into R.cam's own arrays and this file's matrices each frame (no new ones a frame)
   const cam = R.cam, F = cam.F, Rt = cam.R, U = cam.U, E = cam.E;
   F[0] = sy * cp; F[1] = sp; F[2] = -cy * cp; Rt[0] = cy; Rt[1] = 0; Rt[2] = sy; U[0] = -sy * sp; U[1] = cp; U[2] = cy * sp;
+  if (p.roll) { const sr = Math.sin(p.roll), cr = Math.cos(p.roll); for (let i = 0; i < 3; i++) { const a = Rt[i], b = U[i]; Rt[i] = a * cr + b * sr; U[i] = b * cr - a * sr; } }      // (the death beat tips the view: js/death.js)
   const bobY = p.onGround ? Math.sin(p.bob) * 0.12 : 0; E[0] = p.x; E[1] = p.y + EYE + bobY; E[2] = p.z;
   const view = VIEW;
   view[0] = Rt[0]; view[1] = U[0]; view[2] = -F[0]; view[3] = 0; view[4] = Rt[1]; view[5] = U[1]; view[6] = -F[1]; view[7] = 0;

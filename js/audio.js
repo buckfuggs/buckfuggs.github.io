@@ -8,6 +8,7 @@
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
 //   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
+//   eaten (the death beat: js/death.js; Snd.muffle(on) dulls the whole world meanwhile)
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
 //   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)   stick zap spark (js/traps.js)
 //   legs (something big: js/prowler.js)   rush (a huddle bursting out: js/huddles.js)
@@ -37,12 +38,13 @@
     campaign: 0.5,                    // footsteps and buzz in the Campaign: this much of their sandbox level
     dread: [95, 25, 0.6],             // the heartbeat listens for bugs within 95 cm (full at 25) that are off to the side, behind (under this cosine from straight ahead) or hidden
     heart: [0.7, 0.3, 1.15, 0.6],     // it comes up this fast and dies down this fast (per second); seconds between beats when faint, and when full
+    muffle: 650,                      // the death beat (Snd.muffle): the whole world dulled to this many Hz, and the heartbeat stopped
     lease: 0.35,                      // a held sound (Snd.hold) not asked for again within this many seconds lets itself go: the game paused, the tab hidden, the thing put away
     clock: 1.2, odd: [9, 28],         // the night: seconds between the clock's ticks, and between creaks and drips (from, to)
     odds: [60, 220, 0.6]              // where those come from: this far off (from, to) across, in the ceiling over the player this often, else under the floor
   };
 
-  let ctx = null, bus = null, master = null, hissBuf = null, voices = [], seed = 20261213;
+  let ctx = null, bus = null, master = null, muff = null, muffled = false, hissBuf = null, voices = [], seed = 20261213;
   const rnd = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 4294967296;      // sound's own dice: the game's stay as they were
   const N = {};                       // name -> { lvl, make(v, t, k), gap: least seconds between two of them, at: when the last one started }
 
@@ -57,8 +59,8 @@
       lim.threshold.value = -12; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.2;
       for (let i = 0; i < 513; i++) { const x = i / 256 - 1, a = Math.abs(x); curve[i] = a < 0.5 ? x : Math.sign(x) * (0.5 + 0.4 * Math.tanh((a - 0.5) / 0.4)); }      // straight up to a half, then bending over: never past 0.84
       top.curve = curve;
-      bus = c.createGain(); master = c.createGain();
-      bus.connect(lim); lim.connect(top); top.connect(master); master.connect(c.destination);
+      bus = c.createGain(); master = c.createGain(); muff = c.createBiquadFilter(); muff.type = 'lowpass'; muff.Q.value = 0.5; muff.frequency.value = muffled ? A.muffle : 22000;
+      bus.connect(lim); lim.connect(top); top.connect(muff); muff.connect(master); master.connect(c.destination);
       const n = c.sampleRate * 2 | 0, d = (hissBuf = c.createBuffer(1, n, c.sampleRate)).getChannelData(0);
       for (let i = 0; i < n; i++) d[i] = rnd() * 2 - 1;
     }
@@ -231,6 +233,16 @@
     hit(amp(v, band(v, noise(v, t, 0.18), 'lowpass', 1100 * k, 3, 260 * k, t, 0.15)), t, 0.8, 0.04, 0.002);
     hit(amp(v, osc(v, 'sine', 170 * k, t, 0.16, 60 * k)), t, 0.7, 0.04, 0.002);
   });
+  def('eaten', 0.55, (v, t, k) => {           // being eaten, heard from inside (the death beat, js/death.js): wet chews with a low squelch under each, a rasp of mandibles between
+    for (let i = 0, u = t + 0.04; i < 5; i++, u += 0.27 + 0.07 * rnd()) {
+      const f = (700 - i * 60) * k;
+      hit(amp(v, band(v, noise(v, u, 0.3), 'lowpass', f, 4, 180 * k, u, 0.22)), u, 0.9 - i * 0.07, 0.07, 0.012);          // the wet close of the jaws
+      hit(amp(v, osc(v, 'sine', (120 - i * 8) * k, u, 0.25, 48 * k)), u, 0.7, 0.07, 0.01);                                    // the weight behind it
+      ticks(v, u + 0.05, 4 + (rnd() * 3 | 0), 0.02, 1700 * k, 2.4, 0.009, 0.5, true);                                          // small wet clicks, a shell in the teeth
+      if (i % 2) hit(amp(v, band(v, noise(v, u + 0.1, 0.12), 'bandpass', 2400 * k, 3)), u + 0.1, 0.35, 0.03, 0.01);           // the mandibles' rasp
+    }
+    line(amp(v, band(v, noise(v, t, 1.7), 'lowpass', 260 * k, 1)), t, [[0, 0], [0.2, 0.5], [1.4, 0.4], [1.7, 0]]);        // the slow low gurgle all through
+  }, 1.5);
   def('pin', 0.36, (v, t, k) => {             // the Pin Rifle: a spring's whack, the barrel's ring, and the pin whining away
     hit(amp(v, band(v, noise(v, t, 0.08), 'bandpass', 1500 * k, 1.4)), t, 1, 0.014, 0.001);
     hit(amp(v, osc(v, 'sine', 95 * k, t, 0.15, 45 * k)), t, 0.9, 0.035, 0.002);
@@ -547,7 +559,7 @@
   function night(c, dt) {
     const now = c.currentTime, H = A.heart;
     fear += clamp(dread - fear, -H[1] * dt, H[0] * dt);
-    if ((beatT -= dt) <= 0 && fear > 0.06) { beatT = H[2] + (H[3] - H[2]) * fear; play('heart', fear, 1 + 0.5 * fear); }
+    if ((beatT -= dt) <= 0 && fear > 0.06 && !muffled) { beatT = H[2] + (H[3] - H[2]) * fear; play('heart', fear, 1 + 0.5 * fear); }
     if ((clockT -= dt) <= 0) { clockT = A.clock; tock = !tock; play('clock', 1, tock ? 0.76 : 1, -0.3, 0, true); }
     if ((oddT -= dt) <= 0) {                   // a creak or a drip somewhere in the ceiling or under the floor round about
       const o = A.odds, a = rnd() * 6.283, r = o[0] + (o[1] - o[0]) * rnd();
@@ -590,6 +602,8 @@
     at(name, x, y, z, vol, pitch) { if (!N[name] || !audio()) return; const h = hear(x, y, z); if (h) play(name, h[0] * (vol === undefined ? 1 : vol), pitch, h[1], h[2]); },
     ui(name, vol, pitch) { play(name, vol === undefined ? 1 : vol, pitch); },
     hold(name, vol, pitch) { hold(name, vol === undefined ? 1 : vol, pitch); },
+    // the world's sound dulled (on) or let back (off): everything goes through one low-pass at the end (the death beat, js/death.js)
+    muffle(on) { muffled = !!on; if (muff && ctx) muff.frequency.setTargetAtTime(muffled ? A.muffle : 22000, ctx.currentTime, 0.12); },
     // a sound at a place, placed all round his head (front, behind, above) where the sound card can: the stalker's own sounds (js/prowler.js)
     big(name, x, y, z, vol, pitch) {
       if (!N[name] || !audio()) return; const h = hear(x, y, z); if (!h) return;
