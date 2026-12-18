@@ -133,6 +133,10 @@
   box(395, 91, 174, 405, 95, 190, 'W', 'plate');                                 // 27: C, a fire block offcut: 8 clear over B
   box(395, 102, 184, 405, 106, 198, 'W', 'plate');                               // 28: A, the backing for the bedroom shelf (106): 7 clear over C
   box(396, 83, 162, 404, 87, 167, 'S', 'tapeCase');                              // 29: a tape measure the builders lost, on B
+  // (the bath shelf is now reached on foot, and from it the toilet's tank and the rim of the laundry hamper (levels/house-bathroom.js):
+  // the hamper's laundry lies 22 under its rim, too deep to jump out of without the gloves. A heap of jeans in its west end, 14 over
+  // the laundry and 12 under the rim, is the way out)
+  box(413.5, 36, 22, 425, 50, 32, 'W', 'bathLaundry');
 
   // ================= the living room/workshop wall, bay z 482-518: up the 2x4 =================
   // 31: a 2x4 fallen across the bay, wedged between the studs: a slab 4 thick, up 34 going north (wood slopes are slick)

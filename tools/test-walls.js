@@ -89,6 +89,11 @@ test('shelf to shelf: from the bedroom\'s low shelf east through the cut onto bl
 test('  and back: from the bath shelf west onto B, a jump onto C, a jump onto A, and west onto the bedroom shelf',
   WALK + '&at=412,83,181', `NOE(); const a = ${walk(-90, 200, 'p.x < 401')}, b = ${walk(0, 100, 'false')}, c = ${hop(180)}, d = ${walk(0, 100, 'p.z < 178')}, e = ${hop(180)}, f = ${walk(0, 60, 'p.z < 193')}, g = ${walk(-90, 200, 'p.x < 389')}; [a, c, e, g]`,
   v => on(v[0], 396, 83, 176, 404, 186) && on(v[1], 396, 95, 174, 404, 190) && on(v[2], 396, 106, 184, 404, 198) && on(v[3], 378, 106, 187, 393, 197), BODY);
+// (the bath shelf on foot puts the toilet's tank and the laundry hamper's rim on foot too: tools/stuck-check.js found him stuck in
+// the laundry, 22 under the rim, until the heap of jeans went in)
+test('  and the laundry hamper, now on foot from the bath shelf: out of it without the gloves, by the heap of jeans in its west end',
+  WALK + '&at=434,36,27', `NOE(); const a = ${hop(-90)}, b = ${walk(180, 30, 'p.z > 31')}, c = ${hop(135)}; [a, b, c]`,
+  v => on(v[0], 413.5, 50, 22, 426.5, 33.5) && !!v[1] && v[2].y < 5 && (v[2].x > 452 || v[2].z > 46), BODY);
 test('up the 2x4: from the sofa\'s shelf east through the cut onto it, up it north, a jump south onto fire block 1, north onto fire block 2, and east onto the drawer cabinet',
   WALK + '&at=468,102.5,509', `NOE(); const a = ${walk(90, 200, 'p.x > 479')}, b = ${walk(0, 300, 'p.z < 484')}; const c = ${hop(180)}; const d = ${walk(180, 100, 'p.z > 508')}; const e = ${hop(0)}; const f = ${walk(180, 100, 'p.z > 492')}; const g = ${walk(90, 200, 'p.x > 492')}; [a, b, c, e, g]`,
   v => !!v[0] && v[0].x > 476 && v[0].y > 100 && v[1].y > 125 && v[1].z < 486 && v[2].y === 136 && v[3].y === 148 && on(v[4], 489, 150, 488, 520, 498), BODY);
