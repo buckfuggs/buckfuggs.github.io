@@ -70,6 +70,19 @@ test('knocking: the use key on the hall wall over the bay behind the bookcase so
   return { a, said, b, c, fist, err: ERRORS };`),
   v => clean(v) && v.a === 'hollow' && v.said === 'Hollow. Something in there rattles.' && v.b === 'dull' && v.c === 'hollow' && v.fist === 'hollow');
 
+test('an open secret sounds no more (Greg 12-18): with the bookcase rolled out and the bay behind it gone into, the use key in there, a punch in there and the use key on the hall wall over it all knock dull, with no hollow sound and nothing said; started over it sounds hollow again, and a secret found but not opened is dull too', HUNT, run(`
+  const sounds = [], was = Snd.at; Snd.at = (n, ...a) => { sounds.push(n); return was(n, ...a); };
+  put(364, 0, 344, 0, 10); use(); st(80); put(341, 0, 316, 0); walk(120); const inside = found('Behind the bookcase'), at = [p.x, p.y, p.z];
+  let m0 = msg; put(at[0], at[1], at[2], 0); const a = Secrets.use(), saidA = msg !== m0 ? msg && msg.sub : null;
+  let fist = null; on('knock', (x, y, z) => { fist = Secrets.knock(x, y, z); });
+  put(at[0], at[1], at[2], 0); p.weapons = ['hands']; p.wi = 0; p.fireCd = 0; K.fire = true; st(2); K.fire = false; st(2);
+  m0 = msg; put(340, 0, 289, 180); const b = Secrets.use(), saidB = msg !== m0 ? msg && msg.sub : null;
+  const open = sounds.filter(n => n === 'hollow' || n === 'rattle').length;
+  reset(); st(3); const c = Secrets.knock(340, 3, 293);
+  Secrets.found.push('Behind the bookcase'); const d = Secrets.knock(340, 3, 293); Snd.at = was;
+  return { inside, a, saidA, fist, b, saidB, open, c, d, err: ERRORS };`),
+  v => clean(v) && v.inside && v.a === 'dull' && v.saidA === null && v.fist === 'dull' && v.b === 'dull' && v.saidB === null && v.open === 0 && v.c === 'hollow' && v.d === 'dull');
+
 test('the use key reaches only so far: from across the room the bookcase does not move', HUNT, run(`
   put(364, 0, 370, 0, 10); use(); st(30);
   return { state: mv('the bookcase').state, err: ERRORS };`),
