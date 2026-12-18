@@ -63,8 +63,9 @@
   }
   // a swing of the leg spent: on its last it snaps
   function swung() { const g = H.leg; if (g && --g.n <= 0) snap(); }
+  const holding = () => p.weapons[p.wi] === 'hands';
   function snap() {
-    const g = H.leg; H.leg = null; if (!g) return;
+    const g = H.leg; H.leg = null; if (!g || !holding()) return;      // (put away with the fists, it is simply gone)
     const d = lookDir(), x = p.x + d[0] * 6, y = p.y + EYE - 1.5, z = p.z + d[2] * 6;
     puff(x, y, z, 8, g.col, 22, 0.4, 60, 0.3);
     Snd.at('crunch', x, y, z, 0.5, 1.6);
@@ -72,12 +73,12 @@
   }
 
   // ================= a body: the use key =================
-  // the body he looks at within P.use of his eye (not through a wall), or null
+  // the body he looks at, its near side within P.use of his eye (not through a wall), that the use key can still do something to; or null
   function bodyAt() {
     const d = lookDir(), ex = p.x, ey = p.y + EYE, ez = p.z, wall = raycast(ex, ey, ez, d[0], d[1], d[2], P.use), lim = wall ? wall.t : P.use;
     let best = null, bt = Infinity;
     for (const c of corpses) {
-      if (c.corpse >= c.corpseT - 0.4 || c.prowler || c.maggot) continue;      // (shrivelling away; the big ones and the scenery are not his to use)
+      if (c.corpse >= c.corpseT - 0.4 || c.prowler || c.maggot || (c.squashed && (c.legless || !LEGGY[c.type]))) continue;      // (shrivelling away; the big ones and the scenery are not his to use; flat with no leg to give: done with)
       const m = mid(c), r = Math.max(c.r, 1.5), ox = m[0] - ex, oy = m[1] - ey, oz = m[2] - ez, t = ox * d[0] + oy * d[1] + oz * d[2];
       const q = Math.hypot(ox - d[0] * t, oy - d[1] * t, oz - d[2] * t); if (q >= r) continue;
       const tin = t - Math.sqrt(r * r - q * q);     // where the look meets it (a ball round its middle): before the wall or floor, in front of him
@@ -135,7 +136,7 @@
   });
   // while it lasts: the edges of the view go green, and a bar under the hearts runs down
   on('hud', (c, w, h) => {
-    if (H.leg && state === 'play') {               // the leg in hand: a pip for each swing left, under the hearts (or the poison's bar)
+    if (H.leg && state === 'play' && holding()) {      // the leg in hand: a pip for each swing left, under the hearts (or the poison's bar)
       const g = H.leg, y0 = H.poison > 0 ? 108 : 82, n = P.leg.swings, end = g.t < 5 ? 0.5 + 0.5 * Math.sin(time * 12) : 1;
       c.fillStyle = 'rgba(10,10,14,0.78)'; c.fillRect(10, y0, 250, 22); c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 1; c.strokeRect(10.5, y0 + 0.5, 249, 21);
       c.font = 'bold 10px monospace'; c.textAlign = 'left'; c.fillStyle = '#e8d8b8'; c.fillText((BUGNAME[g.type] || 'BUG').toUpperCase() + ' LEG', 16, y0 + 15);

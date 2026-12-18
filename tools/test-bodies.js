@@ -56,9 +56,17 @@ test('any bug with legs gives one, a bigger bug a longer, harder one; a grub has
 test('nothing to use: a body out of reach, behind him, or past a wall is left alone (the use key knocks as ever)', HUNT, run(`
   stand(); const c = body('roach', 30); const s1 = use(); const far = !Hands.leg && !c.squashed;
   stand(); const b = body('roach', 6); deg(90, -40); st(1); const s2 = use(); const behind = !Hands.leg && !b.squashed;
-  stand(); const w = { x0: 566, y0: 0, z0: 230, x1: 569, y1: 60, z1: 275, mat: 'W', color: [0.5, 0.5, 0.5], pat: 0 }; addBox(w); const d = body('roach', 12); deg(-90, -20); st(1); const s3 = use(); const walled = !Hands.leg && !d.squashed;
+  stand(); const w = { x0: 568, y0: 0, z0: 230, x1: 570, y1: 60, z1: 275, mat: 'W', color: [0.5, 0.5, 0.5], pat: 0 }; addBox(w); const d = body('roach', 14); deg(-90, -20); st(1); const s3 = use(); const walled = !Hands.leg && !d.squashed;      // (a thin wall 6 cm ahead, the body just past it)
   return { far, behind, walled, s1, s3, err: ERRORS };`),
   v => clean(v) && v.far && v.behind && v.walled);
+
+test('a flat body with no leg left does not stand in the way of a fresh one behind it; a leg run out while another weapon is in hand goes without a word', HUNT + '&all', run(`
+  stand(); const a = body('roach', 5); use(); use(); const spent = a.squashed && a.legless; Hands.leg = null;
+  const b = body('roach', 9); deg(-90, -30); st(1); const s1 = use(); const fresh = !!Hands.leg && b.legless;
+  const other = p.weapons.find(k => k !== 'hands' && WEAPONS[k]); p.wi = p.weapons.indexOf(other); st(2); const said = []; const sy = window.say; window.say = (...r) => { said.push(r.join('|')); return sy(...r); };
+  SN.length = 0; Hands.leg.t = 0.1; st(12); const gone = Hands.leg === null, quiet = !SN.includes('crunch') && !said.some(t => /snaps/.test(t));
+  return { spent, fresh, s1, gone, quiet, other, held: p.weapons[p.wi], err: ERRORS };`),
+  v => clean(v) && v.spent && v.fresh && v.other && v.held === v.other && v.gone && v.quiet);
 
 test('a leg\'s hit counts as a crush, as a punch does (js/tilt.js)', HUNT, run(`
   stand(); const e = bug('roach', 50);
