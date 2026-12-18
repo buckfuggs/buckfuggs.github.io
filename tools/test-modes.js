@@ -454,7 +454,7 @@ test('sound: every name makes its sound, and each one ends and is taken apart; o
   Snd.ui('nothing'); Snd.at('nothing', p.x, p.y, p.z); Snd.at('ping'); Snd.ui(); Snd.at('thump', NaN, 0, 0); Snd.ui('ping', NaN); Snd.ui('ping', 0); Snd.ui('ping', -1); Snd.at('thump', p.x - 390, 5, p.z);
   const stray = F.made - m, i = F.nodes.length; F.t += 1; Snd.ui('thump', 50, 99); const loud = F.nodes[i].gain.value;         // asked for fifty times the level: it gets its own, no more
   return { names: Snd.names.length, sources: Object.values(made).join(' '), silent, longest: Math.max(...Object.values(long)), live: F.live.length - 2, left, stray, loud, started: F.started, stopped: F.stopped, err: ERRORS };`),
-  v => clean(v) && v.names === 67 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 5 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
+  v => clean(v) && v.names === 66 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 6 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
 
 test('sound: a sound at a place is panned to its side, fainter further off, dull and fainter behind a wall, gone past 380 cm', HUNT + '&god&noe', sound(`
   const F = fakeAudio(); put(300, 0, 215, 0); st(1);
@@ -513,7 +513,7 @@ test('sound: a busy minute: never more than 24 sounds at once, every source star
   state = 'over'; for (let i = 0; i < 600; i++) F.step(1 / 60);            // the game stops: ten seconds on, every sound has run out
   return { busy, after: { live: F.live.length, ended: F.ended === F.started, left: F.made - F.cut - beeps, playing: Snd.playing(), inBus: F.inBus }, err: ERRORS };`),
   v => clean(v) && v.busy.started > 2000 && v.busy.started === v.busy.stopped && v.busy.over === 0 && v.busy.most <= 24 && v.busy.most >= 16 && v.busy.mostBus <= 24
-    && JSON.stringify(v.after) === JSON.stringify({ live: 0, ended: true, left: 5, playing: 0, inBus: 0 }));
+    && JSON.stringify(v.after) === JSON.stringify({ live: 0, ended: true, left: 6, playing: 0, inBus: 0 }));
 
 test('sound: by itself in the sandbox: footsteps of what walks near, a flyer\'s buzz, the hum and the clock of the house', HUNT + '&god&noe', sound(`
   const F = fakeAudio(), hiss = () => F.kinds.buffer || 0, saws = () => F.nodes.filter(n => n.kind === 'osc' && n.type === 'sawtooth' && n.frequency.first > 160 && n.frequency.first < 250).length;
