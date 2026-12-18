@@ -153,10 +153,23 @@
 
   // ---- the roaming Megaroach (js/prowler.js) takes up these moves: on the floor it stands on, round where it is ----
   // (it stays js/prowler.js's bug: its damage, floors and wounds are that file's; a hit on its belly counts as on its weak spot)
+  // its body clear of everything round where it stands, on this side of any wall: on the crawl map it may hug a wall closer than its
+  // radius, and a first step from inside a wall's box would put it out on that wall's far side (core.js moveEnt). [x, z], or null
+  function clear(e, fy) {
+    if (free(e.x, fy + 0.05, e.z, e.r, e.h)) return [e.x, e.z];
+    for (let d = 2; d <= 2 * e.r; d += 2) for (let k = 0; k < 16; k++) {
+      const o = k / 16 * Math.PI * 2, cx = Math.cos(o), cz = Math.sin(o), x = e.x + cx * d, z = e.z + cz * d;
+      if (free(x, fy + 0.05, z, e.r, e.h, true) && !raycast(e.x, fy + e.h / 2, e.z, cx, 0, cz, d)) return [x, z];
+    }
+    return null;
+  }
   MR.brawl = e => {
-    const fy = e.y, up = raycast(e.x, fy + e.h, e.z, 0, 1, 0, 400);
+    const fy = e.y, c = clear(e, fy);
+    if (!c) return false;                  // (no room for its body here: not now)
     let G = null;
-    try { G = grid(e.x, e.z, e.r, e.h, fy, T.roam, true); } catch (err) { oops('megaroach brawl grid', err); return false; }
+    try { G = grid(c[0], c[1], e.r, e.h, fy, T.roam, true); } catch (err) { oops('megaroach brawl grid', err); return false; }
+    e.x = c[0]; e.z = c[1];                // (moved only once the brawl is sure to start)
+    const up = raycast(e.x, fy + e.h, e.z, 0, 1, 0, 400);
     e.brain0 = null; e.brain = 'megaroach'; e.brawl = true;
     e.up = undefined; e.fwd = undefined; e.nv = null; e.ground = true; e.vy = 0; e.wings = 0; e.noTouch = false;
     e.yaw = Math.atan2(p.x - e.x, -(p.z - e.z));
