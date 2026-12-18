@@ -44,6 +44,7 @@
       if (i < L.shell) L.shell += out.length - 1;
     }
   }
+  L.cutOut = cutOut;      // for the part files after this one (levels/farmhouse-walls.js)
   const moving = (name, boxes) => { for (const b of boxes) { b.mover = name; b.cut = 0; } return boxes; };
 
   // ================= behind a loose stone (cellar) =================
