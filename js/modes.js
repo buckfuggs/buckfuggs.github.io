@@ -671,6 +671,7 @@
         const d = Math.hypot(x - px, z - pz);
         const rg = t.range * (e.prowler ? t.big : 1);      // (js/prowler.js's big one shows from further off)
         if (e.prowler && time - (e.heardT === undefined ? -99 : e.heardT) < t.heard) s.a = Math.max(s.a, 0.999);      // he has just heard it: it shows for a moment, moving or not
+        if (e.hush) continue;      // (the big one gone quiet: close by, waiting, or coming back. js/prowler.js tune.hush)
         if (s.a <= 0 || d > rg || Math.abs(y - py) > rg) continue;
         list.push(e); if (s.a === 1 && d < nearest) nearest = d;
       }

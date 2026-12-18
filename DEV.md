@@ -366,8 +366,10 @@ obvious from there:
   outlet and along a wall's bays, where its body (40 long, 14 high) does not fit. `Prowler.fits(bug, x, y, z, up)` asks whether a kind
   with `room` (`Prowler.tune.kinds.megaroach.room`, cm) has that much free along each axis round its middle there. It never picks a
   place to stop where it does not fit (wander targets, the wall dwellers' vents, patrol, sneak and cut-off spots, js/stealth.js's
-  search places), and squeezed through such a place for `kind.hide` s it is `bug.unseen` (js/render.js does not draw it; it is still
-  heard and on the tracker) until it has had room that long, or at once when it strikes, fights, brawls or leaps. `tools/test-squeeze.js`.
+  search places). Every Big One (Greg 12-18: "it's too easy to see it in the walls"): in a gap narrower than `kind.tight` any way
+  round its middle (12 cm, the Megaroach 14; a wall's bay is 10 between the drywalls) for `Prowler.tune.hide` s it is `bug.unseen`
+  (js/render.js does not draw it; it is still heard and on the tracker, unless it has gone quiet: `bug.hush`, below) until it has been out that long, or at once when it strikes,
+  fights, brawls or leaps. `tools/test-squeeze.js`.
 * **The Roach Kingdom** (`levels/kingdom.js`, its header has the cut across the roof, the plan and the ways through): an attic
   bedroom 400 by 480 between knee walls 100 high; the roof's underside is y = 100 + x on the west and 500 - x on the east, the
   ridge at x 200, 300 high, a flat ceiling at 230 over x 132-268. Slopes are boxes with `planes` (the roof, the drywall under it,
@@ -462,6 +464,14 @@ obvious from there:
   "!", rumble); searching, it sniffs him out within `Stealth.tune.sniff`; losing him as he runs it may come out ahead of him through the
   walls (`tune.cut`); after a hunt in which it saw him it patrols near there (`tune.patrol`, `bug.ai.patrol`). `Stealth.diff(name)` scales
   its senses and those by the menu's difficulty (`Stealth.diffs`).
+  Since 12-18 (Greg: "scarier ... the way that it hunts"), every kind: hunting him (stalk, investigate, search) within `tune.hush` cm,
+  waiting at a way in, or coming back on the quiet it is `bug.hush`: no scratching or tapping, no footsteps (js/audio.js), off the
+  tracker (js/modes.js). In a wall ahead of him as he looks its way it may go round through the walls and come out behind his back
+  (`tune.flank`, `sneak(..., behind)`; `sneak` prefers behind his back anyway). Stalking him out of sight it (not the Megaroach: it does not fit in a wall) may wait just inside a hole
+  near where he is going (`tune.lurk`, `bug.ai.lk`): the holes on `L.plan` (mouse holes, outlets, pipe holes, floor registers), each
+  with the crawl map's spot inside it (`Prowler.ways()`), bursting out when he comes within reach of it or of the hole. Giving up after
+  a hunt in which it had him it may go off, heard going, and come back on the quiet to where it lost him (`tune.double`, `bug.ai.dbl`,
+  `bug.ai.sly`) in place of patrolling. `tools/test-hunt.js`.
 * **Brains and map** (`js/ai.js`, `js/nav.js`): `AI.spawn`, `AI.emerge`, `AI.brainFor`, `AI.rouse` (a bug awake now, as if it had
   just noticed the player: js/huddles.js); `Nav.dist`, `Nav.nearest`. `AI.kit`: the pieces of
   js/ai.js's brains for another part's brain (js/prowler.js).

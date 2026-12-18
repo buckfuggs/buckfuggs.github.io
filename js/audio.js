@@ -544,7 +544,7 @@
       let s = mem.get(e);
       if (!s) { mem.set(e, s = { x, y, z, v: 0, d, next: 0, k: 0.85 + 0.3 * rnd() }); continue; }
       s.v = Math.hypot(x - s.x, y - s.y, z - s.z) / A.scan; s.x = x; s.y = y; s.z = z; s.d = d;
-      if (d < A.hear && s.v > A.slow && e.moving !== false) nearby.push(e);
+      if (d < A.hear && s.v > A.slow && e.moving !== false && !e.hush) nearby.push(e);      // (hush: the big one gone quiet, js/prowler.js)
       if (quiet || !e.dmg || d >= dr[0]) continue;
       const t = clamp((dr[0] - d) / (dr[0] - dr[1]), 0, 1);
       if (t > dread && (d < 2 || (dx * look[0] + dy * look[1] + dz * look[2]) / d < dr[2] || raycast(px, py, pz, dx / d, dy / d, dz / d, d - 2))) dread = t;

@@ -15,7 +15,7 @@
   const HIDE = ['HIDING FROM THE BIG ONE', 'It sees you by the light on you:', 'switch the flashlight off (X / R3).', 'It hears you: crouching (C) is',
     'quiet, running is loud, and so is', 'walking into cans, bowls and bags.', 'In a box, a boot or a bag it cannot', 'reach you: it waits at the mouth.', 'A bottle cap thrown draws it off.'];
   const SIGNS = ['THE SIGNS', 'The eye at the top: grey, it is', 'roaming; amber, it is looking for', 'you; red, it has you. A red flash', 'and a "!": it has just seen you.', 'It freezes a moment: run or hide.', 'The gem by your hearts: how lit',
-    'you are. The ring round it: how', 'loud. The tracker shows it only', 'while it moves, or just after', 'you hear it.'];
+    'you are. The ring round it: how', 'loud. The tracker shows it only', 'while it moves, or just after', 'you hear it. Hunting you close', 'by, it goes quiet: no sound, no', 'blip. The silence is the warning.'];
   C.tips = HIDE.concat(SIGNS);
   // keys that are one job: shown as one line. (An action not named here gets a line of its own.)
   const GROUPS = [
