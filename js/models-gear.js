@@ -546,15 +546,32 @@
     }
     // at rest: x, y, z of the right fist's grip, yaw (outwards, so the back of the hand shows), pitch, roll, scale; the left is its mirror image
     const REST = [0.47, -0.6, -1.25, 0.32, 0.12, -0.42, 0.105], POISON = [0.55, 1, 0.25];
+    // A leg pulled off a body (Hands.leg, js/hands.js), held in the right fist along the grip's line, cartoon-chunky: a stub below
+    // the fist, the thick upper part through it, a knobbly joint, the shin with five spines bending forward, a thin foot and a
+    // two-hooked claw. A roach's; others are drawn longer or shorter (Hands.leg.k) and tinted their shell's color. Swung, it chops
+    // forward and down.
+    const LEG = R.addMesh(whiteC(lean(K.join(
+      K.tube([[0, -2.7, 0.1], [0, 0, 0], [0, 3.3, -0.15]], [0.75, 0.9, 0.78], { sides: 12, caps: 2 }),
+      K.move(K.ellipsoid(1.0, 0.8, 1.0, { around: 12, along: 7 }), 0, 3.4, -0.15),
+      K.tube([[0, 3.5, -0.15], [0, 5.2, -0.6], [0, 6.9, -1.05]], [0.7, 0.62, 0.52], { sides: 10, caps: 2 }),
+      K.spike([0, 4.3, 0.3], [0, 5.0, 1.35], 0.26), K.spike([0, 5.2, 0.05], [0, 5.9, 1.05], 0.24),
+      K.spike([0, 6.0, -0.25], [0, 6.6, 0.65], 0.22), K.spike([0.45, 4.8, -0.35], [1.4, 5.4, -0.25], 0.22), K.spike([-0.45, 5.6, -0.6], [-1.3, 6.2, -0.55], 0.2),
+      K.move(K.ellipsoid(0.62, 0.55, 0.62, { around: 10, along: 6 }), 0, 7.0, -1.05),
+      K.tube([[0, 7.1, -1.05], [0, 8.2, -1.2], [0, 9.1, -0.85]], [0.44, 0.32, 0.2], { sides: 8, caps: 2 }),
+      K.spike([0, 9.0, -0.85], [0, 9.6, 0.05], 0.18), K.spike([0, 9.0, -0.85], [0, 9.6, -1.6], 0.16)))));
     VIEWMODELS.hands = { draw(ctx) {
-      const t = ctx.t, sw = ctx.sway, P = window.Hands || {}, pu = P.punch || { side: 1, t: 9 }, pz = P.poison > 0, q = REST;
+      const t = ctx.t, sw = ctx.sway, P = window.Hands || {}, pu = P.punch || { side: 1, t: 9 }, pz = P.poison > 0, q = REST, lg = P.leg;
       view = true; O.lit = ctx.lit; G.k = 0; G.fire = false; G.t = t;
       // how far out the punching fist is: there in 0.07 s, back over 0.2. It drives forward, in and down, knuckles first.
-      const out = pu.t < 0.07 ? step(0, 0.07, pu.t) : 1 - step(0.07, 0.27, pu.t);
+      // With a leg: there in 0.09 s, back over 0.3, a chop (the fist held up and tipped back, swinging forward and down).
+      const out = lg ? (pu.t < 0.09 ? step(0, 0.09, pu.t) : 1 - step(0.09, 0.39, pu.t)) : pu.t < 0.07 ? step(0, 0.07, pu.t) : 1 - step(0.07, 0.27, pu.t);
       for (const side of [-1, 1]) {
-        const e = side === pu.side ? out : 0, i = side > 0 ? 1 : 0;
-        const M = at(R.mat(), null, side * (q[0] - 0.3 * e) + sw * 0.8 + 0.006 * sin(t * 1.3 + side), q[1] + abs(sw) + 0.03 * e + 0.008 * sin(t * 1.9 + side), q[2] - 0.5 * e,
+        const e = side === pu.side ? out : 0, i = side > 0 ? 1 : 0, L2 = lg && side > 0;
+        const M = L2 ? at(R.mat(), null, q[0] - 0.12 * e + sw * 0.8 + 0.006 * sin(t * 1.3 + side), q[1] + 0.08 + abs(sw) - 0.1 * e + 0.008 * sin(t * 1.9 + side), q[2] - 0.3 * e,
+          q[3] - 0.15 * e, q[4] + 0.3 - 1.5 * e, q[5], q[6])
+          : at(R.mat(), null, side * (q[0] - 0.3 * e) + sw * 0.8 + 0.006 * sin(t * 1.3 + side), q[1] + abs(sw) + 0.03 * e + 0.008 * sin(t * 1.9 + side), q[2] - 0.5 * e,
           side * (q[3] - 0.25 * e), q[4] - 0.5 * e, side * q[5], q[6]);
+        if (L2) { const w = 0.8 + 0.2 * lg.k; put(LEG, stretch(at(R.mat(), M, 0, 0, 0, 0, 0, 0, 1), w, lg.k, w), 0.45, shade(lg.col, 1.7)); }
         put(FIST[i], M, pz ? 0.9 : 0.3, pz ? shade(POISON, 0.85 + 0.15 * sin(t * 5)) : ctx.gloves ? GREEN : WORK);
         put(GEAR[i], M, 0.15);
         sleeve(M, e ? at(R.mat(), null, side * q[0], q[1], q[2], side * q[3], q[4], side * q[5], q[6]) : M, q[6], side);

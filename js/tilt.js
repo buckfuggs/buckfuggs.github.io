@@ -8,7 +8,7 @@
 // it while the hit is dealt, so a later bonus for a well-placed shot can read the same tag in a 'hit' hook). `dmgEnemy` asks
 // `Tilt.apply(bug, damage, by)` for the damage to use. A hit with no tag, or a tag with no class, or a bug with no row, is x1.
 //   classes: shock = the Zapper; salt = the Salt Shaker and the Salt Rifle; chem = Bug Spray and the Bug Bomb; pin = the Pin Rifle;
-//            blast = the bottle rocket launcher; swat = the swatter; crush = fists and stomping.
+//            blast = the bottle rocket launcher; swat = the swatter; crush = fists, stomping and a pulled-off leg (js/hands.js).
 // Tilt.tune: `right`, `wrong`, `classes` (a tag -> its class), `bugs` (a bug type -> { soft, tough }: a class or a list of them),
 //   `on` (false: no tilt; `?tilt=off` in the address does that too). Tilt.guide() gives the Pest Guide's lines (the menu's Pests tab,
 //   made from the same table, so it can never disagree with it); Tilt.mult(bug, by) the multiple for a pair.
@@ -17,7 +17,7 @@
   const P = {
     on: true,
     right: 1.5, wrong: 0.5,
-    classes: { blaster: 'shock', scatter: 'salt', saltrifle: 'salt', spray: 'chem', bomb: 'chem', rifle: 'pin', rocket: 'blast', swatter: 'swat', hands: 'crush', stomp: 'crush' },
+    classes: { blaster: 'shock', scatter: 'salt', saltrifle: 'salt', spray: 'chem', bomb: 'chem', rifle: 'pin', rocket: 'blast', swatter: 'swat', hands: 'crush', stomp: 'crush', leg: 'crush' },
     bugs: {
       ant: { soft: 'chem', tough: 'blast' }, larva: { soft: 'chem', tough: 'blast' }, silverfish: { soft: 'chem', tough: 'blast' },
       roach: { soft: 'salt', tough: 'shock' },

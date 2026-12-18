@@ -24,7 +24,7 @@
   // the color of a kind's shell, for its chips
   const SHELL = { roach: [0.3, 0.16, 0.07], brute: [0.16, 0.08, 0.05], fly: [0.1, 0.1, 0.11], spitter: [0.2, 0.28, 0.12], larva: [0.85, 0.8, 0.65], ant: [0.09, 0.07, 0.06],
     spider: [0.3, 0.24, 0.18], queen: [0.32, 0.18, 0.08], centipede: [0.55, 0.42, 0.25], widow: [0.06, 0.05, 0.06], silverfish: [0.6, 0.62, 0.64], moth: [0.5, 0.44, 0.34], nest: [0.85, 0.8, 0.6] };
-  const K = { splats: [], chips: [], tune: KILL };
+  const K = { splats: [], chips: [], tune: KILL, shell: SHELL, squish };
   window.Kills = K;
   let hitAt = -9, killAt = -9;
 
@@ -91,6 +91,17 @@
       R.mesh = (id, M, o) => { for (let i = 0; i < 16; i++) FLAT[i] = M[i]; FLAT[1] *= k; FLAT[5] *= k; FLAT[9] *= k; FLAT[13] = y0 + (M[13] - y0) * k; mesh(id, FLAT, o); };
       try { draw.call(this, b); } finally { R.mesh = mesh; }
     };
+  }
+  // Squished with the use key (js/hands.js): a body lying there pressed flat as a stomped one is, with a stomp's wider splat and a
+  // squelch, and it lies there afresh. False if it is flat already.
+  function squish(c) {
+    if (c.squashed || c.corpse === undefined) return false;
+    c.squashed = true; flatten(MODELS[c.type]);
+    const m = mid(c), mm = [m[0], m[1], m[2]];
+    splat(c, mm);
+    Snd.at('squelch', mm[0], mm[1], mm[2], clamp(0.5 + c.r * 0.06, 0.5, 1), clamp(1.4 - c.r * 0.06, 0.7, 1.3));
+    c.corpseT = Math.max(c.corpseT, c.corpse + KILL.stay);
+    return true;
   }
   on('died', e => {
     if (e.hp > 0) return;                         // taken away without being killed (fetched back into the walls)
