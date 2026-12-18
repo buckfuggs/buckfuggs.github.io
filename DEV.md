@@ -11,7 +11,7 @@ over the loft) and two **Sandbox** modes in a whole house at night, the bungalow
 the nests) and **Waves** (survive rounds). In the sandbox you start with your fists
 and find the weapons, and jars of bug poison, lying about the house. `?mode=campaign|hunt|waves`,
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
-`&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`, `?mode=hunt&level=kingdom`).
+`&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`, `?mode=hunt&level=kingdom`, `?mode=hunt&level=workshop`).
 The menu (index.html's `#menu`, the title screen, the pause menu and the end of a game) has the logo and the big buttons on the left
 and four tabs on the right: Game, Options, Controls and Pests (the Pest Guide, drawn by js/tilt.js) (`showTab` in `js/core.js`; `#menu`'s class is `m-title`, `m-pause`, `m-win`
 or `m-over`). Its radio buttons are drawn as tiles and chips, the input hidden inside its label. The menu's two rows pick the campaign level (`S.campaign`) and the sandbox's house (`S.house`); `CAMPAIGN` and `HOUSES` in
@@ -29,6 +29,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `levels/farmhouse.js`, `levels/farmhouse-down.js`, `levels/farmhouse-up.js`, `levels/farmhouse-secrets.js`, `levels/farmhouse-wiring.js`, `levels/farmhouse-hollows.js` | the sandbox's second house: its shell (two storeys, a staircase, a cellar, joists to crawl between the floors), its two furniture parts (ground floor and cellar; upstairs), its three secrets, its cables and live wires, and its hollow things (an apple crate, a coal scuttle, a flour sack, a work boot, a hatbox, a laundry basket) | `LEVELS.farmhouse` |
 | `levels/den.js` | the sandbox's third place, the Gamer's Den: one messy gamer's bedroom and its closet at night (a desk with three monitors, the chair, the bed, a mini fridge, a mountain of trash bags and pizza boxes, a hoodie heap), its hollow things (an energy drink case, a shipping box, a trash can, a delivery bag, the hoodie heap, a gym bag), three sealed nests for the cutter; the Megaroach lives here (`L.stalker`, `L.megaroach`) | `LEVELS.den` |
 | `levels/kingdom.js` | the sandbox's fourth place, the Roach Kingdom: a gamer's attic bedroom at dawn under a sloping roof (knee walls with low crawl spaces behind them, a flat ceiling with the attic over it, the joists under the floor, and a room below), after the lore of a famously filthy streamer's room: the dead rat "alarm clock" baking in the patch of morning sun on the floor, a hole in the ceiling and one in the floor under it (a broken board leans up out of the room below), five rotten burritos, a flag on the sloping ceiling, an L-shaped corner desk; six hollow things; the Megaroach and its end fight as in the den | `LEVELS.kingdom` |
+| `levels/workshop.js` | the sandbox's fifth place, the Workshop: a repair workshop in a two-car garage at night, from a 3D plan of a real shop at real size, unbranded (the parts bays over the bench, the desk, the fridge, the 3D printer, an upright piano and a reed organ on dollies, a console organ, the built-in shelves by the garage door); its Big One always the wolf spider (`L.stalker: 'mother'`), no end fight; `tools/test-workshop.js` judges it |
 | `js/megaroach.js` | the end fight of the den and the kingdom: when the last nest of a Hunt is gone the Megaroach (js/prowler.js's big one there) bursts out of the trash and the Hunt is held until it dies; its shell, its charge, its flip, its belly, its rage (flight, roaches called), its bar; the same moves for the roaming Megaroach's brawls (`Megaroach.brawl`) | `Megaroach`, `BRAINS.megaroach`, a hold on `MODES.hunt.holds` |
 | `levels/garage.js` | the campaign's second level: a garage by day, a car to get into, a loft, the Widow | `LEVELS.garage` |
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
@@ -378,6 +379,11 @@ obvious from there:
   `L.megaroach.ceiling` 200 (how high the boss flies); js/megaroach.js keeps the boss from walking off the edge of a hole in its
   floor. The baker's `rooms` step up under the roof, 20 at a time. `tools/test-kingdom.js` judges it (its own kept-space check
   counts a slope only where its planes have it).
+* **The Workshop** (`levels/workshop.js`, its header has the plan and the ways through): one room, 668 by 648 and 278 high, hollow
+  drywall walls on studs (the back, west and east walls; the house door in a 45-degree corner wall, a `planes` block), the garage
+  door metal with two gaps under its seal. Its mouse holes and coverless outlets are on `L.plan.rooms.shop` (`mouseholes`,
+  `outlets`) for the Big One to wait inside (Prowler's `ways`). `L.stalker: 'mother'`, no `L.megaroach`. The piano's keys are its
+  `piano` (js/piano.js). Six hollow things in its own `huddles`. `tools/test-workshop.js` judges it.
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
   and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`

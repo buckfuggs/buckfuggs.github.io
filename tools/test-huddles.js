@@ -7,8 +7,8 @@
 // Run:  node tools/test-huddles.js
 'use strict';
 const { test, done } = require('./harness');
-const LEVELS = ['house', 'farmhouse', 'den', 'kingdom'];
-const NAME = lvl => lvl === 'house' ? 'the bungalow' : lvl === 'den' ? "the gamer's den" : lvl === 'kingdom' ? 'the Roach Kingdom' : 'the farmhouse';
+const LEVELS = ['house', 'farmhouse', 'den', 'kingdom', 'workshop'];
+const NAME = lvl => lvl === 'house' ? 'the bungalow' : lvl === 'den' ? "the gamer's den" : lvl === 'kingdom' ? 'the Roach Kingdom' : lvl === 'workshop' ? 'the workshop' : 'the farmhouse';
 
 // helpers that run inside the page, in front of each test's own code
 const PRE = `
@@ -100,7 +100,7 @@ for (const lvl of LEVELS) {
     }
     const reached = (x0, y0, z0) => { for (let x = Math.floor(x0 / G) * G - G; x <= x0 + G; x += G) for (let z = Math.floor(z0 / G) * G - G; z <= z0 + G; z += G) for (const y of stands(x, z)) if (Math.abs(y - y0) <= 1 && seen.has(x + ',' + y + ',' + z)) return true; return false; };
     return { seeds: seeds.length, places: seen.size, missed: L.huddles.filter(h => { const m = midOf(h.pocket); return !reached(m[0], m[1], m[2]); }).map(h => h.what) };
-  })()`, v => v.places > (lvl === 'den' || lvl === 'kingdom' ? 8000 : 20000) && v.missed.length === 0);      // (the den and the kingdom are one room each)
+  })()`, v => v.places > (lvl === 'den' || lvl === 'kingdom' || lvl === 'workshop' ? 8000 : 20000) && v.missed.length === 0);      // (the den and the kingdom are one room each)
 
   // ---- asleep ----
   t(at + ': a huddle in every pocket (huddles=all): asleep while he is away they hold still, do not show on the motion tracker, and are not woken',
