@@ -236,7 +236,7 @@ T('after a hunt in which it saw him it gives up but patrols near where it last h
    e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, true, 'sight'); a.menace = 0; a.aware = 0;
    a.places = []; a.srT = time; st(1); var m1 = e.mood, patrol = a.patrol > time, g1 = goals();
    e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, false, 'noise'); a.places = []; a.srT = time; st(1); var p2 = a.patrol > time;
-   e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, true, 'sight'); a.menace = 1; a.places = []; a.srT = time; st(1); var p3 = a.patrol > time;
+   putB(s.x, s.y, s.z, 10); e.mood = 'search'; Stealth.know(a, at.x, at.y, at.z, true, 'sight'); a.menace = 1; a.places = []; a.srT = time; st(1); var p3 = a.patrol > time;      // (near him again: menace held at 1 is falling off once it is 200 cm away)
    return { m1, patrol, g1: g1.length, near1: near(g1), p2, p3, err: ERRORS };`,
   v => v.err.length === 0 && v.m1 === 'giveup' && v.patrol && v.g1 >= 2 && v.near1 && v.p2 === false && v.p3 === false);
 

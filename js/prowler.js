@@ -98,6 +98,15 @@
                                                   // him (more with Stealth.diff('patrol')), going from spot to spot [2] to [3] cm from there. Backed off by menace: no
     cut: [0.35, 10, 40, 200],                     // it has just lost him as he ran: the chance it goes through the walls to come out ahead of him, at most every
                                                   // [1] seconds, when he was going at [2] cm/s or more; it comes out near where he will be, [3] cm on along his way
+    // Greg 12-18: "scarier ... the way that it hunts". Every kind, with js/stealth.js:
+    hush: 200,                                    // hunting him (stalk, investigate, search) within this many cm, or waiting for him, or coming back on the quiet: no
+                                                  // scratching, no footsteps, off his tracker. The silence is the warning
+    flank: [0.5, 10, 150, 260],                   // stalking, in a wall ahead of him (he faces it, it is out of sight): the chance, at most every [1] s, that it goes through
+                                                  // the walls to come out behind his back, [2]..[3] cm from him (a way through the walls to reach him: behind him too, if it can)
+    lurk: [0.35, 12, 260, 20, 80],                // stalking him out of his sight: the chance, at most every [1] s, that it goes to a way in (an outlet, a hole, a vent) within
+                                                  // [2] cm of where he is going and waits inside the wall there, at most [3] s; he comes within [4] cm: it bursts out at him
+    double: [0.5, [8, 14]],                       // giving up after a hunt in which it had him: the chance that it goes off (heard going) and comes back on the quiet
+                                                  // [1] seconds later to the last place it had him (in place of staying about: patrol)
     spot: [0.7, 0.45, 0.35, 12],                  // it has just seen him: seconds it freezes and rears before it comes (his chance to run or hide); [1] when he
                                                   // walked right into it; [2] when it had him [3] seconds ago or less (it has seen him before: it is quicker)
     // Each kind: speed by mood; leap, how far (cm) it leaps at him (0: only the Long One's drops); pounce, how fast it flies at him
@@ -129,6 +138,7 @@
   const PR = window.Prowler = { tune: T, kinds: ['longone', 'mother', 'jumper', 'megaroach'], all: ['longone', 'mother', 'jumper', 'megaroach'], bug: null, lair: null, drips: [], on: false };
   const ALIAS = { centipede: 'longone', spider: 'mother', cricket: 'jumper' };
   PR.fits = (e, x, y, z, up) => fits(e, x, y, z, up);      // (js/stealth.js: the places it searches)
+  PR.ways = () => ways();                                 // (for the tests: the ways into the walls, see lurk)
 
   // ---- the body: where its parts are (for hits), and where its weak spot is ----
   // The Long One is drawn as the centipede at 2.6 times: its head 3.4 x 2.6 ahead of its own place, its body 15 lengths of 1.15 x 2.6
@@ -291,9 +301,13 @@
       // (it had him in sight not long ago and did not back off because it was on him too long: it stays about there a while)
       const k = a.know, had = ST && k && k.sure && time - k.t < 90 && a.menace < 1;
       a.patrol = had ? time + pick(T.patrol) * ST.diff('patrol') : 0; if (had) { a.pcx = k.x; a.pcy = k.y; a.pcz = k.z; }
+      if (had && Math.random() < T.double[0]) { a.patrol = 0; a.dbl = time + pick(T.double[1]); }      // (or off, heard going, and back on the quiet)
       a.back = pick(T.quit); a.menace = 0; a.aware = 0;
     }
     if (mood === 'flee' || HOT[mood]) a.patrol = 0;      // (on him again, or off to its lair: the old patrol is over)
+    if (mood === 'flee' || mood === 'lair' || HOT[mood]) a.dbl = 0;      // (and coming back for him)
+    if (mood !== 'stalk') a.lk = null;       // (waiting at a way in: only while it stalks)
+    if (mood !== 'investigate' && mood !== 'search') a.sly = false;      // (coming back on the quiet: till it finds him or gives up)
     if (mood === 'spotted') {
       const S2 = T.spot, beat = a.d < ST.tune.close + 4 ? S2[1] : time - (a.spotAt || -99) < S2[3] ? S2[2] : S2[0];
       a.spT = time + beat * ST.diff('spot'); a.spotAt = time;
@@ -346,22 +360,80 @@
     if (w <= 0) { if (q) leap(e, a, q, kind(e).hop); else pounce(e, a); return; }
     a.wu = w; a.wq = q || null; e.cd = w;
   }
-  // through the walls, unseen, to a spot from where it can come at him: between sneak[1] and sneak[2] from him, out of his sight
-  // (k: with js/stealth.js, the place it believes in: it comes out near that instead, wherever he is)
-  function sneak(e, a, k) {
+  // through the walls, unseen, to a spot from where it can come at him: between sneak[1] and sneak[2] from him, out of his sight,
+  // behind his back where it can be (k: with js/stealth.js, the place it believes in: it comes out near that instead, wherever he is).
+  // behind: only behind his back, tune.flank[2]..[3] from him (it was in a wall ahead of him, and he was looking at it)
+  const backOf = (x, z) => { const l = lookDir(), h = Math.hypot(l[0], l[2]) || 1, dx = x - p.x, dz = z - p.z; return (dx * l[0] + dz * l[2]) / h / (Math.hypot(dx, dz) || 1); };      // 1 dead ahead of him, -1 right behind
+  function sneak(e, a, k, behind) {
     a.snk = time;
-    const tx = k ? k.x : p.x, ty = k ? k.y : p.y, tz = k ? k.z : p.z;
-    let best = null, bs = Infinity;
-    for (const s of Nav.spotsNear(tx, ty + 30, tz, T.sneak[2], 14, { size: 2, apart: 20 })) {
-      const d = len(s.x - tx, s.y - ty, s.z - tz);
-      if (d < T.sneak[1] || KIT.exposed(s.x, s.y, s.z, s.up) || (ST && inHollow(s.x, s.y, s.z, s.up)) || !fits(e, s.x, s.y, s.z, s.up)) continue;
-      const c = k ? d : Nav.dist(s.x, s.y, s.z), v = c < Infinity ? c : 1e6;
-      if (v < bs) { bs = v; best = s; }
+    const tx = k ? k.x : p.x, ty = k ? k.y : p.y, tz = k ? k.z : p.z, r0 = behind ? T.flank[2] : T.sneak[1], r1 = behind ? T.flank[3] : T.sneak[2];
+    let best = null, bs = Infinity, bc = Infinity;
+    for (const s of Nav.spotsNear(tx, ty + 30, tz, r1, behind ? 24 : 14, { size: 2, apart: 20 })) {
+      const d = len(s.x - tx, s.y - ty, s.z - tz), ahead = !k && backOf(s.x, s.z) > -0.3;
+      if (d < r0 || KIT.exposed(s.x, s.y, s.z, s.up) || (ST && inHollow(s.x, s.y, s.z, s.up)) || !fits(e, s.x, s.y, s.z, s.up) || (behind && ahead)) continue;
+      const c = k ? d : Nav.dist(s.x, s.y, s.z), v = (c < Infinity ? c : 1e6) + (ahead ? 150 : 0);      // (behind his back for choice)
+      if (v < bs) { bs = v; bc = c; best = s; }
     }
-    if (!best || (!k && bs > T.sneak[0])) return false;
+    if (!best || (!k && bc > T.sneak[0])) return false;      // (it must be able to crawl to him from there)
     e.x = best.x; e.y = best.y; e.z = best.z; e.up = best.up.slice(); e.nv = null; e.trail = null;
     if (!Nav.attach(e)) return false;
-    Snd.at('scratch', e.x, e.y, e.z, 1, 0.6);
+    if (!a.sly) Snd.at('scratch', e.x, e.y, e.z, 1, 0.6);      // (coming back on the quiet: not a sound)
+    return true;
+  }
+  // he is looking its way (it is ahead of him)
+  const facing = e => { const m = mid(e); return backOf(m[0], m[2]) > 0.6; };
+  // the ways into the walls, floors and ducts: the holes on a house's plan (mouse holes, outlets without covers, pipe holes, floor
+  // registers), each with the spot on the crawl map just inside it, where it is out of sight (null: none there)
+  let WAYS = null;
+  const WAYKIND = ['mouseholes', 'outlets', 'pipeholes', 'vents'];
+  function ways() {
+    if (WAYS) return WAYS;
+    WAYS = [];
+    const rooms = (L.plan && L.plan.rooms) || {};
+    for (const key in rooms) for (const kd of WAYKIND) for (const h of rooms[key][kd] || []) {
+      const b = h.box, r = rooms[key].box, x = (b[0] + b[3]) / 2, y = Math.max(b[1], b[4] - 9), z = (b[2] + b[5]) / 2;
+      // (the hole is thin across the skin it is in: inside is the side of that away from the room; below, for one in the floor)
+      const th = [b[3] - b[0], b[4] - b[1], b[5] - b[2]], ax = th.indexOf(Math.min(...th)), c = (b[ax] + b[ax + 3]) / 2, rc = (r[ax] + r[ax + 3]) / 2;
+      const inside = q => ax === 1 ? q.y < b[1] + 1 : ((ax ? q.z : q.x) - c) * (rc - c) < 0;
+      let s = null, sd = 26;
+      for (const q of Nav.spotsNear(x, y + 2, z, 26, 10, { size: 2, apart: 3 })) {
+        const d = len(q.x - x, q.y - y, q.z - z);
+        if (d < sd && inside(q) && !roomy(q.x, q.y, q.z, q.up, 12)) { sd = d; s = q; }
+      }
+      if (s) WAYS.push({ x, y, z, in: s });
+    }
+    return WAYS;
+  }
+  on('reset', () => { WAYS = null; });
+  // Waiting at a way in (tune.lurk): a hole into the walls near where he is going; it waits just inside, out of sight and on the
+  // quiet, till he comes within lurk[4] and bursts out at him. True while it is about that.
+  function lurk(e, a, dt) {
+    const W = T.lurk;
+    if (a.lk) {
+      const q = a.lk, m = a.lkM;
+      if (a.d < W[4] || (a.lkW && len(p.x - m.x, p.y - m.y, p.z - m.z) < W[4])) { a.lk = null; to(e, 'strike'); return true; }      // he comes near it (or, while it waits, near the hole)
+      if (!a.lkW) {                                 // on its way there
+        const r = len(e.x - q.x, e.y - q.y, e.z - q.z) < 2 ? 2 : Nav.goTo(e, q.x, q.y, q.z, speed(e, 'stalk'), dt);
+        if (r === 2) a.lkW = time; else if (r === 0 || stuck(e, a, T.stall)) a.lk = null;
+        return !!a.lk;
+      }
+      Nav.hold(e, dt); KIT.face(e, dt); a.sT = time;
+      if (time - a.lkW > W[3] || a.d > W[2] + 120) a.lk = null;      // he never came, or went off another way: it hunts him again
+      return !!a.lk;
+    }
+    if (a.seen || time < (a.lkT || 0)) return false;
+    a.lkT = time + W[1];
+    if (Math.random() >= W[0]) return false;
+    const ax = p.x + (p.vx || 0) * 1.5, az = p.z + (p.vz || 0) * 1.5;      // (where he is going: a little on along the way he moves)
+    let best = null, bs = Infinity;
+    for (const w of ways()) {
+      const d = len(w.x - ax, w.y - p.y, w.z - az), s = w.in;
+      if (d > W[2] || len(w.x - p.x, w.y - p.y, w.z - p.z) < W[4] + 30 || !fits(e, s.x, s.y, s.z, s.up)) continue;      // (no way there: Nav.goTo says so, below)
+      const c = d + 0.5 * len(s.x - e.x, s.y - e.y, s.z - e.z);
+      if (c < bs) { bs = c; best = s; a.lkM = w; }
+    }
+    if (!best) return false;
+    a.lk = best; a.lkW = 0; a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time;
     return true;
   }
   // the next place to wander to: a vent, a nest site or its lair, somewhere else. Patrolling (after a hunt: tune.patrol), a spot near
@@ -464,6 +536,9 @@
       if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush'), dt); return; }      // just after a fight: off into the walls
       if (ST) {
         if (a.aware >= 1) return to(e, 'stalk');      // (within Stealth.tune.close with a clear line it has him at once: he has blundered into it)
+        if (a.dbl && time > a.dbl) {                   // (tune.double: off and heard going; now back on the quiet to where it lost him)
+          a.dbl = 0; ST.know(a, a.pcx, a.pcy, a.pcz, false, 'hint'); to(e, 'investigate'); a.sly = true; return;
+        }
         if (a.hn || a.aware >= ST.tune.suspect) { a.h0 = a.hunger; return to(e, 'alert'); }
         if ((a.hunger -= dt) <= 0) {                // time to go and look at his part of the house (?stalker=..,now: it knows where he is)
           if (a.now) { a.now = false; ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1; return to(e, 'stalk'); }
@@ -490,6 +565,11 @@
       if (ST) {
         if (a.menace >= 1) return to(e, 'giveup');
         if (ST.hiding() >= 0 && (a.sees || (a.know && a.know.sure && time - a.know.t < 3))) return to(e, 'camp');      // it saw him go in
+        if (a.lk && lurk(e, a, dt)) return;           // waiting at a way in (inside the wall it does not see him: it hears him come)
+        if (e.unseen && !a.seen && a.d < 300 && time > (a.flT || 0) && facing(e)) {      // in a wall ahead of him (it hears him), and he is looking its way: round behind him
+          a.flT = time + T.flank[1];
+          if (Math.random() < T.flank[0] && sneak(e, a, null, true)) { ST.know(a, p.x, p.y, p.z, true, 'sight'); return; }
+        }
         if (!a.sees) return lostHim(e, a, dt, sp, K2, hops);
       }
       if (a.d < T.close || (a.d < reach && busy(e, a) && !a.amb)) return to(e, 'strike');
@@ -498,6 +578,7 @@
       } else if (!a.seen && a.slip <= 0) a.cw = false;
       if (a.slip > 0) { a.slip -= dt; Nav.flee(e, sp('rush'), dt); return; }
       if (a.d > 200 && !a.seen && time - (a.snk || -99) > T.sneak[3] && Nav.crawl(e) > T.sneak[0] && sneak(e, a)) return;
+      if (ST && !K2.wait && lurk(e, a, dt)) return;     // the others wait at a way in now and then (the Mother lies in wait, next)
       if (K2.wait && ambush(e, a, dt)) { if (a.aw > 0) a.sT = time; else if (time - a.sT > T.stall && a.d < 2 * T.strike) return to(e, 'strike'); return; }      // the Mother lies in wait (and while waiting is not held back)
       if (hops && time > (a.pcd || 0)) {          // the Jumper leaps nearer: to land right by him
         a.pcd = time + pick(K2.rest[1]);
@@ -797,6 +878,7 @@
   // ---- every frame: its body, its floor, its trail, its noise ----
   let wallT = 0, px0 = 0, py0 = 0, pz0 = 0;
   // the sounds while it roams and stalks: [names, how loud, how much less often than tune.wall]; the Jumper has none: its landings are heard
+  const HUSHED = { stalk: 1, investigate: 1, search: 1 };
   const WALLS = { longone: [['scratch', 'scratch', 'scratch', 'legs', 'legs'], 1, 1], mother: [['scratch', 'scratch', 'scratch', 'hiss'], 0.6, 1.6], jumper: null,
     megaroach: [['scratch', 'scratch', 'legs', 'legs', 'hiss'], 0.9, 1.2] };
   on('update', dt => {
@@ -827,9 +909,12 @@
       a.dl = tr[0];
       if (e.mood === 'flee' || Math.random() < 0.08) drip(tr[0][0], tr[0][1], tr[0][2], tr[0].slice(3));
     }
+    // hunting him close, waiting for him at a way in, or coming back on the quiet: not a sound, and off his tracker (tune.hush)
+    e.hush = !!ST && (!!a.sly || (!!a.lk && !!a.lkW) || (!!HUSHED[e.mood] && a.d < T.hush));
     // the scratching of its legs in the walls, the closer the more often; and a rolling of many legs now and then as it runs
     const Wl = WALLS[e.type];
-    if (Wl && (wallT -= dt) <= 0 && (e.mood === 'stalk' || e.mood === 'roam')) {
+    if (e.hush) wallT = Math.max(wallT, 0.3);
+    else if (Wl && (wallT -= dt) <= 0 && (e.mood === 'stalk' || e.mood === 'roam')) {
       const W = T.wall, k = clamp(a.d / W[2], 0, 1), m = mid(e);
       wallT = Wl[2] * (e.mood === 'roam' ? 1.6 : 1) * (W[0] + (W[1] - W[0]) * k) * (0.7 + 0.6 * Math.random());
       if (!a.amb || Math.random() < 0.3) voice(e, Wl[0][Math.random() * Wl[0].length | 0], m, (e.mood === 'roam' ? 0.6 : 1) * Wl[1], 0.55 + 0.15 * Math.random());     // (lying in wait she is quieter)
