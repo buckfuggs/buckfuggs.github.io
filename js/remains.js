@@ -27,7 +27,8 @@
     feedOn: ['roach', 'ant', 'larva', 'silverfish'],
     ping: 5,                      // seconds between its pings
     flash: 15, red: 5,            // the countdown flashes under this many seconds, and is red under this many
-    safeT: 0.5                    // how often his last safe standing place is noted (for a fall out of the world)
+    safeT: 0.5,                   // how often his last safe standing place is noted (for a fall out of the world)
+    apart: 200                    // cm: a pile nearer than this to where he would come back sends him back to where he came in instead
   };
   const RM = window.Remains = { tune: T, list: [], bodies: [], drop, guns, bait, carryOff };
   const level = a => a[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1];
@@ -77,6 +78,10 @@
     const secs = level(T.window);
     const pile = { kind: 'remains', x: at[0], y: at[1], z: at[2], taken: false, kit, left: secs, carried: false, at: '', body, feeders: [], take };
     pickups.push(pile); RM.list.push(pile);
+    // he comes back where he last picked up a tool or a gun (p.cp, js/player.js): dead beside it, he would be back on the pile at once
+    // and lose nothing (Greg 12-17: "I immediately got everything back as though the item didn't quite leave me"). Then he comes back
+    // where he came in.
+    if (Math.hypot(pile.x - p.cp.x, pile.y - p.cp.y, pile.z - p.cp.z) < T.apart) p.cp = { x: L.spawn.x, y: L.spawn.y, z: L.spawn.z };
     for (let live; (live = RM.list.filter(r => !r.carried)).length > T.most;) carryOff(live[0], true);      // (a carried-off pile waits at its find place, and is not counted)
     feed(pile);
     return 'Your things are where you fell. You have ' + (secs % 60 ? secs + ' seconds' : secs / 60 + (secs === 60 ? ' minute' : ' minutes')) + ' to get them back.';
