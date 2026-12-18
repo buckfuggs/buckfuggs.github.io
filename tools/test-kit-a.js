@@ -1,10 +1,10 @@
-// Tests for the Salt Rifle (js/saltrifle.js), the Flyswatter (js/swatter.js) and the Tape Measure (js/tape.js), their models
+// Tests for the Salt Rifle (js/saltrifle.js), and the Flyswatter (js/swatter.js), their models
 // (js/models-kit-a.js) and their sounds. Each test stands him in the bungalow's hall facing west (open for 300 cm), with bugs that
 // stand still (brain 'pose') unless it says otherwise. Nothing here hangs on the random numbers: the Salt Rifle's kill tests turn
 // its spread off, and the spread test checks every grain.
 // Run:  node tools/test-kit-a.js
 'use strict';
-process.env.TBH_ONLY = 'house,modes,audio,kills,rig,models-,ammo,saltrifle,swatter,tape';
+process.env.TBH_ONLY = 'house,modes,audio,kills,rig,models-,ammo,saltrifle,swatter';
 const { test, done } = require('./harness');
 const FIND = '?mode=hunt&noe&god', ALL = '?mode=hunt&noe&god&all';
 
@@ -97,88 +97,28 @@ test('Flyswatter: slower than a punch; it never runs out; a swat at nothing stil
   return { swats, held: p.weapons[p.wi], cd: WEAPONS.swatter.cd, punch: WEAPONS.hands.cd, err: ERRORS };`),
   v => clean(v) && v.swats >= 5 && v.swats <= 6 && v.held === 'swatter' && v.cd > v.punch);
 
-// ---- the Tape Measure ----
-test('Tape Measure: it hooks a roach across the hall and reels it in to his feet; it lands a little hurt, dazed a moment, then is itself again', FIND, run(`
-  stand(); take('tape'); const r = bug('roach', 100); aimAt(r); shot();
-  const hooked = until(() => Tape.st === 'reel'); const onIt = r.brain;
-  const dazed = until(() => r.reel && r.reel.st === 'daze');
-  const at = { d: +flat(r).toFixed(1), y: +r.y.toFixed(2), hp: r.maxhp - r.hp, brain: r.brain };
-  st(60 * 1.4);
-  return { hooked, onIt, dazed, at, after: { brain: r.brain, reel: r.reel, st: Tape.st, x: +r.x.toFixed(1) }, err: ERRORS };`),
-  v => clean(v) && v.hooked >= 0 && v.hooked < 20 && v.onIt === 'reeled' && v.dazed > 0 && v.dazed < 60
-    && v.at.d > 7 && v.at.d < 11 && Math.abs(v.at.y) < 0.6 && v.at.hp === 1 && v.at.brain === 'reeled'
-    && v.after.brain === 'pose' && v.after.reel === null && v.after.st === 'home');
-
-test('Tape Measure: a roach on the hall wall, and one under a shelf over his head, is pulled off and set down on the floor in front of him', FIND, run(`
-  stand(); take('tape');
-  const wr = spawn('roach', 546, 25, 227, { brain: 'pose', up: [0, 0, 1], yaw: 0 }); aimAt(wr); shot(); until(() => wr.brain === 'pose' && Tape.st === 'home', 400);
-  const wall = { up: wr.up, y: +wr.y.toFixed(2), d: +flat(wr).toFixed(1), dead: !!wr.dead };
-  ready(); stand(); const sh = box(540, 40, 240, 560, 42, 265), cr = spawn('roach', 550, 40, 252, { brain: 'pose', up: [0, -1, 0], yaw: 0 });
-  aimAt(cr); shot(); until(() => cr.brain === 'pose' && Tape.st === 'home', 400); removeBox(sh);
-  return { wall, ceil: { up: cr.up, y: +cr.y.toFixed(2), d: +flat(cr).toFixed(1), dead: !!cr.dead }, err: ERRORS };`),
-  v => clean(v) && [v.wall, v.ceil].every(o => o.up === undefined && Math.abs(o.y) < 0.6 && o.d > 7 && o.d < 11 && !o.dead));
-
-test('Tape Measure: a stag beetle and an egg sac hold fast: the hook bonks each, he is tugged toward it, the blade comes home', FIND, run(`
-  const one = type => {
-    ready(); stand(); take('tape'); const e = bug(type, 60), x0 = e.x; aimAt(e); shot();
-    until(() => Tape.st !== 'out'); const vx = p.vx; until(() => Tape.st === 'home');
-    return { hp: e.maxhp - e.hp, moved: e.x !== x0, brain: e.brain, vx: +vx.toFixed(1), went: +(576 - p.x).toFixed(1), st: Tape.st };
-  };
-  return { brute: one('brute'), nest: one('nest'), err: ERRORS };`),
-  v => clean(v) && [v.brute, v.nest].every(o => o.hp === 1 && !o.moved && o.brain === 'pose' && o.vx < -40 && o.went > 2 && o.st === 'home'));
-
-test('Tape Measure: a wall stops the blade, and it snaps back; nothing past 150 cm is caught', FIND, run(`
-  stand(); take('tape'); const w = box(490, 0, 230, 500, 60, 275); shot();
-  let tip = 576; until(() => { tip = Math.min(tip, Tape.tip[0]); return Tape.st === 'back'; }); const wall = +tip.toFixed(1); removeBox(w);
-  until(() => Tape.st === 'home'); ready();
-  stand(); const r = bug('roach', 200); aimAt(r); tip = 576; shot(); until(() => { tip = Math.min(tip, Tape.tip[0]); return Tape.st === 'home'; });
-  return { wall, reach: +(576 - tip).toFixed(1), roach: r.brain === 'pose' && r.hp === r.maxhp, err: ERRORS };`),
-  v => clean(v) && v.wall >= 499.9 && v.wall < 501 && v.reach > 145 && v.reach <= 152 && v.roach);
-
-test('Tape Measure: a roach on the blade gets its own brain back if it dies there, or if he puts the tape away (it drops to the floor)', FIND, run(`
-  stand(); take('tape'); let r = bug('roach', 120); aimAt(r); shot(); until(() => Tape.st === 'reel'); st(3);
-  dmgEnemy(r, 99); st(3); const died = { brain: r.brain, st: Tape.st };
-  until(() => Tape.st === 'home'); ready();
-  stand(); take('tape'); r = bug('roach', 120); aimAt(r); shot(); until(() => Tape.st === 'reel'); st(8);
-  take('hands'); st(2); const st0 = Tape.st; until(() => r.brain === 'pose', 120);
-  return { died, away: { st: st0, brain: r.brain, d: +flat(r).toFixed(1), y: +r.y.toFixed(2), reel: r.reel }, err: ERRORS };`),
-  v => clean(v) && v.died.brain === 'pose' && v.died.st !== 'reel' && v.away.st === 'home' && v.away.brain === 'pose' && v.away.d > 30 && Math.abs(v.away.y) < 0.6 && v.away.reel === null);
-
-test('Tape Measure: a roach held by a glue board holds fast', FIND, run(`
-  stand(); take('tape'); const r = bug('roach', 60, 0, { glued: { held: [] } }); aimAt(r); shot(); until(() => Tape.st !== 'out');
-  return { st: Tape.st, brain: r.brain, x: r.x, hp: r.maxhp - r.hp, err: ERRORS };`),
-  v => clean(v) && v.st === 'back' && v.brain === 'pose' && v.x === 516 && v.hp === 1);
-
-test('Tape Measure: a real roach (its own AI) reeled in and dazed finds its footing again, and walks off', FIND, run(`
-  stand(); take('tape'); const r = AI.spawn('roach', 576 - 80, 0, 252); st(1); aimAt(r); shot();
-  const hooked = until(() => Tape.st !== 'out') >= 0 && r.brain === 'reeled';
-  until(() => r.brain !== 'reeled', 300); const back = r.brain, d = flat(r);
-  const at = [r.x, r.z]; st(60 * 4);
-  return { hooked, back, kind: AI.brainFor('roach'), d: +d.toFixed(1), air: !!(r.ai && r.ai.air), dead: !!r.dead, moved: +Math.hypot(r.x - at[0], r.z - at[1]).toFixed(1), up: !!r.up, err: ERRORS };`),
-  v => clean(v) && v.hooked && v.back === v.kind && v.d < 12 && !v.dead && v.up && v.moved > 2, { only: 'house,modes,audio,kills,rig,models-,ammo,saltrifle,swatter,tape,nav,ai' });
-
 // ---- models, sounds, dealing ----
-test('the three are drawn in hand (firing, mid-swing, the blade out) and lying as finds, without an error; their sounds are there', ALL, run(`
+test('the two are drawn in hand (firing, mid-swing) and lying as finds, without an error; their sounds are there', ALL, run(`
   stand(); const out = {};
-  for (const k of ['saltrifle', 'swatter', 'tape']) { take(k); stDraw(2); K.fire = true; stDraw(1); K.fire = false; stDraw(6); out[k] = k === 'tape' ? Tape.st : k === 'swatter' ? +Swatter.swing.t.toFixed(2) : SaltRifle.grains.length; stDraw(40); }
-  ['saltrifle', 'swatter', 'tape'].forEach((k, i) => pickups.push({ kind: k, x: p.x - 20, y: 3, z: p.z - 4 + i * 4, taken: false, find: true }));
+  for (const k of ['saltrifle', 'swatter']) { take(k); stDraw(2); K.fire = true; stDraw(1); K.fire = false; stDraw(6); out[k] = k === 'swatter' ? +Swatter.swing.t.toFixed(2) : SaltRifle.grains.length; stDraw(40); }
+  ['saltrifle', 'swatter'].forEach((k, i) => pickups.push({ kind: k, x: p.x - 20, y: 3, z: p.z - 4 + i * 4, taken: false, find: true }));
   stDraw(3);
-  const ok = ['saltrifle', 'swatter', 'tape'].map(k => !!VIEWMODELS[k] && !VIEWMODELS[k].broken && !!PICKMODELS[k] && !PICKMODELS[k].broken);
-  return { out, ok, snd: ['saltgun', 'swat', 'zip'].filter(n => Snd.names.includes(n)).length, err: ERRORS };`),
-  v => clean(v) && v.out.saltrifle === 6 && v.out.swatter < 0.2 && v.out.tape !== 'home' && v.ok.every(o => o) && v.snd === 3);
+  const ok = ['saltrifle', 'swatter'].map(k => !!VIEWMODELS[k] && !VIEWMODELS[k].broken && !!PICKMODELS[k] && !PICKMODELS[k].broken);
+  return { out, ok, snd: ['saltgun', 'swat'].filter(n => Snd.names.includes(n)).length, err: ERRORS };`),
+  v => clean(v) && v.out.saltrifle === 6 && v.out.swatter < 0.2 && v.ok.every(o => o) && v.snd === 2);
 
-test('dealt: ?all hands over all three; every Hunt on the bungalow deals each of them to a find place', FIND, run(`
+test('dealt: every Hunt on the bungalow deals each of the two to a find place', FIND, run(`
   const deals = [];
   for (let i = 0; i < 6; i++) {
     if (i) { reset(); st(1); }
-    const ks = ['saltrifle', 'swatter', 'tape'].map(k => pickups.find(q => q.kind === k && q.find && !q.taken));
+    const ks = ['saltrifle', 'swatter'].map(k => pickups.find(q => q.kind === k && q.find && !q.taken));
     deals.push(ks.every(q => q && L.finds.some(s => s.x === q.x && s.z === q.z)));
   }
   return { deals, err: ERRORS };`),
   v => clean(v) && v.deals.length === 6 && v.deals.every(d => d));
 
-test('?all: the three are in hand from the start, on their keys', ALL, run(`
-  return { have: ['saltrifle', 'swatter', 'tape'].filter(k => p.weapons.includes(k)).length, keys: ['saltrifle', 'swatter', 'tape'].map(keyOf).join(), err: ERRORS };`),
-  v => clean(v) && v.have === 3 && v.keys === '3,1,1');
+test('?all: the two are in hand from the start, on their keys', ALL, run(`
+  return { have: ['saltrifle', 'swatter'].filter(k => p.weapons.includes(k)).length, keys: ['saltrifle', 'swatter'].map(keyOf).join(), err: ERRORS };`),
+  v => clean(v) && v.have === 2 && v.keys === '3,1');
 
 done();

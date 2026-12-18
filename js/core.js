@@ -265,8 +265,8 @@ const WEAPONS = {
 const ammoOf = k => (WEAPONS[k] && WEAPONS[k].ammo) || k;
 // The number keys in the sandbox (12-17, with more weapons than keys): each key holds a group, and pressing it again goes to the
 // next of the group the player has. The Campaign keeps keys 1-9 as the weapons in the order they came.
-const SLOT = { hands: 1, swatter: 1, tape: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, ball: 4, spray: 5, air: 5, vacuum: 5,
-  cutter: 6, rifle: 7, glass: 7, rocket: 8, bomb: 8, cap: 9 };
+const SLOT = { hands: 1, swatter: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, spray: 5, air: 5, vacuum: 5,
+  cutter: 6, rifle: 7, rocket: 8, bomb: 8, cap: 9 };
 const slotted = () => !!p.ammo;      // (the sandbox: p.ammo is null in the Campaign)
 // the number key that brings the weapon k to hand
 const keyOf = k => slotted() && SLOT[k] ? SLOT[k] : p.weapons.indexOf(k) + 1;

@@ -47,8 +47,9 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
 | `js/rifle.js` | the Pin Rifle: one pin straight and far, pinned kills, the scope | `WEAPONS.rifle`, `Rifle` |
 | `js/rocket.js` | the Bottle Rocket Launcher: a rocket that gathers speed, a blast that throws bugs, bodies and the player | `WEAPONS.rocket`, `Rocket` |
-| `js/saltrifle.js` `js/swatter.js` `js/tape.js` `js/canair.js` `js/vacuum.js` `js/bugbomb.js` `js/ball.js` `js/glass.js` | the weapons added 12-17: the Salt Rifle, Flyswatter, Tape Measure, Canned Air, Hand Vac, Bug Bomb, Bouncy Ball, Magnifying Glass (each file's header says how it works) | `WEAPONS.saltrifle`, `.swatter`, `.tape`, `.air`, `.vacuum`, `.bomb`, `.ball`, `.glass` |
-| `js/models-kit-a.js` `js/models-kit-b.js` `js/models-kit-c.js` | those weapons' models, built with `window.Gear` | `VIEWMODELS`, `PICKMODELS` |
+| `js/saltrifle.js` `js/swatter.js` `js/canair.js` `js/vacuum.js` `js/bugbomb.js` | the weapons added 12-17: the Salt Rifle, Flyswatter, Canned Air, Hand Vac, Bug Bomb (each file's header says how it works) | `WEAPONS.saltrifle`, `.swatter`, `.air`, `.vacuum`, `.bomb` |
+| `js/glass.js` | the Magnifying Glass: **not loaded** (no `<script>` in index.html) and not dealt or on a key, Greg's cut 12-17; kept on disk. The Bouncy Ball and the Tape Measure were deleted the same day | `WEAPONS.glass` (when loaded) |
+| `js/models-kit-a.js` `js/models-kit-b.js` `js/models-kit-c.js` | those weapons' models (kit-c: the Bug Bomb's, and the unloaded glass's), built with `window.Gear` | `VIEWMODELS`, `PICKMODELS` |
 | `js/ammo.js` | ammo in the sandbox: what each gun carries, packs lying about and dropped by kills, running dry | `Ammo` |
 | `js/jumps.js` | help for jumping: the dark spot under the player in the air (the jump buffer and the ledge allowance are in `js/player.js`) | `Jumps` |
 | `js/secrets.js` | the use key (G), the things in the house that move, knocking, finding secrets, ant trails | `Secrets` |
@@ -419,11 +420,11 @@ obvious from there:
   A weapon may fire another's ammo: its def's `ammo: 'scatter'` (the Salt Rifle shares the Salt Shaker's packets); `ammoOf(key)` in
   core.js gives the kind, and spend, the count, the drops and the supplies all go by it (`Ammo.hungry()` lists kinds of ammo, not guns).
 * **Weapon keys** (core.js `SLOT`, 12-17): in the sandbox each number key holds a group, and pressing it again goes to the next of that group
-  the player has (1 fists, swatter, tape; 2 Zapper; 3 Salt Shaker, Salt Rifle; 4 Hot Sauce, ball; 5 spray, canned air, vac; 6 cutter;
-  7 Pin Rifle, glass; 8 rockets, bug bomb; 9 caps). `keyOf(key)` is the key a weapon is on, for the messages. The Campaign keeps keys 1-9
+  the player has (1 fists, swatter; 2 Zapper; 3 Salt Shaker, Salt Rifle; 4 Hot Sauce; 5 spray, canned air, vac; 6 cutter;
+  7 Pin Rifle; 8 rockets, bug bomb; 9 caps). `keyOf(key)` is the key a weapon is on, for the messages. The Campaign keeps keys 1-9
   as the weapons in the order they came. The weapons added 12-17 (`T.finds.extra` in modes.js) are dealt after the others, in a new order
   each game, to the find places left once the jars have theirs, so a small house has only some of them; a def's `here()` false keeps
-  one out of a level (the Magnifying Glass needs sunlight).
+  one out of a level.
 * **A weapon's models in a file of its own**: `window.Gear` (the end of js/models-gear.js) has what they need (`Gear.gun(key, def)`,
   `Gear.pickup`, `Gear.world`, `Gear.put`, the mesh colours). `js/models-kit-a.js`, `-b`, `-c` hold the 12-17 weapons' models.
 * **Something loose in the house** (`js/prowler.js`, the sandbox only): the menu's "Something's loose in the house" (`S.loose`), or the address, puts

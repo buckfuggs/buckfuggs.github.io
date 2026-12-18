@@ -83,7 +83,7 @@
     }
     if ((litterT -= dt) <= 0) { litterT = T.litter; litter(c); }
   }
-  const takes = e => SMALL[e.type] && !e.dead && !e.vac && !e.ice && !e.glued && !e.prowler && !e.boss && !(e.emerging > 0) && e.brain !== 'trail' && e.brain !== 'sucked' && e.brain !== 'reeled';      // (on the tape or dazed by it: js/tape.js keeps its bite to give back)
+  const takes = e => SMALL[e.type] && !e.dead && !e.vac && !e.ice && !e.glued && !e.prowler && !e.boss && !(e.emerging > 0) && e.brain !== 'trail' && e.brain !== 'sucked';
   // is the point in the cone, with nothing solid between it and the eye? (pad: so much more room round it, a bug's half width)
   function inCone(c, x, y, z, pad) {
     const F = c.look, vx = x - c.ex, vy = y - c.ey, vz = z - c.ez, a = vx * F[0] + vy * F[1] + vz * F[2];

@@ -1,8 +1,8 @@
-// Buck Fuggs — the models of Bug Bomb, Bouncy Ball, Magnifying Glass (12-17), built with window.Gear (the end of js/models-gear.js).
-// In the hand (Gear.gun: the hand and arm come with it), lying about as a find, the ammo packs ('ammo-bomb', 'ammo-ball'), a ball
-// lying where it stopped ('ball-loose', js/ball.js puts it in pickups), and what the weapon files draw out in the world:
+// Buck Fuggs — the models of Bug Bomb and Magnifying Glass (12-17), built with window.Gear (the end of js/models-gear.js).
+// (The Bouncy Ball was cut 12-17. The Magnifying Glass is no longer loaded or dealt: js/glass.js and its model stay on disk.)
+// In the hand (Gear.gun: the hand and arm come with it), lying about as a find, the ammo pack ('ammo-bomb'), and what the
+// weapon files draw out in the world:
 //   KitC.can(x, y, z, yaw, tip)        a fogger can standing (or tipped over by `tip` radians) with its foot at the point
-//   KitC.ball(x, y, z, yaw, roll, r)   a bouncy ball of radius r centred at the point, turned by yaw and rolled by roll
 //   KitC.puff(x, y, z, size, alpha)    a soft ball of fog, lit by the room
 //   KitC.spot(x, y, z, size, hot)      the glass's point of light: hot 0 (a faint dot) .. 1 (white hot)
 // Its numbers are sizes in gun space (the hand's grip is round the origin, the gun faces -z) or in cm in the world.
@@ -15,7 +15,6 @@
 
   // the colors
   const CAN = [0.38, 0.62, 0.3];          // the fogger's green paint
-  const PINK = [1, 0.25, 0.62], SPECK = [[1, 0.9, 0.15], [0.2, 0.85, 1], [1, 1, 1]];      // the ball and its three kinds of speckle
   const LENS = [0.8, 0.95, 1], FOG = [0.78, 0.84, 0.74];
   const WOOD = [0.85, 0.62, 0.4];         // (the handle's cell is walnut: this lightens it towards beech)
   const HOT = [1, 0.95, 0.7], DIM = [0.85, 0.9, 1];
@@ -47,29 +46,6 @@
     put(VCAN, at(R.mat(), M, 0, -dip, 0, 0, 0, 0, 1), 0.8);
   } });
 
-  // ================= the bouncy ball =================
-  // A hard rubber superball, bright pink, speckled yellow, blue and white. A ball of radius 1; the speckles are little flat
-  // discs set into its skin all round, the same every game.
-  const BALLM = R.addMesh(whiteC(K.ellipsoid(1, 1, 1, { around: 16, along: 10 })));
-  let seed = 1217;
-  const rnd = () => (seed = seed * 1664525 + 1013904223 >>> 0) / 4294967296;
-  const SPECKS = SPECK.map(() => []);
-  for (let i = 0; i < 42; i++) {
-    const b = rnd() * 2 - 1, a = rnd() * TAU, s = Math.sqrt(1 - b * b), q = [Math.cos(a) * s, b, Math.sin(a) * s], k = 0.1 + rnd() * 0.08;
-    SPECKS[i % 3].push(K.aim(K.ellipsoid(k, k, 0.04, { lo: true }), [q[0] * 0.985, q[1] * 0.985, q[2] * 0.985], [q[0] * 2, q[1] * 2, q[2] * 2], Math.abs(q[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
-  }
-  const SPECKM = SPECKS.map(l => R.addMesh(whiteC(K.join(l))));
-  function drawBall(M) {
-    put(BALLM, M, 0.7, PINK);
-    for (let i = 0; i < 3; i++) put(SPECKM[i], M, 0.7, SPECK[i]);
-  }
-  // in the hand: held up in the fingers, ready to throw
-  const BX = 0, BY = 2.35, BZ = -1.2;
-  Gr.gun('ball', { pose: Gr.POSE, mid: [BX, BY, BZ], size: 0.9, draw(M) {
-    if (G.k > 0.4 || none('ball')) return;
-    drawBall(at(R.mat(), M, BX, BY, BZ, G.t * 0.2, 0.3, 0, 1));
-  } });
-
   // ================= the magnifying glass =================
   // A turned wooden handle (the grip), a brass ferrule and shank, and a big round lens in a brass ring, tipped back and to the
   // left so that it looks down at the floor in front of him. While it burns (Glass.hot, js/glass.js) a glint sits on the lens.
@@ -91,27 +67,14 @@
   } });
 
   // the view models, wrapped so that the draw above knows it is in the hand
-  for (const k of ['bomb', 'ball', 'glass']) { const d = VIEWMODELS[k].draw; VIEWMODELS[k].draw = ctx => { viewing = true; try { d(ctx); } finally { viewing = false; } }; }
+  for (const k of ['bomb', 'glass']) { const d = VIEWMODELS[k].draw; VIEWMODELS[k].draw = ctx => { viewing = true; try { d(ctx); } finally { viewing = false; } }; }
 
   // ================= colors, names =================
-  PICK_COLOR.bomb = CAN.map(v => 0.4 + v * 0.6); PICK_COLOR.ball = PINK.slice(); PICK_COLOR.glass = [1, 0.9, 0.6]; PICK_COLOR['ball-loose'] = PINK.slice();
+  PICK_COLOR.bomb = CAN.map(v => 0.4 + v * 0.6); PICK_COLOR.glass = [1, 0.9, 0.6];
 
   // ================= the packs =================
   // a bug bomb: one can, standing
   Gr.pickup('ammo-bomb', 3.4, 0.2, (x, y, z, spin) => { const M = at(R.mat(), null, x, y - 1.4, z, spin, 0, 0, 0.75); put(CANBODY, M, 0.45, CAN); put(CANW, M, 0.8); });
-  // two balls, side by side
-  Gr.pickup('ammo-ball', 3, 0.25, (x, y, z, spin) => {
-    drawBall(at(R.mat(), null, x - 0.75 * Math.cos(spin), y, z + 0.75 * Math.sin(spin), spin, 0.4, 0, 0.7));
-    drawBall(at(R.mat(), null, x + 0.75 * Math.cos(spin), y + 0.1, z - 0.75 * Math.sin(spin), spin + 2, -0.7, 0, 0.7));
-  });
-  // a ball lying where it stopped (js/ball.js): not floating, not turning, no halo; k.r its radius, k.yaw and k.roll how it lies
-  PICKMODELS['ball-loose'] = { draw(k) {
-    const r = k.r || 0.7;
-    if (!R.visible(k.x, k.y, k.z, r * 2)) return;
-    Gr.world(k.x, k.y, k.z);
-    drawBall(at(R.mat(), null, k.x, k.y, k.z, k.yaw || 0, k.roll || 0, 0, r));
-  } };
-
   // ================= out in the world =================
   window.KitC = {
     can(x, y, z, yaw, tip) {
@@ -119,11 +82,6 @@
       Gr.world(x, y + 1.5, z);
       const M = at(R.mat(), null, x, y, z, yaw || 0, 0, tip || 0, 0.75);
       put(CANBODY, M, 0.45, CAN); put(CANW, M, 0.8);
-    },
-    ball(x, y, z, yaw, roll, r) {
-      if (!R.visible(x, y, z, r * 2)) return;
-      Gr.world(x, y, z);
-      drawBall(at(R.mat(), null, x, y, z, yaw, roll, 0, r));
     },
     puff(x, y, z, size, alpha) {
       if (alpha < 0.005 || !R.visible(x, y, z, size)) return;

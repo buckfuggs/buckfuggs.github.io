@@ -253,10 +253,6 @@
     hit(amp(v, osc(v, 'sine', 190 * k, t, 0.14, 70 * k)), t, 0.7, 0.03, 0.002);
     ticks(v, t + 0.02, 3, 0.018, 2600 * k, 4, 0.005, 0.3, true);
   });
-  def('zip', 0.22, (v, t, k) => {             // the Tape Measure (js/tape.js): its blade running out (lower: reeled in), a fast ratchet over a thin steel whine
-    ticks(v, t, 12, 0.014, 3600 * k, 3, 0.004, 0.25);
-    line(amp(v, osc(v, 'triangle', 1900 * k, t, 0.2, 2700 * k)), t, [[0, 0], [0.02, 0.12], [0.2, 0]]);
-  }, 0.08);
   def('throb', 0.5, (v, t, k) => {            // a nest: a wet swell as the sac draws in and lets go, a soft low pulse under it, a bubble or two after
     const b = band(v, noise(v, t, 1.0), 'lowpass', 260 * k, 6), f = b.frequency;
     f.setValueAtTime(260 * k, t); f.exponentialRampToValueAtTime(720 * k, t + 0.35); f.exponentialRampToValueAtTime(200 * k, t + 0.95);
@@ -335,11 +331,6 @@
       hit(amp(v, band(v, osc(v, 'sawtooth', 140 * k, t + u, 0.12, 110 * k), 'lowpass', 600, 0)), t + u, 0.3 * g, 0.04, 0.005);
     }
   }, 0.3);
-  def('boing', 0.3, (v, t, k) => {            // a rubber ball bouncing (js/ball.js): a hard little knock and a springy note that drops
-    hit(amp(v, band(v, noise(v, t, 0.03), 'bandpass', 2400 * k, 2)), t, 0.6, 0.008, 0.001);
-    hit(amp(v, osc(v, 'sine', 620 * k, t, 0.16, 380 * k)), t, 1, 0.05, 0.002);
-    hit(amp(v, osc(v, 'triangle', 1240 * k, t, 0.08, 800 * k)), t, 0.25, 0.025, 0.002);
-  }, 0.04);
   def('sizzle', 0.12, (v, t, k) => {          // something burning under the magnifying glass (js/glass.js): a soft hiss with crackles in it
     const d = 0.3;
     line(amp(v, band(v, noise(v, t, d), 'bandpass', (5200 + 1800 * rnd()) * k, 0.9)), t, [[0, 0], [0.03, 0.6], [d - 0.05, 0.45], [d, 0]]);
