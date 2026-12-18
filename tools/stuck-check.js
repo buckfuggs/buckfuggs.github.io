@@ -9,6 +9,8 @@
 //       node tools/stuck-check.js house --gloves --from=217,100,617 --limit=3000    (start there instead, and stop early: a quick
 //         look at one corner; a trap's 'in:' line is the try that got into it)
 //       node tools/stuck-check.js house --gloves --find=206,104,627,229,124,643    (stop at the first spot in that box: how he got there)
+//       node tools/stuck-check.js den --gloves --graph > g.json    (every spot and every try between two spots, as JSON: what
+//         tools/make-waypoints.js thins into the bots' map)
 // Each trap: how many spots, the box round them, and one spot in it (?at=x,y,z puts him there to look).
 'use strict';
 const { boot } = require('./harness');
@@ -17,11 +19,11 @@ const ALL = ['kitchen', 'garage', 'house', 'farmhouse', 'den', 'kingdom', 'works
 const levels = args.filter(a => !a.startsWith('--')); if (!levels.length) levels.push(...ALL);
 
 // runs in the page: returns { spots, traps: [{ n, box, at }] }
-const CHECK = (gloves, G, limit, from, find) => `(() => {
+const CHECK = (gloves, G, limit, from, find, graph) => `(() => {
   enemies.length = 0; pickups.length = 0; p.jet = false; p.grapple = false; p.gloves = ${gloves}; p.hook = null;
   const S0 = L.spawn, DT = 1 / 60, key = (x, y, z) => Math.round(x / ${G}) + ',' + Math.round(z / ${G}) + ',' + Math.round(y / 2);
   const spots = new Map(), list = [], out = [];      // key -> index; list[i] = [x, y, z]; out[i] = Set of indices it got to
-  let how = null, errs = 0, err1 = ''; const came = [];      // came[i]: the spot and the try that first got to i
+  let how = null, errs = 0, err1 = ''; const came = [], labs = [];      // labs[i]: Map of each spot i got to -> [yaw in degrees, the try]      // came[i]: the spot and the try that first got to i
   const add = (x, y, z) => { const k = key(x, y, z); let i = spots.get(k); if (i === undefined) { i = list.length; spots.set(k, i); list.push([x, y, z]); out.push(null); came.push(how); } return i; };
   const keys = ['w', 'a', 's', 'd', 'jump', 'grab', 'run', 'creep'];
   const clear = () => { for (const k of keys) K[k] = false; for (const k in J) J[k] = false; };
@@ -33,7 +35,7 @@ const CHECK = (gloves, G, limit, from, find) => `(() => {
   // one try from s: yaw, then which keys, for n frames; every spot his feet touch down on
   function go(i, yaw, kind, n) {
     const s = list[i]; put(s); clear(); p.yaw = yaw; p.pitch = 0; how = [i, Math.round(yaw * 180 / Math.PI), kind];
-    const got = out[i];
+    const got = out[i], lab = labs[i] || (labs[i] = new Map()), land = j => { got.add(j); if (!lab.has(j)) lab.set(j, how.slice(1)); };
     // a climb goes on while he holds on and goes up (30 a second); climbA and climbD then shuffle left or right along the wood for 1.5 s
     const climb = kind.startsWith('climb'), side = kind === 'climbA' ? 'a' : kind === 'climbD' ? 'd' : null;
     let topY = -1e9, still = 0, sh = 0;
@@ -49,12 +51,12 @@ const CHECK = (gloves, G, limit, from, find) => `(() => {
       for (const k in J) J[k] = false;
       if (p.hp < 50) p.hp = 99;
       if (!isFinite(p.x + p.y + p.z)) return;
-      if (p.onGround && !p.cling) got.add(add(p.x, p.y, p.z));
+      if (p.onGround && !p.cling) land(add(p.x, p.y, p.z));
     }
     // then hands off the keys till he lands (a drop off an edge takes longer than the try)
     clear(); K.grab = false;
     for (let f = 0; f < 240 && !(p.onGround && !p.cling); f++) { try { updPlayer(DT); } catch (e) { errs++; err1 = err1 || String(e); return; } if (p.hp < 50) p.hp = 99; }
-    if (p.onGround && !p.cling && isFinite(p.x + p.y + p.z)) got.add(add(p.x, p.y, p.z));
+    if (p.onGround && !p.cling && isFinite(p.x + p.y + p.z)) land(add(p.x, p.y, p.z));
     if (p.creep) { stand(); }
   }
   const YAW = [0, 1, 2, 3, 4, 5, 6, 7].map(k => k * Math.PI / 4);
@@ -71,6 +73,8 @@ const CHECK = (gloves, G, limit, from, find) => `(() => {
     if (${gloves}) { const s = list[i]; if (nearQ(s[0] - 4, s[1], s[2] - 4, s[0] + 4, s[1] + 6, s[2] + 4).some(b => b.mat === 'W')) for (const y of YAW) { go(i, y, 'climb', 150); go(i, y, 'climbA', 150); go(i, y, 'climbD', 150); } }
     for (const j of out[i]) if (!out[j]) queue.push(j);
   }
+  if (${graph}) { const edges = []; labs.forEach((m, i) => { if (m) for (const [j, h] of m) if (j !== i) edges.push([i, j, h[0], h[1]]); });
+    return { level: LEVELNAME, graph: true, start, spots: list.map(s => s.map(v => Math.round(v * 10) / 10)), edges, errs, err1 }; }
   // back from each: those that can get to the start
   const into = list.map(() => []);
   list.forEach((s, i) => { if (out[i]) for (const j of out[i]) into[j].push(i); });
@@ -102,7 +106,8 @@ for (const lv of levels) {
   const g = boot('?mode=campaign&level=' + lv + '&noe&god', {});
   if (g.errors.length) { console.log(lv + ': load errors ' + g.errors.join(' ; ')); continue; }
   const arg = k => { const a = args.find(a => a.startsWith('--' + k + '=')); return a && a.slice(k.length + 3).split(',').map(Number); };
-  const r = g.run(CHECK(flag('gloves'), G, limit, arg('from'), arg('find')));
+  const r = g.run(CHECK(flag('gloves'), G, limit, arg('from'), arg('find'), flag('graph')));
+  if (r.graph) { console.log(JSON.stringify(r)); continue; }
   if (r.found) { console.log(r.level + ': got there by\n  ' + r.found.join('\n  ')); continue; }
   r.secs = Math.round((Date.now() - t0) / 1000); r.gloves = flag('gloves');
   results.push(r);
