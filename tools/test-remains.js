@@ -26,10 +26,18 @@ T('a death in the Hunt: the found guns, all the ammo and the glue boards lie in 
   v => v.err.length === 0 && v.n === 1 && v.bodies === 1 && v.kept === (v.kept.includes('cutter') ? 'hands,cutter' : 'hands') && v.hand === 'hands' && v.ammo && v.glue === 0 && v.tools === 'true,true,true' && v.poison === 0
     && v.kit === 'rifle,blaster,7,123,2,3,rifle' && v.off <= 30 && v.inList && v.back === 0 && v.hp && v.says[0] === 'SQUISHED' && /Your things are where you fell\. You have 2 minutes/.test(v.says[1]) && v.left === 120);
 
-T('dead beside the last tool or gun he picked up (where he comes back), he comes back where he came in instead, not onto the pile', HUNT,
-  `NOE(); arm(); var s = spots()[3]; put(s); p.cp = { x: p.x, y: p.y, z: p.z }; kill(); var r = Remains.list[0]; st(60);
-   return { taken: r.taken, at: far(p, L.spawn), pile: far(p, r), cp: far(p.cp, L.spawn), err: ERRORS };`,
-  v => v.err.length === 0 && !v.taken && v.at < 10 && v.pile > 200 && v.cp === 0);
+T('dead beside the last tool or gun he picked up (where he comes back), he comes back where he came in instead, not onto the pile; that once only', HUNT,
+  `NOE(); arm(); var s = spots()[3]; put(s); var cp = { x: p.x, y: p.y, z: p.z }; p.cp = cp; kill(); var r = Remains.list[0]; st(60);
+   var first = { taken: r.taken, at: far(p, L.spawn), pile: far(p, r), cp: p.cp === cp };
+   onto(r); st(5); put(spots()[5]); kill(); st(30);
+   return { first, second: far(p, cp), err: ERRORS };`,
+  v => v.err.length === 0 && !v.first.taken && v.first.at < 10 && v.first.pile > 200 && v.first.cp && v.second === 0);
+
+T('dead by the door where he came in, he comes back at the nearest place on foot 2 m or more from the pile', HUNT,
+  `NOE(); arm(); p.x = L.spawn.x; p.y = L.spawn.y; p.z = L.spawn.z; p.vx = p.vy = p.vz = 0; st(30); p.cp = { x: L.spawn.x, y: L.spawn.y, z: L.spawn.z };
+   kill(); var r = Remains.list[0]; st(60);
+   return { taken: r.taken, pile: far(p, r), foot: L.finds.some(f => f.foot && Math.hypot(f.x - p.x, f.z - p.z) < 3), err: ERRORS };`,
+  v => v.err.length === 0 && !v.taken && v.pile >= 200 && v.foot);
 
 T('walking back onto it: everything back with the ammo exactly as it was (plus what he picked up since, to the gun\'s most), the gun back in hand, cards and "GOT IT ALL BACK"; the body stays a minute more', HUNT,
   `NOE(); arm(); put(spots()[3]); kill(); var r = Remains.list[0]; Ammo.give('rifle', 5); Ammo.give('blaster', 150); st(60 * 10); onto(r);

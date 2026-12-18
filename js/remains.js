@@ -28,7 +28,7 @@
     ping: 5,                      // seconds between its pings
     flash: 15, red: 5,            // the countdown flashes under this many seconds, and is red under this many
     safeT: 0.5,                   // how often his last safe standing place is noted (for a fall out of the world)
-    apart: 200                    // cm: a pile nearer than this to where he would come back sends him back to where he came in instead
+    apart: 200                    // cm: a pile nearer than this to where he would come back sends him elsewhere for that death (backTo)
   };
   const RM = window.Remains = { tune: T, list: [], bodies: [], drop, guns, bait, carryOff };
   const level = a => a[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1];
@@ -58,6 +58,18 @@
     const s = p.safe && floorAt(p.safe.x, p.safe.y + 2, p.safe.z);
     return s || [p.cp.x, p.cp.y + 3, p.cp.z];
   }
+  // He comes back where he last picked up a tool or a gun (p.cp, js/player.js): dead beside it, he would be back on the pile at once
+  // and lose nothing (Greg 12-17: "I immediately got everything back as though the item didn't quite leave me"). Then, for this death
+  // only (p.back, js/modes.js's respawn), he comes back where he came in, or if that is beside it too (he died by the door), at the
+  // nearest place on foot (L.finds' foot places) far enough off. Null: p.cp will do.
+  function backTo(r) {
+    const off = q => Math.hypot(q.x - r.x, q.y - r.y, q.z - r.z);
+    if (off(p.cp) >= T.apart) return null;
+    if (off(L.spawn) >= T.apart) return { x: L.spawn.x, y: L.spawn.y, z: L.spawn.z };
+    let best = null, bd = Infinity;
+    for (const f of L.finds || []) { if (!f.foot) continue; const q = { x: f.x, y: f.y - 3, z: f.z }, d = off(q); if (d >= T.apart && d < bd) { bd = d; best = q; } }
+    return best;
+  }
   function guns() { const out = []; for (const r of RM.list) for (const w of r.kit.weapons) if (!out.includes(w)) out.push(w); return out; }
   function bait(x, y, z) {
     let best = null, bd = Infinity;
@@ -78,10 +90,7 @@
     const secs = level(T.window);
     const pile = { kind: 'remains', x: at[0], y: at[1], z: at[2], taken: false, kit, left: secs, carried: false, at: '', body, feeders: [], take };
     pickups.push(pile); RM.list.push(pile);
-    // he comes back where he last picked up a tool or a gun (p.cp, js/player.js): dead beside it, he would be back on the pile at once
-    // and lose nothing (Greg 12-17: "I immediately got everything back as though the item didn't quite leave me"). Then he comes back
-    // where he came in.
-    if (Math.hypot(pile.x - p.cp.x, pile.y - p.cp.y, pile.z - p.cp.z) < T.apart) p.cp = { x: L.spawn.x, y: L.spawn.y, z: L.spawn.z };
+    p.back = backTo(pile);
     for (let live; (live = RM.list.filter(r => !r.carried)).length > T.most;) carryOff(live[0], true);      // (a carried-off pile waits at its find place, and is not counted)
     feed(pile);
     return 'Your things are where you fell. You have ' + (secs % 60 ? secs + ' seconds' : secs / 60 + (secs === 60 ? ' minute' : ' minutes')) + ' to get them back.';
