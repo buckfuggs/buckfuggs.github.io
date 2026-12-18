@@ -108,8 +108,12 @@
       longone: { speed: { roam: 34, stalk: 48, rush: 92, flee: 105 }, leap: 0, pounce: 150, wind: 0, cool: 3 },
       mother: { speed: { roam: 26, stalk: 36, rush: 72, flee: 90 }, leap: 150, pounce: 190, wind: 0.5, cool: 3.5, wait: [140, 60, 14] },
       jumper: { speed: { roam: 24, stalk: 30, rush: 55, flee: 80 }, leap: 200, pounce: 230, wind: 0.3, cool: 2.5, hop: 220, rest: [[1.2, 3], [0.5, 1.2]] },
-      // the Megaroach goes about as the Long One does (ceilings, drops onto him), a little slower; undying: see DEFS above
-      megaroach: { speed: { roam: 30, stalk: 42, rush: 84, flee: 100 }, leap: 0, pounce: 150, wind: 0, cool: 3, undying: true }
+      // the Megaroach goes about as the Long One does (ceilings, drops onto him), a little slower; undying: see DEFS above.
+      // room: cm its body needs every way (see fits below): the crawl map takes it where a roach goes, in through an outlet and
+      // along a wall's bays, but it never stops where it does not fit, and squeezed through there it is out of sight once it has
+      // been so for `hide` seconds (and back in sight once it has had room that long: no blinking at a hole's edge). Greg 12-18:
+      // in the bungalow "it's kind of stuck in the wall ... by one of the outlets": it stood on the outlet's block inside the hall wall.
+      megaroach: { speed: { roam: 30, stalk: 42, rush: 84, flee: 100 }, leap: 0, pounce: 150, wind: 0, cool: 3, undying: true, room: 14, hide: 0.3 }
     }
   };
   const pick = a => a[0] + Math.random() * (a[1] - a[0]);
@@ -123,6 +127,7 @@
   // kinds: the ones a game picks from at random; all: every kind the address or a level may name
   const PR = window.Prowler = { tune: T, kinds: ['longone', 'mother', 'jumper', 'megaroach'], all: ['longone', 'mother', 'jumper', 'megaroach'], bug: null, lair: null, drips: [], on: false };
   const ALIAS = { centipede: 'longone', spider: 'mother', cricket: 'jumper' };
+  PR.fits = (e, x, y, z, up) => fits(e, x, y, z, up);      // (js/stealth.js: the places it searches)
 
   // ---- the body: where its parts are (for hits), and where its weak spot is ----
   // The Long One is drawn as the centipede at 2.6 times: its head 3.4 x 2.6 ahead of its own place, its body 15 lengths of 1.15 x 2.6
@@ -232,6 +237,30 @@
 
   // ---- moods ----
   const kind = e => T.kinds[e.type];
+  // Is there room for its body at the spot (x, y, z) with its back to `up`? Only a kind with `room` asks (the Megaroach, 40 long and
+  // 14 high, on the crawl map as a roach): from where its middle would be, room/2 out from the surface, there must be `room` cm free
+  // along each of the three axes (one way and the other together). A wall's bay (8 between the drywalls), an outlet's block, the
+  // gap behind a shelf, under a low sofa: no. A room's floor, wall or ceiling, the soffit, the crawl space, the attic: yes.
+  const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  function fits(e, x, y, z, up) {
+    const need = kind(e) && kind(e).room;
+    if (!need) return true;
+    const u = up || [0, 1, 0], k = need / 2, mx = x + u[0] * k, my = y + u[1] * k, mz = z + u[2] * k;
+    for (const d of AXES) {
+      const f = raycast(mx, my, mz, d[0], d[1], d[2], need), b = raycast(mx, my, mz, -d[0], -d[1], -d[2], need);
+      if ((f ? f.t : need) + (b ? b.t : need) < need) return false;
+    }
+    return true;
+  }
+  // squeezed where it does not fit, for kind.hide seconds: not drawn (bug.unseen, js/render.js); still heard, still on the tracker.
+  // Striking or fighting, brawling or in the air it is seen at once (he is never bitten by something he cannot see).
+  const SEEN = { strike: 1, fight: 1 };
+  function squeeze(e, dt) {
+    const k = kind(e);
+    if (!k.room || !e.up || e.brawl || SEEN[e.mood]) { e.sqT = 0; e.unseen = false; return; }
+    e.sqT = clamp((e.sqT || 0) + (fits(e, e.x, e.y, e.z, e.up) ? -dt : dt), 0, k.hide);
+    if (e.sqT >= k.hide) e.unseen = true; else if (e.sqT <= 0) e.unseen = false;
+  }
   const speed = (e, k) => kind(e).speed[k] * D.espd * (1 + T.angrier * e.wounds);
   const RUN = { longone: 'legs', mother: 'scratch', jumper: 'thump', megaroach: 'legs' };      // the sound of it setting off
   // the calm moods: seeing him from one of these, it stops for a beat first (spotted), and that is the moment the HUD and the sound make much of
@@ -324,7 +353,7 @@
     let best = null, bs = Infinity;
     for (const s of Nav.spotsNear(tx, ty + 30, tz, T.sneak[2], 14, { size: 2, apart: 20 })) {
       const d = len(s.x - tx, s.y - ty, s.z - tz);
-      if (d < T.sneak[1] || KIT.exposed(s.x, s.y, s.z, s.up) || (ST && inHollow(s.x, s.y, s.z, s.up))) continue;
+      if (d < T.sneak[1] || KIT.exposed(s.x, s.y, s.z, s.up) || (ST && inHollow(s.x, s.y, s.z, s.up)) || !fits(e, s.x, s.y, s.z, s.up)) continue;
       const c = k ? d : Nav.dist(s.x, s.y, s.z), v = c < Infinity ? c : 1e6;
       if (v < bs) { bs = v; best = s; }
     }
@@ -338,14 +367,14 @@
   // where it last had him instead.
   function wander(e, a) {
     if (time < (a.patrol || 0)) {
-      const P2 = T.patrol, ss = Nav.spotsNear(a.pcx, a.pcy + 20, a.pcz, P2[3], 14, { size: 2, apart: 40 }).filter(s => len(s.x - a.pcx, s.y - a.pcy, s.z - a.pcz) >= P2[2] && len(s.x - e.x, s.y - e.y, s.z - e.z) >= 50 && !inHollow(s.x, s.y, s.z, s.up));
+      const P2 = T.patrol, ss = Nav.spotsNear(a.pcx, a.pcy + 20, a.pcz, P2[3], 14, { size: 2, apart: 40 }).filter(s => len(s.x - a.pcx, s.y - a.pcy, s.z - a.pcz) >= P2[2] && len(s.x - e.x, s.y - e.y, s.z - e.z) >= 50 && !inHollow(s.x, s.y, s.z, s.up) && fits(e, s.x, s.y, s.z, s.up));
       const s = ss[Math.random() * ss.length | 0];
       if (s) { a.has = true; a.gx = s.x; a.gy = s.y; a.gz = s.z; return; }
     }
     const all = (L.vents || []).concat(L.nests || [], L.lairs || []);
     for (let i = 0; i < 6 && all.length; i++) {
       const v = all[Math.random() * all.length | 0];
-      if (len(v.x - e.x, v.y - e.y, v.z - e.z) < 120) continue;
+      if (len(v.x - e.x, v.y - e.y, v.z - e.z) < 120 || !fits(e, v.x, v.y, v.z)) continue;      // (not the wall dwellers' vents in a wall's bay)
       a.has = true; a.gx = v.x; a.gy = v.y; a.gz = v.z; return;
     }
   }
@@ -600,7 +629,7 @@
     let best = null, bs = Infinity;
     for (const s of Nav.spotsNear(ax, k.y + 20, az, 110, 14, { size: 2, apart: 20 })) {
       const dx = s.x - p.x, dz = s.z - p.z;
-      if (dx * ux + dz * uz < 50 || Math.hypot(dx, dz) < 90 || KIT.exposed(s.x, s.y, s.z, s.up) || inHollow(s.x, s.y, s.z, s.up)) continue;
+      if (dx * ux + dz * uz < 50 || Math.hypot(dx, dz) < 90 || KIT.exposed(s.x, s.y, s.z, s.up) || inHollow(s.x, s.y, s.z, s.up) || !fits(e, s.x, s.y, s.z, s.up)) continue;
       const c = len(s.x - ax, s.y - k.y, s.z - az);
       if (c < bs) { bs = c; best = s; }
     }
@@ -766,8 +795,9 @@
   on('update', dt => {
     const e = PR.bug;
     if (!e) return;
-    if (e.dead) { PR.bug = null; return; }
+    if (e.dead) { PR.bug = null; e.unseen = false; return; }
     body(e);
+    squeeze(e, dt);
     const a = e.ai;
     if (e.hp < floorOf(e)) { e.hp = floorOf(e); wound(e); }         // (a glue board takes hp off by itself)
     if (!a) return;
