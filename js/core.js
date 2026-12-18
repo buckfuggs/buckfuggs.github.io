@@ -45,7 +45,7 @@ const BRAINS = {};       // name -> function (bug, dt): thinking for bugs spawne
 const MODELS = {};       // bug type -> { draw(bug) }: how a bug looks (without one it is drawn from boxes)
 const VIEWMODELS = {};   // weapon key -> { draw(ctx) }: the weapon in your hand
 const PICKMODELS = {};   // pickup kind -> { draw(pickup, y, spin) }
-const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [], dry: [], start: [], knock: [] };
+const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [], dry: [], start: [], knock: [], fall: [] };
 // on('update', dt => ...) and so on:
 //   reset   the level is starting over (before the mode puts its bugs and pickups in)
 //   start   the mode has put its bugs and pickups in: the game is laid out
@@ -60,6 +60,7 @@ const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], l
 //   noise   (x, y, z, loud 0..1) something made a noise there: a shot, a blast, the cutter
 //   dry     (weapon key) the trigger was pulled with no ammo left for it (see spend)
 //   knock   (x, y, z) a punch landed on a wall, floor or piece of furniture there
+//   fall    (cm, hearts) he landed from a drop that hurt (js/player.js: FALL)
 function on(name, fn) { HOOKS[name].push(fn); }
 function fire(name, a, b, c, d) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
 // The optional parts. Each of these files adds to its own object here (Object.assign(Nav, {...})), so a part that is
@@ -547,7 +548,7 @@ function hurt(d, fx, fz) {
   if (p.hp <= 0) die();
 }
 function die() {
-  p.creep = false; p.h = 6; p.run = false; p.winded = 0; p.stam = 1;      // (he comes back standing, with his breath back)
+  p.creep = false; p.h = 6; p.run = false; p.winded = 0; p.stam = 1; p.fallD = 0;      // (he comes back standing, with his breath back, and not falling)
   if (GAME.onDeath && GAME.onDeath()) return;
   p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null;
   spits = []; say('SQUISHED', 'Back to the last thing you picked up.', 3);
