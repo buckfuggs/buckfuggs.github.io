@@ -68,9 +68,10 @@ const Rig = {};                  // js/rig.js: legs that step, body frames
 const Nav = {};                  // js/nav.js: where bugs can crawl and how to get to the player
 const AI = {};                   // js/ai.js: the sandbox bugs' thinking
 const Carve = {};                // js/carve.js: cutting holes in the world
-const Snd = {                    // js/audio.js: sound. These two do nothing until that file fills them in.
+const Snd = {                    // js/audio.js: sound. These three do nothing until that file fills them in.
   at(name, x, y, z, vol) {},     // a one-off sound at a place in the world
-  ui(name, vol) {}               // a one-off sound that is not in the world
+  ui(name, vol) {},              // a one-off sound that is not in the world
+  hold(name, vol) {}             // a steady sound not in the world, kept going while it is asked for again and again (vol 0: let go)
 };
 const Pad = {};                  // js/pad.js: a game controller. Pad.inUse: played from it, the game runs without the pointer lock
 // js/touch.js: a touch screen (a phone). Touch.inUse: played from it, the game runs without the pointer lock. Touch.phone: no mouse
