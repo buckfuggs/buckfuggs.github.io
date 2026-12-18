@@ -1,5 +1,5 @@
 // Tests for more to do behind the farmhouse's walls (levels/farmhouse-walls.js, Greg 12-18): each new way walked end to end with the
-// player's own keys (behind the bookcase and up into the bedroom, and back; along the mouse road to the hole over the clock; the stair
+// player's own keys (behind the bookcase and up into the bedroom, and back; along the mouse road, down onto the ledgers on the clock and back up; the stair
 // hole to the dresser, and back), and the wall dwellers of js/modes.js in the farmhouse (silverfish and centipedes come out of the
 // vents inside its walls, no other kind does). (The holes stay open, the finds' foot flags and the floods: tools/test-farmhouse.js.)
 // Run:  node tools/test-farmhouse-walls.js
@@ -19,17 +19,17 @@ const on = (q, x0, y, z0, x1, z1) => !!q && Math.abs(q.y - y) < 0.05 && q.x >= x
 test('behind the bookcase: off its top south into the hall wall, up the newspapers east, a jump west onto the second block, a jump north up onto the joists\' floor; east, and north up the heap of sawdust out onto the bedroom\'s floor',
   WALK + '&at=331,194,236', `NOE(); const a = ${walk(180, 200, 'p.z > 252')}, b = ${walk(90, 300, 'p.x > 355')}, c = ${hop(-90)}, d = ${hop(0)};
   const e = ${walk(90, 100, 'p.x > 345')}, f = ${walk(0, 400, 'p.onGround && p.y > 263.9')}, g = ${walk(0, 60, 'p.z < 152')}; [a, b, c, d, e, f, g]`,
-  v => !!v[0] && v[0].y >= 194 && v[0].y < 197 && v[0].z > 250 && !!v[1] && v[1].y > 216 && on(v[2], 322, 230, 248, 340, 258) && on(v[3], 322, 242, 200, 336, 248) && !!v[4] && !!v[5]
+  v => !!v[0] && v[0].y >= 194 && v[0].y < 197 && v[0].z > 250 && !!v[1] && v[1].y > 216 && on(v[2], 322, 228, 248, 348, 258) && on(v[3], 322, 242, 200, 336, 248) && !!v[4] && !!v[5]
     && on(v[6], 336, U, 140, 356, 152), BODY);
-test('  and back: from the bedroom into the floorboards\' hole, down the heap, south and down through the hole into the hall wall, down the newspapers west, and north onto the bookcase\'s top',
-  WALK + '&at=346,' + U + ',150', `NOE(); const a = ${walk(180, 600, 'p.onGround && p.y < 220')}, b = ${walk(-90, 200, 'p.x < 332')}, c = ${walk(0, 200, 'p.z < 240')}; [a, b, c]`,
-  v => !!v[0] && v[0].z > 248 && !!v[1] && v[1].y < 197 && v[1].z > 248 && on(v[2], 322, 194, 182, 340, 240), BODY);
+test('  and back: from the bedroom into the floorboards\' hole, down the heap, south and down through the hole onto the second block in the hall wall, east off it onto the newspapers, down them west, and north onto the bookcase\'s top',
+  WALK + '&at=346,' + U + ',150', `NOE(); const a = ${walk(180, 600, 'p.onGround && p.y < 230')}, a2 = ${walk(90, 200, 'p.onGround && p.y < 222')}, b = ${walk(-90, 200, 'p.x < 332')}, c = ${walk(0, 200, 'p.z < 240')}; [a, a2, b, c]`,
+  v => on(v[0], 322, 228, 248, 348, 258) && !!v[1] && v[1].x > 348 && !!v[2] && v[2].y < 197 && v[2].z > 248 && on(v[3], 322, 194, 182, 340, 240), BODY);
 test('between the floors: from under the hall wall\'s hole north along the joist bay, by the heap\'s west side, to the whiskey bottle',
   WALK + '&at=328,242,244', `NOE(); const a = ${walk(0, 600, 'p.z < 80')}; [a]`,
   v => on(v[0], 322, 242, 74, 336, 80), BODY);
-test('the mouse road: east along the joist bays through the three gnawed joists, and south through the hole in the plaster onto the top of the clock',
-  WALK + '&at=330,242,214', `NOE(); const a = ${walk(90, 900, 'p.x > 452')}, b = ${walk(180, 300, 'p.onGround && p.y < 230')}; [a, b]`,
-  v => on(v[0], 452, 242, 207, 476, 221) && on(v[1], 444, 202, 224, 466, 246), BODY);
+test('the mouse road: east along the joist bays through the three gnawed joists, south through the hole in the plaster down onto the ledgers on the clock\'s top (the hall wall stops him), and a jump back up through the hole',
+  WALK + '&at=330,242,214', `NOE(); const a = ${walk(90, 900, 'p.x > 455')}, b = ${walk(180, 300, 'p.onGround && p.y < 240')}, c = ${walk(0, 200, 'p.z < 236')}, d = ${hop(0)}; [a, b, c, d]`,
+  v => on(v[0], 452, 242, 207, 476, 221) && on(v[1], 444, 232, 238, 466, 244.6) && on(v[2], 444, 232, 228, 466, 238) && on(v[3], 442, 242, 190, 478, 228), BODY);
 test('the stair hole: from the ninth stair north through the hall wall, over the mouse\'s block, and onto the top of the kitchen dresser',
   WALK + '&at=252,198,290', `NOE(); const a = ${walk(0, 300, 'p.z < 240')}; [a]`,
   v => on(v[0], 242, 200, 224, 262, 240), BODY);
