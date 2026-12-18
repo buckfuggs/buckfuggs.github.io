@@ -13,7 +13,7 @@ and find the weapons, and jars of bug poison, lying about the house. `?mode=camp
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
 `&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`, `?mode=hunt&level=kingdom`).
 The menu (index.html's `#menu`, the title screen, the pause menu and the end of a game) has the logo and the big buttons on the left
-and three tabs on the right: Game, Options and Controls (`showTab` in `js/core.js`; `#menu`'s class is `m-title`, `m-pause`, `m-win`
+and four tabs on the right: Game, Options, Controls and Pests (the Pest Guide, drawn by js/tilt.js) (`showTab` in `js/core.js`; `#menu`'s class is `m-title`, `m-pause`, `m-win`
 or `m-over`). Its radio buttons are drawn as tiles and chips, the input hidden inside its label. The menu's two rows pick the campaign level (`S.campaign`) and the sandbox's house (`S.house`); `CAMPAIGN` and `HOUSES` in
 `js/core.js` list them in order, and a campaign level that is won offers the next (`GAME.next()`: the "Next level" button, or Start on a controller; going on saves it as `S.campaign`, so the Campaign opens there next time).
 
@@ -47,8 +47,9 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
 | `js/rifle.js` | the Pin Rifle: one pin straight and far, pinned kills, the scope | `WEAPONS.rifle`, `Rifle` |
 | `js/rocket.js` | the Bottle Rocket Launcher: a rocket that gathers speed, a blast that throws bugs, bodies and the player | `WEAPONS.rocket`, `Rocket` |
-| `js/saltrifle.js` `js/swatter.js` `js/tape.js` `js/canair.js` `js/vacuum.js` `js/bugbomb.js` `js/ball.js` `js/glass.js` | the weapons added 12-17: the Salt Rifle, Flyswatter, Tape Measure, Canned Air, Hand Vac, Bug Bomb, Bouncy Ball, Magnifying Glass (each file's header says how it works) | `WEAPONS.saltrifle`, `.swatter`, `.tape`, `.air`, `.vacuum`, `.bomb`, `.ball`, `.glass` |
-| `js/models-kit-a.js` `js/models-kit-b.js` `js/models-kit-c.js` | those weapons' models, built with `window.Gear` | `VIEWMODELS`, `PICKMODELS` |
+| `js/saltrifle.js` `js/swatter.js` `js/canair.js` `js/vacuum.js` `js/bugbomb.js` | the weapons added 12-17: the Salt Rifle, Flyswatter, Canned Air, Hand Vac, Bug Bomb (each file's header says how it works) | `WEAPONS.saltrifle`, `.swatter`, `.air`, `.vacuum`, `.bomb` |
+| `js/glass.js` | the Magnifying Glass: **not loaded** (no `<script>` in index.html) and not dealt or on a key, Greg's cut 12-17; kept on disk. The Bouncy Ball and the Tape Measure were deleted the same day | `WEAPONS.glass` (when loaded) |
+| `js/models-kit-a.js` `js/models-kit-b.js` `js/models-kit-c.js` | those weapons' models (kit-c: the Bug Bomb's, and the unloaded glass's), built with `window.Gear` | `VIEWMODELS`, `PICKMODELS` |
 | `js/ammo.js` | ammo in the sandbox: what each gun carries, packs lying about and dropped by kills, running dry | `Ammo` |
 | `js/jumps.js` | help for jumping: the dark spot under the player in the air (the jump buffer and the ledge allowance are in `js/player.js`) | `Jumps` |
 | `js/secrets.js` | the use key (G), the things in the house that move, knocking, finding secrets, ant trails | `Secrets` |
@@ -60,6 +61,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), fall damage (`FALL`, `fall()`), shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) and the Waves' twists | `Tonight` |
+| `js/tilt.js` | the damage tilt (Hunt only): the right tool x1.5, the wrong x0.5 by bug family and weapon class, from a table in `Tilt.tune` (every number a guess for Greg to tune), applied in `dmgEnemy` before the bug's own `onDmg` armour, using the `Hit.by` tag; the Pest Guide (the menu's Pests tab) is made from the same table. `tools/test-tilt.js` | `Tilt` |
+| `js/death.js` | the death beat (Hunt only): bug damage taking his last heart is not an instant respawn but about 1.6 s on the floor (`Death.tune`: locked and unhurtable, the camera sinks and tips toward the last hit by `p.roll`, the red edge closes in, `Snd.muffle(true)`, the chewing sound `eaten`, a fade), jump or fire skips it after 0.6 s (0.8 s if he died again within a minute), then the mode's own respawn runs. core.js `hurt()` calls `die(true, fx, fz)`; `die()` asks `Death.want()` and calls `Death.begin(fx, fz)` before the mode's `onDeath()`, which runs at once as ever (so `Remains.drop()` runs once, at the start) and whose `respawn()` is held by `Death.hold(fn)` until the end. A fall out of the house or from a height calls `die()` with no cause: no beat. Options: Death scene (`S.deathScene`); `?death=off` and `Death.off` turn it off, and tools/harness.js adds `death=off` to every test's address that does not name `death=`. `tools/test-death.js` | `Death` |
 | `js/huddles.js` | huddles of roaches asleep in the hollow things' pockets, in the Hunt: dealt, woken, bursting out | `Huddles`, `BRAINS.huddle` |
 | `js/lure.js` | Bottle Caps, a lure in the weapon wheel: fire throws one in an arc; where it lands it clinks and fires the `noise` hook at 0.55, so the stalker goes to look there (`know.by` 'lure') and the small bugs react; a huddle hears it at 0.35 and is not woken (`Lure.landing`). Caps are ammo (`Ammo.tune.guns.cap`; `Ammo.tune.rare`: kills seldom leave them, running dry never picks them), a tier 1 find | `Lure` (`.caps`, `.tune`, `.toss`), `WEAPONS.cap` |
 | `js/clutter-noise.js` | clutter that clatters: walking fast into, or landing on, a thing whose colour a level names in `L.NOISE` (`livingCan: 'clank'`; also `'crinkle'`, `'rattle'`; filled in beside the `paint()` lines of the clutter parts) plays that sound and fires the `noise` hook at 0.2 to 0.5. Nothing moves. js/player.js notes `p.bumpB`/`p.bumpV` and `p.landB`/`p.landV` | `ClutterNoise` (`.tune`, `.last`, `.sound(box)`) |
@@ -171,7 +174,7 @@ says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
   the axis of the face hit, `s` the way that face points; on a slope's plane the axis it faces most, and `n` its normal).
 * State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
   'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`, `ACTION_TEXT` (each action's words for the controls page: a new key needs a line here, or adds one).
-* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)`; `hurt(d, fromX, fromZ)` (the player);
+* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)` (a weapon first sets `Hit.by = '<its key>'` on the line before: who made the hit; dmgEnemy takes the tag at once so it never lingers, and `Hit.src` holds it while the hit is dealt, for the `hit` hook (not `died`: that fires later, from the main loop). Untagged damage is x1. js/tilt.js reads it); `hurt(d, fromX, fromZ)` (the player);
   `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
   `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;
   `rayBug(ox,oy,oz, d, max, pad)` → `{ e, t }` or null (the first live bug along a ray);
@@ -293,6 +296,18 @@ A bug is a plain object in `enemies`:
   made brushes (`boxPlanes`, `bevelPlanes`, `brushPolys`: planes `[nx, ny, nz, d, kind]`, each face a big square clipped by the others),
   their vertices kept (`BLK`, by box) until the box or its src moves; the bevel faces take light from the baked faces beside them. A cut piece is
   its src's shape clipped to the piece. A slope (`planes`, above) is drawn by the same code, with its planes added and no bevel.
+
+## The damage tilt
+
+`js/tilt.js` (Greg 12-17; Hunt only; Waves and the Campaign never see it). A hit's damage is multiplied by `Tilt.tune.right` (1.5) when
+the weapon's class is one the bug family is soft to, `wrong` (0.5) when it is one it is tough to, else 1. Classes (`Tilt.tune.classes`,
+the tag a weapon sets -> its class): shock = `blaster` (the Zapper); salt = `scatter`, `saltrifle`; chem = `spray`, `bomb` (the fog's own
+sting, which hurts by hand, calls `Tilt.apply` itself); pin = `rifle`; blast = `rocket`; swat = `swatter`; crush = `hands`, `stomp`. Tags
+with no class are x1: `plasma` (Hot Sauce's blast), `vacuum`, `cutter`, `wire`, `lamp`, `glue`, `script`. Families (`Tilt.tune.bugs`): ant,
+grub, silverfish soft to chem, tough to blast; roach salt / shock; fly, moth shock and swat / salt; spider, centipede, queen, widow pin /
+chem; spitter crush / chem; brute (the stag beetle) blast / salt and shock. The big ones (`e.prowler`, `e.mr`) and nests are outside it.
+To tag a new weapon: `Hit.by = 'key'` before its `dmgEnemy`, and give the key a class in `Tilt.tune.classes`. `?tilt=off` or
+`Tilt.tune.on = false` turns it off. The Pest Guide (`Tilt.guide()`) is drawn into `#pestguide`, the menu's Pests tab.
 
 ## The sandbox parts
 
@@ -420,11 +435,11 @@ obvious from there:
   A weapon may fire another's ammo: its def's `ammo: 'scatter'` (the Salt Rifle shares the Salt Shaker's packets); `ammoOf(key)` in
   core.js gives the kind, and spend, the count, the drops and the supplies all go by it (`Ammo.hungry()` lists kinds of ammo, not guns).
 * **Weapon keys** (core.js `SLOT`, 12-17): in the sandbox each number key holds a group, and pressing it again goes to the next of that group
-  the player has (1 fists, swatter, tape; 2 Zapper; 3 Salt Shaker, Salt Rifle; 4 Hot Sauce, ball; 5 spray, canned air, vac; 6 cutter;
-  7 Pin Rifle, glass; 8 rockets, bug bomb; 9 caps). `keyOf(key)` is the key a weapon is on, for the messages. The Campaign keeps keys 1-9
+  the player has (1 fists, swatter; 2 Zapper; 3 Salt Shaker, Salt Rifle; 4 Hot Sauce; 5 spray, canned air, vac; 6 cutter;
+  7 Pin Rifle; 8 rockets, bug bomb; 9 caps). `keyOf(key)` is the key a weapon is on, for the messages. The Campaign keeps keys 1-9
   as the weapons in the order they came. The weapons added 12-17 (`T.finds.extra` in modes.js) are dealt after the others, in a new order
   each game, to the find places left once the jars have theirs, so a small house has only some of them; a def's `here()` false keeps
-  one out of a level (the Magnifying Glass needs sunlight).
+  one out of a level.
 * **A weapon's models in a file of its own**: `window.Gear` (the end of js/models-gear.js) has what they need (`Gear.gun(key, def)`,
   `Gear.pickup`, `Gear.world`, `Gear.put`, the mesh colours). `js/models-kit-a.js`, `-b`, `-c` hold the 12-17 weapons' models.
 * **Something loose in the house** (`js/prowler.js`, the sandbox only): the menu's "Something's loose in the house" (`S.loose`), or the address, puts
@@ -457,7 +472,7 @@ obvious from there:
 
 * `tools/test-all.sh` runs every `tools/test-*.js` (about five minutes). A few tests time themselves, so run it
   with nothing else heavy going on: a busy machine can fail one of them.
-* `node tools/test-campaign.js` must keep printing `all 25 passed`; `node tools/test-calm.js` checks how the campaign's bugs come at you; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
+* `node tools/test-campaign.js` must keep printing `all 30 passed`; `node tools/test-calm.js` checks how the campaign's bugs come at you; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
 * After moving boxes, `node tools/stuck-check.js <level> [--gloves]` looks for places he can get into on foot and not out
   again (no jetpack, no hook): it walks, jumps and climbs from the start to everywhere it can, then checks each spot still
   has a way back. Slow (minutes to an hour a level, so not in the suite); houses and the garage start with the gloves, so

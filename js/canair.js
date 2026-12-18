@@ -55,7 +55,7 @@
   PICKUP_TEXT.air = ['CANNED AIR', 'Held upside down it sprays cold. Freeze a bug solid, then punch, stomp or shoot it to shatter it.'];
 
   // a bug it does not freeze
-  const never = e => e.prowler || e.mr || e.boss || e.type === 'queen' || e.type === 'matriarch' || e.emerging > 0 || e.vac || e.brain === 'reeled';      // (on the tape or dazed by it: js/tape.js keeps its bite to give back)
+  const never = e => e.prowler || e.mr || e.boss || e.type === 'queen' || e.type === 'matriarch' || e.emerging > 0 || e.vac;
   const need = e => T.need[0] + T.need[1] * (e.maxhp || e.hp || 1);
   const hold = e => clamp(T.time[0] - Math.max(0, e.r - 2) * T.time[1], T.time[2], T.time[0]);
 

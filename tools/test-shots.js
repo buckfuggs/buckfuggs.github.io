@@ -95,10 +95,14 @@ test('the thousand-point shot: a fly pinned to the wall from 6 m, from the hip, 
   return { dead: !!e.dead, pinned: !!e.pinned, shot: sweet(), err: ERRORS };`),
   v => clean(v) && v.dead && v.shot && v.shot.n >= 1000 && v.shot.tier === 3 && ['LONG SHOT', 'WINGSHOT', 'PINNED', 'NO-SCOPE', 'JUMP SHOT'].every(t => v.shot.tags.includes(t)));
 
-test('a kill not his (a trap, the bomb: nothing struck it) is no sweet shot, however far', HUNT, run(`
+test('a kill not his (a trap, the bomb: nothing struck it; or a trap finishing one he hit that step) is no sweet shot, however far', HUNT, run(`
   stand(); const e = bug('roach', 400); st(2); dmgEnemy(e, 99); st(3);
-  return { dead: !!e.dead, shot: sweet(), err: ERRORS };`),
-  v => clean(v) && v.dead && v.shot === null);
+  const none = { dead: !!e.dead, shot: sweet() };
+  stand(880); const w = bug('roach', 320); st(2); w.struck = [...mid(w), time]; Hit.by = 'wire'; dmgEnemy(w, 99); st(3);
+  const wire = { dead: !!w.dead, shot: sweet() };
+  stand(880); const r = bug('roach', 320); st(2); r.struck = [...mid(r), time]; Hit.by = 'rifle'; dmgEnemy(r, 99); st(3);
+  return { none, wire, his: sweet(), err: ERRORS };`),
+  v => clean(v) && v.none.dead && v.none.shot === null && v.wire.dead && v.wire.shot === null && v.his && /^LONG SHOT/.test(v.his.tags));
 
 test('the callout: over the crosshair, the names and the points, while it holds; gone a couple of seconds on', HUNT, run(`
   stand(880); rifle(); scope(); const e = bug('roach', 320); st(2); aimAt(e); K.fire = true; st(1); K.fire = false; st(5);

@@ -86,6 +86,9 @@
   #menu .sticks label { display: block; margin: 6px 0; cursor: pointer; }
   #menu .sticks input { accent-color: #ffd23f; margin-right: 6px; }
   #diffnote { color: #a79d84; margin-top: 6px; font-size: 12.5px; }
+  #menu .pest { margin: 7px 0; line-height: 1.4; }
+  #menu .pest b { display: block; color: #fff; font-size: 13px; }
+  #menu .pest span { color: #cfd8c4; font-size: 12px; }
   #menu .keys { color: #cfd8c4; line-height: 1.55; white-space: pre-wrap; font-size: 11.5px; }
   @media (max-width: 900px) {
     #menu { background: rgba(8, 6, 4, 0.9); }
@@ -146,7 +149,7 @@
     <div class="tag">EXTERMINATOR <b>·</b> 6 CM TALL</div>
     <p id="mtext"></p>
     <div class="buttons"><button id="play">Play</button><button id="next">Next level</button><button id="restart" class="small">Restart the level</button></div>
-    <div class="tabs"><button class="tab" data-tab="game">Game</button><button class="tab" data-tab="options">Options</button><button class="tab" data-tab="controls">Controls</button></div>
+    <div class="tabs"><button class="tab" data-tab="game">Game</button><button class="tab" data-tab="options">Options</button><button class="tab" data-tab="controls">Controls</button><button class="tab" data-tab="pests">Pests</button></div>
   </div>
   <div class="panels">
    <section data-tab="game">
@@ -200,11 +203,16 @@
       <label><input type="radio" name="gfx" value="high">High</label>
     </div>
     <label class="check"><input type="checkbox" id="fps">Show frame rate <small>(bottom left: frames a second, and the picture's size in pixels)</small></label>
+    <label class="check"><input type="checkbox" id="deathscene">Death scene <small>(the Hunt: a moment on the floor, about 1.6 seconds, before you come back; jump or fire skips it)</small></label>
     <label class="check"><input type="checkbox" id="rumble">Controller rumble <small>(if the controller has it: a buzz for shots, hits and what is hunting you)</small></label>
    </section>
    <section data-tab="controls">
     <h3>Keys and controller buttons</h3>
     <div class="keys" id="keys">(the list of keys and controller buttons is made by js/controls.js)</div>
+   </section>
+   <section data-tab="pests">
+    <h3>Pest guide <small>the Hunt only: the right tool does half as much again, the wrong one half; the big ones loose in the house have their own weak spots</small></h3>
+    <div class="pests" id="pestguide"></div>
    </section>
   </div>
  </div>
@@ -266,12 +274,9 @@
 <script src="js/rocket.js"></script>
 <script src="js/saltrifle.js"></script>
 <script src="js/swatter.js"></script>
-<script src="js/tape.js"></script>
 <script src="js/canair.js"></script>
 <script src="js/vacuum.js"></script>
 <script src="js/bugbomb.js"></script>
-<script src="js/ball.js"></script>
-<script src="js/glass.js"></script>
 <script src="js/lure.js"></script>
 <script src="js/toast.js"></script>
 <script src="js/ammo.js"></script>
@@ -281,6 +286,8 @@
 <script src="js/traps.js"></script>
 <script src="js/kills.js"></script>
 <script src="js/shots.js"></script>
+<script src="js/tilt.js"></script>
+<script src="js/death.js"></script>
 <script src="js/signs.js"></script>
 <script src="js/player.js"></script>
 <script src="js/modes.js"></script>

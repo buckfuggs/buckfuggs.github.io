@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', gfx: 'auto', fps: false };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', gfx: 'auto', fps: false, deathScene: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -265,8 +265,8 @@ const WEAPONS = {
 const ammoOf = k => (WEAPONS[k] && WEAPONS[k].ammo) || k;
 // The number keys in the sandbox (12-17, with more weapons than keys): each key holds a group, and pressing it again goes to the
 // next of the group the player has. The Campaign keeps keys 1-9 as the weapons in the order they came.
-const SLOT = { hands: 1, swatter: 1, tape: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, ball: 4, spray: 5, air: 5, vacuum: 5,
-  cutter: 6, rifle: 7, glass: 7, rocket: 8, bomb: 8, cap: 9 };
+const SLOT = { hands: 1, swatter: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, spray: 5, air: 5, vacuum: 5,
+  cutter: 6, rifle: 7, rocket: 8, bomb: 8, cap: 9 };
 const slotted = () => !!p.ammo;      // (the sandbox: p.ammo is null in the Campaign)
 // the number key that brings the weapon k to hand
 const keyOf = k => slotted() && SLOT[k] ? SLOT[k] : p.weapons.indexOf(k) + 1;
@@ -460,7 +460,7 @@ addEventListener('mouseup', e => { K[e.button === 2 ? 'hook' : 'fire'] = false; 
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === hud; if (!locked) for (const k in K) K[k] = false; });
 // (p.zoom: how far a scope closes the view in, 1 without one: the mouse turns that much slower)
-addEventListener('mousemove', e => { if (!locked) return; const k = 0.0024 * S.sens / (p.zoom || 1); p.yaw += e.movementX * k; p.pitch = clamp(p.pitch - e.movementY * k * (S.invert ? -1 : 1), -1.5, 1.5); });
+addEventListener('mousemove', e => { if (!locked || (window.Death && Death.on)) return; const k = 0.0024 * S.sens / (p.zoom || 1); p.yaw += e.movementX * k; p.pitch = clamp(p.pitch - e.movementY * k * (S.invert ? -1 : 1), -1.5, 1.5); });
 addEventListener('blur', () => { for (const k in K) K[k] = false; });
 
 $('play').addEventListener('click', () => { if (state === 'win' || state === 'over') reset(); state = 'play'; lock(); });
@@ -481,7 +481,7 @@ function bindRange(id, key, fmt) {
 function bindCheck(id, key) { const el = $(id); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveSettings(); }); }
 bindRange('sens', 'sens', v => v.toFixed(2) + 'x'); bindRange('fov', 'fov', v => v + '°'); bindRange('vol', 'vol', v => Math.round(v * 100) + '%');
 bindCheck('invert', 'invert'); bindCheck('raw', 'raw'); bindCheck('toggle', 'hookToggle');
-bindCheck('rumble', 'rumble'); bindCheck('fps', 'fps');
+bindCheck('rumble', 'rumble'); bindCheck('fps', 'fps'); bindCheck('deathscene', 'deathScene');
 // the graphics (js/render.js's GFX): how many pixels it draws, and its smoothing (that one counts from the next time the page loads)
 for (const r of document.querySelectorAll('input[name=gfx]')) {
   r.checked = r.value === S.gfx;
@@ -539,22 +539,38 @@ function say(title, sub, t = 7) { msg = { title, sub, t }; }
 function lookDir() { const cp = Math.cos(p.pitch); return [Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp]; }
 // take d hearts off the player and knock them away from (fx, fz)
 function hurt(d, fx, fz) {
-  if (p.inv > 0 || state !== 'play' || params.has('god')) return;
+  if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
   p.hp -= S.diff === 'easy' ? 1 : d; p.inv = D.inv; p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
   const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
   p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
   sfx(160, 0.2, 'sawtooth', 0.06, -100);
   if (Pad.rumble) Pad.rumble(0.9, 0.6, 220);
-  if (p.hp <= 0) die();
+  if (p.hp <= 0) die(true, fx, fz);
 }
-function die() {
+// bug damage took his last heart (by: true, with where it came from): in the Hunt that is the death beat (js/death.js), the mode's own
+// onDeath running as ever at its start; a fall out of the house or from a height calls die() with no argument: no beat
+function die(by, fx, fz) {
   p.creep = false; p.h = 6; p.run = false; p.winded = 0; p.stam = 1; p.fallD = 0;      // (he comes back standing, with his breath back, and not falling)
-  if (GAME.onDeath && GAME.onDeath()) return;
+  const beat = by && GAME.onDeath && window.Death && Death.want();
+  if (beat) Death.begin(fx, fz);
+  if (GAME.onDeath && GAME.onDeath()) { if (beat) Death.after(); return; }
+  if (beat) Death.cancel();
   p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null;
   spits = []; say('SQUISHED', 'Back to the last thing you picked up.', 3);
 }
+// Who made this hit (12-17): a weapon sets `Hit.by = '<its key>'` on the line before it calls dmgEnemy (blaster, scatter, spray, bomb, plasma,
+// saltrifle, rifle, rocket, swatter, hands, stomp, vacuum, cutter, wire, lamp, glue ...). dmgEnemy takes the tag at once, so it
+// never lingers for the next hit; while the hit is dealt (the damage tilt in js/tilt.js, the 'hit' hook) `Hit.src` holds it.
+// Damage with no tag is x1 and has no source. js/tilt.js reads it; a later bonus for a well-placed shot can read `Hit.src` in a 'hit' hook.
+const Hit = { by: null, src: null };
 function dmgEnemy(e, d) {
+  const by = Hit.by; Hit.by = null;
   if (e.dead) return;
+  const was = Hit.src; Hit.src = by;
+  try { dmgEnemyIn(e, d, by); } finally { Hit.src = was; }
+}
+function dmgEnemyIn(e, d, by) {
+  if (by && window.Tilt) { try { d = Tilt.apply(e, d, by); } catch (err) { oops('tilt', err); } }      // (js/tilt.js: the right tool x1.5, the wrong x0.5, the Hunt only; before the bug's own armour)
   if (e.onDmg) { try { d = e.onDmg(e, d); } catch (err) { oops('onDmg', err); } }      // (a bug of its own kind may take less, or none: js/prowler.js's armour)
   e.hp -= d; e.flash = 0.1;
   fire('hit', e, d);
@@ -573,7 +589,7 @@ function explode(x, y, z) {
   for (const e of enemies) {
     const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;
     if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
-    if (d < 16) { e.struck = [x, y, z, time]; dmgEnemy(e, 6); }
+    if (d < 16) { e.struck = [x, y, z, time]; Hit.by = 'plasma'; dmgEnemy(e, 6); }
   }
 }
 // does this bug touch the player? Then it bites.

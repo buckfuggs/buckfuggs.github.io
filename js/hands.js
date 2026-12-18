@@ -41,7 +41,7 @@
     }
     if (!hit) { Snd.ui('swish', 0.7, pz ? 0.8 : 1); return; }
     const e = hit.e, m = mid(e), x = ex + d[0] * hit.t, y = ey + d[1] * hit.t, z = ez + d[2] * hit.t;
-    dmgEnemy(e, pz ? Q.dmg : P.dmg);
+    Hit.by = 'hands'; dmgEnemy(e, pz ? Q.dmg : P.dmg);
     if (!e.dead) shove(e, m[0] - p.x, m[2] - p.z, pz ? Q.shove : 1);
     puff(x, y, z, pz ? 14 : 6, pz ? GREEN : [0.6, 0.8, 0.2], pz ? 30 : 18, 0.35, 90, pz ? 0.5 : 0.35);
     shake = Math.max(shake, pz ? 0.14 : 0.06);

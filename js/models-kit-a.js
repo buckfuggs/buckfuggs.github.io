@@ -1,12 +1,11 @@
-// Buck Fuggs — the models of the Salt Rifle, the Flyswatter and the Tape Measure (12-17), built with window.Gear (the end of
+// Buck Fuggs — the models of the Salt Rifle and the Flyswatter (12-17), built with window.Gear (the end of
 // js/models-gear.js: gun space, the cell colors, put and at are all explained there). Each is a view model in the gloved hand and a
-// floating pickup (Gear.gun). The Salt Rifle's packets are the Salt Shaker's ('ammo-scatter'); the other two take no ammo.
+// floating pickup (Gear.gun). The Salt Rifle's packets are the Salt Shaker's ('ammo-scatter'); the swatter takes no ammo.
+// (The Tape Measure was cut 12-17.)
 //   saltrifle   a glass salt shaker taped onto the end of a length of copper pipe, a wooden grip on a black bracket under the pipe,
 //               a clothes-peg clipped on for a trigger (squeezed as it fires, G.k)
 //   swatter     a blue plastic flyswatter: a head of crossed bars with the holes between them, on a twisted wire handle. Its pose
 //               is worked out each frame from Swatter.swing (js/swatter.js): held up on the right, it sweeps across the view as it swats
-//   tape        a chunky yellow tape measure on a rubber grip, black bumpers round its edge, a chrome belt clip and a badge on its
-//               left side, a red lock on top; the blade's end and its brass hook sit at the mouth while it is home (Tape.st, js/tape.js)
 (function () {
   'use strict';
   const Gr = window.Gear;
@@ -93,29 +92,6 @@
     Gr.gun('swatter', { get pose() { return pose(); }, mid: [0, 2.6, -6.2], size: 0.27, draw(M) {
       put(PLASTIC, M, 0.35, BLUE);
       put(WIRE, M, 0.9);
-    } });
-  }
-
-  {   // ---- tape, the Tape Measure ----
-    const AX = 3.1, CZ = -1.5, TOP = AX + 1.6, LOW = AX - 1.6, FRONT = CZ - 1.8;      // the case's middle over the grip; its top, bottom and front
-    const YELLOW = [1, 0.78, 0.08], BLADE = [1, 0.84, 0.2];
-    const CASE = R.addMesh(whiteC(K.move(K.box(1.8, 3.2, 3.6, 0.7), 0, AX, CZ)));
-    const BUMPER = R.addMesh(rubberC(K.join(K.move(K.box(1.3, 3.42, 3.82, 0.5), 0, AX, CZ))));
-    const METAL = R.addMesh(K.join(
-      chrome(K.join(K.move(K.ellipsoid(0.07, 1.05, 1.05, { around: 16, along: 4 }), -0.88, AX + 0.15, CZ + 0.1),          // the badge's rim
-        K.move(K.box(0.08, 2.5, 0.7, 0.03), -1.0, AX - 0.15, CZ + 1.05), K.move(K.box(0.3, 0.14, 0.7, 0.03), -0.91, AX + 1.12, CZ + 1.05))),     // the belt clip
-      black(K.move(K.ellipsoid(0.07, 0.85, 0.85, { around: 16, along: 4 }), -0.92, AX + 0.15, CZ + 0.1)),                  // the badge
-      enamel(K.move(K.box(0.5, 0.32, 0.85, 0.1), 0, TOP + 0.1, CZ - 0.9)),                                                   // the lock
-      holeC(K.move(K.box(0.95, 0.28, 0.06, 0.02), 0, LOW + 0.35, FRONT - 0.01)),                                              // the mouth
-      black(trigger()), gripOf(rubberC)));
-    // the blade's end at the mouth, and its hook turned down over the front
-    const TIP = R.addMesh(K.join(whiteC(K.move(K.box(0.8, 0.06, 0.55, 0.01), 0, LOW + 0.35, FRONT - 0.25)),
-      brass(K.move(K.box(0.9, 0.55, 0.07, 0.02), 0, LOW + 0.18, FRONT - 0.52))));
-    Gr.gun('tape', { pose: POSE, mid: [0, 2.4, -1.5], size: 0.4, draw(M) {
-      put(CASE, M, 0.45, YELLOW);
-      put(BUMPER, M, 0.1);
-      put(METAL, M, 0.8);
-      if (!window.Tape || Tape.st === 'home') put(TIP, M, 0.6, BLADE);      // (out, the blade is drawn in the room: js/tape.js)
     } });
   }
 })();

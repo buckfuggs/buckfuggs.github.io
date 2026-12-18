@@ -17,9 +17,9 @@
 // shot from the hip with the Pin Rifle). Every tag multiplies (SH.x), so the rarest together come to about a thousand: a fly
 // pinned from 6 m away, from the hip, in a jump.
 // Nothing for a sitting duck (Greg: "the sleeping or glued and lamp hovering bug should not count"): a bug asleep in a huddle,
-// one held (glue, frost, the tape, the vac; a frozen one is thawed by js/canair.js's 'hit' as it shatters, so: shattered), or a
+// one held (glue, frost, the vac; a frozen one is thawed by js/canair.js's 'hit' as it shatters, so: shattered), or a
 // fly or moth hovering asleep (at a lamp, at food; in the Campaign's brain, one that has not noticed him). Nor for nests or
-// scenery (maggots, trail ants). JUMP SHOT goes by the step: every kill of one step was made in the same jump.
+// scenery (maggots, trail ants), nor a bug he hit that a trap finished in the same step (Hit.src, js/core.js: the trap's tag). JUMP SHOT goes by the step: every kill of one step was made in the same jump.
 // The Hunt adds the points (MODES.hunt.bonus, with a line under the score) and Waves too (MODES.waves.bonus); the Campaign keeps
 // no score, so there it is the name alone. Shots.last is the latest; Shots.all the last few.
 // Sound: Snd 'sweet' (higher for a bigger one).
@@ -35,15 +35,16 @@
     show: [1.1, 0.5, 0.25],                       // seconds it holds, then fades; and how much longer it holds for each tier
   };
   const FLY = { fly: 1, moth: 1 }, FT = 30.48;
+  const TRAP = { wire: 1, glue: 1, lamp: 1, script: 1 };      // tags (Hit.src) of kills that are never his
   const groups = new Map();                       // the time of a step: the bugs he killed in it
   const S = window.Shots = { tune: SH, last: null, all: [] };
 
   on('hit', e => {
-    if (e.hp > 0 || e.shot || e.type === 'nest' || e.maggot) return;
+    if (e.hp > 0 || e.shot || e.type === 'nest' || e.maggot || TRAP[Hit.src]) return;
     const at = e.struck && e.struck[3] === time ? e.struck : e.blastAt ? e.blastAt : e.shotT === time ? mid(e) : null;
     if (!at) return;                              // not his: a trap, the bomb, the cutter, a bug's own kind
     const a = e.ai, fly = !!FLY[e.type];
-    const duck = (e.huddled && !e.run) || e.glued || e.ice || e.shattered || e.reel || e.vac || (fly && (a ? !a.awake : !e.aware));
+    const duck = (e.huddled && !e.run) || e.glued || e.ice || e.shattered || e.vac || (fly && (a ? !a.awake : !e.aware));
     e.shot = {
       t: time, duck: !!duck, d: Math.hypot(at[0] - p.x, at[1] - p.y - EYE, at[2] - p.z),
       fly: fly && !duck, air: !fly && !!((a && a.air) || (e.leap > 0 && e.ground === false)),

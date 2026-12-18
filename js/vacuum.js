@@ -83,7 +83,7 @@
     }
     if ((litterT -= dt) <= 0) { litterT = T.litter; litter(c); }
   }
-  const takes = e => SMALL[e.type] && !e.dead && !e.vac && !e.ice && !e.glued && !e.prowler && !e.boss && !(e.emerging > 0) && e.brain !== 'trail' && e.brain !== 'sucked' && e.brain !== 'reeled';      // (on the tape or dazed by it: js/tape.js keeps its bite to give back)
+  const takes = e => SMALL[e.type] && !e.dead && !e.vac && !e.ice && !e.glued && !e.prowler && !e.boss && !(e.emerging > 0) && e.brain !== 'trail' && e.brain !== 'sucked';
   // is the point in the cone, with nothing solid between it and the eye? (pad: so much more room round it, a bug's half width)
   function inCone(c, x, y, z, pad) {
     const F = c.look, vx = x - c.ex, vy = y - c.ey, vz = z - c.ez, a = vx * F[0] + vy * F[1] + vz * F[2];
@@ -228,7 +228,7 @@
       for (let i = 0; i < enemies.length; i++) {
         const q = enemies[i];
         if (q.dead || q.vac || !inBug(q, m[0], m[1], m[2], e.r * 0.5)) continue;
-        q.struck = [m[0], m[1], m[2], time]; dmgEnemy(q, T.hit);
+        q.struck = [m[0], m[1], m[2], time]; Hit.by = 'vacuum'; dmgEnemy(q, T.hit);
         puff(m[0], m[1], m[2], 6, [0.5, 0.58, 0.12], 25, 0.35, 60, 0.4);
         land(e, false); return;
       }

@@ -290,9 +290,10 @@
   };
   // the cloud's look at the bugs: the fog stings those in it and sends them running; those hidden near come out once it is full
   function sting(e, d) {
-    if (e.onDmg) return dmgEnemy(e, d);                          // (a bug of another part's own kind takes it the usual way: its armour may count)
+    if (e.onDmg) { Hit.by = 'bomb'; return dmgEnemy(e, d); }     // (a bug of another part's own kind takes it the usual way: its armour may count)
+    if (window.Tilt) d = Tilt.apply(e, d, 'bomb');               // (the damage tilt: the fog hurts the bug by hand, not through dmgEnemy)
     e.hp -= d;
-    if (e.hp <= 0) { e.hp = 0.01; dmgEnemy(e, 1); }              // the last of it is a real hit, so it dies as any bug does (as js/traps.js's glue does)
+    if (e.hp <= 0) { e.hp = 0.01; Hit.by = 'bomb'; dmgEnemy(e, 1); }              // the last of it is a real hit, so it dies as any bug does (as js/traps.js's glue does)
   }
   function look(c) {
     const k = c.k;

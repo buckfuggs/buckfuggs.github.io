@@ -28,8 +28,8 @@
     view: 8,                                      // degrees added round the edge of the screen when asking whether the player could see a spot
     litter: 60,                                   // hearts dropped by bugs lying about before the taken ones, then the oldest, are cleared away
     finds: {
-      tier: { blaster: 1, grapple: 1, scatter: 2, saltrifle: 2, jet: 2, swatter: 1, spray: 2, air: 2, tape: 1, ball: 2, plasma: 3, rifle: 3, cutter: 3, vacuum: 3, rocket: 3, bomb: 3, glass: 2, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
-      extra: ['saltrifle', 'swatter', 'tape', 'air', 'vacuum', 'bomb', 'ball', 'glass'],      // (12-17) dealt after the others, in a new order each game, to the places left once the jars have theirs: a small house has room for only some of them
+      tier: { blaster: 1, grapple: 1, scatter: 2, saltrifle: 2, jet: 2, swatter: 1, spray: 2, air: 2, plasma: 3, rifle: 3, cutter: 3, vacuum: 3, rocket: 3, bomb: 3, cap: 1 },      // what is found, in the order a Waves drop brings what is missing, and the tier of place each goes to (1 near the start, 3 far off)
+      extra: ['saltrifle', 'swatter', 'air', 'vacuum', 'bomb'],      // (12-17) dealt after the others, in a new order each game, to the places left once the jars have theirs: a small house has room for only some of them
       spare: 0.25,                                // and this share of the level's find places is kept free of them, so a small place's deal still changes from game to game
       tools: ['grapple', 'jet'],                  // of those, the ones that are not weapons: dealt first, and only to places reached on foot
       poison: [3, 2, 2]                           // jars of bug poison, to places left over
@@ -117,6 +117,7 @@
   const noBugs = params.has('noe');               // the address option: an empty house to look round in
   // back to where the player came in, the way core's die() does it
   function respawn(title, sub, secs) {
+    if (window.Death && Death.hold(() => respawn(title, sub, secs))) return;      // (the death beat keeps it till it is over: js/death.js)
     const c = p.back || p.cp; p.back = null;      // (p.back: this time only, somewhere else: js/remains.js)
     p.x = c.x; p.y = c.y; p.z = c.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
     say(title, sub, secs || 3);
@@ -250,16 +251,13 @@
     cap: 'Throw one: where it lands it clinks, and whatever is hunting you goes to look there, not at you.',
     saltrifle: 'The Salt Shaker\'s packets, in a tight shot that carries across a room.',
     swatter: 'Swing it: a wide swat that flattens the small ones together, and knocks flies out of the air. It never runs out.',
-    tape: 'Shoot the blade out: it catches a bug and drags it to you, off a ceiling or out of a hole.',
     air: 'Held upside down it sprays cold: a bug frozen solid shatters at a punch, a stomp or a shot.',
     vacuum: 'Hold the trigger to suck up the small ones, let go to fire them back out.',
-    bomb: 'Set it off and get clear: the fog fills the room, hurts every bug in it and drives them out of the walls.',
-    ball: 'Throw it hard: it bounces round the room and hits whatever it meets, again and again. Pick it up after.',
-    glass: 'In a beam of sunlight, hold it on a bug and it burns.' };
+    bomb: 'Set it off and get clear: the fog fills the room, hurts every bug in it and drives them out of the walls.' };
   // the short version, for the pickup card (js/toast.js): it shows every time, the long text above only the first
   const TIP = { blaster: 'quick, long reach', scatter: 'short, wide spray', spray: 'hold: melts close', plasma: 'slow, big splash', rifle: 'right-click: scope', cutter: 'cuts drywall, wood',
-    rocket: 'big blast: stand back', cap: 'throw: draws it off', saltrifle: 'salt, tight and far', swatter: 'swing: swats a few', tape: 'catch and drag in',
-    air: 'freeze, then shatter', vacuum: 'hold: suck, let go: shoot', bomb: 'fogs the room', ball: 'bounces: pick it up', glass: 'burns in sunlight', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
+    rocket: 'big blast: stand back', cap: 'throw: draws it off', saltrifle: 'salt, tight and far', swatter: 'swing: swats a few',
+    air: 'freeze, then shatter', vacuum: 'hold: suck, let go: shoot', bomb: 'fogs the room', gloves: 'SHIFT / L1 by wood: climb', grapple: 'right-click / L2 on wood', jet: 'hold SPACE in the air' };
   const tool = k => T.finds.tools.includes(k);
   // a weapon whose part is loaded and that is some use in this level (js/core.js: a def's here())
   const usable = k => { const w = WEAPONS[k]; if (!w) return false; try { return !w.here || !!w.here(); } catch (e) { oops('here ' + k, e); return false; } };

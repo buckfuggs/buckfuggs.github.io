@@ -283,7 +283,7 @@
         if (Math.abs(d[i]) < 1e-9) { if (lo > 0 || hi < 0) t1 = -1; }
         else { const ta = lo / d[i], tb = hi / d[i]; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); }
       }
-      if (t0 <= t1) dmgEnemy(e, 1);
+      if (t0 <= t1) { Hit.by = 'cutter'; dmgEnemy(e, 1); }
     }
   }
   // the height a doorway starts at: the feet, or in the middle of a hop the floor they will come down on

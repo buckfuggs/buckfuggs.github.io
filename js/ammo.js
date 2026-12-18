@@ -24,15 +24,14 @@
     rocket: { max: 8, found: 3, pack: 2, what: 'bottle rockets' },
     cap: { max: 12, found: 6, pack: 4, what: 'bottle caps' },         // (js/lure.js: thrown to draw the stalker off, not a gun)
     air: { max: 300, found: 150, pack: 100, what: 'canned air' },     // (12-17: js/canair.js, held: like the spray, a little a frame)
-    bomb: { max: 4, found: 2, pack: 1, what: 'bug bombs' },           // (js/bugbomb.js)
-    ball: { max: 5, found: 3, pack: 2, what: 'bouncy balls' }         // (js/ball.js: a ball thrown can be picked up again)
-    // The Salt Rifle has no row: it fires the Salt Shaker's packets (its def's ammo: 'scatter'). The Flyswatter, the Tape Measure
-    // and the Magnifying Glass never run out; the Hand Vac's load is what it has sucked up (js/vacuum.js).
+    bomb: { max: 4, found: 2, pack: 1, what: 'bug bombs' }            // (js/bugbomb.js)
+    // The Salt Rifle has no row: it fires the Salt Shaker's packets (its def's ammo: 'scatter'). The Flyswatter never runs
+    // out; the Hand Vac's load is what it has sucked up (js/vacuum.js).
   };
   const T = {
     guns: A,
-    weight: { blaster: 3, scatter: 2, spray: 2, plasma: 2, rifle: 2, rocket: 1, cap: 1, air: 2, bomb: 1, ball: 1 },        // how often each kind of pack is laid out at a Hunt's start
-    rare: { cap: 0.15, bomb: 0.3, ball: 0.3 },                          // kinds a kill seldom leaves (the chance one is in the running at all), that do not count as a gun being empty, and that running dry never puts in hand
+    weight: { blaster: 3, scatter: 2, spray: 2, plasma: 2, rifle: 2, rocket: 1, cap: 1, air: 2, bomb: 1 },        // how often each kind of pack is laid out at a Hunt's start
+    rare: { cap: 0.15, bomb: 0.3 },                          // kinds a kill seldom leaves (the chance one is in the running at all), that do not count as a gun being empty, and that running dry never puts in hand
     lying: [28, 24, 20],                          // loose packs lying about at a Hunt's start: easy / normal / hard
     stash: [4, 3, 2], stashOf: 3,                 // and stashes: so many, of this many packs together, at far find places the deal left over
     // the chance a kill leaves a pack, by kind; how many the big ones leave (others: one); and how much likelier when low: the chance

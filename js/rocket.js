@@ -46,7 +46,7 @@
       if (d > R0 || hidden(m[0], m[1], m[2], r)) continue;
       const k = 1 - d / R0;
       e.blastAt = [x, y, z]; e.blow = 1 + P.fling * k;
-      dmgEnemy(e, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k);
+      Hit.by = 'rocket'; dmgEnemy(e, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k);
       if (e.hp > 0) e.blastAt = undefined;
     }
     // the bodies already lying near are thrown about
