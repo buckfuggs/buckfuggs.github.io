@@ -10,7 +10,7 @@
 //                 its invert setting count, and through a scope it turns slower, as the mouse does (p.zoom)
 //   (that is Mode 4; the menu's Controller sticks picks one of the four stick modes, as on an RC transmitter: see MODES below)
 //   bottom (0, B on the SN30)   jump; held in the air, the jetpack
-//   left   (2, Y)   use, as G: pull, lift, knock on walls
+//   left   (2, Y)   use, as G: pull, lift, knock on walls; a dead bug: pull a leg off, squish it
 //   right  (1, A)   lay a glue board, as T
 //   top    (3, X)   the blueprint, as M                            (d-pad up, 12, the same)
 //   d-pad down (13) crouch and creep, or stand again, as C         the right stick's click (11, R3): the flashlight on and off, as X
