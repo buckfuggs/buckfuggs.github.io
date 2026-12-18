@@ -3,19 +3,23 @@
 // obviously scale ... there should somehow be the ability to get like a thousand point shot".
 //
 // Which kills count is settled as he makes them (the 'hit' hook: his own hits only, a bug struck this step by something of his
-// or caught in his blast), and they are scored as the bodies go (the 'died' hook, by when a pin or a stomp has marked them).
+// or caught in his blast). They are scored a step later (the 'update' hook), all the kills of one step together, by when a pin
+// or a stomp has marked the bodies; not once the game is over (state no longer 'play': a win or a loss already counted).
 // A sweet shot needs one of these:
 //   LONG SHOT         SH.long cm or more from his eye to where it was hit, worth more the further (shown in feet)
 //   WINGSHOT          a fly or moth shot out of the air, SH.wing cm or more off
 //   MID-AIR           a crawler killed in the air (leaping, falling)
 //   PINNED            the pin carried the body SH.carry cm or more onto a wall or ceiling (js/rifle.js: bug.carried)
 //   DEATH FROM ABOVE  a stomp after a fall of SH.drop cm or more (js/player.js: p.stomping, his speed down)
-//   DOUBLE KILL ...   two or more killed by one shot, swat, stomp or blast (worth the lot, times one less than how many)
+//   DOUBLE KILL ...   two or more killed by one shot, swat, stomp or blast (worth the lot, times one less than how many,
+//                     up to SH.multi)
 // and these then multiply it: JUMP SHOT (he was off the ground: a jump, a fall, the jetpack, the hook) and NO-SCOPE (a long
 // shot from the hip with the Pin Rifle). Every tag multiplies (SH.x), so the rarest together come to about a thousand: a fly
 // pinned from 6 m away, from the hip, in a jump.
 // Nothing for a sitting duck (Greg: "the sleeping or glued and lamp hovering bug should not count"): a bug asleep in a huddle,
-// one held (glue, frost, the tape, the vac), or a fly or moth hovering asleep (at a lamp, at food). Nor for nests or scenery.
+// one held (glue, frost, the tape, the vac; a frozen one is thawed by js/canair.js's 'hit' as it shatters, so: shattered), or a
+// fly or moth hovering asleep (at a lamp, at food; in the Campaign's brain, one that has not noticed him). Nor for nests or
+// scenery (maggots, trail ants). JUMP SHOT goes by the step: every kill of one step was made in the same jump.
 // The Hunt adds the points (MODES.hunt.bonus, with a line under the score) and Waves too (MODES.waves.bonus); the Campaign keeps
 // no score, so there it is the name alone. Shots.last is the latest; Shots.all the last few.
 // Sound: Snd 'sweet' (higher for a bigger one).
@@ -23,12 +27,13 @@
   const SH = {
     long: 250, wing: 150, carry: 10, drop: 60,   // cm (long: picked for aiming with a pad, which has no aim help in this game)
     base: 25, grow: 1.5,                          // a sweet shot's worth; a long shot's is base x (distance / long) ^ grow
+    multi: 3,                                     // the most a multi-kill multiplies by (a rocket into a swarm of 8: 600, not 1400)
     x: { wing: 2, air: 2, pinned: 2, drop: 2, jump: 2, hip: 1.5 },
     tiers: [100, 300, 1000],                      // points from which the callout is bigger, hotter in colour, higher in pitch
     show: [1.1, 0.5, 0.25],                       // seconds it holds, then fades; and how much longer it holds for each tier
   };
   const FLY = { fly: 1, moth: 1 }, FT = 30.48;
-  const groups = new Map();                       // the time of a step: { left: kills not yet scored, kills: scored }
+  const groups = new Map();                       // the time of a step: the bugs he killed in it
   const S = window.Shots = { tune: SH, last: null, all: [] };
 
   on('hit', e => {
@@ -36,23 +41,20 @@
     const at = e.struck && e.struck[3] === time ? e.struck : e.blastAt ? e.blastAt : e.shotT === time ? mid(e) : null;
     if (!at) return;                              // not his: a trap, the bomb, the cutter, a bug's own kind
     const a = e.ai, fly = !!FLY[e.type];
-    const duck = (e.huddled && !e.run) || e.glued || e.ice || e.reel || e.vac || (fly && (a ? !a.awake : !e.aware));
+    const duck = (e.huddled && !e.run) || e.glued || e.ice || e.shattered || e.reel || e.vac || (fly && (a ? !a.awake : !e.aware));
     e.shot = {
       t: time, duck: !!duck, d: Math.hypot(at[0] - p.x, at[1] - p.y - EYE, at[2] - p.z),
       fly: fly && !duck, air: !fly && !!((a && a.air) || (e.leap > 0 && e.ground === false)),
       stomp: p.stomping || 0, jump: !p.onGround && !p.cling && !p.stomping,
       hip: p.weapons[p.wi] === 'rifle' && (p.zoom || 1) < 1.1,
     };
-    const g = groups.get(time) || { left: 0, kills: [] };
-    g.left++; groups.set(time, g);
+    const g = groups.get(time); if (g) g.push(e); else groups.set(time, [e]);
   });
 
-  on('died', e => {
-    const k = e.shot; if (!k) return;
-    e.shot = null;
-    const g = groups.get(k.t); if (!g) return;
-    if (!k.duck) g.kills.push(score(e, k));
-    if (--g.left <= 0) { groups.delete(k.t); award(g.kills); }
+  // a step on, every kill of the steps before has gone through 'died' (those made late in a step go at the next one's start)
+  on('update', () => {
+    if (state !== 'play' || !groups.size) return;
+    for (const [t, es] of groups) if (t < time) { groups.delete(t); award(es); }
   });
 
   function score(e, k) {
@@ -66,11 +68,13 @@
     return { v: tags.length ? v : 0, tags, jump: k.jump };
   }
 
-  function award(ks) {
+  function award(es) {
+    const ks = [];
+    for (const e of es) { const k = e.shot; e.shot = null; if (k && !k.duck) ks.push(score(e, k)); }
     const n = ks.length; if (!n) return;
     let v = ks[0].v; const tags = ks[0].tags.slice();
     if (n > 1) {
-      v = ks.reduce((s, k) => s + (k.v || SH.base), 0) * (n - 1);
+      v = ks.reduce((s, k) => s + (k.v || SH.base), 0) * Math.min(n - 1, SH.multi);
       tags.length = 0; tags.push(n === 2 ? 'DOUBLE KILL' : n === 3 ? 'TRIPLE KILL' : 'MULTI KILL x' + n);
       for (const k of ks) for (const t of k.tags) if (!tags.includes(t)) tags.push(t);
     }

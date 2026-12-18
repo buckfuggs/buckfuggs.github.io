@@ -67,6 +67,23 @@ test('three killed by one blast: TRIPLE KILL; the same three asleep in a huddle:
   return { awake: blast(false), asleep: blast(true), err: ERRORS };`),
   v => clean(v) && v.awake.dead === 3 && v.awake.shot && v.awake.shot.tags === 'TRIPLE KILL' && v.awake.shot.n === 150 && v.asleep.dead === 3 && v.asleep.shot === null);
 
+test('five killed by one blast: MULTI KILL x5, worth the lot times three at most (375, not 500)', HUNT, run(`
+  stand(); const es = [0, 1, 2, 3, 4].map(i => { const e = bug('ant', 60 + (i % 3) * 2); e.z += (i - 2) * 2; return e; }); st(2);
+  explode(576 - 62, 1, 252); st(3);
+  return { dead: es.filter(e => e.dead).length, shot: sweet(), err: ERRORS };`),
+  v => clean(v) && v.dead === 5 && v.shot && v.shot.tags === 'MULTI KILL x5' && v.shot.n === 375);
+
+test('a bug frozen with Canned Air and shot from 3 m: it shatters, and that is no sweet shot (it was held)', HUNT, run(`
+  stand(880); rifle(); scope(); const e = bug('roach', 320); st(2); CanAir.freeze(e); st(2); aimAt(e); shot();
+  return { dead: !!e.dead, shattered: !!e.shattered, shot: sweet(), err: ERRORS };`),
+  v => clean(v) && v.dead && v.shattered && v.shot === null, { only: 'house,modes,audio,kills,shots,rifle,canair,rig,models-,carve' });
+
+test('a sweet shot in the step the game ends counts for nothing (the score is already settled)', HUNT, run(`
+  stand(880); rifle(); scope(); const e = bug('roach', 320); st(2); aimAt(e); K.fire = true; st(1); K.fire = false;
+  const p0 = score0(); state = 'win'; st(5);
+  return { dead: !!e.dead, shot: sweet(), gain: score0() - p0, err: ERRORS };`),
+  v => clean(v) && v.dead && v.shot === null && v.gain === 0);
+
 test('a stomp after a fall of 80 cm: DEATH FROM ABOVE (no JUMP SHOT for it); a stomp from a hop is not', HUNT, run(`
   const drop = h => { stand(); const e = bug('roach', 0); st(1); p.y = h; p.vy = 0; p.onGround = false; for (let i = 0; i < 120 && !e.dead; i++) st(1); st(2); return { dead: !!e.dead, shot: sweet() }; };
   return { high: drop(80), hop: drop(12), err: ERRORS };`),
