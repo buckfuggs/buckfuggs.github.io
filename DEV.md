@@ -44,7 +44,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/piano.js` | a level's piano: a key walked on plays its note | |
 | `js/ai.js` | the sandbox bugs' thinking | `AI`, `BRAINS` |
 | `js/carve.js` | cutting holes; the cutter tool | `Carve`, `WEAPONS.cutter` |
-| `js/hands.js` | bare hands (the fists) and the bug poison | `WEAPONS.hands`, `Hands` |
+| `js/hands.js` | bare hands (the fists) and the bug poison; the use key at a dead bug (Greg 12-18): a leg pulled off one with legs (`Hands.leg`, swung in place of a punch, `Hands.tune.leg`: 8 swings or 30 s, a roach's 4 damage at 12 cm, a bigger bug's longer and harder), else squished flat (`Kills.squish`); the press is then not a knock (js/secrets.js). `tools/test-bodies.js` | `WEAPONS.hands`, `Hands` |
 | `js/rifle.js` | the Pin Rifle: one pin straight and far, pinned kills, the scope | `WEAPONS.rifle`, `Rifle` |
 | `js/rocket.js` | the Bottle Rocket Launcher: a rocket that gathers speed, a blast that throws bugs, bodies and the player | `WEAPONS.rocket`, `Rocket` |
 | `js/saltrifle.js` `js/swatter.js` `js/canair.js` `js/vacuum.js` `js/bugbomb.js` | the weapons added 12-17: the Salt Rifle, Flyswatter, Canned Air, Hand Vac, Bug Bomb (each file's header says how it works) | `WEAPONS.saltrifle`, `.swatter`, `.air`, `.vacuum`, `.bomb` |
@@ -55,7 +55,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/secrets.js` | the use key (G), the things in the house that move, knocking, finding secrets, ant trails | `Secrets` |
 | `js/blueprint.js` | the house's blueprint (M): a plan of the player's floor | `Blueprint` |
 | `js/traps.js` | the sandbox's traps: glue boards (T), the bug zapper, live wires that spark | `Traps` |
-| `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips; a bug stomped to death (`bug.squashed`, set by js/player.js) is not thrown, its splat is wider and its body is drawn pressed flat | `Kills` |
+| `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips; a bug stomped to death (`bug.squashed`, set by js/player.js) is not thrown, its splat is wider and its body is drawn pressed flat; `Kills.squish(body)` does the same to a body lying there (the use key, js/hands.js) | `Kills` |
 | `js/shots.js` | sweet shots: a great kill (long, out of the air, pinned, from above, several at once; times more in a jump or from the hip) gets its name over the crosshair, and points in the Hunt and Waves (`GAME.bonus`); nothing for sitting ducks | `Shots` |
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), fall damage (`FALL`, `fall()`), shooting, pickups | |
@@ -423,8 +423,8 @@ obvious from there:
 * **Secrets** (`js/secrets.js`, `levels/house-secrets.js`): `L.secrets` (a space: being in it finds it; its loot is stocked each game
   on the `start` hook), `L.movers` (boxes of the level that slide through steps when the use key, G, is pressed at them: out of the
   world while they move, drawn as meshes, put back moved, keeping their baked light; back where they were on `reset`; marked
-  `.mover`, never cut), `L.trails` (scenery ants walking a path). G at anything else, or a punch (`knock` hook from js/hands.js),
-  knocks: hollow within `Secrets.tune.hollow` of a secret's space. A secret's space must be sealed but for its mover (or the cutter):
+  `.mover`, never cut), `L.trails` (scenery ants walking a path). G at anything else (but a dead bug: js/hands.js), or a punch (`knock`
+  hook from js/hands.js), knocks: hollow within `Secrets.tune.hollow` of a secret's space. A secret's space must be sealed but for its mover (or the cutter):
   tools/test-house.js's flood counts a mover as a way in. The Hunt says the tally (`Secrets.found` of `Secrets.total`).
   `tools/test-secrets.js` opens each one (the farmhouse's: `tools/test-farmhouse.js`). Add a room's secrets in that room's part file, the same way.
 * **Blueprint** (`js/blueprint.js`): a plan drawn as a cut through the player's floor (crawl space -40, the house 120, the attic 262; or the level's own `plan.floors`):
