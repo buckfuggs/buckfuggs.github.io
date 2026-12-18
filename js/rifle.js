@@ -52,7 +52,7 @@
       const e = hit.e;
       dmgEnemy(e, P.dmg);
       if (e.dead) e.squirm = P.squirm[0] + Math.random() * (P.squirm[1] - P.squirm[0]);
-      if (e.dead && wall && wall.ax >= 0 && tw - t < P.carry) pin(e, d, wall, ex + dx * tw, ey + dy * tw, ez + dz * tw);
+      if (e.dead && wall && wall.ax >= 0 && tw - t < P.carry) e.carried = tw - t, pin(e, d, wall, ex + dx * tw, ey + dy * tw, ez + dz * tw);
       else puff(hx, hy, hz, 6, [0.5, 0.58, 0.12], 25, 0.35, 60, 0.4);
     } else if (wall) {
       stick(hx, hy, hz, d, P.len, null);

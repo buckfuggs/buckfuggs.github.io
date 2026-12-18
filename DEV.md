@@ -55,6 +55,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/blueprint.js` | the house's blueprint (M): a plan of the player's floor | `Blueprint` |
 | `js/traps.js` | the sandbox's traps: glue boards (T), the bug zapper, live wires that spark | `Traps` |
 | `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips; a bug stomped to death (`bug.squashed`, set by js/player.js) is not thrown, its splat is wider and its body is drawn pressed flat | `Kills` |
+| `js/shots.js` | sweet shots: a great kill (long, out of the air, pinned, from above, several at once; times more in a jump or from the hip) gets its name over the crosshair, and points in the Hunt and Waves (`GAME.bonus`); nothing for sitting ducks | `Shots` |
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), fall damage (`FALL`, `fall()`), shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |

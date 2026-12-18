@@ -431,6 +431,7 @@
     temper: true,                                 // js/ai.js: the small bugs run from the player, the big ones hunt him now and then, the guards keep their nests
     crowd,                                        // crowd('roamers' | 'low' | 'fill' | 'cap'): how many bugs in this game (for tests)
     get game() { return H; },
+    bonus(n, why) { gain(n, why); },             // js/shots.js: a sweet shot's points
     holds: [], win: () => won(),
     setup() {
       if (window.Tonight) try { Tonight.deal(); } catch (e) { oops('Tonight.deal', e); }      // tonight's night first: it changes the numbers below
@@ -589,6 +590,7 @@
   MODES.waves = {
     ...shared, name: 'Sandbox: waves', plan,
     get game() { return W; },
+    bonus(n) { if (W) W.score += n; },           // js/shots.js: a sweet shot's points
     setup() {
       W = { round: 0, rest: noBugs ? Infinity : T.waves.first, queue: [], size: 0, gone: 0, back: 0, left: 0, cd: 0, held: 0, calm: 0, quiet: 0, last: null, drop: null, with: '', score: 0, old: best(), twist: null };
       arm();
