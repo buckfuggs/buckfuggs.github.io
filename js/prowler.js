@@ -365,6 +365,12 @@
   }
   // the next place to wander to: a vent, a nest site or its lair, somewhere else. Patrolling (after a hunt: tune.patrol), a spot near
   // where it last had him instead.
+  // room for it at a place the level names (a vent, a nest site): on the map's spot there, which says which way is up (floor, wall, ceiling)
+  function roomAt(e, v) {
+    if (!kind(e).room) return true;
+    const s = Nav.nearest(v.x, v.y + 2, v.z, 30, 2);
+    return !!s && fits(e, s.x, s.y, s.z, s.up);
+  }
   function wander(e, a) {
     if (time < (a.patrol || 0)) {
       const P2 = T.patrol, ss = Nav.spotsNear(a.pcx, a.pcy + 20, a.pcz, P2[3], 14, { size: 2, apart: 40 }).filter(s => len(s.x - a.pcx, s.y - a.pcy, s.z - a.pcz) >= P2[2] && len(s.x - e.x, s.y - e.y, s.z - e.z) >= 50 && !inHollow(s.x, s.y, s.z, s.up) && fits(e, s.x, s.y, s.z, s.up));
@@ -374,7 +380,7 @@
     const all = (L.vents || []).concat(L.nests || [], L.lairs || []);
     for (let i = 0; i < 6 && all.length; i++) {
       const v = all[Math.random() * all.length | 0];
-      if (len(v.x - e.x, v.y - e.y, v.z - e.z) < 120 || !fits(e, v.x, v.y, v.z)) continue;      // (not the wall dwellers' vents in a wall's bay)
+      if (len(v.x - e.x, v.y - e.y, v.z - e.z) < 120 || !roomAt(e, v)) continue;      // (not a wall's bay, an outlet, under the sofa: where its body does not fit)
       a.has = true; a.gx = v.x; a.gy = v.y; a.gz = v.z; return;
     }
   }
