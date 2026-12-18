@@ -94,14 +94,6 @@ test('the big ones leave several packs (a stag beetle two, a nest three), for th
   return { two: two.map(k => k.of).sort().join(), three: three.map(k => k.of).sort().join(), empty, piled, half, full, fill: Ammo.fill(), err: ERRORS };`),
   v => clean(v) && v.two.split(',').length === 2 && new Set(v.two.split(',')).size === 2 && v.three === 'blaster,scatter,spray' && v.empty === 20 && v.piled < 10 && v.half > 0.4 && v.half < 0.6 && v.full > 0.17 && v.full < 0.33);
 
-test('Waves: the supplies bring ammo for a gun in hand that is under half full (and none for one that is full)', '?mode=waves&god', run(`
-  const g = GAME.game; st(60 * 6 + 2); let f = 0; while (g.queue.length && f++ < 4000) st(1);
-  p.weapons = ['hands', 'blaster', 'scatter']; p.ammo.blaster = 10; p.ammo.scatter = 40;
-  for (const e of enemies.filter(e => e.type !== 'nest' && !e.dead)) dmgEnemy(e, 1e6); st(3);
-  const ps = pickups.filter(k => k.drop && k.ammo);
-  return { drop: !!g.drop, of: ps.map(k => k.of).join(), near: ps.every(k => Math.hypot(k.x - g.drop.x, k.z - g.drop.z) < 9), with: g.with, err: ERRORS };`),
-  v => clean(v) && v.drop && v.of === 'blaster' && v.near && /ammo/.test(v.with));
-
 test('the Bottle Rocket Launcher: a rocket flies off, gathering speed, and kills a stag beetle it hits; a roach 80 cm past it is unhurt; the body is thrown away from the blast', ALL, run(`
   stand(); hold('rocket'); const e = bug('brute', 120), far = bug('roach', 200); st(2); aimAt(e); const hp = far.hp;
   K.fire = true; st(1); K.fire = false; const flying = Rocket.rockets.length, n = p.ammo.rocket; st(12); const v1 = Rocket.rockets[0] && Rocket.rockets[0].v;

@@ -36,10 +36,6 @@ test('?stalker=spider and ?stalker=cricket ask for the Mother and the Jumper', '
 test('?stalker=cricket asks for the Jumper', '?mode=hunt&noe&stalker=cricket', run(`return { a: e.type, err: ERRORS };`), v => clean(v) && v.a === 'jumper');
 test('?stalker=off keeps it out even with the box ticked', '?mode=hunt&stalker=off', run(`S.loose = true; reset(); const ok = !Prowler.bug; S.loose = false; return { ok, err: ERRORS };`), v => clean(v) && v.ok);
 test('?stalker in the Campaign does nothing', '?stalker', run(`return { none: !Prowler.bug, err: ERRORS };`), v => clean(v) && v.none);
-test('?stalker in Waves: it starts in one of the lairs, roaming', '?mode=waves&stalker', run(`
-  const L2 = Prowler.lair, d = Math.hypot(e.x - L2.x, e.y - L2.y, e.z - L2.z);
-  return { mood: e.mood, d, zone: L2.zone, hunger: e.ai.hunger, err: ERRORS };`), v => clean(v) && v.mood === 'roam' && v.d < 20 && /crawl space|attic/.test(v.zone) && v.hunger >= 35);
-
 test('sent hunting, it comes through the walls to the player and bites him within half a minute', '?mode=hunt&noe&stalker=longone,now', run(`
   const hp = p.hp, moods = new Set(); let t = 0;
   for (; t < 30 * 60 && p.hp === hp; t++) { st(1); moods.add(e.mood); }
@@ -121,15 +117,12 @@ test('a live wire\'s spark beside it does not hurt it (only he wounds it); a roa
   return { type: e.type, hp0: hp, hp: e.hp, wounds: e.wounds, mood: e.mood, roach: r.dead, sparked: Traps.sparks[n].t > 1, err: ERRORS };`),
   v => clean(v) && v.type === 'jumper' && v.hp === v.hp0 && v.wounds === 0 && v.roach && v.sparked);
 
-test('Waves do not wait on it, and the tracker shows it from further off than other bugs', '?mode=waves&god&stalker=longone,now', run(`
+test('the tracker shows it from further off than other bugs', '?mode=hunt&noe&god&stalker=longone,now', run(`
   NOE(); e = Prowler.bug || e; enemies.push(e); e.dead = false;
-  const W = GAME.game; W.rest = 0.01; st(2); W.queue = []; W.size = 0; W.gone = 0; for (const o of enemies) if (o !== e) o.dead = true; st(3);
-  W.rest = 0; W.queue = []; W.calm = 0; secs(6);
-  const ended = W.rest > 0;
   // the tracker: put it 220 cm off and moving
   p.x = 576; p.z = 252; const T = GAME.tracker; let seen = false;
   for (let i = 0; i < 120 && !seen; i++) { e.x = 576 + 220 * Math.cos(i * 0.05); e.z = 252; e.y = 0; e.up = [0, 1, 0]; GAME.update(1 / 60); seen = T.list.includes(e); }
-  return { ended, seen, err: ERRORS };`), v => clean(v) && v.ended && v.seen);
+  return { seen, err: ERRORS };`), v => clean(v) && v.seen);
 
 const BUGNAME_T = { longone: 'the Long One', mother: 'the Mother', jumper: 'the Jumper' };
 for (const [k, name] of [['longone', 'THE LONG ONE'], ['mother', 'THE MOTHER'], ['jumper', 'THE JUMPER']])

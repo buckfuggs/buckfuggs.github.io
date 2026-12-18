@@ -63,10 +63,10 @@ T('a fall out of the house or from a height is no beat: die() with no cause resp
    return { a, on: Death.on, muffles: muffles.length, err: ERRORS };`,
   v => clean(v) && !v.a.on && !v.on && v.muffles === 0);
 
-test('Waves and the Campaign have no beat: they end or respawn as ever', '?mode=waves&noe&death=on', PRE + `(() => {
+test('the Campaign has no beat: it respawns as ever', '?mode=campaign&noe&death=on', PRE + `(() => {
   p.inv = 0; p.hp = 1; hurt(5, p.x + 1, p.z); st(2);
   return { on: Death.on, muffles: muffles.length, over: state, err: ERRORS };
-})()`, v => clean(v) && !v.on && v.muffles === 0 && v.over === 'over');
+})()`, v => clean(v) && !v.on && v.muffles === 0 && v.over === 'play');
 
 T('the red edge and the fade are drawn without error, the chewing is a sound, the world can be muffled, the view tips with p.roll', HUNT,
   `NOE(); put(spots()[3]); kill(); sec(0.5);

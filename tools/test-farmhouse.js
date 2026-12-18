@@ -104,8 +104,6 @@ test('a Hunt in the farmhouse: nests, the weapons dealt to their places, bugs at
   const nests = enemies.filter(e => e.type === 'nest').length, finds = pickups.filter(k => k.kind !== 'health').length, bugs0 = enemies.filter(e => e.type !== 'nest').length;
   st(3600); return { level: LEVELNAME, mode: MODE, nests, finds, bugs0, bugs: enemies.filter(e => e.type !== 'nest' && !e.dead).length, gloves: p.gloves, weapons: p.weapons.join(), err: ERRORS }; })()`,
   v => clean(v) && v.level === 'farmhouse' && v.mode === 'hunt' && v.nests >= 3 && v.finds >= 9 && v.gloves, FULL);
-test('Waves in the farmhouse: bugs come, a minute of it throws nothing', '?mode=waves&level=farmhouse&god', `(function () { let most = 0; for (let i = 0; i < 3600; i++) { st(1); most = Math.max(most, enemies.filter(e => !e.dead).length); } return { most, err: ERRORS }; })()`,
-  v => clean(v) && v.most >= 3, FULL);
 test('the bugs\' map: from every nest and vent that needs no cutter a small bug knows a way to the player; every lair has standing room for a big one', HUNT + '&noe', `(function () {
   const all = L.vents.concat(L.nests), probe = () => all.map(s => { const n = Nav.nearest(s.x, s.y + 1, s.z, 16, 1); return n ? Nav.dist(n.x, n.y, n.z) : -1; });
   for (let i = 0; i < 480; i++) { st(1); if (i % 30 === 0) probe(); }      // (the map of ways spreads from the player over some seconds, while it is asked for)

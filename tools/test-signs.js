@@ -1,6 +1,5 @@
 // Tests for round 3: the hook and the jetpack found about the house (arm() in js/modes.js), and the signs a nest gives of
-// itself (js/signs.js: maggots, droppings and shed skins round it, a throb heard through the walls). A Waves drop bringing
-// the hook or the jetpack is in tools/test-hands.js.
+// itself (js/signs.js: maggots, droppings and shed skins round it, a throb heard through the walls).
 // Run:  node tools/test-signs.js
 'use strict';
 process.env.TBH_ONLY = 'house,modes,audio,signs,rig,models-';
@@ -112,11 +111,5 @@ test('the signs draw: droppings and skins near the camera only', HUNT, run(`
   draw(); const near = n; p.x = off[0]; p.z = off[1]; n = 0; draw(); const far = n; R.mesh = m0;
   return { near, far, err: ERRORS };`),
   v => clean(v) && v.near > v.far);
-
-test('a maggot killed in Waves scores nothing and drops nothing', '?mode=waves&noe&god', run(`
-  st(2); const g = GAME.game, score = g.score, n = pickups.length, out = [];
-  for (let i = 0; i < 12; i++) { const e = spawn('larva', 300 + i * 6, 0, 245, { brain: 'maggot' }); e.maggot = true; e.noTouch = true; dmgEnemy(e, 99); out.push(e.dead); }
-  st(2); return { dead: out.every(Boolean), score: g.score - score, drops: pickups.length - n, err: ERRORS };`),
-  v => clean(v) && v.dead && v.score === 0 && v.drops === 0);
 
 done();

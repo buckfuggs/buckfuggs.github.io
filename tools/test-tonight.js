@@ -1,12 +1,12 @@
-// Tests for tonight's conditions (js/tonight.js): the Hunt's nights and the Waves' twists, in the bungalow and the farmhouse.
+// Tests for tonight's conditions (js/tonight.js): the Hunt's nights, in the bungalow and the farmhouse.
 // Each night is forced by the address (?tonight=...), its changes looked at in play, and then a plain game (?tonight=none) is
-// checked to have every one of them put back. The twists are forced the same way (?twist=...).
+// checked to have every one of them put back.
 // Run:  node tools/test-tonight.js
 'use strict';
 const PARTS = 'nav,audio,ai,carve,modes,ammo,secrets,traps,house';
 process.env.TBH_ONLY = PARTS + ',tonight';
 const { test, done } = require('./harness');
-const HUNT = '?mode=hunt&god', WAVES = '?mode=waves&god', FARM = '&level=farmhouse';
+const HUNT = '?mode=hunt&god', FARM = '&level=farmhouse';
 
 // helpers that run inside the page, in front of each test's own code
 const PRE = `
@@ -113,47 +113,8 @@ test('  (the kitchen)', HUNT + '&level=kitchen', page(`
 
 // ?tonight=none (the harness's own default) draws no random number: the game goes the same with js/tonight.js as without it
 const R = page(`return { r: Math.random(), bugs: bugs().length, err: ERRORS };`);
-const RW = page(`const g = G(); st(60 * 7); g.round = 2; g.rest = 0.01; st(60 * 3); return { r: Math.random(), round: g.round, size: g.size, err: ERRORS };`);
 const h0 = test('no random number drawn for a plain night: the Hunt without js/tonight.js', HUNT + '&tonight=none', R, clean, { only: PARTS });
 test('  (and with it)', HUNT + '&tonight=none', R, v => clean(v) && h0 && v.r === h0.r && v.bugs === h0.bugs, { only: PARTS + ',tonight' });
-const w0 = test('  (Waves into round 3 without it)', WAVES + '&twist=none', RW, v => clean(v) && v.round === 3, { only: PARTS });
-test('  (and with it)', WAVES + '&twist=none', RW, v => clean(v) && w0 && v.r === w0.r && v.size === w0.size, { only: PARTS + ',tonight' });
-
-// ================= the twists =================
-test('SWARM: twice the budget, all small (never a silverfish); none on a boss round; said, and on the HUD', WAVES + '&twist=swarm', page(`
-  const cost = q => q.reduce((s, k) => s + TUNE.cost[k], 0), rows = [];
-  for (let r = 1; r <= 12; r++) { const tw = Tonight.twist(r), q = GAME.plan(r, tw), plain = GAME.plan(r); rows.push({ r, tw: tw && tw.name, kinds: [...new Set(q)].sort().join(), units: cost(q), plain: cost(plain) }); }
-  const g = G(); st(60 * 6 + 2); const hud = hudText(), i = hud.findIndex(t => t.startsWith('ROUND'));
-  return { rows, round: g.round, says: msg && [msg.title, msg.sub], hud: hud.slice(i, i + 3), now: Tonight.now && Tonight.now.tag, err: ERRORS };`),
-  v => clean(v) && v.rows.every(o => o.r % 5 === 0 ? o.tw === null : o.tw === 'swarm' && o.kinds.split(',').every(k => ['ant', 'larva', 'roach', 'fly'].includes(k)) && Math.abs(o.units - 2 * o.plain) <= 1)
-    && v.rows.some(o => o.kinds.includes('fly')) && v.round === 1 && v.says[0] === 'ROUND 1' && v.says[1] === 'A swarm: twice as many of them, all small.' && v.hud[0] === 'ROUND 1  SWARM' && /^SCORE \d+$/.test(v.hud[1]) && /^BUGS LEFT \d+$/.test(v.hud[2]) && v.now === 'SWARM');
-
-// Every bug of a round with a storey's twist comes out of that storey's vents. (Without js/secrets.js: Waves counts its trail
-// ants, scenery, as the round's bugs, and in the bungalow they fill round 1's cap, so that nothing comes until the stall fetches them.)
-const STOREY = (round) => page(`
-  const at = []; const em = AI.emerge; AI.emerge = function (type, x, y, z, o) { at.push([type, x, y, z]); return em(type, x, y, z, o); };
-  const g = G(); let f = 0; st(60 * 6 + 2); const says = msg && [msg.title, msg.sub], hud = hudText().find(t => t.startsWith('ROUND'));
-  while ((g.round < ${round} || g.queue.length) && f++ < 60 * 240) { st(1); if (!g.queue.length && g.round < ${round}) for (const e of bugs()) dmgEnemy(e, 1e6); }
-  const per = [0, 0, 0]; for (const a of at) per[GAME.storey(a[2])]++;
-  return { round: g.round, came: at.length, per, says, hud, storeys: L.storeys, err: ERRORS };`);
-test('FROM THE ATTIC: every bug of the round out of the attic\'s vents; said, and on the HUD', WAVES + '&twist=up', STOREY(2),
-  v => clean(v) && v.round === 2 && v.came >= 8 && v.per[0] === 0 && v.per[1] === 0 && v.per[2] === v.came && v.says[0] === 'ROUND 1' && v.says[1] === 'Every one of them comes down from the attic this round.' && v.hud === 'ROUND 1  FROM THE ATTIC',
-  { only: PARTS.replace(',secrets', '') + ',tonight' });
-test('FROM THE CELLAR: in the farmhouse, every bug out of the cellar\'s vents', WAVES + FARM + '&twist=down', STOREY(2),
-  v => clean(v) && v.round === 2 && v.came >= 8 && v.per[0] === v.came && v.says[1] === 'Every one of them comes up from the cellar this round.' && v.hud === 'ROUND 1  FROM THE CELLAR',
-  { only: PARTS.replace(',secrets', '') + ',tonight' });
-
-test('the twists unforced: none before round 3 nor on a boss round, about half the others, never the same two rounds running', WAVES, page(`
-  params.delete('twist'); const rows = [];
-  for (let r = 1; r <= 400; r++) { const t = Tonight.twist(r); rows.push(t ? t.name : ''); }
-  let twice = 0; for (let i = 1; i < rows.length; i++) if (rows[i] && rows[i] === rows[i - 1]) twice++;
-  const open = rows.filter((t, i) => i >= 2 && (i + 1) % 5), share = open.filter(Boolean).length / open.length, n = {}; for (const t of rows) if (t) n[t] = (n[t] || 0) + 1;
-  return { early: rows.slice(0, 2).join(), boss: rows.filter((t, i) => (i + 1) % 5 === 0 && t).length, share: +share.toFixed(2), twice, n, err: ERRORS };`),
-  v => clean(v) && v.early === ',' && v.boss === 0 && v.share >= 0.4 && v.share <= 0.6 && v.twice === 0 && v.n.swarm > 20 && v.n.up > 20 && v.n.down > 20);
-test('  (the kitchen has no storeys: only the swarm)', WAVES + '&level=kitchen', page(`
-  params.delete('twist'); const n = {}; for (let r = 1; r <= 200; r++) { const t = Tonight.twist(r); if (t) n[t.name] = (n[t.name] || 0) + 1; }
-  params.set('twist', 'up'); return { n, up: Tonight.twist(1), err: ERRORS };`),
-  v => clean(v) && Object.keys(v.n).join() === 'swarm' && v.up === null);
 
 // ================= the levels' data =================
 const WARM = page(`
@@ -171,11 +132,4 @@ test('Ant Night in the bungalow starts with no more bugs than the nests let hatc
   return { n: bugs().length, night: Tonight.night && Tonight.night.name, err: ERRORS };`), v => clean(v) && v.night === 'ants' && v.n < 70);
 test('no moths in the bungalow\'s hidden attic room: its lamp is not one of the lamps (a secret\'s space)', HUNT + '&noe', page(`
   return { lamps: Tonight.lamps().map(l => l.what), err: ERRORS };`), v => clean(v) && !v.lamps.includes('den') && v.lamps.includes('bench'));
-test('Waves in the bungalow: the trail ants (scenery) do not hold back round 1, and the stall does not fetch them', WAVES, page(`
-  const trail = Secrets.ants.length;
-  st(60 * 7); const r = G().round, q0 = G().queue.length;
-  st(60 * 15);
-  return { trail, r, q0, q1: G().queue.length, left: Secrets.ants.filter(e => !e.dead).length, err: ERRORS };`),
-  v => clean(v) && v.trail >= 6 && v.r === 1 && v.q0 > 0 && v.q1 < v.q0 && v.left === v.trail);
-
 done();

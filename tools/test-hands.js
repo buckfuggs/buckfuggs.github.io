@@ -92,21 +92,6 @@ test('hearts dropped by bugs piling up never sweep away the weapons and jars sti
   st(5); return { before, after: lying().length, all: pickups.filter(k => k.litter).length, level, still: pickups.filter(k => !k.litter).length, limit: GAME.tune.litter, err: ERRORS };`),
   v => clean(v) && v.before === 8 && v.after === 8 && v.all <= v.limit && v.still === v.level);
 
-test('waves: each supply drop brings the first weapon or tool not yet found (taken from where it lay), and before round 5 a jar of poison', '?mode=waves&god', run(`
-  const out = { start: p.weapons.join(), drops: [] };
-  const clear = r => { for (let i = 0; i < 60 * 200 && !(G().round === r && G().rest > 0); i++) { st(1); for (const e of enemies) if (e.type !== 'nest' && !e.dead) dmgEnemy(e, 1e6); } };
-  var G = () => GAME.game;
-  for (let r = 1; r <= 4; r++) {
-    clear(r);
-    const d = pickups.filter(k => k.drop && !k.taken), w = d.find(k => k.kind !== 'health' && k.kind !== 'poison');
-    out.drops.push({ round: G().round, weapon: w && w.kind, elsewhere: w ? lying().filter(k => k.kind === w.kind && !k.drop).length : -1, jar: d.some(k => k.kind === 'poison'), says: msg && msg.sub });
-    if (w) to(w);
-  }
-  out.end = p.weapons.join(); out.tools = [p.grapple, p.jet].join(); out.err = ERRORS; return out;`),
-  v => clean(v) && v.start === 'hands' && v.drops.map(d => d.weapon).join() === 'blaster,grapple,scatter,jet' && v.drops.every(d => d.elsewhere === 0)
-    && v.drops.map(d => d.jar).join() === 'false,false,false,true' && v.drops[0].says.startsWith('Supplies have dropped, with Zapper:') && v.drops[1].says.includes('with the grapple hook:')
-    && v.drops[3].says.includes('the jetpack and bug poison') && v.end === 'hands,blaster,scatter' && v.tools === 'true,true');
-
 test('no places to find them (the kitchen), or ?all: every weapon from the start, the Zapper in hand, fists on key 1', '?mode=hunt&level=kitchen&noe&god', run(`
   const a = { weapons: p.weapons.join(), hand: p.weapons[p.wi], lying: lying().length, title: GAME.text('title')[0] };
   return { a, err: ERRORS };`),

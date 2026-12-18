@@ -1,0 +1,243 @@
+// Buck Fuggs — the Deathmatch (Greg 12-18: "hunting other people, other exterminators"; it took Waves' place as the sandbox's second mode).
+// You against three exterminators in the gamer's den: first to `T.frags` frags, or the most when `T.time` runs out.
+//   The exterminators are bugs in `enemies` (type 'exterminator', e.bot = their row of the table), so every weapon, rayBug, the
+//   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (a stand-in that stands still,
+//   until the bot step: js/bots.js).
+//   Items: the den's find places reached on foot (L.finds, foot: true) each hold one thing for the whole match, dealt at the
+//   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
+//   Taken, a thing comes back where it was after `T.again[sort]` seconds. The level's heart places hold hearts, back the same way.
+//   He starts and comes back with `T.kit` (the fists and the Salt Shaker, and the gloves).
+//   A death: the death beat (js/death.js, the mode's `beat`), then back at the place farthest from where the others could see him.
+//   A death within `T.blame` s of an exterminator's hit is that one's frag; any other death (a fall, his own rocket, a bug) is
+//   one off his own. After a hit he is safe for `T.inv` s only (the mode's `inv`, in place of D.inv's full second: steady fire
+//   would be wasted on him otherwise).
+//   A few roaches go about the room (`T.roaches`), topped up from the vents. No nests, no huddles, no big bug, no tracker.
+// For other parts: MODES.deathmatch.game ({ rows, you, over, feed }), .tune, .credit(bot, row): who hit the exterminator last
+// (js/bots.js sets e.lastBy and Hit.by 'bot' before its dmgEnemy), .blame(row): an exterminator hit him (before its hurt()),
+// .spot(away): the farthest place from where those in `away` could see it, .slots: the item places.
+// Address: ?mode=deathmatch (the den: js/core.js MODE_LEVEL), with noe: no exterminators and no roaches.
+(function () {
+  'use strict';
+  const T = {
+    frags: 10, time: 360,                         // the match: first to this many frags, or this many seconds
+    names: ['Rusty', 'Mags', 'Nails'],            // the exterminators (one each)
+    hp: 30,                                       // an exterminator's life (times D.ehp, as a bug's), in bug damage: the Pin Rifle does 12
+    inv: 0.25,                                    // his safe time after a hit
+    safe: 2,                                      // and after he comes back
+    back: 2.5,                                    // an exterminator comes back this long after its death
+    blame: 4,                                     // a death this soon after an exterminator's hit is its frag
+    kit: ['hands', 'scatter'],                    // what he has at the start and when he comes back (and the gloves); the second comes to hand
+    guns: ['blaster', 'saltrifle', 'spray', 'plasma', 'rifle', 'rocket'],      // the guns lying about, one place each
+    tools: ['grapple', 'jet'],                    // and these, one place each
+    again: { gun: 20, tool: 30, ammo: 15, health: 20, poison: 90 },      // seconds before a thing taken is back
+    poison: 30,                                   // the jar first comes out this far into the match
+    roaches: [4, 5, 6], every: 8,                 // roaches going about (easy / normal / hard), and seconds between one coming out when short
+    near: 30,                                     // an exterminator never comes back within this of another one, or of him
+    feed: 4                                       // seconds a line of the frag list stays
+  };
+  const pick3 = a => a[S.diff === 'easy' ? 0 : S.diff === 'hard' ? 2 : 1];
+  const rnd = n => Math.random() * n | 0;
+  const noBugs = params.has('noe');
+  const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  let M = null;                                   // the match in play: { rows, you, over, feed, slots, roachT }
+  const kit = () => MODES.hunt && MODES.hunt.kit;
+
+  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0 }; BUGNAME.exterminator = 'Exterminator';
+  if (!BRAINS.exterminator) BRAINS.exterminator = () => {};      // (a stand-in: js/bots.js puts the real one here)
+
+  // ---- places ----
+  // where a thing lies (its y is 3 over what it stands on) and where feet stand there
+  const feet = f => ({ x: f.x, y: f.y - 3, z: f.z });
+  const places = () => (L.finds || []).filter(f => f.foot).map(feet).concat(L.spawn ? [{ x: L.spawn.x, y: L.spawn.y, z: L.spawn.z }] : []);
+  // could an eye at (ex, ey, ez) see a body standing at s
+  const sees = (ex, ey, ez, s) => { const dx = s.x - ex, dy = s.y + 5 - ey, dz = s.z - ez, d = Math.hypot(dx, dy, dz); return d < 1 || !raycast(ex, ey, ez, dx / d, dy / d, dz / d, d - 1); };
+  // The place farthest from where the others could see it: away is a list of bodies ({ x, y, z } feet, eyes 5 over). One none of
+  // them sees beats any one that is seen; then the farther from the nearest of them the better. Of the best three, one at random.
+  function spot(away) {
+    const all = places().map(s => {
+      let near = Infinity, seen = false;
+      for (const a of away) { const d = Math.hypot(a.x - s.x, a.y - s.y, a.z - s.z); near = Math.min(near, d); if (!seen && sees(a.x, a.y + 5, a.z, s)) seen = true; }
+      return { s, v: (seen ? 0 : 1e6) + Math.min(near, 1e5) };
+    }).sort((a, b) => b.v - a.v);
+    const ok = all.filter(c => !away.some(a => Math.hypot(a.x - c.s.x, a.y - c.s.y, a.z - c.s.z) < T.near));
+    const top = (ok.length ? ok : all).slice(0, 3);
+    return top.length ? top[rnd(top.length)].s : { x: p.x, y: p.y, z: p.z };
+  }
+  // the bodies in the room now: him (not while he is down) and the exterminators standing
+  const bodies = skip => {
+    const out = [];
+    if (M && !M.you.down && skip !== M.you) out.push(p);
+    if (M) for (const r of M.rows) if (r.body && r !== skip) out.push(r.body);
+    return out;
+  };
+
+  // ---- the things lying about ----
+  // A slot: one place and what it holds for the match. make() lays a fresh one; once it is taken, it is back after `again`.
+  function slot(sort, at, make) { return { sort, at, make, k: null, wait: 0 }; }
+  function deal() {
+    const K = kit(), out = [], foot = (L.finds || []).filter(f => f.foot).slice(), high = (L.finds || []).filter(f => !f.foot);
+    for (let i = foot.length - 1; i > 0; i--) { const j = rnd(i + 1), s = foot[i]; foot[i] = foot[j]; foot[j] = s; }
+    // the farthest place on foot from where he comes in holds the jar, then the guns and tools at random
+    const s0 = L.spawn || p; foot.sort((a, b) => Math.hypot(b.x - s0.x, b.z - s0.z) - Math.hypot(a.x - s0.x, a.z - s0.z));
+    const far = foot.shift();
+    if (far && window.Hands) out.push(Object.assign(slot('poison', far, () => K.jar(far.x, far.y, far.z)), { wait: T.poison }));
+    for (const g of T.guns.concat(T.tools)) {
+      if (!foot.length || !(T.tools.includes(g) || (WEAPONS[g] && K.usable(g)))) continue;
+      const f = foot.splice(rnd(foot.length), 1)[0];
+      out.push(slot(T.tools.includes(g) ? 'tool' : 'gun', f, () => K.found(g, f.x, f.y, f.z)));
+    }
+    // ammo for the guns of the match, in turn, at the places left on foot and those high up
+    const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
+    foot.concat(high).forEach((f, i) => { if (kinds.length) { const of = kinds[i % kinds.length]; out.push(slot('ammo', f, () => Ammo.pack(of, f.x, f.y, f.z))); } });
+    for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
+    return out;
+  }
+  function stock(dt) {
+    let again = false;
+    for (const s of M.slots) {
+      if (s.k && s.k.taken) { s.k = null; s.wait = T.again[s.sort]; again = true; }
+      if (!s.k && (s.wait -= dt) <= 0) {
+        s.k = s.make(); pickups.push(s.k); again = true;
+        if (time > 1) { puff(s.at.x, s.at.y, s.at.z, 10, PICK_COLOR[s.k.kind] || [1, 1, 0.6], 16, 0.5); Snd.at('tick', s.at.x, s.at.y, s.at.z, 0.4, 1.6); }
+      }
+    }
+    if (again) pickups = pickups.filter(k => !k.taken);
+  }
+
+  // ---- him ----
+  // his kit at the start and when he comes back: the fists and the Salt Shaker with what it comes with, the gloves, nothing else
+  function arm() {
+    p.weapons = T.kit.filter(k => WEAPONS[k]); p.wi = Math.max(0, p.weapons.length - 1);
+    p.gloves = true; p.grapple = false; p.jet = false; p.glue = 0;
+    if (window.Hands) { Hands.poison = 0; Hands.leg = null; }
+    p.ammo = window.Ammo ? Ammo.start() : null;
+    if (p.ammo) for (const k of p.weapons) { const a = ammoOf(k), g = Ammo.tune.guns[a]; if (g) p.ammo[a] = g.found; }
+    if (params.has('all')) { for (const g of T.guns) if (WEAPONS[g] && !p.weapons.includes(g)) p.weapons.push(g); p.grapple = p.jet = true; if (window.Ammo) p.ammo = Ammo.start(); }
+  }
+  // back in, at the place farthest from the exterminators' sight (held till the death beat is over)
+  function comeBack() {
+    if (window.Death && Death.hold(comeBack)) return;
+    if (!M || M.over) return;
+    const s = spot(bodies(M.you));
+    p.x = s.x; p.y = s.y; p.z = s.z; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp; p.inv = T.safe; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
+    const r = L.rooms && L.rooms[0], cx = r ? (r[0] + r[3]) / 2 : s.x, cz = r ? (r[2] + r[5]) / 2 : s.z - 1;
+    p.yaw = Math.atan2(cx - s.x, -(cz - s.z)); p.pitch = 0;      // (facing into the room)
+    arm(); M.you.down = false;
+  }
+
+  // ---- the exterminators ----
+  function rise(r) {
+    const s = spot(bodies(r)), e = spawn('exterminator', s.x, s.y, s.z, { brain: 'exterminator', bot: r, noTouch: true });
+    e.yaw = Math.atan2(p.x - s.x, -(p.z - s.z)); r.body = e;
+    return e;
+  }
+
+  // ---- frags ----
+  function frag(by, of) {
+    if (!M || M.over) return;
+    of.deaths++;
+    if (by && by !== of) by.frags++; else of.frags--;
+    M.feed.push({ t: T.feed, text: by && by !== of ? by.name + ' fragged ' + of.name : of.name + (of.you ? ' fragged yourself' : ' fragged itself') });
+    if (M.feed.length > 4) M.feed.shift();
+    if (by === M.you && of !== M.you) Snd.ui('clear');
+    if (by && by.frags >= T.frags) end();
+  }
+  // the match is over: a win if he has the most frags (alone), else a loss
+  function end() {
+    if (!M || M.over) return;
+    M.over = true;
+    const top = Math.max(...M.rows.map(r => r.frags), M.you.frags), won = M.you.frags === top && M.rows.every(r => r.frags < top);
+    state = won ? 'win' : 'over'; shake = 0.5; Snd.ui(won ? 'win' : 'lose');
+    if (window.Death && Death.on) Death.cancel();
+    if (document.exitPointerLock) document.exitPointerLock();
+  }
+  // who is ahead, for the HUD and the end: the rows (him in them) by frags, then fewest deaths
+  const table = () => M ? [M.you].concat(M.rows).sort((a, b) => b.frags - a.frags || a.deaths - b.deaths) : [];
+
+  // ---- roaches ----
+  function roaches(dt, start) {
+    const K = kit(), want = pick3(T.roaches);
+    let n = 0; for (const e of enemies) if (!e.dead && e.type === 'roach') n++;
+    if (n >= want || (!start && (M.roachT -= dt) > 0)) return;
+    M.roachT = T.every;
+    for (let i = start ? want : 1; i > 0; i--) {
+      const vs = K.vents(60, 'roach').filter(c => !c.seen); if (!vs.length) return;
+      const v = vs[rnd(vs.length)].v;
+      if (start) { const q = K.spot('roach', v, 20); if (q) K.put('roach', q[0], q[1], q[2]); }
+      else K.emerge('roach', v, true);
+    }
+  }
+
+  MODES.deathmatch = {
+    name: 'Deathmatch', level: 'den', tune: T,
+    temper: true,                                 // js/ai.js: the roaches run from him
+    beat: true,                                   // js/death.js
+    inv: T.inv,                                   // js/core.js hurt()
+    get game() { return M; },
+    get slots() { return M ? M.slots : []; },
+    spot, table,
+    // an exterminator hit him: if that takes his last heart, the frag is its
+    blame(r) { if (M) { M.by = r; M.byT = time; } },
+    setup() {
+      M = { rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99 };
+      arm();
+      if (!kit()) return;
+      M.slots = deal(); stock(0);
+      if (!noBugs) { for (const name of T.names) M.rows.push({ name, frags: 0, deaths: 0, body: null, wait: 0 }); for (const r of M.rows) rise(r); roaches(0, true); }
+      say('DEATHMATCH', 'Three exterminators, one room. First to ' + T.frags + ' frags wins. The guns lie about the floor.', 6);
+    },
+    update(dt) {
+      if (!M || state !== 'play') return;
+      if (!M.go) { M.go = true; Snd.ui('wave'); }      // (the match's opening sound, once it is really under way)
+      for (const f of M.feed) f.t -= dt;
+      M.feed = M.feed.filter(f => f.t > 0);
+      if (M.over) return;
+      if (time >= T.time) { end(); return; }
+      if (!kit()) return;
+      stock(dt);
+      for (const r of M.rows) if (!r.body && (r.wait -= dt) <= 0) rise(r);
+      if (!noBugs) roaches(dt, false);
+    },
+    onKill(e) {
+      if (!e.bot || !M) return;
+      const r = e.bot, by = Hit.src;
+      r.body = null; r.wait = T.back;
+      // who did it: an exterminator (js/bots.js: Hit.by 'bot', e.lastBy), a trap or wire (nobody: one off its own), else him
+      frag(by === 'bot' ? e.lastBy || null : /^(wire|lamp|glue|script)$/.test(by || '') ? null : M.you, r);
+    },
+    onDeath() {
+      if (!M) return false;
+      M.you.down = true;
+      frag(M.by && time - M.byT < T.blame ? M.by : null, M.you);
+      M.by = null; p.hp = p.maxhp;
+      if (!M.over) comeBack();
+      return true;
+    },
+    text(kind) {
+      const rows = table(), line = rows.map(r => r.name + ' ' + r.frags).join(', ');
+      if (kind === 'title' || !M) return ['You are Buck Fuggs, exterminator, 6 cm tall, and tonight three other exterminators are in the den with you. You have your fists and the Salt Shaker; the guns, the hook and the jetpack lie about the floor. First to ' + T.frags + ' frags in ' + clock(T.time) + ' wins.', 'Fight'];
+      if (kind === 'win') return ['YOU WIN, ' + M.you.frags + ' frags in ' + clock(Math.min(time, T.time)) + '. ' + line + '.', 'Fight again'];
+      if (kind === 'over') return ['YOU LOSE. ' + rows[0].name + ' takes it with ' + rows[0].frags + '. ' + line + '.', 'Fight again'];
+      return ['Paused. ' + clock(Math.max(0, T.time - time)) + ' left. ' + line + '.', 'Carry on'];
+    }
+  };
+  on('reset', () => { M = null; });
+
+  // ---- HUD: frags, the leader, the time; the frag list under it ----
+  on('hud', (c, w, h) => {
+    if (GAME !== MODES.deathmatch || !M || !kit()) return;
+    const x = w - 260, rows = table(), lead = rows[0], you = M.you;
+    kit().plate(c, x, 10, 250, 50);
+    c.textAlign = 'left'; c.font = 'bold 14px monospace'; c.fillStyle = '#ffd95a';
+    c.fillText('FRAGS ' + you.frags + ' / ' + T.frags, x + 12, 31);
+    c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText(clock(Math.max(0, T.time - time)), x + 238, 31);
+    c.textAlign = 'left'; c.font = '13px monospace'; c.fillStyle = '#cde';
+    const second = rows.find(r => r !== you);
+    c.fillText(lead === you ? (second && second.frags === you.frags ? 'TIED WITH ' + second.name.toUpperCase() : 'YOU LEAD BY ' + (you.frags - (second ? second.frags : 0))) : 'LEADER ' + lead.name.toUpperCase() + ' ' + lead.frags, x + 12, 50);
+    M.feed.forEach((f, i) => {
+      c.globalAlpha = Math.min(1, f.t / 0.6); c.textAlign = 'right'; c.font = 'bold 13px monospace'; c.fillStyle = /^You fragged/.test(f.text) ? '#ffd95a' : '#cde';
+      c.fillText(f.text, x + 238, 78 + 16 * i); c.globalAlpha = 1;
+    });
+    c.textAlign = 'left';
+  });
+})();

@@ -27,11 +27,11 @@ let D = DIFF[S.diff] || DIFF.normal;
 
 // ================= mode and level =================
 // A mode is a set of rules (MODES: campaign below, the sandbox ones in js/modes.js) played in a level (LEVELS: one file each in levels/).
-// ?mode=campaign|hunt|waves picks the mode, ?level=name forces a level (handy for trying a sandbox mode in the kitchen).
+// ?mode=campaign|hunt|deathmatch picks the mode, ?level=name forces a level (handy for trying a sandbox mode in the kitchen).
 // The Campaign's levels in the order they are played, and the sandbox's houses: the menu picks one of each (S.campaign, S.house).
 const CAMPAIGN = ['kitchen', 'garage'].filter(k => LEVELS[k]), HOUSES = ['house', 'farmhouse', 'den', 'kingdom', 'workshop'].filter(k => LEVELS[k]);
 const HOUSE = HOUSES.includes(S.house) ? S.house : 'house';
-const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, waves: HOUSE };
+const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, deathmatch: 'den' };      // (the Deathmatch has bot waypoints for the den only so far: js/deathmatch.js)
 const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
 const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';
 const L = LEVELS[LEVELNAME];
@@ -392,7 +392,8 @@ MODES.campaign = {
       : kind === 'over' ? ['Squished for good.', 'Try again'] : ['Paused.', 'Carry on'];
   }
 };
-// The rules in force. A mode: { name, level, allTools, setup(), update(dt), onKill(bug), onDeath() -> true if it dealt with it, text(kind) }
+// The rules in force. A mode: { name, level, allTools, setup(), update(dt), onKill(bug), onDeath() -> true if it dealt with it, text(kind),
+// and maybe beat (a bite's death has js/death.js's beat) and inv (seconds safe after a hit, in place of D.inv) }
 let GAME = MODES.campaign;
 
 function reset() {
@@ -504,7 +505,7 @@ for (const r of document.querySelectorAll('input[name=mode]')) {
   r.addEventListener('change', () => { if (r.checked) goLevel({ mode: r.value }); });
 }
 // which Campaign level, which sandbox house: the one in play is loaded again at once, the other kind's is only remembered
-for (const [name, key, mine] of [['clevel', 'campaign', MODE === 'campaign'], ['hlevel', 'house', MODE !== 'campaign']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
+for (const [name, key, mine] of [['clevel', 'campaign', MODE === 'campaign'], ['hlevel', 'house', MODE === 'hunt']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
   r.checked = r.value === (mine ? LEVELNAME : MODE_LEVEL[key === 'campaign' ? 'campaign' : 'hunt']);
   r.disabled = !LEVELS[r.value];
   r.addEventListener('change', () => { if (!r.checked) return; if (mine) goLevel({ [key]: r.value }); else { S[key] = r.value; saveSettings(); } });
@@ -540,7 +541,8 @@ function lookDir() { const cp = Math.cos(p.pitch); return [Math.sin(p.yaw) * cp,
 // take d hearts off the player and knock them away from (fx, fz)
 function hurt(d, fx, fz) {
   if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
-  p.hp -= S.diff === 'easy' ? 1 : d; p.inv = D.inv; p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
+  p.hp -= S.diff === 'easy' ? 1 : d; p.inv = GAME.inv != null ? GAME.inv : D.inv;      // (GAME.inv: a mode's own safe time after a hit, js/deathmatch.js)
+  p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
   const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
   p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
   sfx(160, 0.2, 'sawtooth', 0.06, -100);
@@ -581,7 +583,7 @@ function dmgEnemyIn(e, d, by) {
   puff(mx, my, mz, 10, [0.3, 0.18, 0.08], 30, 0.6, 120, 0.6);
   if (!Snd.names) sfx(120, 0.25, 'sawtooth', 0.06, -80);
   if (GAME.onKill) { try { GAME.onKill(e); } catch (err) { oops('mode onKill', err); } }
-  if (!big && !e.maggot && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false, litter: true } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false, litter: true });
+  if (!big && !e.maggot && !e.bot && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false, litter: true } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false, litter: true });
 }
 function explode(x, y, z) {
   puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);

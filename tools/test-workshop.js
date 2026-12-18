@@ -1,6 +1,6 @@
 // Checks for the Workshop (levels/workshop.js): that the room loads and is soundly built, that its nests, vents, hearts, finds and kept
 // spaces are where they can be; that a Hunt there has the wolf spider (the Mother) loose and the holes in the walls on its plan to wait
-// in; that the piano's keys play; Waves there; the bugs' map; the menu.
+// in; that the piano's keys play; the bugs' map; the menu.
 // Run:  node tools/test-workshop.js
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -62,9 +62,7 @@ test('a key of the piano, walked on, plays its note', Q + '&god', `(function () 
   p.x = (k.x0 + k.x1) / 2; p.z = (k.z0 + k.z1) / 2; p.y = k.y1 + 0.5; p.vx = p.vy = p.vz = 0;
   st(30); Snd.note = was; return { n, err: ERRORS }; })()`, v => clean(v) && v.n >= 1);
 
-// ---- Waves, the bugs' map ----
-test('Waves in the workshop: bugs come, a minute of it throws nothing', '?mode=waves&level=workshop&god', `(function () { let most = 0; for (let i = 0; i < 3600; i++) { st(1); most = Math.max(most, enemies.filter(e => !e.dead).length); } return { most, err: ERRORS }; })()`,
-  v => clean(v) && v.most >= 3);
+// ---- the bugs' map ----
 test('the bugs\' map: from every vent and every nest but the three sealed ones (the cutter\'s) a small bug knows a way to the player; every lair has standing room for a big one', HUNT + '&noe', `(function () {
   const all = L.vents.concat(L.nests), probe = () => all.map(s => { const n = Nav.nearest(s.x, s.y + 1, s.z, 16, 1); return n ? Nav.dist(n.x, n.y, n.z) : -1; });
   for (let i = 0; i < 480; i++) { st(1); if (i % 30 === 0) probe(); }

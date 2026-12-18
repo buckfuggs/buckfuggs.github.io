@@ -1,4 +1,4 @@
-// Tests for sweet shots (js/shots.js): a great kill gets its name over the crosshair, and points in the Hunt and Waves.
+// Tests for sweet shots (js/shots.js): a great kill gets its name over the crosshair, and points in the Hunt.
 // Run:  node tools/test-shots.js
 'use strict';
 process.env.TBH_ONLY = 'house,modes,audio,kills,shots,rifle,rig,models-,carve';
@@ -110,11 +110,10 @@ test('the callout: over the crosshair, the names and the points, while it holds;
   return { name: now.some(s => /^LONG SHOT \\d+ FT$/.test(s)), num: now.includes('+' + L.n), gone: !later.includes('+' + L.n) && !later.some(s => /^LONG SHOT \\d+ FT$/.test(s)), err: ERRORS };`),
   v => clean(v) && v.name && v.num && v.gone);
 
-test('Waves: a sweet shot adds its points to the score', '?mode=waves&noe&god&all', run(`
-  stand(); rifle(); let e = bug('roach', 100); st(2); aimAt(e); let s0 = GAME.game.score; shot(); const plain = GAME.game.score - s0;
-  stand(880); rifle(); scope(); e = bug('roach', 320); st(2); aimAt(e); s0 = GAME.game.score; shot();
-  return { plain, gain: GAME.game.score - s0, shot: sweet(), err: ERRORS };`),
-  v => clean(v) && v.shot && v.shot.pts && v.plain > 0 && v.gain === v.plain + v.shot.n);
+test('the Deathmatch: the name, no points', '?mode=deathmatch&level=house&noe&god&all', run(`
+  stand(880); rifle(); scope(); const e = bug('roach', 320); st(2); aimAt(e); shot();
+  return { shot: sweet(), err: ERRORS };`),
+  v => clean(v) && v.shot && !v.shot.pts);
 
 test('the Campaign: the name, no points (it keeps no score)', '?god&all', run(`
   enemies.length = 0; Shots.last = null;

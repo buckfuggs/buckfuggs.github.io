@@ -1,4 +1,4 @@
-// Tiny Bug Hunter — sweet shots: a great kill gets its name over the crosshair and, in the Hunt and Waves, points. Greg 12-17:
+// Tiny Bug Hunter — sweet shots: a great kill gets its name over the crosshair and, in the Hunt, points. Greg 12-17:
 // "the concept of the on-screen achievement that just makes you feel like you did something cool"; the points "should
 // obviously scale ... there should somehow be the ability to get like a thousand point shot".
 //
@@ -20,8 +20,8 @@
 // one held (glue, frost, the vac; a frozen one is thawed by js/canair.js's 'hit' as it shatters, so: shattered), or a
 // fly or moth hovering asleep (at a lamp, at food; in the Campaign's brain, one that has not noticed him). Nor for nests or
 // scenery (maggots, trail ants), nor a bug he hit that a trap finished in the same step (Hit.src, js/core.js: the trap's tag). JUMP SHOT goes by the step: every kill of one step was made in the same jump.
-// The Hunt adds the points (MODES.hunt.bonus, with a line under the score) and Waves too (MODES.waves.bonus); the Campaign keeps
-// no score, so there it is the name alone. Shots.last is the latest; Shots.all the last few.
+// The Hunt adds the points (MODES.hunt.bonus, with a line under the score); the Campaign and the
+// Deathmatch keep no such score, so there it is the name alone. Shots.last is the latest; Shots.all the last few.
 // Sound: Snd 'sweet' (higher for a bigger one).
 (() => {
   const SH = {

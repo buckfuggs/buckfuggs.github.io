@@ -6,10 +6,10 @@
 'use strict';
 process.env.TBH_ONLY = 'nav,audio,ai,carve,modes,ammo,secrets,traps,house,tonight,huddles,signs';
 const { test, done } = require('./harness');
-const HUNT = '?mode=hunt&god', WAVES = '?mode=waves&level=house&god', WALK = '?mode=campaign&level=house&noe&god', BODY = { only: 'house' };
+const HUNT = '?mode=hunt&god', WALK = '?mode=campaign&level=house&noe&god', BODY = { only: 'house' };
 
 // ---- the numbers the checks below go by ----
-const KINDS = { roach: 1, silverfish: 1, centipede: 1 };      // the Hunt's and Waves' kinds, forced to these three (the mix too)
+const KINDS = { roach: 1, silverfish: 1, centipede: 1 };      // the Hunt's kinds, forced to these three (the mix too)
 const OUT = 12;                                               // seconds of bugs coming out, after the house was emptied
 const DEALS = [1, 2, 3, 4];                                   // seeds of the Hunt's start looked at for where the loose ones stand
 const AT_WALL = 0.55;                                         // of the loose silverfish and centipedes, at least this share inside a wall (hunt.walls: 2 in 3, by a wall site)
@@ -34,11 +34,6 @@ test('a Hunt: of the bugs that come out later, silverfish and centipedes come ou
   only(); note();
   for (let n = 0; n < 3; n++) { for (const e of enemies) if (e.type !== 'nest') e.dead = true; AI.brood = 0; HT.every = [0.03, 0.03, 0.03]; st(2); st(60 * ${OUT / 3}); }
   return { sum: sum(), walls: L.vents.filter(v => v.wall).length, err: ERRORS };`), ok);
-
-test('Waves: the same, round after round', WAVES, page(`
-  only(); note(); reset(); state = 'play'; const g = GAME.game;
-  for (let f = 0; f < 60 * 90 && g.round < 4; f++) { st(1); if (!g.queue.length) for (const e of enemies) if (e.type !== 'nest' && !e.dead) dmgEnemy(e, 1e6); }
-  return { sum: sum(), round: g.round, walls: L.vents.filter(v => v.wall).length, err: ERRORS };`), ok);
 
 const deals = DEALS.map(seed => test('a Hunt\'s start: the loose silverfish and centipedes stand inside the walls mostly, the roaches mostly not (seed ' + seed + ')', HUNT, page(`
   only(); reset(); state = 'play';

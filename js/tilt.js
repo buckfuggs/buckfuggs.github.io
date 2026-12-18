@@ -1,6 +1,6 @@
 // Buck Fuggs — the damage tilt (Greg 12-17, "a great idea"; Poindexter's table, every number a first guess for Greg to tune by playing).
 // In the Hunt each family of bug is soft to some kinds of weapon and tough to others: the right tool does x1.5 of its damage, the wrong
-// one x0.5, anything else x1. The Campaign and Waves are untouched, and so are the big ones (js/prowler.js: they have their own armour
+// one x0.5, anything else x1. The Campaign and the Deathmatch are untouched, and so are the big ones (js/prowler.js: they have their own armour
 // and weak spots, which still apply on top: the tilt is applied before `e.onDmg`), the Hand Vac, Canned Air, and every source that has no
 // class (the cutter, wires, glue, the bug zapper lamp, Hot Sauce).
 //
