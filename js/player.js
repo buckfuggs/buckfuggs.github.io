@@ -38,14 +38,17 @@ function stomp(dy) {
   moveEnt(p, 0, dy, 0); const stop = p.y; p.y = y0;
   const v = -p.vy, D2 = STOMP.dmg, d = Math.min((v - D2[0]) / D2[1], STOMP.cap);
   let hi = -Infinity;
-  for (let i = 0; i < hit.length; i += 2) {
-    const e = hit[i], top = hit[i + 1];
-    if (top < stop - 1e-6 || e.dead) continue;
-    e.struck = [px, top, pz, time];      // (where: js/prowler.js's armour reads it)
-    Hit.by = 'stomp'; dmgEnemy(e, Math.min(d, STOMP.most[e.type] || Infinity));
-    if (e.dead) e.squashed = true;
-    if (top > hi) hi = top;
-  }
+  p.stomping = v;      // (while it lands: how fast he came down, for js/shots.js)
+  try {
+    for (let i = 0; i < hit.length; i += 2) {
+      const e = hit[i], top = hit[i + 1];
+      if (top < stop - 1e-6 || e.dead) continue;
+      e.struck = [px, top, pz, time];      // (where: js/prowler.js's armour reads it)
+      Hit.by = 'stomp'; dmgEnemy(e, Math.min(d, STOMP.most[e.type] || Infinity));
+      if (e.dead) e.squashed = true;
+      if (top > hi) hi = top;
+    }
+  } finally { p.stomping = 0; }
   if (hi === -Infinity) return false;
   // his feet on the top he met, and off it (from where they were, a step higher, he would come back down faster than min)
   p.y = hi;

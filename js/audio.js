@@ -228,6 +228,10 @@
     hit(amp(v, band(v, noise(v, t, 0.04), 'bandpass', 3300 * k, 2.5)), t, 1, 0.009, 0.001);
     hit(amp(v, osc(v, 'sine', 520 * k, t, 0.06, 300 * k)), t, 0.5, 0.018, 0.001);
   }, 0.05);
+  def('sweet', 0.12, (v, t, k) => {           // a sweet shot (js/shots.js): a quick bright rise of three, a shimmer over the last (k: higher for a bigger one)
+    [1047, 1319, 1568].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f * k, t + i * 0.06, i < 2 ? 0.2 : 0.7)), t + i * 0.06, 1, i < 2 ? 0.05 : 0.22, 0.004));
+    hit(amp(v, osc(v, 'sine', 3136 * k, t + 0.12, 0.5)), t + 0.12, 0.3, 0.16, 0.004);
+  });
   def('crunch', 0.42, (v, t, k) => {          // a shell giving way: a burst of cracks over a dull crush, and a wet give after
     ticks(v, t, 7, 0.011, 2600 * k, 2.2, 0.007, 0.6, true);
     hit(amp(v, band(v, noise(v, t, 0.18), 'lowpass', 1100 * k, 3, 260 * k, t, 0.15)), t, 0.8, 0.04, 0.002);
