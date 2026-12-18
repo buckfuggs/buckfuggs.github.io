@@ -25,7 +25,7 @@
     sound: 'eaten'
   };
   const Death = window.Death = { tune: P, on: false, t: 0, off: params.get('death') === 'off', last: -999, count: 0 };
-  let thunk = null, side = 1, hp0 = 0, prevFire = false, tall = 5.2;
+  let thunk = null, side = 1, hp0 = 0, pitch0 = 0, prevFire = false, tall = 5.2;
   const ease = u => { const x = u < 0 ? 0 : u > 1 ? 1 : u; return x * x * (3 - 2 * x); };
 
   // does a death begin one now: the Hunt only, the switch on, not already running
@@ -36,8 +36,8 @@
     const rx = Math.cos(p.yaw), rz = Math.sin(p.yaw);       // (his right: the camera tips toward the side the hit came from)
     side = fx === undefined ? 1 : ((fx - p.x) * rx + (fz - p.z) * rz) >= 0 ? 1 : -1;
     p.vx = p.vy = p.vz = 0; p.hook = null; p.cling = null; p.mantle = 0; p.zoom = 1; p.roll = 0;
-    moveEnt(p, 0, -100, 0);                                  // (if he was in the air he lies where he lands)
-    prevFire = !!K.fire; tall = MOVE.tall.eye;
+    if (!p.onGround) for (let i = 0; i < 60; i++) { const y = p.y; moveEnt(p, 0, -2, 0); if (p.y === y) break; }      // (in the air he lies where he lands: down in steps, so a thin shelf is not stepped over)
+    prevFire = !!K.fire; tall = MOVE.tall.eye; pitch0 = p.pitch;
     Death.again = time - Death.last < P.again;
     Snd.ui(P.sound, 1, 1);
     if (Snd.muffle) Snd.muffle(true);
@@ -52,7 +52,7 @@
   Death.cancel = stop;
   function finish() {
     const fn = thunk; stop(); Death.last = time;
-    p.hp = hp0 > 0 ? hp0 : p.maxhp; p.pitch = 0; p.roll = 0; EYE = tall; p.inv = Math.max(p.inv, 0);
+    p.hp = hp0 > 0 ? hp0 : p.maxhp; p.pitch = pitch0; p.roll = 0; EYE = tall; p.inv = Math.max(p.inv, 0);
     if (fn) fn();
   }
   // one step of the beat, called by updPlayer (in place of the rest of it)
@@ -67,7 +67,8 @@
     if (!K.fire) prevFire = false;
     if (Death.t >= P.len) finish();
   };
-  on('reset', stop);
+  on('reset', () => { stop(); Death.last = -999; });      // (time starts again at 0 with the level)
+  on('update', () => { if (Death.on && state !== 'play') stop(); });      // (the game was won or lost under it)
   // the red edge closing in, then black
   on('hud', (c, w, h) => {
     if (!Death.on) return;

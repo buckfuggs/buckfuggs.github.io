@@ -460,7 +460,7 @@ addEventListener('mouseup', e => { K[e.button === 2 ? 'hook' : 'fire'] = false; 
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === hud; if (!locked) for (const k in K) K[k] = false; });
 // (p.zoom: how far a scope closes the view in, 1 without one: the mouse turns that much slower)
-addEventListener('mousemove', e => { if (!locked) return; const k = 0.0024 * S.sens / (p.zoom || 1); p.yaw += e.movementX * k; p.pitch = clamp(p.pitch - e.movementY * k * (S.invert ? -1 : 1), -1.5, 1.5); });
+addEventListener('mousemove', e => { if (!locked || (window.Death && Death.on)) return; const k = 0.0024 * S.sens / (p.zoom || 1); p.yaw += e.movementX * k; p.pitch = clamp(p.pitch - e.movementY * k * (S.invert ? -1 : 1), -1.5, 1.5); });
 addEventListener('blur', () => { for (const k in K) K[k] = false; });
 
 $('play').addEventListener('click', () => { if (state === 'win' || state === 'over') reset(); state = 'play'; lock(); });
@@ -560,14 +560,14 @@ function die(by, fx, fz) {
 }
 // Who made this hit (12-17): a weapon sets `Hit.by = '<its key>'` on the line before it calls dmgEnemy (blaster, scatter, spray, bomb, plasma,
 // saltrifle, rifle, rocket, swatter, hands, stomp, vacuum, cutter, wire, lamp, glue ...). dmgEnemy takes the tag at once, so it
-// never lingers for the next hit; while the hit is dealt (the damage tilt in js/tilt.js, the 'hit' and 'died' hooks) `Hit.src` holds it.
+// never lingers for the next hit; while the hit is dealt (the damage tilt in js/tilt.js, the 'hit' hook) `Hit.src` holds it.
 // Damage with no tag is x1 and has no source. js/tilt.js reads it; a later bonus for a well-placed shot can read `Hit.src` in a 'hit' hook.
 const Hit = { by: null, src: null };
 function dmgEnemy(e, d) {
   const by = Hit.by; Hit.by = null;
   if (e.dead) return;
-  Hit.src = by;
-  try { dmgEnemyIn(e, d, by); } finally { Hit.src = null; }
+  const was = Hit.src; Hit.src = by;
+  try { dmgEnemyIn(e, d, by); } finally { Hit.src = was; }
 }
 function dmgEnemyIn(e, d, by) {
   if (by && window.Tilt) { try { d = Tilt.apply(e, d, by); } catch (err) { oops('tilt', err); } }      // (js/tilt.js: the right tool x1.5, the wrong x0.5, the Hunt only; before the bug's own armour)

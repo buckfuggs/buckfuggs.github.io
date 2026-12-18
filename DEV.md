@@ -173,7 +173,7 @@ says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
   the axis of the face hit, `s` the way that face points; on a slope's plane the axis it faces most, and `n` its normal).
 * State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
   'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`, `ACTION_TEXT` (each action's words for the controls page: a new key needs a line here, or adds one).
-* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)` (a weapon first sets `Hit.by = '<its key>'` on the line before: who made the hit; dmgEnemy takes the tag at once so it never lingers, and `Hit.src` holds it while the hit is dealt, for the `hit` and `died` hooks. Untagged damage is x1. js/tilt.js reads it); `hurt(d, fromX, fromZ)` (the player);
+* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)` (a weapon first sets `Hit.by = '<its key>'` on the line before: who made the hit; dmgEnemy takes the tag at once so it never lingers, and `Hit.src` holds it while the hit is dealt, for the `hit` hook (not `died`: that fires later, from the main loop). Untagged damage is x1. js/tilt.js reads it); `hurt(d, fromX, fromZ)` (the player);
   `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
   `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;
   `rayBug(ox,oy,oz, d, max, pad)` → `{ e, t }` or null (the first live bug along a ray);
@@ -471,7 +471,7 @@ obvious from there:
 
 * `tools/test-all.sh` runs every `tools/test-*.js` (about five minutes). A few tests time themselves, so run it
   with nothing else heavy going on: a busy machine can fail one of them.
-* `node tools/test-campaign.js` must keep printing `all 25 passed`; `node tools/test-calm.js` checks how the campaign's bugs come at you; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
+* `node tools/test-campaign.js` must keep printing `all 30 passed`; `node tools/test-calm.js` checks how the campaign's bugs come at you; `node tools/test-garage.js` judges the second level (its ways walked, the Widow's fight).
 * After moving boxes, `node tools/stuck-check.js <level> [--gloves]` looks for places he can get into on foot and not out
   again (no jetpack, no hook): it walks, jumps and climbs from the start to everywhere it can, then checks each spot still
   has a way back. Slow (minutes to an hour a level, so not in the suite); houses and the garage start with the gloves, so
