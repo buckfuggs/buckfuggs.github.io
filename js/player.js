@@ -42,7 +42,7 @@ function stomp(dy) {
     const e = hit[i], top = hit[i + 1];
     if (top < stop - 1e-6 || e.dead) continue;
     e.struck = [px, top, pz, time];      // (where: js/prowler.js's armour reads it)
-    dmgEnemy(e, Math.min(d, STOMP.most[e.type] || Infinity));
+    Hit.by = 'stomp'; dmgEnemy(e, Math.min(d, STOMP.most[e.type] || Infinity));
     if (e.dead) e.squashed = true;
     if (top > hi) hi = top;
   }

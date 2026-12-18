@@ -553,8 +553,19 @@ function die() {
   p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null;
   spits = []; say('SQUISHED', 'Back to the last thing you picked up.', 3);
 }
+// Who made this hit (12-17): a weapon sets `Hit.by = '<its key>'` on the line before it calls dmgEnemy (blaster, scatter, spray, bomb, plasma,
+// saltrifle, rifle, rocket, swatter, hands, stomp, vacuum, cutter, wire, lamp, glue ...). dmgEnemy takes the tag at once, so it
+// never lingers for the next hit; while the hit is dealt (the damage tilt in js/tilt.js, the 'hit' and 'died' hooks) `Hit.src` holds it.
+// Damage with no tag is x1 and has no source. js/tilt.js reads it; a later bonus for a well-placed shot can read `Hit.src` in a 'hit' hook.
+const Hit = { by: null, src: null };
 function dmgEnemy(e, d) {
+  const by = Hit.by; Hit.by = null;
   if (e.dead) return;
+  Hit.src = by;
+  try { dmgEnemyIn(e, d, by); } finally { Hit.src = null; }
+}
+function dmgEnemyIn(e, d, by) {
+  if (by && window.Tilt) { try { d = Tilt.apply(e, d, by); } catch (err) { oops('tilt', err); } }      // (js/tilt.js: the right tool x1.5, the wrong x0.5, the Hunt only; before the bug's own armour)
   if (e.onDmg) { try { d = e.onDmg(e, d); } catch (err) { oops('onDmg', err); } }      // (a bug of its own kind may take less, or none: js/prowler.js's armour)
   e.hp -= d; e.flash = 0.1;
   fire('hit', e, d);
@@ -573,7 +584,7 @@ function explode(x, y, z) {
   for (const e of enemies) {
     const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;
     if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
-    if (d < 16) { e.struck = [x, y, z, time]; dmgEnemy(e, 6); }
+    if (d < 16) { e.struck = [x, y, z, time]; Hit.by = 'plasma'; dmgEnemy(e, 6); }
   }
 }
 // does this bug touch the player? Then it bites.

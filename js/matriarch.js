@@ -115,6 +115,6 @@
     if (e.type !== 'matriarch' || e.hp > 0) return;
     const m = mid(e), x = m[0], y = m[1], z = m[2];
     puff(x, y, z, 150, [0.6, 0.8, 0.2], 90, 0.9, 120, 1.4); puff(x, y, z, 40, [0.1, 0.1, 0.12], 60, 0.8, 120, 1);
-    for (const q of enemies) if (q.type === 'spiderling' && !q.dead) dmgEnemy(q, 99);
+    for (const q of enemies) if (q.type === 'spiderling' && !q.dead) { Hit.by = 'script'; dmgEnemy(q, 99); }
   });
 })();

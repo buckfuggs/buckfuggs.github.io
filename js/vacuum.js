@@ -228,7 +228,7 @@
       for (let i = 0; i < enemies.length; i++) {
         const q = enemies[i];
         if (q.dead || q.vac || !inBug(q, m[0], m[1], m[2], e.r * 0.5)) continue;
-        q.struck = [m[0], m[1], m[2], time]; dmgEnemy(q, T.hit);
+        q.struck = [m[0], m[1], m[2], time]; Hit.by = 'vacuum'; dmgEnemy(q, T.hit);
         puff(m[0], m[1], m[2], 6, [0.5, 0.58, 0.12], 25, 0.35, 60, 0.4);
         land(e, false); return;
       }

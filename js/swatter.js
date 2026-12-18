@@ -75,7 +75,7 @@
       const small = !!P.small[e.type], fly = !!P.flyer[e.type], m = mid(e), mx = m[0], my = m[1], mz = m[2];
       sx += mx; sy += my; sz += mz;
       e.struck = [mx, my, mz, time];
-      dmgEnemy(e, fly ? P.dmg.flyer : small ? P.dmg.small : P.dmg.big);
+      Hit.by = 'swatter'; dmgEnemy(e, fly ? P.dmg.flyer : small ? P.dmg.small : P.dmg.big);
       if (e.dead) { if (small) e.squashed = true; }       // flattened where it was (out of the air it drops, flat)
       else shove(e, mx - p.x, mz - p.z);
       puff(mx, my, mz, 6, [0.6, 0.8, 0.2], 20, 0.3, 90, 0.35);

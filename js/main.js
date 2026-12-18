@@ -50,7 +50,7 @@ function update(dt) {
       for (let i = 0; i < 3 && s.life > 0; i++) {
         const h = dt / 3; s.vy -= s.g * h; s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h; s.life -= h;
         let hit = !!pointSolid(s.x, s.y, s.z);
-        if (!hit) for (const e of enemies) { if (inBug(e, s.x, s.y, s.z, 0.8)) { hit = true; e.struck = [s.x, s.y, s.z, time]; if (s.dmg) dmgEnemy(e, s.dmg); break; } }
+        if (!hit) for (const e of enemies) { if (inBug(e, s.x, s.y, s.z, 0.8)) { hit = true; e.struck = [s.x, s.y, s.z, time]; if (s.dmg) { Hit.by = s.kind; dmgEnemy(e, s.dmg); } break; } }
         if (hit || s.life <= 0) { if (s.kind === 'plasma') explode(s.x, s.y, s.z); else if (hit && s.kind !== 'spray') puff(s.x, s.y, s.z, 4, (WEAPONS[s.kind] || WEAPONS.blaster).color, 15, 0.25, 0, 0.35); s.life = 0; }
       }
     }

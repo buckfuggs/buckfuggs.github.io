@@ -60,6 +60,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), fall damage (`FALL`, `fall()`), shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) and the Waves' twists | `Tonight` |
+| `js/tilt.js` | the damage tilt (Hunt only): the right tool x1.5, the wrong x0.5 by bug family and weapon class, from a table in `Tilt.tune` (every number a guess for Greg to tune), applied in `dmgEnemy` before the bug's own `onDmg` armour, using the `Hit.by` tag; the Pest Guide (the menu's Pests tab) is made from the same table. `tools/test-tilt.js` | `Tilt` |
 | `js/huddles.js` | huddles of roaches asleep in the hollow things' pockets, in the Hunt: dealt, woken, bursting out | `Huddles`, `BRAINS.huddle` |
 | `js/lure.js` | Bottle Caps, a lure in the weapon wheel: fire throws one in an arc; where it lands it clinks and fires the `noise` hook at 0.55, so the stalker goes to look there (`know.by` 'lure') and the small bugs react; a huddle hears it at 0.35 and is not woken (`Lure.landing`). Caps are ammo (`Ammo.tune.guns.cap`; `Ammo.tune.rare`: kills seldom leave them, running dry never picks them), a tier 1 find | `Lure` (`.caps`, `.tune`, `.toss`), `WEAPONS.cap` |
 | `js/clutter-noise.js` | clutter that clatters: walking fast into, or landing on, a thing whose colour a level names in `L.NOISE` (`livingCan: 'clank'`; also `'crinkle'`, `'rattle'`; filled in beside the `paint()` lines of the clutter parts) plays that sound and fires the `noise` hook at 0.2 to 0.5. Nothing moves. js/player.js notes `p.bumpB`/`p.bumpV` and `p.landB`/`p.landV` | `ClutterNoise` (`.tune`, `.last`, `.sound(box)`) |
@@ -171,7 +172,7 @@ says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
   the axis of the face hit, `s` the way that face points; on a slope's plane the axis it faces most, and `n` its normal).
 * State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
   'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`, `ACTION_TEXT` (each action's words for the controls page: a new key needs a line here, or adds one).
-* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)`; `hurt(d, fromX, fromZ)` (the player);
+* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)` (a weapon first sets `Hit.by = '<its key>'` on the line before: who made the hit; dmgEnemy takes the tag at once so it never lingers, and `Hit.src` holds it while the hit is dealt, for the `hit` and `died` hooks. Untagged damage is x1. js/tilt.js reads it); `hurt(d, fromX, fromZ)` (the player);
   `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
   `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;
   `rayBug(ox,oy,oz, d, max, pad)` → `{ e, t }` or null (the first live bug along a ray);
@@ -293,6 +294,18 @@ A bug is a plain object in `enemies`:
   made brushes (`boxPlanes`, `bevelPlanes`, `brushPolys`: planes `[nx, ny, nz, d, kind]`, each face a big square clipped by the others),
   their vertices kept (`BLK`, by box) until the box or its src moves; the bevel faces take light from the baked faces beside them. A cut piece is
   its src's shape clipped to the piece. A slope (`planes`, above) is drawn by the same code, with its planes added and no bevel.
+
+## The damage tilt
+
+`js/tilt.js` (Greg 12-17; Hunt only; Waves and the Campaign never see it). A hit's damage is multiplied by `Tilt.tune.right` (1.5) when
+the weapon's class is one the bug family is soft to, `wrong` (0.5) when it is one it is tough to, else 1. Classes (`Tilt.tune.classes`,
+the tag a weapon sets -> its class): shock = `blaster` (the Zapper); salt = `scatter`, `saltrifle`; chem = `spray`, `bomb` (the fog's own
+sting, which hurts by hand, calls `Tilt.apply` itself); pin = `rifle`; blast = `rocket`; swat = `swatter`; crush = `hands`, `stomp`. Tags
+with no class are x1: `plasma` (Hot Sauce's blast), `vacuum`, `cutter`, `wire`, `lamp`, `glue`, `script`. Families (`Tilt.tune.bugs`): ant,
+grub, silverfish soft to chem, tough to blast; roach salt / shock; fly, moth shock and swat / salt; spider, centipede, queen, widow pin /
+chem; spitter crush / chem; brute (the stag beetle) blast / salt and shock. The big ones (`e.prowler`, `e.mr`) and nests are outside it.
+To tag a new weapon: `Hit.by = 'key'` before its `dmgEnemy`, and give the key a class in `Tilt.tune.classes`. `?tilt=off` or
+`Tilt.tune.on = false` turns it off. The Pest Guide (`Tilt.guide()`) is drawn into `#pestguide`, the menu's Pests tab.
 
 ## The sandbox parts
 

@@ -60,7 +60,7 @@
       const wall = raycast(g.x, g.y, g.z, d[0], d[1], d[2], s), hit = rayBug(g.x, g.y, g.z, d, wall ? wall.t : s, P.pad);
       if (hit) {
         const t = hit.t, x = g.x + d[0] * t, y = g.y + d[1] * t, z = g.z + d[2] * t;
-        dmgEnemy(hit.e, P.dmg);
+        Hit.by = 'saltrifle'; dmgEnemy(hit.e, P.dmg);
         puff(x, y, z, 3, SALT, 14, 0.25, 40, 0.3);
         grains.splice(i, 1); continue;
       }

@@ -73,7 +73,7 @@
     e.gt += dt;
     if ((BIG[e.type] || e.tear) && e.gt > (e.tear || T.glue.tear)) { release(e); Snd.at('stick', e.x, e.y, e.z, 1, 0.6); return; }      // (bug.tear: seconds a bug of another part's tears free in, js/prowler.js)
     e.hp -= e.maxhp * dt / T.glue.die;
-    if (e.hp <= 0) { e.hp = 0.01; dmgEnemy(e, 1); }
+    if (e.hp <= 0) { e.hp = 0.01; Hit.by = 'glue'; dmgEnemy(e, 1); }
   };
   BRAINS.baited = (e, dt) => {
     const b = e.bait;
@@ -111,7 +111,7 @@
     e.moving = true; e.lt += dt;
     if (d < T.zap.hit) {
       Snd.at('zap', z.x, z.y, z.z); puff(z.x, z.y, z.z, 14, [0.6, 0.7, 1], 30, 0.35, 0, 0.5); puff(z.x, z.y, z.z, 6, [1, 1, 0.8], 20, 0.2, 0, 0.3);
-      dmgEnemy(e, 1e6); return;
+      Hit.by = 'lamp'; dmgEnemy(e, 1e6); return;
     }
     const s = T.zap.speed * dt, w = Math.sin(e.t * 7) * 0.5, ox = e.x, oy = e.y, oz = e.z;
     moveEnt(e, (dx / d + w * dz / d) * s, dy / d * s, (dz / d - w * dx / d) * s);       // in, weaving
@@ -141,7 +141,7 @@
       s.t = rnd(T.wire.every[0], T.wire.every[1]);
       Snd.at('spark', s.x, s.y, s.z); puff(s.x, s.y, s.z, 10, [1, 0.9, 0.5], 40, 0.25, 160, 0.3); puff(s.x, s.y, s.z, 4, [0.7, 0.8, 1], 15, 0.15, 0, 0.4);
       fire('noise', s.x, s.y, s.z, T.wire.loud);
-      for (const e of enemies) { if (e.dead || e.type === 'nest' || e.prowler) continue; const m = mid(e); if (Math.hypot(m[0] - s.x, m[1] - s.y, m[2] - s.z) < T.wire.reach + e.r * 0.5) dmgEnemy(e, T.wire.dmg); }
+      for (const e of enemies) { if (e.dead || e.type === 'nest' || e.prowler) continue; const m = mid(e); if (Math.hypot(m[0] - s.x, m[1] - s.y, m[2] - s.z) < T.wire.reach + e.r * 0.5) { Hit.by = 'wire'; dmgEnemy(e, T.wire.dmg); } }
       if (Math.hypot(p.x - s.x, p.y + 3 - s.y, p.z - s.z) < T.wire.reach) hurt(1, s.x, s.z);
     }
   }
