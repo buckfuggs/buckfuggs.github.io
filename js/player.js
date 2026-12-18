@@ -97,6 +97,32 @@ function stand() {
   return true;
 }
 
+// ================= falls =================
+// A long drop hurts (Greg 12-17: "It would probably be cool if we took fall damage. Maybe except on easy mode"; "long fall should
+// kill you on hard mode"). The drop is the height he has fallen since he last went up, or was slowed by the hook, the jetpack or a
+// grip on a wall (so braking saves him), counted as he falls: not by how fast he lands, which tops out at 230 cm/s after 165 cm.
+// Easy: never. Normal: a fall never takes his last heart. Hard: it can, and a drop of `kill` or more kills him outright.
+const FALL = {
+  safe: 80,                                   // cm: a drop under this costs nothing (off a chair, a bed, a table)
+  hearts: [[220, 3], [150, 2], [80, 1]],      // a drop of at least this many cm costs this many hearts: a counter or shelf 1, the
+                                              // fridge or the conduit in the hall wall 2, a stairwell or the attic floor 3
+  kill: 220,                                  // on Hard, a drop of this many cm or more kills him
+  shake: 0.3
+};
+// he has landed from a drop of d cm
+function fall(d) {
+  if (S.diff === 'easy' || state !== 'play' || params.has('god')) return;
+  const h = FALL.hearts.find(a => d >= a[0]), n = h ? h[1] : 0;
+  if (!n) return;
+  const hard = S.diff === 'hard';
+  p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(1, p.hp - n);
+  p.inv = Math.max(p.inv, D.inv); shake = FALL.shake;          // (p.inv: the HUD's red flash, as for a bite)
+  sfx(140, 0.25, 'sawtooth', 0.07, -90);
+  if (Pad.rumble) Pad.rumble(1, 0.7, 260);
+  fire('fall', d, n);
+  if (p.hp <= 0) die();
+}
+
 // ================= player =================
 function gripTouch(c) { for (const b of nearQ(p.x - p.r - 1, p.y, p.z - p.r - 1, p.x + p.r + 1, p.y + p.h, p.z + p.r + 1)) if (b.mat === 'W' && overlap(p, b, -c.nx * 0.8, -c.nz * 0.8)) return true; return false; }
 // the wood the gloves can grab, facing (fx, fz): the side he faces most (and at least roughly, within about 65 degrees), then the
@@ -146,7 +172,7 @@ function updPlayer(dt) {
   if (!S.hookToggle && !K.hook) p.hook = null;
 
   if (p.cling) {
-    const c = p.cling; p.vx = p.vz = p.vy = 0; p.onGround = false;
+    const c = p.cling; p.vx = p.vz = p.vy = 0; p.onGround = false; p.fallD = 0;      // (a grip ends a fall: FALL)
     if (J.jump) { p.cling = null; p.vx = c.nx * 45; p.vz = c.nz * 45; p.vy = 58; p.clingCd = 0.35; p.jetArmed = false; sfx(420, 0.06); }
     else if (!K.grab) { p.cling = null; p.clingCd = 0.1; }     // the grab button let go: he drops
     else {
@@ -205,6 +231,12 @@ function updPlayer(dt) {
     p.onGround = !!(fy.by && fy.sy < 0);
     if (p.onGround && !wasGround) { p.landB = fy.by; p.landV = -vy0; }      // what he landed on (js/clutter-noise.js)
     if (p.onGround && !wasGround && vy0 < -MV.landV) { p.landT = MV.landT; Snd.ui('step', clamp(-vy0 / 160, 0.4, 1), 0.7); }      // a landing is heard
+    // a fall (FALL): the height dropped since he last went up, or was slowed by the hook or the jetpack. Put somewhere else since the
+    // last step (a respawn, ?at) is not a fall.
+    if (vy0 >= 0 || p.hook || p.jetting || !(Math.abs(p.fallAt - oy) < 20)) p.fallD = 0; else p.fallD = (p.fallD || 0) + Math.max(0, oy - p.y);
+    p.fallAt = p.y;
+    if (p.onGround && !wasGround && p.fallD >= FALL.safe) fall(p.fallD);
+    if (p.onGround) p.fallD = 0;
     // walking down a slope: keep the feet on it (or every step down it would be a little fall). Only from a slope, or onto one that
     // starts right at the edge walked off (the top of the plank at the bench's edge)
     if (!p.onGround && wasGround && p.vy <= 0 && !p.hook && !(p.launchT > 0)) {

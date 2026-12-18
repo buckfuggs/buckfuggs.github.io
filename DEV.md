@@ -56,7 +56,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/traps.js` | the sandbox's traps: glue boards (T), the bug zapper, live wires that spark | `Traps` |
 | `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips; a bug stomped to death (`bug.squashed`, set by js/player.js) is not thrown, its splat is wider and its body is drawn pressed flat | `Kills` |
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
-| `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), shooting, pickups | |
+| `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), fall damage (`FALL`, `fall()`), shooting, pickups | |
 | `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
 | `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) and the Waves' twists | `Tonight` |
 | `js/huddles.js` | huddles of roaches asleep in the hollow things' pockets, in the Hunt: dealt, woken, bursting out | `Huddles`, `BRAINS.huddle` |
