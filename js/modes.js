@@ -117,7 +117,8 @@
   const noBugs = params.has('noe');               // the address option: an empty house to look round in
   // back to where the player came in, the way core's die() does it
   function respawn(title, sub, secs) {
-    p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
+    const c = p.back || p.cp; p.back = null;      // (p.back: this time only, somewhere else: js/remains.js)
+    p.x = c.x; p.y = c.y; p.z = c.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
     say(title, sub, secs || 3);
   }
   function nestsLeft() { const es = enemies; let n = 0; for (let i = 0; i < es.length; i++) if (es[i].type === 'nest' && !es[i].dead) n++; return n; }
