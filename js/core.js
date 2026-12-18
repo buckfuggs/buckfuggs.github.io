@@ -548,9 +548,9 @@ function hurt(d, fx, fz) {
   if (p.hp <= 0) die();
 }
 function die() {
-  p.creep = false; p.h = 6; p.run = false; p.winded = 0; p.stam = 1;      // (he comes back standing, with his breath back)
+  p.creep = false; p.h = 6; p.run = false; p.winded = 0; p.stam = 1; p.fallD = 0;      // (he comes back standing, with his breath back, and not falling)
   if (GAME.onDeath && GAME.onDeath()) return;
-  p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; p.fallD = 0;
+  p.hp = p.maxhp; p.x = p.cp.x; p.y = p.cp.y; p.z = p.cp.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null;
   spits = []; say('SQUISHED', 'Back to the last thing you picked up.', 3);
 }
 function dmgEnemy(e, d) {

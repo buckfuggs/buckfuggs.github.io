@@ -231,18 +231,18 @@ function updPlayer(dt) {
     p.onGround = !!(fy.by && fy.sy < 0);
     if (p.onGround && !wasGround) { p.landB = fy.by; p.landV = -vy0; }      // what he landed on (js/clutter-noise.js)
     if (p.onGround && !wasGround && vy0 < -MV.landV) { p.landT = MV.landT; Snd.ui('step', clamp(-vy0 / 160, 0.4, 1), 0.7); }      // a landing is heard
-    // a fall (FALL): the height dropped since he last went up, or was slowed by the hook or the jetpack. Put somewhere else since the
-    // last step (a respawn, ?at) is not a fall.
-    if (vy0 >= 0 || p.hook || p.jetting || !(Math.abs(p.fallAt - oy) < 20)) p.fallD = 0; else p.fallD = (p.fallD || 0) + Math.max(0, oy - p.y);
-    p.fallAt = p.y;
-    if (p.onGround && !wasGround && p.fallD >= FALL.safe) fall(p.fallD);
-    if (p.onGround) p.fallD = 0;
     // walking down a slope: keep the feet on it (or every step down it would be a little fall). Only from a slope, or onto one that
     // starts right at the edge walked off (the top of the plank at the bench's edge)
     if (!p.onGround && wasGround && p.vy <= 0 && !p.hook && !(p.launchT > 0)) {
       const y0 = p.y, was = p.ground, g = moveEnt(p, 0, -2.5, 0);
       if (g.by && g.sy < 0 && g.by.planes && (was && was.planes || y0 - p.y < 0.6)) { fy = g; p.onGround = true; } else p.y = y0;
     }
+    // a fall (FALL): the height dropped since he last went up, or was slowed by the hook or the jetpack. After the slope's foothold
+    // above, so walking down a slope is no fall. Put somewhere else since the last step (a respawn, ?at) is not one either.
+    if (vy0 >= 0 || p.hook || p.jetting || !(Math.abs(p.fallAt - oy) < 20)) p.fallD = 0; else p.fallD = (p.fallD || 0) + Math.max(0, oy - p.y);
+    p.fallAt = p.y;
+    if (p.onGround && !wasGround && p.fallD >= FALL.safe) fall(p.fallD);
+    if (p.onGround) p.fallD = 0;
     p.ground = p.onGround ? fy.by : null;
     if (p.onGround || p.cling) p.leap = false;
     if (fy.by) p.vy = 0;

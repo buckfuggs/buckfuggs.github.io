@@ -50,7 +50,7 @@ test('the jetpack braking a long drop saves him: only the drop after he let go o
   const a = drop(232, 'normal', 0, () => { K.jump = p.y < 150 && p.y > 40 && p.vy < -5; });
   K.jump = false;
   return { lost: a.lost, fell: a.fell, err: ERRORS };`),
-  v => clean(v) && v.lost <= 1 && (v.fell.length === 0 || v.fell[0][0] < 150));
+  v => clean(v) && v.fell.length === 1 && v.fell[0][0] < 150 && v.lost === v.fell[0][1]);
 
 test('a jump on the floor, and being put somewhere (a respawn, ?at), is not a fall', HUNT, run(`
   setDifficulty('normal'); p.hp = p.maxhp; falls.length = 0;
@@ -60,5 +60,19 @@ test('a jump on the floor, and being put somewhere (a respawn, ?at), is not a fa
   p.x = 500; p.y = 0.01; p.vy = 0; p.fallD = 300; die(); st(10);
   return { hop, after: Math.round(after), lost: p.maxhp - p.hp, falls: falls.length, err: ERRORS };`),
   v => clean(v) && v.hop === 0 && v.after < 10 && v.lost === 0 && v.falls === 0);
+
+test('killed by a bug in mid-fall in a Hunt, he comes back where he came in and that fall is forgotten (even when he came in close by)', HUNT, run(`
+  setDifficulty('normal'); falls.length = 0;
+  p.cp = { x: 500, y: 0, z: 260 }; p.x = 500; p.y = 5; p.z = 260; p.vy = -150; p.onGround = false; p.fallD = 100; p.fallAt = 5;
+  p.hp = 0; die(); st(20);
+  return { hp: p.hp, max: p.maxhp, falls: falls.length, err: ERRORS };`),
+  v => clean(v) && v.hp === v.max && v.falls === 0);
+
+test('walking down a long slope is not a fall: down the 2x4 in the living room wall, then off its foot', HUNT, run(`
+  setDifficulty('normal'); p.hp = p.maxhp; falls.length = 0;
+  p.x = 480; p.y = 126.5; p.z = 484; p.vx = p.vy = p.vz = 0; st(10); p.yaw = Math.PI; K.w = true;
+  let most = 0, n = 0; for (; n < 200 && p.z < 516; n++) { st(1); most = Math.max(most, p.fallD || 0); } K.w = false; st(30);
+  return { most: Math.round(most), z: Math.round(p.z), y: Math.round(p.y), lost: p.maxhp - p.hp, err: ERRORS };`),
+  v => clean(v) && v.z >= 516 && v.most < 5 && v.lost === 0);
 
 done();
