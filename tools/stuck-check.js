@@ -13,7 +13,7 @@
 'use strict';
 const { boot } = require('./harness');
 const args = process.argv.slice(2), flag = k => args.includes('--' + k), opt = (k, d) => { const a = args.find(s => s.startsWith('--' + k + '=')); return a ? +a.split('=')[1] : d; };
-const ALL = ['kitchen', 'garage', 'house', 'farmhouse', 'den', 'kingdom'];
+const ALL = ['kitchen', 'garage', 'house', 'farmhouse', 'den', 'kingdom', 'workshop'];
 const levels = args.filter(a => !a.startsWith('--')); if (!levels.length) levels.push(...ALL);
 
 // runs in the page: returns { spots, traps: [{ n, box, at }] }
