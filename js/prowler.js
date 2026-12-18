@@ -103,8 +103,9 @@
                                                   // scratching, no footsteps, off his tracker. The silence is the warning
     flank: [0.5, 10, 150, 260],                   // stalking, in a wall ahead of him (he faces it, it is out of sight): the chance, at most every [1] s, that it goes through
                                                   // the walls to come out behind his back, [2]..[3] cm from him (a way through the walls to reach him: behind him too, if it can)
-    lurk: [0.35, 12, 260, 20, 80],                // stalking him out of his sight: the chance, at most every [1] s, that it goes to a way in (an outlet, a hole, a vent) within
-                                                  // [2] cm of where he is going and waits inside the wall there, at most [3] s; he comes within [4] cm: it bursts out at him
+    lurk: [0.35, 12, 260, 20, 80, 15],            // stalking him out of his sight: the chance, at most every [1] s, that it goes to a way in (an outlet, a hole, a vent) within
+                                                  // [2] cm of where he is going and waits inside the wall there, at most [3] s; he comes within [4] cm: it bursts out at him.
+                                                  // At most [5] s getting there. Not the Megaroach: it does not fit in a wall (kind.room)
     double: [0.5, [8, 14]],                       // giving up after a hunt in which it had him: the chance that it goes off (heard going) and comes back on the quiet
                                                   // [1] seconds later to the last place it had him (in place of staying about: patrol)
     spot: [0.7, 0.45, 0.35, 12],                  // it has just seen him: seconds it freezes and rears before it comes (his chance to run or hide); [1] when he
@@ -305,7 +306,7 @@
       a.back = pick(T.quit); a.menace = 0; a.aware = 0;
     }
     if (mood === 'flee' || HOT[mood]) a.patrol = 0;      // (on him again, or off to its lair: the old patrol is over)
-    if (mood === 'flee' || mood === 'lair' || HOT[mood]) a.dbl = 0;      // (and coming back for him)
+    if (mood !== 'giveup' && mood !== 'roam') a.dbl = 0;      // (coming back for him: only from giving up, through roaming)
     if (mood !== 'stalk') a.lk = null;       // (waiting at a way in: only while it stalks)
     if (mood !== 'investigate' && mood !== 'search') a.sly = false;      // (coming back on the quiet: till it finds him or gives up)
     if (mood === 'spotted') {
@@ -392,9 +393,9 @@
     const rooms = (L.plan && L.plan.rooms) || {};
     for (const key in rooms) for (const kd of WAYKIND) for (const h of rooms[key][kd] || []) {
       const b = h.box, r = rooms[key].box, x = (b[0] + b[3]) / 2, y = Math.max(b[1], b[4] - 9), z = (b[2] + b[5]) / 2;
-      // (the hole is thin across the skin it is in: inside is the side of that away from the room; below, for one in the floor)
+      // (the hole is thin across the skin it is in: inside is the side of that away from the room's middle; below, for one in the floor)
       const th = [b[3] - b[0], b[4] - b[1], b[5] - b[2]], ax = th.indexOf(Math.min(...th)), c = (b[ax] + b[ax + 3]) / 2, rc = (r[ax] + r[ax + 3]) / 2;
-      const inside = q => ax === 1 ? q.y < b[1] + 1 : ((ax ? q.z : q.x) - c) * (rc - c) < 0;
+      const inside = q => ([q.x, q.y, q.z][ax] - c) * (rc - c) < 0;
       let s = null, sd = 26;
       for (const q of Nav.spotsNear(x, y + 2, z, 26, 10, { size: 2, apart: 3 })) {
         const d = len(q.x - x, q.y - y, q.z - z);
@@ -412,28 +413,28 @@
     if (a.lk) {
       const q = a.lk, m = a.lkM;
       if (a.d < W[4] || (a.lkW && len(p.x - m.x, p.y - m.y, p.z - m.z) < W[4])) { a.lk = null; to(e, 'strike'); return true; }      // he comes near it (or, while it waits, near the hole)
-      if (!a.lkW) {                                 // on its way there
+      if (!a.lkW) {                                 // on its way there (at most lurk[5] s)
         const r = len(e.x - q.x, e.y - q.y, e.z - q.z) < 2 ? 2 : Nav.goTo(e, q.x, q.y, q.z, speed(e, 'stalk'), dt);
-        if (r === 2) a.lkW = time; else if (r === 0 || stuck(e, a, T.stall)) a.lk = null;
+        if (r === 2) a.lkW = time; else if (r === 0 || stuck(e, a, T.stall) || time - a.lk0 > W[5] || a.d > W[2] + 120) a.lk = null;
         return !!a.lk;
       }
       Nav.hold(e, dt); KIT.face(e, dt); a.sT = time;
       if (time - a.lkW > W[3] || a.d > W[2] + 120) a.lk = null;      // he never came, or went off another way: it hunts him again
       return !!a.lk;
     }
-    if (a.seen || time < (a.lkT || 0)) return false;
+    if (a.seen || kind(e).room || time < (a.lkT || 0)) return false;
     a.lkT = time + W[1];
     if (Math.random() >= W[0]) return false;
     const ax = p.x + (p.vx || 0) * 1.5, az = p.z + (p.vz || 0) * 1.5;      // (where he is going: a little on along the way he moves)
     let best = null, bs = Infinity;
     for (const w of ways()) {
       const d = len(w.x - ax, w.y - p.y, w.z - az), s = w.in;
-      if (d > W[2] || len(w.x - p.x, w.y - p.y, w.z - p.z) < W[4] + 30 || !fits(e, s.x, s.y, s.z, s.up)) continue;      // (no way there: Nav.goTo says so, below)
+      if (d > W[2] || len(w.x - p.x, w.y - p.y, w.z - p.z) < W[4] + 30) continue;      // (no way there: Nav.goTo says so, below)
       const c = d + 0.5 * len(s.x - e.x, s.y - e.y, s.z - e.z);
       if (c < bs) { bs = c; best = s; a.lkM = w; }
     }
     if (!best) return false;
-    a.lk = best; a.lkW = 0; a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time;
+    a.lk = best; a.lkW = 0; a.lk0 = time; a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time;
     return true;
   }
   // the next place to wander to: a vent, a nest site or its lair, somewhere else. Patrolling (after a hunt: tune.patrol), a spot near
@@ -772,7 +773,7 @@
       const k = a.know;
       if (a.aware >= 1) return to(e, 'stalk');
       if (a.menace >= 1 || !k) return to(e, 'giveup');
-      if (a.hn) { a.hn = false; a.pt = time; }      // another noise: the belief has moved, and it has longer
+      if (a.hn) { a.hn = false; a.pt = time; a.sly = false; }      // another noise: the belief has moved, and it has longer (and it is not coming back on the quiet now)
       const d = len(e.x - k.x, e.y - k.y, e.z - k.z);
       if (d < 28 || time - a.pt > T.investigate) return to(e, 'search');
       if (hops && time > (a.pcd || 0) && d > 70) { a.pcd = time + pick(K2.rest[1]); const q = hopSpot(e, k.x, k.y, k.z, 30); if (q) { a.sT = time; return windup(e, a, q); } }
@@ -791,7 +792,7 @@
         if (hol) { ST.tell('sniffed', 'IT SNIFFED YOU OUT', 'It knows you are in there. It cannot get in: wait it out, or slip out the other way.'); return to(e, 'camp'); }
         a.sees = true; return to(e, 'stalk');      // (seen from a calm mood: 'spotted' first)
       }
-      if (a.hn) { a.hn = false; return to(e, 'investigate'); }
+      if (a.hn) { a.hn = false; a.sly = false; return to(e, 'investigate'); }
       if (a.menace >= 1 || time > a.srT || a.pi >= a.places.length) return to(e, 'giveup');
       const q = a.places[a.pi];
       if (a.look > 0) {                            // standing, looking about: it turns a little each way
@@ -891,7 +892,7 @@
     if (e.hp < floorOf(e)) { e.hp = floorOf(e); wound(e); }         // (a glue board takes hp off by itself)
     if (!a) return;
     // the player was sent back to where he came in (squished): it lets him be for a while
-    if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight' || (ST && QUIET[e.mood] && e.mood !== 'roam'))) { to(e, 'roam'); if (ST) { a.know = null; a.aware = 0; a.menace = 0; a.hn = false; a.patrol = 0; } }
+    if (len(p.x - px0, p.y - py0, p.z - pz0) > 60 && (e.mood === 'stalk' || e.mood === 'strike' || e.mood === 'fight' || (ST && QUIET[e.mood] && e.mood !== 'roam'))) { to(e, 'roam'); if (ST) { a.know = null; a.aware = 0; a.menace = 0; a.hn = false; a.patrol = 0; a.dbl = 0; } }
     px0 = p.x; py0 = p.y; pz0 = p.z;
     // coming down from a leap: a thump (and, near, the floor shakes)
     if (a.air) a.was = true;

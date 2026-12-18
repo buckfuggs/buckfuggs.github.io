@@ -467,7 +467,7 @@ obvious from there:
   Since 12-18 (Greg: "scarier ... the way that it hunts"), every kind: hunting him (stalk, investigate, search) within `tune.hush` cm,
   waiting at a way in, or coming back on the quiet it is `bug.hush`: no scratching or tapping, no footsteps (js/audio.js), off the
   tracker (js/modes.js). In a wall ahead of him as he looks its way it may go round through the walls and come out behind his back
-  (`tune.flank`, `sneak(..., behind)`; `sneak` prefers behind his back anyway). Stalking him out of sight it may wait just inside a hole
+  (`tune.flank`, `sneak(..., behind)`; `sneak` prefers behind his back anyway). Stalking him out of sight it (not the Megaroach: it does not fit in a wall) may wait just inside a hole
   near where he is going (`tune.lurk`, `bug.ai.lk`): the holes on `L.plan` (mouse holes, outlets, pipe holes, floor registers), each
   with the crawl map's spot inside it (`Prowler.ways()`), bursting out when he comes within reach of it or of the hole. Giving up after
   a hunt in which it had him it may go off, heard going, and come back on the quiet to where it lost him (`tune.double`, `bug.ai.dbl`,

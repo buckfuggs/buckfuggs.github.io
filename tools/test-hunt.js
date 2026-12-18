@@ -43,7 +43,7 @@ test('round behind him: in the hall wall ahead of him as he looks its way, it go
   return { f0: +f0.toFixed(2), jumped: !!jumped, behind: jumped && +ahead(jumped).toFixed(2), d: jumped && Math.round(Math.hypot(jumped.x - p.x, jumped.y - p.y, jumped.z - p.z)), mood: e.mood, err: ERRORS };`),
   v => clean(v) && v.f0 > 0.6 && v.jumped && v.behind < -0.3 && v.d >= 140 && v.d <= 270);
 
-test('waiting at a way in: stalking him from behind, it goes to a hole into the walls near where he is, waits just inside out of sight and without a sound; he walks up to the hole: it bursts out at him', Q, run(`
+test('waiting at a way in: stalking him from behind, it goes to a hole into the walls near where he is, waits just inside out of sight and without a sound; he walks up to the hole: it bursts out at him and gets to him', Q, run(`
   PT.lurk[0] = 1; hold(); AI.dark = false; p.torch = true; putP(720, 0, 470); deg(-90, 0); st(2);
   const ways = Prowler.ways(), one = ways.filter(w => Math.round(w.x) === 774 && Math.round(w.z) === 641); ways.length = 0; ways.push(...one);      // (the mouse hole in the front wall alone, and it starts near it: its way there keeps off him)
   putB(840, 0, 630); hunting(); a.lkT = 0;
@@ -55,8 +55,10 @@ test('waiting at a way in: stalking him from behind, it goes to a hole into the 
   const still = { mood: e.mood, lk: !!a.lk, hush: !!e.hush, unseen: !!e.unseen, sounds: heard.length, hole, holeAny, mouth: a.lkM && [a.lkM.x, a.lkM.y, a.lkM.z].map(Math.round).join(), moved: Math.round(dist(waiting)), at: [e.x, e.y, e.z].map(Math.round).join() };
   const moods = [e.mood], m = a.lkM; let near = Infinity;
   walk(m.x + (m.x > 950 ? -20 : m.x < 10 ? 20 : 0), m.z + (m.z > 630 ? -20 : m.z < 10 ? 20 : 0), 100, () => { near = Math.min(near, Math.hypot(p.x - e.x, p.z - e.z)); if (moods[moods.length - 1] !== e.mood) moods.push(e.mood); return e.mood === 'strike'; });
-  return { waiting: true, still, near: Math.round(near), moods: moods.join(), err: ERRORS };`),
-  v => clean(v) && v.waiting && v.still.mood === 'stalk' && v.still.lk && v.still.hush && v.still.unseen && v.still.sounds === 0 && v.still.hole <= 26 && v.still.holeAny === v.still.hole && v.still.mouth === '774,0,641' && v.still.moved < 5 && v.moods === 'stalk,strike' && v.near > 40);
+  let out = false, close = Infinity;      // and out of the wall at him
+  for (let i = 0; i < 4 * 60; i++) { st(1); if (!e.unseen) out = true; close = Math.min(close, a.d); if (moods[moods.length - 1] !== e.mood) moods.push(e.mood); }
+  return { waiting: true, still, near: Math.round(near), moods: moods.join(), out, close: Math.round(close), err: ERRORS };`),
+  v => clean(v) && v.waiting && v.still.mood === 'stalk' && v.still.lk && v.still.hush && v.still.unseen && v.still.sounds === 0 && v.still.hole <= 26 && v.still.holeAny === v.still.hole && v.still.mouth === '774,0,641' && v.still.moved < 5 && /^stalk,strike/.test(v.moods) && v.near > 40 && v.out && v.close < 15);
 
 test('doubling back: giving up after a hunt in which it had him, it goes off (heard going), then comes back on the quiet to where it lost him', Q, run(`
   PT.double[0] = 1; PT.double[1] = [7, 7]; hold(); putP(576, 0, 252); p.torch = false; AI.dark = true; st(4);
@@ -73,5 +75,12 @@ test('doubling back: giving up after a hunt in which it had him, it goes off (he
   }
   return { gave, dbl, patrol, away: Math.round(away), going, sly, slyMoods: [...slyMoods].join(), slyHeard, back: Math.round(back), end, err: ERRORS };`),
   v => clean(v) && v.gave === 'giveup' && v.dbl && !v.patrol && v.away > 200 && v.going >= 1 && v.sly && /investigate/.test(v.slyMoods) && v.slyHeard.length === 0 && v.back < 90);
+
+test('the Megaroach never waits in a hole: it does not fit in a wall', '?mode=hunt&noe&god&stalker=megaroach', run(`
+  PT.lurk[0] = 1; hold(); AI.dark = false; p.torch = true; putP(720, 0, 470); deg(-90, 0); st(2);
+  putB(840, 0, 630); hunting(); a.lkT = 0; let lk = 0;
+  for (let i = 0; i < 10 * 60; i++) { st(1); if (a.lk) lk++; }
+  return { lk, ways: Prowler.ways().length, err: ERRORS };`),
+  v => clean(v) && v.lk === 0);
 
 done();
