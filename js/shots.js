@@ -30,6 +30,8 @@
     multi: 3,                                     // the most a multi-kill multiplies by (a rocket into a swarm of 8: 600, not 1400)
     x: { wing: 2, air: 2, pinned: 2, drop: 2, jump: 2, hip: 1.5 },
     tiers: [100, 300, 1000],                      // points from which the callout is bigger, hotter in colour, higher in pitch
+    size: [28, 36, 46, 58],                       // px of the points, by tier (the names, 15 px and up)
+    cheer: [null, null, 'GREAT SHOT!', 'SHOT OF THE NIGHT!'],      // over the rarest, by tier
     show: [1.1, 0.5, 0.25],                       // seconds it holds, then fades; and how much longer it holds for each tier
   };
   const FLY = { fly: 1, moth: 1 }, FT = 30.48;
@@ -88,7 +90,8 @@
     Snd.ui('sweet', 0.8, [1, 1.12, 1.26, 1.5][tier]);
   }
 
-  // the callout: over the crosshair, the names and under them the points, punched in large and settling, then fading
+  // the callout: over the crosshair, the names and under them the points, punched in large and settling, then fading; the
+  // rarer, the bigger, with a glow and a cheer over them from GREAT SHOT on
   on('hud', (c, w, h) => {
     const L = S.last;
     if (!L || state !== 'play') return;
@@ -100,12 +103,16 @@
     c.save();
     c.globalAlpha = t < hold ? 1 : 1 - (t - hold) / SH.show[1];
     c.textAlign = 'center'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,0.75)';
-    const say = (s, px, fill, yy) => { c.font = 'bold ' + Math.round(px) + 'px monospace'; c.lineWidth = Math.max(3, px / 6); c.strokeText(s, cx, yy); c.fillStyle = fill; c.fillText(s, cx, yy); };
-    if (L.pts) {
-      const big = (24 + 12 * Math.log10(Math.max(1, L.n / SH.base))) * pop;
-      say(line, Math.min(15 + 2 * L.tier, fit), '#fff', y - big * 0.95);
-      say('+' + L.n, big, col, y);
-    } else say(line, Math.min(20 * pop, fit), col, y);
+    const say = (s, px, fill, yy, glow) => {
+      c.font = 'bold ' + Math.round(px) + 'px monospace'; c.lineWidth = Math.max(3, px / 6); c.shadowBlur = 0; c.strokeText(s, cx, yy);
+      if (glow) { c.shadowColor = fill; c.shadowBlur = glow; }
+      c.fillStyle = fill; c.fillText(s, cx, yy);
+    };
+    const big = SH.size[L.tier] * pop, glow = L.tier >= 2 ? 6 * L.tier : 0, cheer = SH.cheer[L.tier];
+    let top = y;
+    if (L.pts) { say('+' + L.n, big, col, y, glow); top = y - big * 0.95; say(line, Math.min(15 + 2 * L.tier, fit), '#fff', top); }
+    else say(line, Math.min(20 * pop, fit), col, y, glow);
+    if (cheer) say(cheer, Math.min(18 + 3 * L.tier, w * 0.92 / (cheer.length * 0.6)) * Math.min(pop, 1.3), col, top - 30, glow);
     c.restore();
   });
 
