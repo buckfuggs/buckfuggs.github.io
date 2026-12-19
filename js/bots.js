@@ -405,7 +405,12 @@
     const v = e.bot.style === 'camper' && e.perch && Ways.nodes[e.perch.i];
     if (v && !hurt) {
       if (Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15) return keys;
-      if (d > g.at[1] * 0.85) { if (e.dest !== e.perch.i || e.there) { e.dest = null; head(e, e.perch.i); } return walk(e) || keys; }
+      if (d > g.at[1] * 0.85) {
+        if (e.dest !== e.perch.i) head(e, e.perch.i);
+        const k = !e.there && walk(e);
+        if (k) return k;
+        e.perch = null; e.holdT = 0; e.perchAgain = time + T.camp.again;      // (its way back failed: off its post, it fights as any other)
+      }
     }
     if (d > g.at[1] * 0.85) { keys.w = true; keys.run = d > 150; }
     else if (d < g.at[0]) keys.s = true;
@@ -479,8 +484,8 @@
   function perchOf(e) {
     const style = e.bot && e.bot.style, P = style === 'camper' ? T.camp : T.perch;
     const all = style === 'sniper' && has(e, 'rifle') ? perches() : style === 'camper' ? camps() : null;
-    if (!all) { e.perch = null; return null; }
-    if (e.perch && !all.includes(e.perch)) e.perch = null;
+    if (!all) { e.perch = null; e.holdT = 0; return null; }
+    if (e.perch && !all.includes(e.perch)) { e.perch = null; e.holdT = 0; }
     if (e.perch && (e.holdT ? time > e.holdT : time - e.postT > T.reach)) { e.last = e.perch; e.perch = null; e.holdT = 0; e.perchAgain = time + P.again; }
     if (e.perch || time < e.perchAgain) return e.perch;
     const held = enemies.filter(o => o !== e && o.bot && o.perch).map(o => o.perch);
@@ -525,8 +530,8 @@
       if (e.item && !worth(e, e.item)) e.item = null;
       const keep = T.keep * (e.bot.style === 'rusher' ? 2 : 1), lost = e.chase && time - e.chase.t < keep ? e.chase : e.clue && time - e.clue.t < keep ? e.clue : null;
       let goal = null;
-      // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s)
-      if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > 3) e.turnT = time;
+      // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s; hits, once a second)
+      if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > (e.hurtBy && time - e.hurtBy.t < 0.8 ? 1 : 3)) e.turnT = time;      // (a hit: once a second)
       if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
       else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
