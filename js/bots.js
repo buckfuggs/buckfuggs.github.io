@@ -1,16 +1,64 @@
-// Buck Fuggs — the Deathmatch's exterminators (step 3 of 5: they walk; step 4 gives them eyes, ears, guns and wants).
+// Buck Fuggs — the Deathmatch's exterminators: their bodies (step 3) and their minds (step 4).
 // Each is a bug in `enemies` (js/deathmatch.js spawns them: type 'exterminator', e.bot its row) whose body is a player's body
 // (js/core.js body()): Bots.move(e, keys, dt) runs js/player.js's own updPlayer on it, so it walks, runs, jumps, crouches and
 // climbs with the gloves exactly as he does, as fast and as high. It goes about the level's map (js/ways.js): a route to a node,
-// one link at a time, Ways.drive giving the keys.
+// one link at a time, Ways.drive giving the keys. No hook, jetpack or cutter.
+// The mind, every frame, in this order:
+//   eyes      every `look` s a ray to each other body (him, the other two) within `sight`, in front of it (skill fov) or close by
+//   ears      the 'noise' hook (shots, blasts, landings) and the others' footsteps (body.noise, js/player.js) within `hear` x loud
+//   target    of those it sees, the nearest, the one that hurt it last, the one it is already on (bots fight each other too)
+//   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks), fires once it has had
+//             its target in sight `react` s, with the best gun it has for the distance; keeps to that gun's range and strafes
+//   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way
+//   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
+//   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
+//   roam      else a node somewhere, a moment's pause, and on again
+// Its guns are his guns: the same shots, speeds, spreads, damage and times between shots (WEAPONS, Rocket.tune, Rifle.tune,
+// SaltRifle.tune, Hands.tune), the same ammo (Ammo.tune: what a gun comes with, what a pack holds, the most). Its damage to him
+// is in hearts: `heart` bug damage a heart (32 hp to his 8 hearts on Normal: as hard to kill as each other), owed until his safe
+// time is over, so nothing is lost to it. Its shots in `shots`, rockets in Rocket.rockets and the splash carry `by` (js/main.js,
+// js/rocket.js, js/core.js explode): they pass through their own body, may hit him, and their kills are its (Hit.by 'bot').
 // Bots.move(e, keys, dt): one step of e's body with these keys ({ yaw, w, a, s, d, run, grab, jump, tap: { jump, creep, grab } }).
-// For the model (js/models-buck.js) each step sets e.moving, e.ground, e.speed and e.ph (where in its stride, 0..1, by distance).
+// For the model (js/models-buck.js) each step sets e.moving, e.ground, e.speed and e.ph (where in its stride, 0..1, by distance);
+// e.pitch is where it looks, e.weapon what it holds.
 (function () {
   'use strict';
-  const T = { stride: 7, wait: [0.5, 2] };      // cm a whole stride (two steps); seconds it may stand about at a node before going on
+  const T = {
+    stride: 7, wait: [0.5, 2],                    // cm a whole stride (two steps); seconds it may stand about at a node before going on
+    sight: 900, near: 30, look: 0.1,              // cm it sees at most; this close it knows someone is there, looking or not; seconds between looks
+    hear: 320, keep: 5,                           // cm a noise of loudness 1 carries to it; seconds it goes after someone it lost
+    heart: 4,                                     // bug damage that costs him a heart
+    low: 0.4, calm: 0.75, flee: 8,                // backs off under this share of its life, till over `calm` or `flee` s have gone
+    item: 700, itemNode: [35, 10],                // cm across the map the farthest thing it goes for; a thing must be this near a node (across, up)
+    heal: 12,                                     // a heart pickup: this much life (his: 3 of 8 hearts)
+    // by difficulty (S.diff): seconds from first sight to the first shot; aim error (radians); turn rate (radians a second);
+    // cos of the widest angle off its look it sees at; how well it hears; how much it leads a moving target; how often it strafes
+    // in a fight, and jumps while it does (a second)
+    skill: {
+      easy: { react: 0.8, aim: 0.13, turn: 3.5, fov: 0.55, hear: 0.6, lead: 0, strafe: 0.45, jump: 0 },
+      normal: { react: 0.45, aim: 0.06, turn: 6, fov: 0.35, hear: 1, lead: 0.6, strafe: 0.8, jump: 0.15 },
+      hard: { react: 0.25, aim: 0.03, turn: 10, fov: 0.15, hear: 1.4, lead: 1, strafe: 1, jump: 0.35 }
+    }
+  };
+  // its guns: how much it wants each (the best it has for the distance is in hand), and the range it fights at, cm [closest, farthest]
+  const GUN = {
+    hands: { want: 0, at: [0, 7] },
+    scatter: { want: 2, at: [0, 70], speed: 270 },
+    spray: { want: 3, at: [0, 40], speed: 120 },
+    blaster: { want: 3, at: [20, 350], speed: 320 },
+    saltrifle: { want: 4, at: [25, 250], speed: 800 },
+    plasma: { want: 4, at: [50, 260], speed: 150, drop: 60 },
+    rifle: { want: 5, at: [40, 1200], speed: 0 },
+    rocket: { want: 6, at: [55, 450], speed: 200 }
+  };
   const MOVE_KEYS = ['w', 'a', 's', 'd', 'run', 'grab', 'jump'], TAPS = ['jump', 'creep', 'grab'];
   const KS = {}, JS = {};
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+  const skill = () => T.skill[S.diff] || T.skill.normal;
+  const match = () => GAME === MODES.deathmatch && MODES.deathmatch.game;
 
+  // ---- the body ----
   function move(e, keys, dt) {
     for (const k in K) { KS[k] = K[k]; K[k] = typeof K[k] === 'number' ? 0 : false; }
     for (const k in J) { JS[k] = J[k]; J[k] = false; }
@@ -25,28 +73,363 @@
     e.speed = dt > 0 ? d / dt : 0; e.moving = e.speed > 4; e.ground = e.onGround || !!e.cling;
     e.ph = (e.ph + (e.cling ? Math.abs(e.vy) * dt + (e.moving ? d : 0) : d) / T.stride) % 1;
   }
+  const eyeY = e => e.y + (e.eye || MOVE.tall.eye);
 
-  // the stand-in mind of step 3: off to a node somewhere, by the map, a moment's pause, and on again. A link it could not follow
-  // (pushed off it, or something in the way) and it starts afresh from the nearest node, then the next nearest, and so on.
-  function brain(e, dt) {
-    if (!e.body) { Object.assign(e, body(e.x, e.y, e.z, e.yaw)); e.body = true; e.gloves = true; e.ph = 0; e.miss = 0; }
-    const stand = { yaw: e.yaw, tap: {} };
-    if (!Ways.on) { move(e, stand, dt); return; }
-    if (e.fell) { e.fell = false; const s = Ways.nodes[Math.floor(Math.random() * Ways.nodes.length)]; e.x = s[0]; e.y = s[1]; e.z = s[2]; e.vx = e.vy = e.vz = 0; e.go = null; e.route = null; }
+  // ---- him, as a target ----
+  const himUp = () => { const M = match(); return !!M && !M.you.down && !M.over && state === 'play' && !(window.Death && Death.on); };
+  // is the point within pad of his body
+  const onHim = (x, y, z, pad) => himUp() && Math.abs(x - p.x) < p.r + pad && Math.abs(z - p.z) < p.r + pad && y > p.y - pad && y < p.y + p.h + pad;
+  // how far along the ray it meets his body (within max), or -1
+  function rayHim(ox, oy, oz, dx, dy, dz, max, pad) {
+    if (!himUp()) return -1;
+    const lo = [p.x - p.r - pad, p.y - pad, p.z - p.r - pad], hi = [p.x + p.r + pad, p.y + p.h + pad, p.z + p.r + pad], o = [ox, oy, oz], d = [dx, dy, dz];
+    let t0 = 0, t1 = max;
+    for (let a = 0; a < 3; a++) {
+      if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return -1; continue; }
+      let ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a]; if (ta > tb) { const s = ta; ta = tb; tb = s; }
+      if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return -1;
+    }
+    return t0;
+  }
+  // the hit is the exterminator by's (its frag if it kills): call before dmgEnemy
+  function blame(e, by) { e.lastBy = by && by.bot; Hit.by = 'bot'; }
+  // by hurt him with d bug damage: owed in hearts, paid once his safe time is over (so steady fire is not wasted on it)
+  const owe = { n: 0, by: null, x: 0, z: 0, t: -99 };
+  function hurtHim(by, d, fx, fz) {
+    if (!himUp() || !by || !by.bot) return;
+    owe.n += d / T.heart; owe.by = by; owe.x = fx; owe.z = fz; owe.t = time;
+    pay();
+  }
+  function pay() {
+    if (owe.n < 1 || p.inv > 0 || !himUp()) return;
+    const n = Math.floor(owe.n); owe.n -= n;
+    MODES.deathmatch.blame(owe.by.bot); hurt(n, owe.x, owe.z);
+  }
+
+  // ---- ears ----
+  const noises = []; let heard = 0;               // (each noise numbered: a bot hears those after the last it heard)
+  on('noise', (x, y, z, loud) => { if (match()) { noises.push({ x, y, z, loud, t: time, n: ++heard }); if (noises.length > 24) noises.shift(); } });
+  on('reset', () => { noises.length = 0; owe.n = 0; owe.by = null; });
+  // who hurt it: him, or the exterminator whose hit it was (it turns on them)
+  on('hit', e => { if (e.bot && !e.dead) e.hurtBy = { who: Hit.src === 'bot' ? e.lastBy && e.lastBy.body : p, t: time }; });
+
+  // ---- eyes ----
+  function others(e) {
+    const out = [];
+    if (himUp()) out.push(p);
+    for (const o of enemies) if (o.bot && o !== e && !o.dead && o.body) out.push(o);
+    return out;
+  }
+  const alive = t => t === p ? himUp() : !!t && !t.dead && enemies.includes(t);
+  function clear(e, t) {
+    const ex = e.x, ey = eyeY(e), ez = e.z;
+    for (const h of [4.5, 2.5]) {
+      const dx = t.x - ex, dy = t.y + h - ey, dz = t.z - ez, d = Math.hypot(dx, dy, dz);
+      if (d < 1 || !raycast(ex, ey, ez, dx / d, dy / d, dz / d, d - 0.5)) return true;
+    }
+    return false;
+  }
+  function look(e, sk) {
+    const fx = Math.sin(e.aimYaw), fz = -Math.cos(e.aimYaw), ex = e.x, ey = eyeY(e), ez = e.z;
+    for (const t of others(e)) {
+      const dx = t.x - ex, dz = t.z - ez, dh = Math.hypot(dx, dz), d = Math.hypot(dh, t.y + 4 - ey);
+      const front = dh < 1 || (dx * fx + dz * fz) / dh >= sk.fov;
+      let s = e.seen.get(t);
+      if (d < T.sight && (d < T.near || front) && clear(e, t)) {
+        if (!s || time - s.last > T.look * 3) { s = { first: time }; e.seen.set(t, s); }
+        s.last = time; s.x = t.x; s.y = t.y; s.z = t.z;
+      }
+      // their footsteps (his p.noise, the others' too: js/player.js sets it for every body)
+      else if (t.noise && d < T.hear * t.noise * sk.hear * 0.5) e.clue = { x: t.x, y: t.y, z: t.z, t: time };
+    }
+    for (const n of noises) {
+      if (n.n <= e.heardN) continue;
+      const d = Math.hypot(n.x - ex, n.y - ey, n.z - ez);
+      if (d > 6 && d < T.hear * n.loud * sk.hear) e.clue = { x: n.x, y: n.y, z: n.z, t: n.t };
+    }
+    e.heardN = heard;
+    // hurt by someone: it knows where they are
+    const h = e.hurtBy;
+    if (h && time - h.t < 0.5 && alive(h.who)) e.clue = { x: h.who.x, y: h.who.y, z: h.who.z, t: time };
+  }
+  const sees = (e, t) => { const s = e.seen.get(t); return !!s && time - s.last < T.look * 1.6 && alive(t); };
+  function choose(e) {
+    let best = null, bs = Infinity;
+    for (const [t] of e.seen) {
+      if (!sees(e, t)) continue;
+      let v = Math.hypot(t.x - e.x, t.y - e.y, t.z - e.z);
+      if (t === e.target) v -= 120;
+      if (e.hurtBy && e.hurtBy.who === t && time - e.hurtBy.t < 3) v -= 150;
+      if (v < bs) { bs = v; best = t; }
+    }
+    if (best && best !== e.target) e.track = 0;
+    if (best) e.target = best;
+    else if (e.target) {
+      const s = e.seen.get(e.target);
+      if (s && alive(e.target)) e.chase = { x: s.x, y: s.y, z: s.z, t: s.last };
+      e.target = null;
+    }
+  }
+
+  // ---- guns ----
+  const has = (e, k) => {
+    if (!e.weapons.includes(k) || !WEAPONS[k]) return false;
+    const a = ammoOf(k);
+    return !(window.Ammo && Ammo.tune.guns[a]) || (e.ammo[a] || 0) > 0;
+  };
+  function gunFor(e, d) {
+    let best = 'hands', bv = -Infinity;
+    for (const k of e.weapons) {
+      const g = GUN[k]; if (!g || !has(e, k)) continue;
+      let v = g.want;
+      if (d > g.at[1]) v -= 3 + (d - g.at[1]) / 100;
+      if (k === 'rocket' && d < g.at[0]) v -= 5;
+      if (v > bv) { bv = v; best = k; }
+    }
+    return best;
+  }
+  function spend(e, k) {
+    const a = ammoOf(k);
+    if (!(window.Ammo && Ammo.tune.guns[a])) return true;
+    if ((e.ammo[a] || 0) < 1) return false;
+    e.ammo[a]--; return true;
+  }
+  const cdOf = k => (WEAPONS[k] && WEAPONS[k].cd) || 0.5;
+  // fire the gun in hand along the look (dir), at a target d cm off
+  function shoot(e, dir, d) {
+    const k = e.weapon;
+    if (!spend(e, k)) return false;
+    e.gunCd = cdOf(k); e.shotT = time;
+    const ex = e.x, ey = eyeY(e), ez = e.z, Rx = Math.cos(e.aimYaw), Rz = Math.sin(e.aimYaw);
+    const mx = ex + dir[0] * 2 + Rx * 0.8, my = ey + dir[1] * 2 - 0.6, mz = ez + dir[2] * 2 + Rz * 0.8;
+    // from the muzzle at the point the look is on, d off (as his guns aim at what the crosshair is on)
+    const D = Math.max(d, 12), fx = ex + dir[0] * D - mx, fy = ey + dir[1] * D - my, fz = ez + dir[2] * D - mz, fl = Math.hypot(fx, fy, fz);
+    const ax = fx / fl, ay = fy / fl, az = fz / fl, j = s => (Math.random() - 0.5) * s;
+    if (k === 'blaster') { shots.push({ x: mx, y: my, z: mz, vx: ax * 320, vy: ay * 320, vz: az * 320, life: 1.2, dmg: 1, kind: k, g: 0, by: e }); Snd.at('zap', mx, my, mz, 0.7); }
+    else if (k === 'scatter') {
+      for (let i = 0; i < 8; i++) { const s = 240 + Math.random() * 60; shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.26)) * s, vy: (ay + j(0.26)) * s, vz: (az + j(0.26)) * s, life: 0.3, dmg: 1, kind: k, g: 0, by: e }); }
+      Snd.at('saltgun', mx, my, mz, 0.8, 0.75);
+    } else if (k === 'spray') {
+      shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.3)) * 120, vy: (ay + j(0.3)) * 120, vz: (az + j(0.3)) * 120, life: 0.38, dmg: 0.5, kind: k, g: 0, by: e });
+      if (Math.random() < 0.3) Snd.at('hiss', mx, my, mz, 0.5);
+    } else if (k === 'plasma') { shots.push({ x: mx, y: my, z: mz, vx: ax * 150, vy: ay * 150 + 12, vz: az * 150, life: 3, dmg: 0, kind: k, g: 60, by: e }); Snd.at('spit', mx, my, mz, 0.8, 0.7); }
+    else if (k === 'saltrifle') {
+      const P = SaltRifle.tune;
+      for (let i = 0; i < P.grains; i++) {
+        const s = P.spread * Math.pow(Math.random(), P.bunch);
+        shots.push({ x: mx, y: my, z: mz, vx: (ax + j(s * 2)) * P.speed, vy: (ay + j(s * 2)) * P.speed, vz: (az + j(s * 2)) * P.speed, life: P.range / P.speed, dmg: P.dmg, kind: k, g: 0, by: e });
+      }
+      Snd.at('saltgun', mx, my, mz, 0.9);
+    } else if (k === 'rocket') {
+      Rocket.rockets.push({ x: mx, y: my, z: mz, dx: ax, dy: ay, dz: az, v: Rocket.tune.v0, t: 0, sm: 0, seed: Math.random() * 6.283, by: e });
+      Snd.at('launch', mx, my, mz, 1);
+    } else if (k === 'rifle') pin(e, ex, ey, ez, dir);
+    else if (k === 'hands') punch(e, ex, ey, ez, dir);
+    fire('noise', ex, ey, ez, k === 'hands' ? 0.2 : k === 'spray' ? 0.25 : 0.6);
+    return true;
+  }
+  // the Pin Rifle: a ray, his numbers; a head is a kill, as his (js/rifle.js)
+  function pin(e, ex, ey, ez, l) {
+    const P = Rifle.tune, w = raycast(ex, ey, ez, l[0], l[1], l[2], P.range), max = w ? w.t : P.range;
+    const b = rayBug(ex, ey, ez, l, max, P.pad, e), u = rayHim(ex, ey, ez, l[0], l[1], l[2], max, P.pad);
+    const him = u >= 0 && (!b || u < b.t), t = him ? u : b ? b.t : max;
+    if (him) hurtHim(e, P.dmg, ex, ez);
+    else if (b) {
+      const o = b.e, d0 = DEFS[o.type], hy = ey + l[1] * b.t, head = !!o.bot && d0.head !== undefined && hy >= o.y + d0.head;
+      blame(o, e); dmgEnemy(o, head ? Math.max(P.dmg, o.hp) : P.dmg);
+    }
+    for (let s = 3; s < t; s += 10) puff(ex + l[0] * s, ey + l[1] * s - 0.4, ez + l[2] * s, 1, [0.9, 0.92, 1], 1, 0.12, 0, 0.12);
+    Snd.at('pin', ex, ey, ez, 0.8);
+  }
+  function punch(e, ex, ey, ez, l) {
+    const H = Hands.tune, w = raycast(ex, ey, ez, l[0], l[1], l[2], H.reach), max = w ? w.t : H.reach;
+    const b = rayBug(ex, ey, ez, l, max, H.pad, e), u = rayHim(ex, ey, ez, l[0], l[1], l[2], max, H.pad);
+    if (u >= 0 && (!b || u < b.t)) { hurtHim(e, H.dmg, ex, ez); Snd.at('punch', ex, ey, ez, 0.8); }
+    else if (b) { blame(b.e, e); dmgEnemy(b.e, H.dmg); Snd.at('punch', ex, ey, ez, 0.8); }
+    else Snd.at('swish', ex, ey, ez, 0.5);
+  }
+
+  // ---- the map ----
+  // set out for node n (kept if it is already going there)
+  function head(e, n) { if (e.dest !== n) { e.dest = n; e.route = null; e.go = null; e.there = false; } }
+  // the keys for this frame on the way to e.dest; e.there once it is there
+  function walk(e) {
+    if (e.dest == null || e.there) return null;
     if (!e.go && !e.route) {
-      if ((e.wait = (e.wait || 0) - dt) > 0) { move(e, stand, dt); return; }
-      // from the nearest node (or the next nearest, after a miss) to one picked at random
       const order = Ways.nodes.map((v, i) => [Math.hypot(v[0] - e.x, (v[1] - e.y) * 3, v[2] - e.z), i]).sort((a, b) => a[0] - b[0]);
       const a = order[Math.min(e.miss, order.length - 1)][1];
-      let b = Math.floor(Math.random() * Ways.nodes.length); if (b === a) b = (b + 1) % Ways.nodes.length;
-      e.route = Ways.route(a, b) || []; e.go = Ways.reach(a);
+      e.route = Ways.route(a, e.dest) || []; e.go = Ways.reach(a);
     }
     if (!e.go) e.go = e.route.length ? Ways.go(e.route.shift()) : null;
-    if (!e.go) { e.route = null; e.wait = T.wait[0] + Math.random() * (T.wait[1] - T.wait[0]); move(e, stand, dt); return; }
-    move(e, Ways.drive(e.go, e), dt);
-    if (e.go.done) { e.go = null; e.miss = 0; if (!e.route.length) { e.route = null; e.wait = T.wait[0] + Math.random() * (T.wait[1] - T.wait[0]); } }
-    else if (e.go.fail) { e.go = null; e.route = null; e.miss = (e.miss + 1) % 6; e.wait = 0; }
+    if (!e.go) { e.route = null; e.there = true; return null; }
+    const keys = Ways.drive(e.go, e);
+    if (e.go.done) { e.go = null; e.miss = 0; if (!e.route.length) { e.route = null; e.there = true; } }
+    else if (e.go.fail) { e.go = null; e.route = null; e.miss = (e.miss + 1) % 6; }
+    return keys;
   }
+
+  // ---- things lying about, by need ----
+  // the node a thing lying about is fetched from (-1: none near enough: up high, it is not for the exterminators)
+  const reachable = k => {
+    if (k.botNode === undefined) {
+      const n = Ways.near(k.x, k.y - 3, k.z), v = Ways.nodes[n];
+      k.botNode = v && Math.hypot(v[0] - k.x, v[2] - k.z) < T.itemNode[0] && Math.abs(v[1] - (k.y - 3)) < T.itemNode[1] ? n : -1;
+    }
+    return k.botNode;
+  };
+  function worth(e, k) {
+    if (k.taken || (e.skip.get(k) || 0) > time) return 0;
+    if (k.kind === 'health') return e.hp < e.maxhp * T.calm ? 3 * (1 - e.hp / e.maxhp) + 1 : 0;
+    if (GUN[k.kind] && WEAPONS[k.kind]) {
+      if (e.weapons.includes(k.kind)) return 0;
+      let best = 0; for (const w of e.weapons) if (has(e, w)) best = Math.max(best, GUN[w] ? GUN[w].want : 0);
+      return Math.max(0, GUN[k.kind].want - best) + 0.5;
+    }
+    const m = /^ammo-(\w+)$/.exec(k.kind || '');
+    if (m && window.Ammo) {
+      const a = m[1], g = Ammo.tune.guns[a];
+      if (!g || !e.weapons.some(w => ammoOf(w) === a)) return 0;
+      const n = e.ammo[a] || 0; return n < g.max * 0.5 ? 1.5 * (1 - n / g.max) : 0;
+    }
+    return 0;
+  }
+  function wantItem(e) {
+    let best = null, bv = 0.3;
+    for (const k of pickups) {
+      const w = worth(e, k); if (!w || reachable(k) < 0) continue;
+      const d = Math.hypot(k.x - e.x, k.y - e.y, k.z - e.z); if (d > T.item) continue;
+      const v = w / (1 + d / 200);
+      if (v > bv) { bv = v; best = k; }
+    }
+    return best;
+  }
+  // taking what it stands by (as his pickups: within PICK of its feet) that it has a use for
+  function take(e) {
+    for (const k of pickups) {
+      if (k.taken || Math.hypot(k.x - e.x, k.z - e.z) > PICK.r || k.y < e.y - PICK.below || k.y > e.y + e.h + PICK.above || !worth(e, k)) continue;
+      if (k.kind === 'health') e.hp = Math.min(e.maxhp, e.hp + T.heal);
+      else if (GUN[k.kind]) {
+        e.weapons.push(k.kind);
+        const a = ammoOf(k.kind), g = window.Ammo && Ammo.tune.guns[a];
+        if (g) e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + (WEAPONS[k.kind].found || g.found));
+      } else { const a = k.kind.slice(5), g = Ammo.tune.guns[a]; e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + g.pack); }
+      k.taken = true;
+      puff(k.x, k.y, k.z, 14, PICK_COLOR[k.kind] || [1, 1, 0.4], 18, 0.5);
+      Snd.at('tick', k.x, k.y, k.z, 0.6, 1.3);
+    }
+  }
+
+  // ---- the mind ----
+  function init(e) {
+    Object.assign(e, body(e.x, e.y, e.z, e.yaw));
+    e.body = true; e.gloves = true; e.ph = 0; e.miss = 0;
+    e.weapons = ['hands', 'scatter']; e.weapon = 'scatter'; e.ammo = {};
+    if (window.Ammo) e.ammo.scatter = Ammo.tune.guns.scatter.found;
+    e.aimYaw = e.yaw; e.aimPitch = 0; e.err = [0, 0]; e.errT = 0; e.track = 0; e.gunCd = 0.5;
+    e.seen = new Map(); e.lookT = Math.random() * T.look; e.heardN = heard; e.skip = new Map();
+    e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
+  }
+  // turn the look toward (yaw, pitch) at the skill's rate; how far off it still is
+  function turn(e, y, pt, rate, dt) {
+    const dy = wrap(y - e.aimYaw), m = rate * dt;
+    e.aimYaw = wrap(e.aimYaw + Math.max(-m, Math.min(m, dy)));
+    e.aimPitch += Math.max(-m, Math.min(m, pt - e.aimPitch));
+    return Math.hypot(wrap(y - e.aimYaw), pt - e.aimPitch);
+  }
+
+  function fight(e, t, dt, sk) {
+    const ey = eyeY(e), d = Math.hypot(t.x - e.x, t.y + 3 - ey, t.z - e.z);
+    const k = gunFor(e, d);
+    if (k !== e.weapon) { e.weapon = k; e.gunCd = Math.max(e.gunCd, 0.35); }
+    const g = GUN[k];
+    // where to aim: the chest, ahead of where it goes for a shot that flies, over it for one that drops; and the wandering error
+    const fly = g.speed ? d / g.speed : 0, lead = sk.lead * fly;
+    const ax = t.x + (t.vx || 0) * lead, az = t.z + (t.vz || 0) * lead;
+    let ay = t.y + 3 + (t.onGround ? 0 : (t.vy || 0) * lead);
+    if (g.drop) ay += 0.5 * g.drop * fly * fly - 12 * fly;
+    if ((e.errT -= dt) <= 0) { e.errT = rnd(0.35, 0.8); const a = sk.aim * (1 + Math.min(1, Math.hypot(t.vx || 0, t.vz || 0) / 60)); e.err = [rnd(-a, a), rnd(-a, a) * 0.6]; }
+    e.track += dt;
+    const settle = 1 / (1 + e.track * 1.2);
+    const dx = ax - e.x, dz = az - e.z, dh = Math.hypot(dx, dz);
+    const yaw = Math.atan2(dx, -dz) + e.err[0] * settle, pitch = Math.atan2(ay - ey, dh) + e.err[1] * settle;
+    const off = turn(e, yaw, pitch, sk.turn, dt);
+    // fire: had it in sight long enough, on target (a wide gun: near enough), the gun ready, in range
+    const s = e.seen.get(t), tol = Math.max(0.04, Math.atan2(2.5, d)) * (k === 'scatter' || k === 'spray' ? 3 : 1.6);
+    if (s && time - s.first >= sk.react && off < tol && e.gunCd <= 0 && d <= g.at[1] * 1.1) {
+      const cp = Math.cos(e.aimPitch), dir = [Math.sin(e.aimYaw) * cp, Math.sin(e.aimPitch), -Math.cos(e.aimYaw) * cp];
+      if (!shoot(e, dir, d)) e.weapon = gunFor(e, d);
+    }
+    // its feet: into its gun's range and out of the other's way, strafing (and now and then a jump)
+    const keys = { yaw: e.aimYaw, tap: {} };
+    if (d > g.at[1] * 0.85) { keys.w = true; keys.run = d > 150; }
+    else if (d < g.at[0]) keys.s = true;
+    if ((e.strafeT -= dt) <= 0) { e.strafeT = rnd(0.6, 1.8); e.strafe = Math.random() < sk.strafe ? (Math.random() < 0.5 ? -1 : 1) : 0; }
+    if (e.strafe < 0) keys.a = true; else if (e.strafe > 0) keys.d = true;
+    if ((keys.a || keys.d || keys.w) && e.speed < 3 && e.onGround) { e.stuck = (e.stuck || 0) + dt; if (e.stuck > 0.4) { e.strafe = -e.strafe || 1; e.stuck = 0; if (Math.random() < 0.5) keys.tap.jump = true; } }
+    else e.stuck = 0;
+    if (e.strafe && Math.random() < sk.jump * dt) keys.tap.jump = true;
+    e.dest = null; e.go = null; e.route = null;      // (when the fight is over it sets out afresh from wherever it is)
+    return keys;
+  }
+
+  // a node well away from the one hurting it (of a few at random, the farthest)
+  function away(e) {
+    const h = e.hurtBy && alive(e.hurtBy.who) ? e.hurtBy.who : e.target || e;
+    let best = 0, bd = -1;
+    for (let i = 0; i < 8; i++) { const n = Math.floor(Math.random() * Ways.nodes.length), v = Ways.nodes[n], d = Math.hypot(v[0] - h.x, v[2] - h.z); if (d > bd) { bd = d; best = n; } }
+    return best;
+  }
+
+  function brain(e, dt) {
+    if (!e.body) init(e);
+    if (e.fell) { e.fell = false; const s = Ways.nodes[Math.floor(Math.random() * Ways.nodes.length)]; if (s) { e.x = s[0]; e.y = s[1]; e.z = s[2]; } e.vx = e.vy = e.vz = 0; e.go = null; e.route = null; e.dest = null; }
+    const sk = skill();
+    e.gunCd -= dt;
+    if (!Ways.on || !match()) { move(e, { yaw: e.yaw, tap: {} }, dt); return; }
+    take(e);
+    if ((e.lookT -= dt) <= 0) { e.lookT = T.look; look(e, sk); choose(e); }
+    if (e.target && !alive(e.target)) e.target = null;
+    // backing off: hurt badly (one right on top of it is fought all the same)
+    if (e.hp < e.maxhp * T.low && !e.flee) e.flee = time;
+    if (e.flee && (e.hp >= e.maxhp * T.calm || time - e.flee > T.flee)) e.flee = 0;
+    const t = e.target, close = t && Math.hypot(t.x - e.x, t.z - e.z) < 40;
+    let keys = null;
+    if (t && (!e.flee || close)) keys = fight(e, t, dt, sk);
+    else {
+      // where to: hearts (backing off), someone it lost or heard, a thing it needs, or anywhere
+      if ((e.itemT -= dt) <= 0) { e.itemT = 1; e.item = wantItem(e); }
+      if (e.item && !worth(e, e.item)) e.item = null;
+      const lost = e.chase && time - e.chase.t < T.keep ? e.chase : e.clue && time - e.clue.t < T.keep ? e.clue : null;
+      let goal = null;
+      // a fresh sound or a hit from out of sight: first it stops and turns to it
+      if (lost && !e.flee && time - lost.t < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
+      else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
+      else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
+      else if (lost) goal = lost;
+      else if (e.item) goal = e.item;
+      if (goal) {
+        head(e, goal === e.item ? reachable(goal) : Ways.near(goal.x, goal.y, goal.z));
+        if (e.there) {
+          if (goal === e.item) {
+            // at its node: the last few steps straight to it
+            const dx = goal.x - e.x, dz = goal.z - e.z;
+            keys = { yaw: Math.atan2(dx, -dz), w: Math.hypot(dx, dz) > 1, tap: {} };
+            if ((e.stepT = (e.stepT || 0) + dt) > 2.5) { e.skip.set(goal, time + 12); e.item = null; e.stepT = 0; e.dest = null; }
+          } else { e.chase = null; e.clue = null; e.dest = null; }
+        } else e.stepT = 0;
+      } else if (!e.flee && (e.dest == null || e.there)) {
+        if ((e.wait = (e.wait || 0) - dt) > 0) keys = { yaw: e.yaw, tap: {} };
+        else { e.wait = rnd(T.wait[0], T.wait[1]); head(e, Math.floor(Math.random() * Ways.nodes.length)); }
+      }
+      if (!keys) keys = walk(e) || { yaw: e.yaw, tap: {} };
+      turn(e, keys.yaw, 0, sk.turn, dt);      // (it looks where it goes)
+      e.track = 0;
+    }
+    move(e, keys, dt);
+    e.pitch = e.aimPitch;
+  }
+
+  on('update', () => { if (match()) { if (time - owe.t > 4) owe.n = 0; pay(); } });
   BRAINS.exterminator = brain;
-  window.Bots = { tune: T, move, brain };
+  window.Bots = { tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor };
 })();

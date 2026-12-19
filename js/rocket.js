@@ -30,7 +30,8 @@
     puff(mx, my, mz, 6, [0.7, 0.68, 0.65], 12, 0.5, -6, 0.6);
   }
 
-  function blast(x, y, z) {
+  // by: the exterminator whose rocket it was (js/bots.js): the hits are its, and it hurts him as it does them
+  function blast(x, y, z, by) {
     const R0 = P.radius;
     puff(x, y, z, 60, [1, 0.55, 0.15], 140, 0.42, 0, 1.5); puff(x, y, z, 28, [1, 0.92, 0.45], 80, 0.3, 0, 1.2); puff(x, y, z, 30, [0.34, 0.32, 0.31], 40, 1.8, -12, 2);
     Snd.at('bang', x, y, z, 1, 0.95 + Math.random() * 0.1);
@@ -46,7 +47,8 @@
       if (d > R0 || hidden(m[0], m[1], m[2], r)) continue;
       const k = 1 - d / R0;
       e.blastAt = [x, y, z]; e.blow = 1 + P.fling * k;
-      Hit.by = 'rocket'; dmgEnemy(e, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k);
+      if (by) Bots.blame(e, by); else Hit.by = 'rocket';
+      dmgEnemy(e, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k);
       if (e.hp > 0) e.blastAt = undefined;
     }
     // the bodies already lying near are thrown about
@@ -60,7 +62,8 @@
     // and the player is shoved: up and away, the harder the nearer
     if (pd < R0 && !hidden(p.x, p.y + 3, p.z, 2)) {
       const k = 1 - pd / R0, l = pd || 1, ux = (p.x - x) / l, uy = (p.y + 3 - y) / l, uz = (p.z - z) / l;
-      if (pd < R0 * P.hurt) hurt(1, x, z);
+      if (by) Bots.hurtHim(by, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k, x, z);
+      else if (pd < R0 * P.hurt) hurt(1, x, z);
       p.vx += ux * P.push * k; p.vz += uz * P.push * k; p.vy = Math.max(p.vy, 0) + Math.max(0.6, uy) * P.push * k;
       p.onGround = false; p.cling = null; p.coyote = 0; p.launchT = Math.max(p.launchT || 0, 0.8);
     }
@@ -75,12 +78,13 @@
       const w = P.wob * dt;
       r.dx += Math.sin(r.t * 23 + r.seed) * w; r.dy += Math.cos(r.t * 19 + r.seed * 2) * w * 0.6 - P.g * dt / Math.max(r.v, 1); r.dz += Math.sin(r.t * 17 + r.seed * 3) * w;
       const n = len(r.dx, r.dy, r.dz); r.dx /= n; r.dy /= n; r.dz /= n;
-      const s = r.v * dt, h = raycast(r.x, r.y, r.z, r.dx, r.dy, r.dz, s + 0.4), b = rayBug(r.x, r.y, r.z, [r.dx, r.dy, r.dz], s + 0.4, 0.6);
-      const t = b && (!h || b.t < h.t) ? b.t : h ? h.t : -1;
+      const s = r.v * dt, h = raycast(r.x, r.y, r.z, r.dx, r.dy, r.dz, s + 0.4), b = rayBug(r.x, r.y, r.z, [r.dx, r.dy, r.dz], s + 0.4, 0.6, r.by);
+      let t = b && (!h || b.t < h.t) ? b.t : h ? h.t : -1;
+      if (r.by) { const u = Bots.rayHim(r.x, r.y, r.z, r.dx, r.dy, r.dz, s + 0.4, 0.6); if (u >= 0 && (t < 0 || u < t)) t = u; }      // (an exterminator's: js/bots.js)
       if (t >= 0 || r.t > P.life || r.y < KILLY) {
         const k = Math.max(0, t - 0.4);
         rockets.splice(i, 1);
-        blast(r.x + r.dx * k, r.y + r.dy * k, r.z + r.dz * k);
+        blast(r.x + r.dx * k, r.y + r.dy * k, r.z + r.dz * k, r.by);
         continue;
       }
       r.x += r.dx * s; r.y += r.dy * s; r.z += r.dz * s;

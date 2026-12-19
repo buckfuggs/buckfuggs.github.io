@@ -330,7 +330,8 @@ function spend(k, n) {
 }
 // A long bug (js/prowler.js) also carries segs: [[x, y, z], ...], the middles of the lengths of its body, each a box segR every way;
 // rayBug, the shots and blasts hit those too. A bug hit by a ray, a shot or a blast gets struck = [x, y, z, time]: where it was hit.
-function rayBug(ox, oy, oz, d, max, pad) {
+// skip: a bug the ray passes through (the Deathmatch's exterminator firing it: js/bots.js)
+function rayBug(ox, oy, oz, d, max, pad, skip) {
   let best = null, bt = max;
   const o = [ox, oy, oz], lo = [0, 0, 0], hi = [0, 0, 0];
   const cut = () => {
@@ -343,7 +344,7 @@ function rayBug(ox, oy, oz, d, max, pad) {
     return t0 <= t1 ? t0 : Infinity;
   };
   for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i]; if (e.dead) continue;
+    const e = enemies[i]; if (e.dead || e === skip) continue;
     const m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + pad, h = (e.up ? w - pad : e.h / 2) + pad;
     lo[0] = m[0] - w; lo[1] = m[1] - h; lo[2] = m[2] - w; hi[0] = m[0] + w; hi[1] = m[1] + h; hi[2] = m[2] + w;
     let t = cut();
@@ -590,14 +591,17 @@ function dmgEnemyIn(e, d, by) {
   if (GAME.onKill) { try { GAME.onKill(e); } catch (err) { oops('mode onKill', err); } }
   if (!big && !e.maggot && !e.bot && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false, litter: true } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false, litter: true });
 }
-function explode(x, y, z) {
+// the Hot Sauce Launcher's splash; by: the exterminator whose shot it was (js/bots.js), which also splashes him
+function explode(x, y, z, by) {
   puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);
-  sfx(80, 0.3, 'sawtooth', 0.07, -40); shake = Math.max(shake, 0.15); fire('noise', x, y, z, 1);
+  if (by) Snd.at('squelch', x, y, z, 1, 0.7); else sfx(80, 0.3, 'sawtooth', 0.07, -40);
+  shake = Math.max(shake, by ? 0.08 : 0.15); fire('noise', x, y, z, 1);
   for (const e of enemies) {
     const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;
     if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
-    if (d < 16) { e.struck = [x, y, z, time]; Hit.by = 'plasma'; dmgEnemy(e, 6); }
+    if (d < 16) { e.struck = [x, y, z, time]; if (by) Bots.blame(e, by); else Hit.by = 'plasma'; dmgEnemy(e, 6); }
   }
+  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < 16) Bots.hurtHim(by, 6, x, z);
 }
 // does this bug touch the player? Then it bites.
 function touch(e) {

@@ -44,7 +44,7 @@
   let M = null;                                   // the match in play: { rows, you, over, feed, slots, roachT }
   const kit = () => MODES.hunt && MODES.hunt.kit;
 
-  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 };      // head: from this height up it is the head (js/rifle.js) BUGNAME.exterminator = 'Exterminator';
+  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 }; BUGNAME.exterminator = 'Exterminator';      // head: from this height up it is the head (js/rifle.js)
   if (!BRAINS.exterminator) BRAINS.exterminator = () => {};      // (a stand-in: js/bots.js puts the real one here)
 
   // ---- places ----

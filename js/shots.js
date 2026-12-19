@@ -41,7 +41,7 @@
   const S = window.Shots = { tune: SH, last: null, all: [] };
 
   on('hit', e => {
-    if (e.hp > 0 || e.shot || e.type === 'nest' || e.maggot || TRAP[Hit.src]) return;
+    if (e.hp > 0 || e.shot || e.type === 'nest' || e.maggot || TRAP[Hit.src] || Hit.src === 'bot') return;      // ('bot': an exterminator's kill)
     const at = e.struck && e.struck[3] === time ? e.struck : e.blastAt ? e.blastAt : e.shotT === time ? mid(e) : null;
     if (!at) return;                              // not his: a trap, the bomb, the cutter, a bug's own kind
     const a = e.ai, fly = !!FLY[e.type];
