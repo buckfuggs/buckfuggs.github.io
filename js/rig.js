@@ -478,5 +478,5 @@
     R.mesh(SPARK, at(R.mat(), M, -x, eye[1], eye[2], 0, 0, 0, eye[3] * s), o);
   }
 
-  Object.assign(Rig, { legs, update, leg, knee, bone, toe, elbow, at, mirror, aim, pt, lod, place, glint, solid, eyes, eyeGrow, EYE_MOST: 2.5, dist: 0 });
+  Object.assign(Rig, { legs, update, leg, knee, bone, toe, elbow, at, mirror, aim, pt, lod, place, glint, solid, eyes, eyeGrow, SPARK, EYE_MOST: 2.5, dist: 0 });      // (SPARK: the eyes' mesh, for other points of light)
 })();
