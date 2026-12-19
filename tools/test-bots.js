@@ -29,19 +29,20 @@ var noItems = () => { for (var k of pickups) k.taken = true; G().slots.forEach(s
 
 const T = (name, q, body, ok, opts) => test(name, q, PRE + '(() => {' + body + '})()', ok, opts);
 
-T('a minute of play: each exterminator is a body with the player\'s movement fields, walks the bots\' map with updPlayer (gets about, never stuck for long: they fight too), no errors',
-  DM, `
+for (const lv of ['den', 'workshop'])
+T('a minute of play in the ' + lv + ': each exterminator is a body with the player\'s movement fields, walks the bots\' map with updPlayer (gets about, never stuck for long: they fight too), no errors',
+  DM + '&level=' + lv, `
   var last = new Map(), went = new Map(), still = new Map(), most = 0;
   for (var f = 0; f < 3600; f++) {
     st(1);
     for (var e of bots()) {
       var l = last.get(e) || [e.x, e.z], d = Math.hypot(e.x - l[0], e.z - l[1]);
-      went.set(e, (went.get(e) || 0) + Math.min(d, 5)); last.set(e, [e.x, e.z]);
+      went.set(e.bot.name, (went.get(e.bot.name) || 0) + Math.min(d, 5)); last.set(e, [e.x, e.z]);     // (by name: one that dies comes back a new body)
       var s = d < 0.05 ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);
     }
   }
   var bs = bots();
-  return { n: bs.length, body: bs.every(e => e.body && e.r === 1.5 && e.h === 6 && 'cling' in e && 'mantle' in e && e.gloves), went: bs.map(e => Math.round(went.get(e) || 0)),
+  return { n: went.size, body: bs.every(e => e.body && e.r === 1.5 && e.h === 6 && 'cling' in e && 'mantle' in e && e.gloves), went: [...went.values()].map(Math.round),
     still: (most / 60).toFixed(1), err: ERRORS };`,
   v => clean(v) && v.n === 3 && v.body && Math.max(...v.went) > 600 && v.went.every(d => d > 150) && v.still < 8);
 

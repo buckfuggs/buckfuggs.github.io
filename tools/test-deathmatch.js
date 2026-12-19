@@ -141,6 +141,15 @@ T('a sweet shot on a roach a moment before a frag is not joined to it: the frag 
   return { own, name: b.bot.name, joined: Shots.last.tags.join() + '/' + Shots.last.frag, err: ERRORS };`,
   v => clean(v) && v.own.tags === '' && v.own.frag === v.name && v.joined === 'HEADSHOT/Test');
 
+// the arenas: every house with a bots' map; each plays the match with its own map (the den is the first, and kept when S.arena names none)
+const TESTED = ['den', 'workshop'];      // every arena (a new one fails the first check until it is added here, in test-bots.js and test-ways.js)
+for (const lv of TESTED)
+  T('the ' + lv + ' is an arena: ?mode=deathmatch&level=' + lv + ' plays it with its map, three exterminators on it, the guns dealt',
+    DM + '&level=' + lv, `var guns = T.guns.concat(T.tools).every(g => pickups.filter(k => k.kind === g).length === 1), ammo = pickups.filter(k => /^ammo-/.test(k.kind)).length; st(30);
+    return { arenas: ARENAS.join(), lv: LEVELNAME, ways: Ways.on && L.ways === LEVELS['${lv}'].ways, bots: bots().length, mapped: bots().every(e => { var v = Ways.nodes[Ways.near(e.x, e.y, e.z)]; return Math.hypot(v[0] - e.x, v[2] - e.z) < 40 && Math.abs(v[1] - e.y) < 5; }),
+      guns, ammo, roachesOnly: enemies.every(e => e.bot || e.type === 'roach'), dm: MODE_LEVEL.deathmatch, err: ERRORS };`,
+    v => clean(v) && v.arenas === TESTED.join() && v.lv === lv && v.ways && v.bots === 3 && v.mapped && v.guns && v.ammo > 0 && v.roachesOnly && v.dm === 'den');
+
 test('Waves is gone: no MODES.waves, no twists; ?mode=waves plays the Campaign; the menu offers the Deathmatch', '?mode=waves',
   `({ waves: typeof MODES.waves, mode: MODE, twist: typeof Tonight.twist, dm: MODE_LEVEL.deathmatch })`,
   v => v.waves === 'undefined' && v.mode === 'campaign' && v.twist === 'undefined' && v.dm === 'den');

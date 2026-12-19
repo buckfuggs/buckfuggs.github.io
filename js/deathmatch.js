@@ -1,10 +1,10 @@
 // Buck Fuggs — the Deathmatch (Greg 12-18: "hunting other people, other exterminators"; it took Waves' place as the sandbox's second mode).
-// You against three exterminators in the gamer's den: first to `T.frags` frags, or the most when `T.time` runs out.
+// You against three exterminators in an arena (the den, the Roach Kingdom, the workshop: js/core.js ARENAS, the menu's S.arena): first to `T.frags` frags, or the most when `T.time` runs out.
 //   The exterminators are bugs in `enemies` (type 'exterminator', e.bot = their row of the table), so every weapon, rayBug, the
 //   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (js/bots.js: each one is a
 //   body moved by the player's own movement code), their model MODELS.exterminator (js/models-buck.js). Each has `T.hp`
 //   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
-//   Items: the den's find places reached on foot (L.finds, foot: true) each hold one thing for the whole match, dealt at the
+//   Items: the arena's find places reached on foot (L.finds, foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
 //   Taken, a thing comes back where it was after `T.again[sort]` seconds. The level's heart places hold hearts, back the same way.
 //   He starts and comes back with `T.kit` (the fists and the Salt Shaker, and the gloves).
@@ -18,7 +18,7 @@
 // .spot(away): the farthest place from where those in `away` could see it, .slots: the item places.
 // The scoreboard: Tab held (the controller's Select, by the mode's `pad`) shows everyone's frags and deaths over the game.
 // Sweet shots (js/shots.js) name a great frag of his (HEADSHOT, LONG SHOT, ...) without points: the mode has no bonus().
-// Address: ?mode=deathmatch (the den: js/core.js MODE_LEVEL), with noe: no exterminators and no roaches.
+// Address: ?mode=deathmatch (the menu's arena; &level=kingdom or workshop picks one), with noe: no exterminators and no roaches.
 (function () {
   'use strict';
   const T = {
@@ -175,7 +175,7 @@
   }
 
   MODES.deathmatch = {
-    name: 'Deathmatch', level: 'den', tune: T,
+    name: 'Deathmatch', tune: T,
     temper: true,                                 // js/ai.js: the roaches run from him
     beat: true,                                   // js/death.js
     pad: { controls: 'scores' },                  // js/pad.js: the controller's Select is the scoreboard here, not the controls page (H still opens that)
@@ -222,7 +222,7 @@
     },
     text(kind) {
       const rows = table(), line = rows.map(r => r.name + ' ' + r.frags).join(', ');
-      if (kind === 'title' || !M) return ['You are Buck Fuggs, exterminator, 6 cm tall, and tonight three other exterminators are in the den with you. You have your fists and the Salt Shaker; the guns, the hook and the jetpack lie about the floor. First to ' + T.frags + ' frags in ' + clock(T.time) + ' wins.', 'Fight'];
+      if (kind === 'title' || !M) return ['You are Buck Fuggs, exterminator, 6 cm tall, and tonight three other exterminators are in ' + (L.name || 'the house').replace(/^The /, 'the ') + ' with you. You have your fists and the Salt Shaker; the guns, the hook and the jetpack lie about the floor. First to ' + T.frags + ' frags in ' + clock(T.time) + ' wins.', 'Fight'];
       if (kind === 'win') return ['YOU WIN, ' + M.you.frags + ' frags in ' + clock(Math.min(time, T.time)) + '. ' + line + '.', 'Fight again'];
       if (kind === 'over') return ['YOU LOSE. ' + rows[0].name + ' takes it with ' + rows[0].frags + '. ' + line + '.', 'Fight again'];
       return ['Paused. ' + clock(Math.max(0, T.time - time)) + ' left. ' + line + '.', 'Carry on'];

@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', gfx: 'auto', fps: false, deathScene: true };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', gfx: 'auto', fps: false, deathScene: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -31,7 +31,9 @@ let D = DIFF[S.diff] || DIFF.normal;
 // The Campaign's levels in the order they are played, and the sandbox's houses: the menu picks one of each (S.campaign, S.house).
 const CAMPAIGN = ['kitchen', 'garage'].filter(k => LEVELS[k]), HOUSES = ['house', 'farmhouse', 'den', 'kingdom', 'workshop'].filter(k => LEVELS[k]);
 const HOUSE = HOUSES.includes(S.house) ? S.house : 'house';
-const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, deathmatch: 'den' };      // (the Deathmatch has bot waypoints for the den only so far: js/deathmatch.js)
+// The Deathmatch's arenas: the houses with a bots' map (L.ways, levels/<name>-ways.js: js/ways.js); the menu picks one (S.arena).
+const ARENAS = ['den', 'kingdom', 'workshop'].filter(k => LEVELS[k] && LEVELS[k].ways), ARENA = ARENAS.includes(S.arena) ? S.arena : 'den';
+const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, deathmatch: ARENA };
 const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
 const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';
 const L = LEVELS[LEVELNAME];
@@ -510,10 +512,10 @@ for (const r of document.querySelectorAll('input[name=mode]')) {
   r.checked = r.value === MODE;
   r.addEventListener('change', () => { if (r.checked) goLevel({ mode: r.value }); });
 }
-// which Campaign level, which sandbox house: the one in play is loaded again at once, the other kind's is only remembered
-for (const [name, key, mine] of [['clevel', 'campaign', MODE === 'campaign'], ['hlevel', 'house', MODE === 'hunt']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
-  r.checked = r.value === (mine ? LEVELNAME : MODE_LEVEL[key === 'campaign' ? 'campaign' : 'hunt']);
-  r.disabled = !LEVELS[r.value];
+// which Campaign level, which sandbox house, which Deathmatch arena: the one in play is loaded again at once, the other kind's is only remembered
+for (const [name, key, mine, of] of [['clevel', 'campaign', MODE === 'campaign', 'campaign'], ['hlevel', 'house', MODE === 'hunt', 'hunt'], ['dlevel', 'arena', MODE === 'deathmatch', 'deathmatch']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
+  r.checked = r.value === (mine ? LEVELNAME : MODE_LEVEL[of]);
+  r.disabled = !LEVELS[r.value] || (key === 'arena' && !ARENAS.includes(r.value));
   r.addEventListener('change', () => { if (!r.checked) return; if (mine) goLevel({ [key]: r.value }); else { S[key] = r.value; saveSettings(); } });
 }
 // the menu's tabs (Game, Options, Controls): one panel shows at a time, Game first
