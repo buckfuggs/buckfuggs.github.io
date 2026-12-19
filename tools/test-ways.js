@@ -49,13 +49,13 @@ for (const lv of Object.keys(ARENAS).filter(k => !process.argv[2] || k === proce
     const places = [[L.spawn.x, L.spawn.y, L.spawn.z]].concat(L.finds.filter(f => f.foot).map(f => [f.x, f.y, f.z]), L.pickups.map(k => [k.x, k.y, k.z]));
     const out = places.filter(q => far(q) > 15).map(q => q.map(Math.round).join(','));
     return { out, n: places.length, err: ERRORS };`),
-    v => clean(v) && v.n >= 14 && v.out.join(' ') === A.air.join(' '));
+    v => clean(v) && v.n >= 14 && v.out.sort().join(' ') === A.air.slice().sort().join(' '));
 
   test(lv + ': every node has a route to every other', Q, page(`
     const N = Ways.nodes.length; let none = 0, longest = 0;
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) if (a !== b) { const r = Ways.route(a, b); if (!r) none++; else longest = Math.max(longest, r.length); }
     return { none, longest, err: ERRORS };`),
-    v => clean(v) && v.none === 0 && v.longest < 60);
+    v => clean(v) && v.none === 0 && v.longest < 40);
 
   test(lv + ': every link, driven with his own movement from its node, gets to its other node', Q, page(`
     setup(); const bad = [], kinds = {};
