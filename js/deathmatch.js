@@ -198,6 +198,7 @@
       arm();
       if (!kit()) return;
       M.slots = deal(); stock(0);
+      if (window.Bots && Ways.on) Bots.perches();      // (the snipers' perches: worked out now, not mid-match: up to most of a second)
       if (!noBugs) { for (const name of T.names.slice(0, count())) M.rows.push({ name, frags: 0, deaths: 0, body: null, wait: 0 }); for (const r of M.rows) rise(r); roaches(0, true); }
       say('DEATHMATCH', cap(word(count())) + (count() > 1 ? ' exterminators' : ' exterminator') + ', one room. First to ' + T.frags + ' frags wins. The guns lie about the floor.', 6);
     },

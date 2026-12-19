@@ -38,7 +38,7 @@ T('a minute of play in the ' + lv + ': each exterminator is a body with the play
     for (var e of bots()) {
       var l = last.get(e) || [e.x, e.z], d = Math.hypot(e.x - l[0], e.z - l[1]);
       went.set(e.bot.name, (went.get(e.bot.name) || 0) + Math.min(d, 5)); last.set(e, [e.x, e.z]);     // (by name: one that dies comes back a new body)
-      var s = d < 0.05 ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);
+      var s = d < 0.05 && !(e.perch && e.there) ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);      // (a sniper holding its perch stands still on purpose)
     }
   }
   var bs = bots();
@@ -113,11 +113,37 @@ T('the exterminators fight each other: with him out of it, two face to face, one
   v => clean(v) && v.won && v.frags === 1 && /fragged/.test(v.feed) && !v.sweet);
 
 T('its own shots pass through its own body; the Pin Rifle in its hands takes his hearts at his numbers (12 damage: 3 hearts on Normal)',
-  DMN, `noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); him(150, 190); Bots.tune.skill.normal.aim = 0;
+  DMN + '&level=workshop', `noItems(); var [e] = only('Rusty'); set(e, 340, 300, 0); him(340, 100); Bots.tune.skill.normal.aim = 0;
   e.weapons.push('rifle'); e.ammo.rifle = 5; var t0 = time; while (!e.shotT && time - t0 < 5) st(1);
   var gun = e.weapon, lost = 99 - p.hp, own = e.hp === e.maxhp;
   return { gun, lost, own, pins: e.ammo.rifle, err: ERRORS };`,
   v => clean(v) && v.gun === 'rifle' && v.lost === 3 && v.own && v.pins === 4);
+
+// the Pin Rifle's nerf (Greg 12-19: "nailed with the sniper rifle from the hip a few too many times")
+T('the Pin Rifle at range: it stands still, and fires only once it has stood `scope` s (through the scope: the glint); moving, it never fires it; up close it takes another gun',
+  DMN + '&level=workshop', `noItems(); var [e] = only('Rusty'); set(e, 340, 300, 0); him(340, 100); e.weapons.push('rifle'); e.ammo.rifle = 30;
+  var moving = 0, t0 = time, first = null, scopedAt = null;
+  var stood = true;
+  while (time - t0 < 6) { var sT = e.shotT; st(1); if (e.shotT !== sT && e.weapon === 'rifle') { if (e.speed > 1) moving++; if (first === null) { first = +(time - t0).toFixed(2); scopedAt = e.scoped; stood = e.still >= Bots.tune.scope; } } }
+  set(e, 340, 300, 0); him(340, 250); e.shotT = 0; sec(2); var close = e.weapon;
+  return { first, scopedAt, moving, stood, close, err: ERRORS };`,
+  v => clean(v) && v.first !== null && v.first >= 0.6 && v.scopedAt === true && v.moving === 0 && v.stood && v.close !== 'rifle');
+
+T('snipers: each arena has perches, on something to stand on, apart; one with the Pin Rifle goes to a perch and holds it, then goes to another',
+  DMN + '&level=workshop', `noItems(); away(); var [e] = only('Rusty'); set(e, 340, 300, 0); var P = Bots.perches(); e.weapons.push('rifle'); e.ammo.rifle = 30;
+  var standing = P.every(r => { var v = Ways.nodes[r.i]; return !!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5); });
+  var apart = P.every((a, i) => P.every((b, j) => i === j || Math.hypot(...[0, 1, 2].map(k => Ways.nodes[a.i][k] - Ways.nodes[b.i][k])) >= Bots.tune.perch.apart));
+  var held = [], t0 = time;
+  while (time - t0 < 150) { st(1); var v = e.perch && Ways.nodes[e.perch.i]; if (v && Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 5 && held[held.length - 1] !== e.perch.i) held.push(e.perch.i); }
+  return { n: P.length, standing, apart, held, err: ERRORS };`,
+  v => clean(v) && v.n === 6 && v.standing && v.apart && v.held.length >= 2 && v.held[0] !== v.held[1]);
+
+T('stuck where the map does not reach: with no headway for `unstick` s (not fighting, not on a perch), out of his sight, it is put back on a node',
+  DMN, `noItems(); away(); var [e] = only('Rusty'); set(e, 150, 250, 0); sec(1);
+  e.anchor = { x: e.x, y: e.y, z: e.z, t: time - Bots.tune.unstick - 1 }; var x0 = e.x, z0 = e.z; e.target = null; sec(0.2);
+  var v = Ways.nodes[Ways.near(e.x, e.y, e.z)];
+  return { moved: Math.round(Math.hypot(e.x - x0, e.z - z0)), onNode: Math.hypot(v[0] - e.x, v[2] - e.z) < 10, err: ERRORS };`,
+  v => clean(v) && v.onNode);
 
 T('by need: badly hurt, it backs off to hearts and takes them; with only the Salt Shaker, it fetches a better gun lying about',
   DMN, `away(); var [e] = only('Rusty'); set(e, 150, 250, 0); for (var s of G().slots) s.wait = 1e9;

@@ -76,7 +76,7 @@
   const EYE = [0.16, 0.42, -0.52, 0.07], GLOW = [0.45, 1, 0.85];
   const COLORS = { Rusty: [0.78, 0.36, 0.16], Mags: [0.16, 0.56, 0.56], Nails: [0.5, 0.36, 0.62], Grub: [0.66, 0.54, 0.14], Dusty: [0.44, 0.5, 0.6], Moss: [0.3, 0.52, 0.22], Flint: [0.66, 0.18, 0.24] }, PLAIN = [0.6, 0.55, 0.45];
   const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  const CLOTH = [0, 0, 0], HAT = [0, 0, 0], PLAIN_T = [1, 1, 1], at = Rig.at;
+  const CLOTH = [0, 0, 0], HAT = [0, 0, 0], PLAIN_T = [1, 1, 1], GLINT = [1, 0.97, 0.85], at = Rig.at;
 
   // a leg's height from hip to sole with the thigh swung forward by th and the knee bent back by kn
   const legY = (th, kn) => THIGH_L * cos(th) + (SHIN_L + SOLE) * cos(th - kn);
@@ -134,6 +134,16 @@
       R.mesh(FORE, at(R.mat(), UM, 0, -UPPER_L, 0, 0, fo, 0), O);
     }
     Rig.eyes(O, b, HM, EYE, GLOW, 60);
+    // through the scope (js/bots.js e.scoped): a glint at its right goggle, the brighter the straighter it looks at the eye
+    // that sees it, and seen from across the room (Greg 12-19: a sniper that holds still is fair; this tells him one is on him)
+    if (b.scoped && !dead) {
+      const E = R.cam.E, cp = cos(b.aimPitch || 0), fx = sin(b.aimYaw || 0) * cp, fy = sin(b.aimPitch || 0), fz = -cos(b.aimYaw || 0) * cp;
+      const dx = E[0] - b.x, dy = E[1] - (b.y + 5), dz = E[2] - b.z, dl = Math.hypot(dx, dy, dz) || 1, f = (fx * dx + fy * dy + fz * dz) / dl;
+      if (f > 0.7) {
+        O.tex = 4; O.tint = GLINT; O.glow = true; O.alpha = min(1, (f - 0.7) / 0.25) * (0.75 + 0.25 * sin(T * 25));
+        R.mesh(Rig.SPARK, at(R.mat(), HM, EYE[0], EYE[1], EYE[2] - 0.12, 0, 0, 0, max(0.3, dl * 0.006)), O);      // (the size grows with the distance: a few pixels across from anywhere)
+      }
+    }
     // the weapon: the player's own model, held at the chest, pointing where it looks
     if (g && !dead && !b.cling) {
       Gear.world(b.x, b.y + 4, b.z); Gear.G.k = 0; Gear.G.fire = false; Gear.G.t = T;
