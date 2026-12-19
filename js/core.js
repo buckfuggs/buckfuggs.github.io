@@ -503,8 +503,9 @@ for (const r of document.querySelectorAll('input[name=diff]')) {
 }
 $('diffnote').textContent = D.note;
 // the Deathmatch's exterminators, how many (js/deathmatch.js T.bots): on the title screen the match is laid again at once, else at the next start
+S.bots = Math.max(1, Math.min(7, Math.round(+S.bots) || 3));      // (a saved one out of the menu's range: kept to it, as js/deathmatch.js does)
 for (const r of document.querySelectorAll('input[name=bots]')) {
-  r.checked = +r.value === +S.bots;
+  r.checked = +r.value === S.bots;
   r.addEventListener('change', () => { if (!r.checked) return; S.bots = +r.value; saveSettings(); if (state === 'title' && MODE === 'deathmatch') { reset(); menuMode = null; } });      // (menuMode: the title's text says how many)
 }
 // the controller's stick mode (js/pad.js's MODES)
