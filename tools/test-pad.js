@@ -97,6 +97,13 @@ padTest('d-pad up opens the house\'s blueprint, and again puts it away', '?mode=
 padTest('Select opens the controls page and the game waits; Select again and it goes on', C,
   `play(); go(5); tap(8); var a = Controls.open, t0 = time; go(20); var held = time === t0; tap(8); go(10); return [a, held, Controls.open, time > t0, Pad.inUse];`,
   v => String(v) === 'true,true,false,true,true');
+padTest('in the Deathmatch, Select held is the scoreboard (Tab\'s job) and the game goes on; the controls page stays shut; its picture says so', '?mode=deathmatch&noe',
+  `play(); go(5); btn(8, 1); go(3); var held = [K.scores, !!K.controls, Controls.open], t0 = time; go(10); var goes = time > t0; btn(8, 0); go(2);
+   return [held.join(), goes, !!K.scores, Pad.swap('controls'), Pad.swap('fire')];`,
+  v => String(v) === 'true,false,false,true,false,scores,fire');
+padTest('in the Deathmatch, the controls page opened with H: Select closes it, as anywhere', '?mode=deathmatch&noe',
+  `play(); go(5); J.controls = true; go(1); var a = Controls.open, sw = Pad.swap('controls'); tap(8); go(2); return [a, sw, Controls.open, !!K.scores];`,
+  v => String(v) === 'true,controls,false,false');
 padTest('L3 held runs (faster than a walk, and it uses stamina); R3 switches the flashlight; d-pad down crouches and stands', C,
   `play(); go(20); deg(0); pad.axes[1] = -1; var z0 = p.z; go(30); var walk = z0 - p.z; btn(10, 1); z0 = p.z; go(30); var run = z0 - p.z, st = p.stam; btn(10, 0); pad.axes[1] = 0; go(10);
    tap(11); var off = p.torch; tap(11); tap(13); go(10); var low = [p.creep, p.h, +EYE.toFixed(1)]; tap(13); go(20);

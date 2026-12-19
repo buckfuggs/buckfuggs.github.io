@@ -14,7 +14,8 @@
 //   right  (1, A)   lay a glue board, as T
 //   top    (3, X)   the blueprint, as M                            (d-pad up, 12, the same)
 //   d-pad down (13) crouch and creep, or stand again, as C         the right stick's click (11, R3): the flashlight on and off, as X
-//   Select (8)      the controls page, as H (the game waits while it is open)
+//   Select (8)      the controls page, as H (the game waits while it is open). A mode may give a button another job (GAME.pad, by
+//                   action): in the Deathmatch Select held is the scoreboard, as Tab.
 //   Start  (9)      from the title, the pause menu or the end of a game: play, as the Play button does. In play: pause, as Esc.
 //   Home (16) is the system's. No button is left over. (Greg 12-15: L3 was a second use, Select a second blueprint, d-pad down a
 //   second glue board; they were given to run, the controls page and crouch.)
@@ -138,6 +139,9 @@
     if (Array.isArray(r)) return (+(g.axes || [])[r[1]] || 0) * r[2] > 0.5;
     return down(g, r);
   }
+  // the job a button's action has in the mode in play: GAME.pad maps an action to another (the Deathmatch: Select is the scoreboard)
+  const swap = a => (window.Controls && Controls.open) ? a : (typeof GAME !== 'undefined' && GAME && GAME.pad && GAME.pad[a]) || a;      // (the controls page open: Select closes it, as anywhere)
+  Pad.swap = swap;
   // a stick pushed past its dead zone: [x, y] of the way it points, and how far, 0..1 (1 from `full` out). null inside the dead zone.
   function stick(x, y, dead, full) {
     x = +x || 0; y = +y || 0;
@@ -146,7 +150,7 @@
   }
   // everything the pad holds down is let go (another pad took over, or it went away)
   function letGo() {
-    for (const a in held) if (held[a]) K[a] = false;
+    for (const a in held) if (held[a]) K[held[a]] = false;
     held = {}; startHeld = false;
     K.moveF = K.moveR = K.turnX = K.turnY = 0;
   }
@@ -167,8 +171,9 @@
         const ids = ACT[a]; let d = false;
         for (let i = 0; i < ids.length; i++) if (on(g, lay, ids[i])) d = true;
         if (d) busy = true;
-        if (d && !held[a]) press(a); else if (d) K[a] = true; else if (held[a]) K[a] = false;      // (held: kept down every frame, though a mouse button let go or the lock changing cleared it)
-        held[a] = d;
+        const k = held[a] || swap(a);                                // (a mode may give a button another job: GAME.pad; kept while it is held)
+        if (d && !held[a]) press(k); else if (d) K[k] = true; else if (held[a]) K[k] = false;      // (held: kept down every frame, though a mouse button let go or the lock changing cleared it)
+        held[a] = d ? k : false;
       }
       const s = on(g, lay, START);
       if (s && !startHeld) start();

@@ -193,19 +193,15 @@
   }, 0.07);
   def('cutdone', 0.3, (v, t, k) => { hit(amp(v, osc(v, 'sine', 120 * k, t, 0.32, 50 * k)), t, 1, 0.06, 0.004); ticks(v, t + 0.03, 6, 0.05, 1500 * k, 1.2, 0.02, 0.5, true); });
   def('ping', 0.07, (v, t, k) => { hit(amp(v, osc(v, 'sine', 1180 * k, t, 0.09)), t, 1, 0.014, 0.002); hit(amp(v, osc(v, 'sine', 2360 * k, t, 0.05)), t, 0.2, 0.008, 0.002); }, 0.05);
-  def('wave', 0.2, (v, t) => {                // a round begins: three low saws a little out of tune, opening and closing, over a deep thud
+  def('wave', 0.2, (v, t) => {                // a Deathmatch begins: three low saws a little out of tune, opening and closing, over a deep thud
     const d = 2.6, mix = ctx.createGain(); v.nodes.push(mix);
     for (const f of [55, 58.3, 82.4]) osc(v, 'sawtooth', f, t, d).connect(mix);
     const lp = band(v, mix, 'lowpass', 180, 2, 520, t, 1); lp.frequency.exponentialRampToValueAtTime(140, t + d);
     line(amp(v, lp), t, [[0, 0], [0.9, 0.33], [d, 0]]);
     hit(amp(v, osc(v, 'sine', 62, t, 0.75, 34)), t, 0.8, 0.14, 0.006);
   });
+  // a frag (js/deathmatch.js): two bright notes
   def('clear', 0.09, (v, t) => { [523, 784].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f, t + i * 0.13, 0.6)), t + i * 0.13, 1, 0.11, 0.008)); });
-  def('drop', 0.14, (v, t) => {               // supplies: a falling whistle, a thud, two bright notes
-    hit(amp(v, osc(v, 'triangle', 1300, t, 0.3, 420)), t, 0.5, 0.06, 0.01);
-    hit(amp(v, osc(v, 'sine', 110, t + 0.24, 0.28, 50)), t + 0.24, 1, 0.05, 0.004);
-    [880, 1320].forEach((f, i) => hit(amp(v, osc(v, 'sine', f, t + 0.34 + i * 0.1, 0.4)), t + 0.34 + i * 0.1, 0.4, 0.07, 0.005));
-  });
   def('win', 0.1, (v, t) => { [523, 659, 784, 1047].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f, t + i * 0.13, i < 3 ? 0.5 : 1.6)), t + i * 0.13, 1, i < 3 ? 0.09 : 0.3, 0.008)); });
   def('lose', 0.1, (v, t) => {
     [392, 311, 233, 155].forEach((f, i) => hit(amp(v, band(v, osc(v, 'sawtooth', f, t + i * 0.24, i < 3 ? 0.55 : 1.8), 'lowpass', 900, 0)), t + i * 0.24, 1, i < 3 ? 0.1 : 0.35, 0.01));

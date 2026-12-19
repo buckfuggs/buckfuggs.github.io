@@ -44,7 +44,7 @@
 //   giveup       off into the walls, and roaming again, the next look at his part of the house a long way off. If it had him in
 //                sight in that hunt (and did not back off for menace), it roams near where it last had him for a while first (tune.patrol).
 // It tears free of a glue board in tune.tear seconds (js/traps.js), and loses hp while it is stuck, as any bug does.
-// The modes do not count it (a Hunt is still won by the nests, a Waves round does not wait on it); a kill is worth T.cost[kind].
+// The modes do not count it (a Hunt is still won by the nests); a kill is worth T.cost[kind].
 // Address: ?stalker forces it on (even with the menu's box clear, and with noe), ?stalker=off off; a kind's name picks that kind
 // (?stalker=mother; centipede, spider and cricket do too), and `now` sends it hunting at once (?stalker=jumper,now). DEV.md lists these.
 // Prowler.tune the numbers (tune.kinds: each kind's own); Prowler.bug the one in play (null: none); Prowler.lair { x, y, z, zone };
@@ -61,7 +61,7 @@
   // the Megaroach: a roach grown four times over, 40 long; the fourth of the kinds picked at random, in every house. Where a level has
   // an end fight for it (L.megaroach: levels/den.js, whose L.stalker always puts it in) it is `undying` in a Hunt: brought down it
   // runs home and heals back to full, but it never dies here: js/megaroach.js takes it over when the last nest is gone, and that
-  // is where it can be killed. Everywhere else, and in Waves, it dies in its lair as the others do.
+  // is where it can be killed. Everywhere else it dies in its lair as the others do.
   DEFS.megaroach = { r: 12, h: 14, hp: 300, dmg: 2 }; BUGNAME.megaroach = 'The Megaroach';      // (r: its middle, so that it gets about the room; its head and tail stick out past that, and are hit as bug.segs)
 
   const T = {
@@ -209,7 +209,7 @@
     if (e.mood === 'lair' && w >= 3) return 0;
     return F[Math.min(w, 2)] * e.maxhp;
   }
-  function undying(e) { const k = T.kinds[e.type]; return !!(k && k.undying) && GAME === MODES.hunt && !!L.megaroach; }      // (only where there is an end fight for it: elsewhere, and in Waves, it dies in its lair as the others do)
+  function undying(e) { const k = T.kinds[e.type]; return !!(k && k.undying) && GAME === MODES.hunt && !!L.megaroach; }      // (only where there is an end fight for it: elsewhere it dies in its lair as the others do)
   function onDmg(e, d) {
     const s = e.struck && e.struck[3] === time ? e.struck : null, at = s || e.blastAt;
     e.struck = null;      // used once: a trap's tick the same frame is not judged by this hit's place
@@ -844,7 +844,7 @@
 
   // ---- putting it in the house ----
   const ARG = params.has('stalker') ? params.get('stalker').split(',').map(k => ALIAS[k] || k) : null;
-  const sandbox = () => GAME === MODES.hunt || GAME === MODES.waves;
+  const sandbox = () => GAME === MODES.hunt;
   // (a level that names its own big one, L.stalker, has it loose in every Hunt there, menu box or not)
   function wanted() { return sandbox() && !(ARG && ARG.includes('off')) && (!!ARG || ((!!S.loose || (!!L.stalker && GAME === MODES.hunt)) && !params.has('noe'))); }
   // its lair: one of the level's L.lairs where it has room (none: the nest site furthest from where the player comes in)

@@ -9,7 +9,7 @@ const Q = '?mode=hunt&level=kitchen&all&noe&god';
 
 // What every test's code starts with. A test runs inside one function, so its names clash with none of the game's.
 const PRE = `
-NOE(); AI.dark = true; AI.temper = false;      // (the plain ways, as in Waves: the Hunt's temper is in tools/test-temper.js)
+NOE(); AI.dark = true; AI.temper = false;      // (the plain ways: the Hunt's temper is in tools/test-temper.js)
 const F1 = v => +v.toFixed(1), F2 = v => +v.toFixed(2);
 const hd = e => Math.hypot(e.x - p.x, e.z - p.z);       // how far a bug is from the player, across the floor
 const at = (x, y, z, yaw) => { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; if (yaw !== undefined) deg(yaw); };

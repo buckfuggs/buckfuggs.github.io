@@ -8,7 +8,7 @@
 // Where it hooks in: core.js hurt() calls die(true) when bug damage (or a spark, or spit) takes his last heart; die() asks `Death.want()`
 // and, if so, calls `Death.begin(fromX, fromZ)` before GAME.onDeath() runs. The Hunt's onDeath then does all it did before at once
 // (Remains.drop() runs once, here, at the start), and its respawn() is handed to `Death.hold(fn)`, which keeps it until the beat is over.
-// Falls out of the house and fall damage call die() with no argument: no beat. Waves and the Campaign never begin one.
+// Falls out of the house and fall damage call die() with no argument: no beat. The Campaign never begins one. The Deathmatch has it too (a mode's `beat`).
 // js/player.js updPlayer calls `Death.step(dt)` and leaves at once while `Death.on`; js/render.js rolls the camera by `p.roll`.
 // Death.tune: every number a first guess for Greg to tune by feel. Death.on, Death.t: the beat running, its seconds so far.
 (function () {
@@ -28,8 +28,8 @@
   let thunk = null, side = 1, hp0 = 0, pitch0 = 0, prevFire = false, tall = 5.2;
   const ease = u => { const x = u < 0 ? 0 : u > 1 ? 1 : u; return x * x * (3 - 2 * x); };
 
-  // does a death begin one now: the Hunt only, the switch on, not already running
-  Death.want = () => !Death.on && !Death.off && S.deathScene !== false && state === 'play' && GAME === MODES.hunt && !!MODES.hunt;
+  // does a death begin one now: a mode with `beat` (the Hunt, the Deathmatch), the switch on, not already running
+  Death.want = () => !Death.on && !Death.off && S.deathScene !== false && state === 'play' && !!GAME.beat;
   // the killing hit came from (fx, fz): land him and start it. The player is frozen where he lies (updPlayer leaves at once).
   Death.begin = (fx, fz) => {
     Death.on = true; Death.t = 0; thunk = null; hp0 = p.hp; Death.count++;

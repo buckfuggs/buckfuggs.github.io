@@ -96,11 +96,7 @@ T('it is drawn without a hitch: the pile, its marker, the body, the line at the 
   `NOE(); arm(); put(spots()[3]); kill(); onto({ x: Remains.list[0].x + 20, y: Remains.list[0].y, z: Remains.list[0].z }); stDraw(5); return [Remains.list.length, ERRORS.length];`,
   v => String(v) === '1,0');
 
-T('the Campaign and Waves are as they were: nothing is dropped', '?mode=campaign&noe&at=200,0,200',
+T('the Campaign is as it was: nothing is dropped', '?mode=campaign&noe&at=200,0,200',
   `NOE(); p.weapons.push('scatter'); p.inv = 0; p.hp = 1; hurt(5, p.x + 1, p.z); return [p.weapons.join(), Remains.list.length, Remains.bodies.length, msg.title, ERRORS.length];`,
   v => /scatter/.test(v[0]) && v[1] === 0 && v[2] === 0 && v[3] === 'SQUISHED' && v[4] === 0, { only: 'audio' });
-T('Waves: a fall with hearts to spare drops nothing', '?mode=waves&noe',
-  `NOE(); var w = p.weapons.join(); p.y = KILLY - 5; st(2); return [p.weapons.join() === w, Remains.list.length, Remains.bodies.length, ERRORS.length];`,
-  v => String(v) === 'true,0,0,0');
-
 done();

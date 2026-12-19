@@ -7,9 +7,9 @@ step, no libraries, nothing downloaded: `index.html` runs straight from `file://
 and sounds are all made by the code.
 
 Modes: **Campaign** (two levels: the kitchen, tools found one by one, a queen to beat; then the garage, where the Widow hangs
-over the loft) and two **Sandbox** modes in a whole house at night, the bungalow or the farmhouse, or in one room, the gamer's den or the Roach Kingdom (an attic bedroom): **Hunt** (find and destroy
-the nests) and **Waves** (survive rounds). In the sandbox you start with your fists
-and find the weapons, and jars of bug poison, lying about the house. `?mode=campaign|hunt|waves`,
+over the loft), the sandbox's **Hunt** in a whole house at night, the bungalow or the farmhouse, or in one room, the gamer's den, the Roach Kingdom (an attic bedroom) or the workshop (find and destroy
+the nests; you start with your fists and find the weapons, and jars of bug poison, lying about the house), and the **Deathmatch**
+(Greg 12-18, in Waves' place: you against three exterminators in the gamer's den, first to 10 frags). `?mode=campaign|hunt|deathmatch`,
 or the radio buttons in the menu. Until `levels/house.js` exists the sandbox modes fall back to the kitchen;
 `&level=kitchen` forces that (any level's name does: `?mode=campaign&level=garage`, `?mode=hunt&level=farmhouse`, `?mode=hunt&level=den`, `?mode=hunt&level=kingdom`, `?mode=hunt&level=workshop`).
 The menu (index.html's `#menu`, the title screen, the pause menu and the end of a game) has the logo and the big buttons on the left
@@ -57,11 +57,15 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/blueprint.js` | the house's blueprint (M): a plan of the player's floor | `Blueprint` |
 | `js/traps.js` | the sandbox's traps: glue boards (T), the bug zapper, live wires that spark | `Traps` |
 | `js/kills.js` | what a hit and a kill feel like: crosshair marks, a crunch, bodies thrown and left lying, splats, chips; a bug stomped to death (`bug.squashed`, set by js/player.js) is not thrown, its splat is wider and its body is drawn pressed flat; `Kills.squish(body)` does the same to a body lying there (the use key, js/hands.js) | `Kills` |
-| `js/shots.js` | sweet shots: a great kill (long, out of the air, pinned, from above, several at once; times more in a jump or from the hip) gets its name over the crosshair, and points in the Hunt and Waves (`GAME.bonus`); nothing for sitting ducks | `Shots` |
+| `js/shots.js` | sweet shots: a great kill (long, out of the air, pinned, from above, several at once; times more in a jump or from the hip) gets its name over the crosshair, and points in the Hunt (`GAME.bonus`; the Campaign and the Deathmatch: the name alone); nothing for sitting ducks | `Shots` |
 | `js/signs.js` | a nest gives itself away: harmless maggots crawling near it, droppings and shed skins, a throb heard through walls | `BRAINS.maggot`, `Signs` |
 | `js/player.js` | moving, climbing, hook, jetpack, stomping on bugs (`STOMP`), fall damage (`FALL`, `fall()`), shooting, pickups | |
-| `js/modes.js` | the sandbox rules, their HUD, the motion tracker | `MODES.hunt`, `MODES.waves` |
-| `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) and the Waves' twists | `Tonight` |
+| `js/modes.js` | the Hunt's rules, its HUD, the motion tracker; `MODES.hunt.kit`, the helpers js/deathmatch.js borrows | `MODES.hunt` |
+| `js/deathmatch.js` | the Deathmatch (Greg 12-18): the match (frags, the time, the end), the things lying about at the den's find places on foot and coming back after `tune.again`, his kit, the death beat then back where the exterminators cannot see him, a short safe time after a hit (the mode's `inv`), a few roaches, the frag list and the scoreboard (Tab held; the controller's Select, by the mode's `pad`, which js/pad.js reads); the exterminators are bugs (`DEFS.exterminator`, `e.bot` their row) with their brain in js/bots.js. `tools/test-deathmatch.js` | `MODES.deathmatch` |
+| `js/ways.js` | the bots' map: a level's waypoints (`L.ways`: nodes, and links that walk, or walk to a spot and replay one of stuck-check's tries), `Ways.route(a, b)`, `Ways.near()`, and `Ways.drive(go, body)`: the keys for this frame to go along a link with the player's own movement. `levels/den-ways.js` is made by `tools/make-waypoints.js` (do not edit it; re-run after moving the den's boxes). `tools/test-ways.js` drives every link and 30 random routes. A body within 2.5 cm of a move's spot is set exactly on it, so the move repeats the try the map was made from (a long climb begun a cm off can end elsewhere). Two of the den's hearts (the PC tower, the closet's top shelf) are off the map: no way up on foot | `Ways` |
+| `js/bots.js` | the exterminators' bodies and brain: `Bots.move(e, keys, dt)` runs updPlayer on a bot (swapping `p`, `K`, `J`, `EYE`; updPlayer's `p.bot` guards keep his sounds, hurts, weapons and pickups out of it), `body()` in js/core.js gives the movement fields; `BRAINS.exterminator`: eyes, ears (the 'noise' hook, footsteps), targets (him and each other), his guns at his numbers (`Bots.GUN`; their shots, rockets and splash carry `by`: js/main.js, js/rocket.js, explode), items by need, backing off, `tune.skill` by difficulty; damage to him in hearts (`tune.heart`), owed through his safe time | `Bots` |
+| `js/models-buck.js` | the exterminators' third-person model (coveralls in each one's colour, hard hat, respirator, sprayer tank), its gun drawn with `window.Gear`; poses for walking, running, crouching, the air, climbing, dead | `MODELS.exterminator`, `BuckModel` |
+| `js/tonight.js` | tonight's conditions: the Hunt's nights (Ant Night, Moths at the Window, Cold Snap) | `Tonight` |
 | `js/tilt.js` | the damage tilt (Hunt only): the right tool x1.5, the wrong x0.5 by bug family and weapon class, from a table in `Tilt.tune` (every number a guess for Greg to tune), applied in `dmgEnemy` before the bug's own `onDmg` armour, using the `Hit.by` tag; the Pest Guide (the menu's Pests tab) is made from the same table. `tools/test-tilt.js` | `Tilt` |
 | `js/death.js` | the death beat (Hunt only): bug damage taking his last heart is not an instant respawn but about 1.6 s on the floor (`Death.tune`: locked and unhurtable, the camera sinks and tips toward the last hit by `p.roll`, the red edge closes in, `Snd.muffle(true)`, the chewing sound `eaten`, a fade), jump or fire skips it after 0.6 s (0.8 s if he died again within a minute), then the mode's own respawn runs. core.js `hurt()` calls `die(true, fx, fz)`; `die()` asks `Death.want()` and calls `Death.begin(fx, fz)` before the mode's `onDeath()`, which runs at once as ever (so `Remains.drop()` runs once, at the start) and whose `respawn()` is held by `Death.hold(fn)` until the end. A fall out of the house or from a height calls `die()` with no cause: no beat. Options: Death scene (`S.deathScene`); `?death=off` and `Death.off` turn it off, and tools/harness.js adds `death=off` to every test's address that does not name `death=`. `tools/test-death.js` | `Death` |
 | `js/huddles.js` | huddles of roaches asleep in the hollow things' pockets, in the Hunt: dealt, woken, bursting out | `Huddles`, `BRAINS.huddle` |
@@ -72,7 +76,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/toast.js` | the pickup cards: every "you picked that up" notice as a small card at the right edge (name, a second line, a fill bar), the same thing again soon joins its card, four at most; a grey card for a refusal ("PINS FULL"). `Toast.add({ key, title, sub, color, n, bar, grey })`; `Toast.first(kind)` is true once a page load, so the long how-to goes in the bottom panel only the first time. Ammo, glue, the jar, hearts, crumbs, found weapons and tools all use it. `tools/test-toast.js` | `Toast` |
 | `js/remains.js` | dying in the Hunt drops his found weapons, all his ammo and the glue boards as one pile where he fell (he keeps the fists, the cutter, the gloves, hook and jetpack), with his body beside it: a window to get it back (`Remains.tune.window`: 180 / 120 / 90 s), then it is carried off to a far find place and he is told the room. A line at the top, a yellow ring on the tracker, a pin on the blueprint (`Blueprint.pins`), a ping in the room; the nearest small bugs feed at the body; kills leave ammo for the pile's guns (`Remains.guns()`). `p.safe` is his last safe standing place (a fall out of the world drops the pile there). `tools/test-remains.js` | `Remains`, `PICKMODELS.remains` |
 | `js/hud.js` | hearts, weapon, messages | |
-| `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux; `MODES` for the stick modes 1 to 4, the menu's Controller sticks, `S.sticks`): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `Pad.acts` (action -> button numbers) and `Pad.names` are what the controls page lists; `Pad.rumble(strong, weak, ms)` shakes it (the menu's Controller rumble, `S.rumble`; nothing without an actuator; NOT tried on Greg's SN30 Pro yet). `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
+| `js/pad.js` | a game controller (the Gamepad API; the 8BitDo SN30 Pro's layout in its header, and `LAYOUTS` for pads in their own order, such as the SN30 Pro over Bluetooth on Linux; `MODES` for the stick modes 1 to 4, the menu's Controller sticks, `S.sticks`): buttons into `K` and `J`, the sticks as `K.moveF`, `K.moveR`, `K.turnX`, `K.turnY` (read by `js/player.js`), Start plays and pauses; played from it (`Pad.inUse`) the game runs without the pointer lock; a line in the menu names it. `Pad.acts` (action -> button numbers) and `Pad.names` are what the controls page lists; a mode's `GAME.pad` gives an action another job there (`Pad.swap`: the Deathmatch's Select is the scoreboard); `Pad.rumble(strong, weak, ms)` shakes it (the menu's Controller rumble, `S.rumble`; nothing without an actuator; NOT tried on Greg's SN30 Pro yet). `tools/test-pad.js` | `Pad` (made empty in `core.js`) |
 | `js/touch.js` | playing on a phone (a touch screen). Step 1: a finger's tap on Play or Restart (any tap, on a phone with no mouse) sets `Touch.inUse`, and the game runs without the pointer lock as for a controller; the same tap asks for full screen and a sideways screen (Android Chrome). Held upright, a card says to turn the phone and the game waits (`Touch.wait`, read by js/main.js). The pause button at the top (`#tpause`), a tap on the card, leaving full screen, the page hidden or the window left, Esc, the mouse's lock lost (a touch laptop), a controller's Start, or the game won, lost or at the title end it. `Touch.phone` (made in core.js: a coarse pointer and no fine one) makes the menu's Graphics on Auto mean Medium (js/render.js `GFX`: at most 1M pixels, no antialiasing); step 3 added that setting (`S.gfx`: Auto, Low 0.5M pixels, Medium, High as before) and Show frame rate (`S.fps`, bottom left). Step 2, the controls (`#tctl`, shown while played by touch): the left thumb, anywhere on the left of the screen, is a stick that starts where it lands (into `K.moveF`, `K.moveR`, as a controller's; pushed past the ring, `K.run`); the right thumb drags to look as the mouse does (`Touch.tune.look`; FIRE looks too as it drags); buttons FIRE, JUMP, HOOK, GRAB, DUCK and a small row NEXT, LIGHT, USE, MAP, TRAP press K and J as the keys do (`Touch.buttons`). Everything held is let go when play stops. `Touch.poll` runs after `Pad.poll`, so a thumb on the stick wins over an idle controller. `tools/test-touch.js` | `Touch` (made in `core.js`) |
 | `js/controls.js` | the controls page: every key and controller button in one list made from `KEYMAP`, `Pad.acts` and `ACTION_TEXT` (so a new key with words shows up by itself), in the menu's Controls box and over the game on H / Select (the game waits) with a picture of the pad. `tools/test-controls.js` | `Controls` |
 | `js/main.js` | one step of the game, the loop, the address-bar options | |
@@ -159,8 +163,7 @@ middle one: the modes' lure and the big bugs' floors go by it) and `plan.floors`
 cut, lo, hi }`, lowest first, and the plan's outline); the bungalow's own numbers are the defaults. A house also says
 `food: []` (filled by its clutter parts: `{ x, y, z, zone, what, kinds }`, old food where small bugs feed, y the surface it lies on),
 `warm` (`{ x, y, z, zone, what }` like the food: the warm places the bugs crowd round on a Cold Snap, 5 to 8 of them, in open space a
-bug can reach) and `storeys` (the storeys' names, lowest first: `['the crawl space', 'the house', 'the attic']`; a Waves twist
-says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
+bug can reach) and `storeys` (the storeys' names, lowest first: `['the crawl space', 'the house', 'the attic']`). tools/test-tonight.js checks every warm place.
 
 ### In `core.js` (all plain globals)
 
@@ -175,7 +178,7 @@ says "FROM THE ATTIC"). tools/test-tonight.js checks every warm place.
   the axis of the face hit, `s` the way that face points; on a slope's plane the axis it faces most, and `n` its normal).
 * State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
   'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`, `ACTION_TEXT` (each action's words for the controls page: a new key needs a line here, or adds one).
-* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)` (a weapon first sets `Hit.by = '<its key>'` on the line before: who made the hit; dmgEnemy takes the tag at once so it never lingers, and `Hit.src` holds it while the hit is dealt, for the `hit` hook (not `died`: that fires later, from the main loop). Untagged damage is x1. js/tilt.js reads it); `hurt(d, fromX, fromZ)` (the player);
+* Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)` (a weapon first sets `Hit.by = '<its key>'` on the line before: who made the hit; dmgEnemy takes the tag at once so it never lingers, and `Hit.src` holds it while the hit is dealt, for the `hit` hook (not `died`: that fires later, from the main loop). Untagged damage is x1. js/tilt.js reads it); `hurt(d, fromX, fromZ)` (the player; safe after it for the mode's `GAME.inv` seconds where it has one, the Deathmatch's quarter second, else `D.inv`);
   `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
   `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;
   `rayBug(ox,oy,oz, d, max, pad)` → `{ e, t }` or null (the first live bug along a ray);
@@ -300,7 +303,7 @@ A bug is a plain object in `enemies`:
 
 ## The damage tilt
 
-`js/tilt.js` (Greg 12-17; Hunt only; Waves and the Campaign never see it). A hit's damage is multiplied by `Tilt.tune.right` (1.5) when
+`js/tilt.js` (Greg 12-17; Hunt only; the Deathmatch and the Campaign never see it). A hit's damage is multiplied by `Tilt.tune.right` (1.5) when
 the weapon's class is one the bug family is soft to, `wrong` (0.5) when it is one it is tough to, else 1. Classes (`Tilt.tune.classes`,
 the tag a weapon sets -> its class): shock = `blaster` (the Zapper); salt = `scatter`, `saltrifle`; chem = `spray`, `bomb` (the fog's own
 sting, which hurts by hand, calls `Tilt.apply` itself); pin = `rifle`; blast = `rocket`; swat = `swatter`; crush = `hands`, `stomp`. Tags
@@ -344,14 +347,14 @@ obvious from there:
   the secrets part has its own `cutOut`, which keeps `L.shell` right, and lends it to the parts after it as `L.cutOut`. It has no zapper.
   `levels/farmhouse-walls.js` (loaded last) cuts its holes with it; `tools/test-farmhouse-walls.js` walks its ways and checks the
   wall dwellers come out of its vents inside the walls (`wall: true`).
-  `tools/test-farmhouse.js` judges it: the bungalow's checks and floods, its ways walked, a Hunt, Waves, the bugs' map,
+  `tools/test-farmhouse.js` judges it: the bungalow's checks and floods, its ways walked, a Hunt, the bugs' map,
   the three big bugs and the blueprint played in it, and each secret opened and each wire sparking.
 * **The Gamer's Den** (`levels/den.js`, its header has the plan and the ways through): one room, 420 by 460 and 250 high, and its
   closet; built like the farmhouse (hollow walls with studs, a `plate()` builder for walls with holes), its own 13 + 3 textures.
   A level may give the Hunt its own words: `L.heading` (the title, "THE DEN AT NIGHT"), `L.scene` (the win screen's line),
   `L.quiet` (the win's title). `L.stalker: 'megaroach'` puts the Megaroach loose in every Hunt there (js/prowler.js: kind
-  `megaroach`; with `L.megaroach` set it is `undying` in a Hunt: brought down it only runs home and heals. In the other houses,
-  and in Waves, it is one of the four big ones and dies in its lair like the others).
+  `megaroach`; with `L.megaroach` set it is `undying` in a Hunt: brought down it only runs home and heals. In the other houses
+  it is one of the four big ones and dies in its lair like the others).
   When the last nest goes, js/megaroach.js takes it over (or makes it, with `stalker=off`) at `L.megaroach.from`: it holds the
   Hunt's win (`MODES.hunt.holds`: functions, any true holds it) until it is dead. The fight: its shell lets `Megaroach.tune.armor`
   of a hit through; it tracks him over a floor grid of where its body fits (made when it comes out), stops, hisses and charges;
@@ -387,7 +390,7 @@ obvious from there:
   `outlets`) for the Big One to wait inside (Prowler's `ways`). `L.stalker: 'mother'`, no `L.megaroach`. The piano's keys are its
   `piano` (js/piano.js). Six hollow things in its own `huddles`. `tools/test-workshop.js` judges it.
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
-  and jars to `L.finds` (`tune.finds`), and in Waves each supply drop brings the first of those not yet found; a bug with `maggot`
+  and jars to `L.finds` (`tune.finds`); a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`
   the motion tracker, `GAME.zone()` the name of the place the player is in.
   The Hunt puts its loose bugs a room at a time, and small bugs feeding at a share of the level's old food (`L.food`: `{ x, y, z, zone, what, kinds }`,
@@ -402,17 +405,14 @@ obvious from there:
   twice as busy), Moths at the Window (flies and moths round every lamp, the level's point lights but the zapper's; the zapper draws
   from further off) or Cold Snap (the bugs slower, by a copy of `D`, and crowded round `L.warm`). A night only changes numbers of the
   other parts, each noted and put back on the next `reset`; `Tonight.night` is the one in force, said at the Hunt's start, in its title,
-  pause and end words. From round 3, a round of Waves may have a twist (`Tonight.tune.twists`; half the rounds, never a boss round nor
-  the same twist twice running): SWARM (twice the budget, small kinds only), or every bug out of the vents of the top or the lowest
-  storey (`L.storeys` names them: "FROM THE ATTIC"; a storey needs two vents). It is said in place of the round's words and the HUD's
-  round line names it; `Tonight.now` is the latest. `tonight=` and `twist=` in the address force them, and tools/harness.js adds
-  `tonight=none&twist=none` to every test's address that names neither. tools/test-tonight.js tests it.
+  pause and end words. `tonight=` in the address forces one, and tools/harness.js adds `tonight=none` to every test's address that
+  does not name it. tools/test-tonight.js tests it. (Waves' twists went with Waves, 12-18.)
 * **Hollow things and huddles** (`levels/house-hollows.js`, `levels/farmhouse-hollows.js`, the den's in `levels/den.js`, the kingdom's in `levels/kingdom.js`, `js/huddles.js`; the headers have the
   whole of it): things lying about at real size that the player walks into (a way in, a turn or a second way out, something to
   climb, and a find, a heart or old food inside), each a named zone. `L.huddles` lists them: `{ what, zone, thing, pocket, way, out }`
   (`thing` its box; `pocket` the box deep inside where a huddle packs, its `y0` the floor; `way` the points from the pocket out of the
   mouth, the last just outside; `out` the way the mouth faces). A Hunt deals 3, 4 or 5 of the pockets (easy, normal, hard) a huddle
-  of 4 to 6 roaches (ants, twice as many, on Ant Night); Waves and the Campaign none. Asleep (`bug.huddled`, `brain: 'huddle'`,
+  of 4 to 6 roaches (ants, twice as many, on Ant Night); the Deathmatch and the Campaign none. Asleep (`bug.huddled`, `brain: 'huddle'`,
   `noTouch`) they hold still, so the tracker never shows them, and the modes do not count them (nor does a nest's brood cap). A
   huddle wakes all at once (the player within 35 cm, his beam on one within 120, a noise of 0.4 or louder heard as the temper hears
   one, something hurt near it, one moved or gone): `Snd 'rush'`, each runs the `way` out and on to one side, then gets its kind's
@@ -447,7 +447,7 @@ obvious from there:
   fists, the cutter) always may. Out of ammo fires the `dry` hook (a click, the next gun with ammo in hand). `Ammo.pack(of, x, y, z)`
   is a pack; the sandbox lays some out at its start (`Ammo.scatter`: loose ones by the heart places, the find places and the old food,
   and stashes of three at far find places the deal left over), kills drop them (`Ammo.tune.drop`, likelier the emptier the guns in hand,
-  always with every one empty; `tune.many` for the big ones and nests), and Waves' supplies bring them for a gun under half. tools/test-ammo.js tests it and the Bottle Rocket Launcher.
+  always with every one empty; `tune.many` for the big ones and nests). tools/test-ammo.js tests it and the Bottle Rocket Launcher.
   A weapon may fire another's ammo: its def's `ammo: 'scatter'` (the Salt Rifle shares the Salt Shaker's packets); `ammoOf(key)` in
   core.js gives the kind, and spend, the count, the drops and the supplies all go by it (`Ammo.hungry()` lists kinds of ammo, not guns).
 * **Weapon keys** (core.js `SLOT`, 12-17): in the sandbox each number key holds a group, and pressing it again goes to the next of that group
@@ -485,7 +485,7 @@ obvious from there:
   js/ai.js's brains for another part's brain (js/prowler.js).
   A mode with `temper: true` (the Hunt) gets the Hunt's temper (js/ai.js has the whole of it): the small bugs run from the
   player once they notice him, the big ones hunt him `AI.hunters` at a time and give it up, and a bug with `bug.home` (a nest)
-  guards it. `AI.temper = false` turns it off (tools/test-ai.js tests the plain ways, which Waves keeps); `AI.tune` holds its
+  guards it. `AI.temper = false` turns it off (tools/test-ai.js tests the plain ways); `AI.tune` holds its
   numbers, `AI.hunting` how many are hunting now; tools/test-temper.js tests it. `AI.hatch` is the kind a nest hatches (null: a grub
   7 times in 10, else an ant; js/tonight.js sets it for Ant Night).
   The map is built only when somebody asks, so the Campaign never pays for it.
@@ -501,6 +501,8 @@ obvious from there:
   again (no jetpack, no hook): it walks, jumps and climbs from the start to everywhere it can, then checks each spot still
   has a way back. Slow (minutes to an hour a level, so not in the suite); houses and the garage start with the gloves, so
   check those with `--gloves`. Fix a trap with a way out (a gap, a step, a notch), then add it to `tools/test-stuck.js`.
+  In the den, re-run `node tools/make-waypoints.js den` too (it runs stuck-check `--gloves --graph` itself), then
+  `node tools/test-ways.js`: the bots' map is made from the same reach data.
 * Write your own `tools/test-<part>.js` with `tools/harness.js` (read its header). It runs the real game code in
   Node with a stand-in page: logic only. `stDraw(n)` also runs the drawing code against the stand-in, which
   catches models that throw. Put `process.env.TBH_ONLY = '<your parts>'` first, so that a part somebody else is
@@ -515,6 +517,6 @@ obvious from there:
   `pose` stands still or walks a circle), `meshtest`, `cut=x0,y0,z0,x1,y1,z1;...` (holes cut at every start),
   `wi=cutter` (or a number: that weapon in hand at the start), `stalker` (something loose in the house, whatever the menu says; in the sandbox:
   `stalker=longone` (or `mother`, `jumper`, `megaroach`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none), `stealth=off` (the stalker always knows where he is, as before js/stealth.js),
-  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt, `twist=swarm` (or `up`, `down`; `none`: never) that twist for every round of Waves from round 1 (js/tonight.js),
+  `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt (js/tonight.js),
   `huddles=all` (a huddle in every hollow thing's pocket; or a number of them, `deal` the usual deal even with `noe`, `none`) in the Hunt (js/huddles.js),
   `noinst` (the meshes drawn one call each, not instanced: to compare).

@@ -1,10 +1,10 @@
 // Tests for the damage tilt (js/tilt.js, and the "who made this hit" tag `Hit` in js/core.js): in the Hunt the right tool does x1.5, the
-// wrong one x0.5, the rest x1; untagged damage, the big ones, Waves and the Campaign are not touched; the Pest Guide is made from the table.
+// wrong one x0.5, the rest x1; untagged damage, the big ones, the Deathmatch and the Campaign are not touched; the Pest Guide is made from the table.
 // Run:  node tools/test-tilt.js
 'use strict';
 process.env.TBH_ONLY = 'house,modes,tilt,kills,rig,models-,hands,saltrifle,swatter,rocket,ammo,audio';
 const { test, done } = require('./harness');
-const HUNT = '?mode=hunt&noe&god&all', WAVES = '?mode=waves&noe&god&all', CAMP = '?mode=campaign&noe&god';
+const HUNT = '?mode=hunt&noe&god&all', DM = '?mode=deathmatch&level=house&noe&god&all', CAMP = '?mode=campaign&noe&god';
 
 const PRE = `
 var stand = () => { enemies.length = 0; corpses.length = 0; p.x = 576; p.y = 0; p.z = 252; p.vx = p.vy = p.vz = 0; deg(-90, 0); st(2); };
@@ -69,7 +69,7 @@ test('the stalker\'s own armour (e.onDmg) still applies on top of the tilt: a bu
   return { lost: +(100 - e.hp).toFixed(3), err: ERRORS };`),
   v => clean(v) && v.lost === 1.25);
 
-test('Waves: nothing is tilted', WAVES, run(`
+test('the Deathmatch: nothing is tilted', DM, run(`
   const out = [];
   for (const [type, by] of [['roach', 'saltrifle'], ['roach', 'blaster'], ['ant', 'spray'], ['spider', 'rifle'], ['brute', 'rocket']]) out.push(lose(type, by));
   return { out: out.join(), err: ERRORS };`),

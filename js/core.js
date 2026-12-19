@@ -27,11 +27,11 @@ let D = DIFF[S.diff] || DIFF.normal;
 
 // ================= mode and level =================
 // A mode is a set of rules (MODES: campaign below, the sandbox ones in js/modes.js) played in a level (LEVELS: one file each in levels/).
-// ?mode=campaign|hunt|waves picks the mode, ?level=name forces a level (handy for trying a sandbox mode in the kitchen).
+// ?mode=campaign|hunt|deathmatch picks the mode, ?level=name forces a level (handy for trying a sandbox mode in the kitchen).
 // The Campaign's levels in the order they are played, and the sandbox's houses: the menu picks one of each (S.campaign, S.house).
 const CAMPAIGN = ['kitchen', 'garage'].filter(k => LEVELS[k]), HOUSES = ['house', 'farmhouse', 'den', 'kingdom', 'workshop'].filter(k => LEVELS[k]);
 const HOUSE = HOUSES.includes(S.house) ? S.house : 'house';
-const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, waves: HOUSE };
+const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, deathmatch: 'den' };      // (the Deathmatch has bot waypoints for the den only so far: js/deathmatch.js)
 const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
 const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';
 const L = LEVELS[LEVELNAME];
@@ -330,7 +330,8 @@ function spend(k, n) {
 }
 // A long bug (js/prowler.js) also carries segs: [[x, y, z], ...], the middles of the lengths of its body, each a box segR every way;
 // rayBug, the shots and blasts hit those too. A bug hit by a ray, a shot or a blast gets struck = [x, y, z, time]: where it was hit.
-function rayBug(ox, oy, oz, d, max, pad) {
+// skip: a bug the ray passes through (the Deathmatch's exterminator firing it: js/bots.js)
+function rayBug(ox, oy, oz, d, max, pad, skip) {
   let best = null, bt = max;
   const o = [ox, oy, oz], lo = [0, 0, 0], hi = [0, 0, 0];
   const cut = () => {
@@ -343,7 +344,7 @@ function rayBug(ox, oy, oz, d, max, pad) {
     return t0 <= t1 ? t0 : Infinity;
   };
   for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i]; if (e.dead) continue;
+    const e = enemies[i]; if (e.dead || e === skip) continue;
     const m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + pad, h = (e.up ? w - pad : e.h / 2) + pad;
     lo[0] = m[0] - w; lo[1] = m[1] - h; lo[2] = m[2] - w; hi[0] = m[0] + w; hi[1] = m[1] + h; hi[2] = m[2] + w;
     let t = cut();
@@ -392,15 +393,21 @@ MODES.campaign = {
       : kind === 'over' ? ['Squished for good.', 'Try again'] : ['Paused.', 'Carry on'];
   }
 };
-// The rules in force. A mode: { name, level, allTools, setup(), update(dt), onKill(bug), onDeath() -> true if it dealt with it, text(kind) }
+// The rules in force. A mode: { name, level, allTools, setup(), update(dt), onKill(bug), onDeath() -> true if it dealt with it, text(kind),
+// and maybe beat (a bite's death has js/death.js's beat) and inv (seconds safe after a hit, in place of D.inv) }
 let GAME = MODES.campaign;
 
+// A body that moves as he does (js/player.js's updPlayer): his own, and in the Deathmatch each exterminator's (js/bots.js, which
+// sets bot on it: updPlayer then only moves it, as js/player.js says)
+function body(x, y, z, yaw) {
+  return { x, y, z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
+    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0,
+    run: false, stam: 1, stamT: 0, winded: 0, creep: false, noise: 0, landT: 0, fovK: 0, stepD: 0, runAir: false,      // running, crouching, how loud (js/player.js's MOVE)
+    gloves: false, grapple: false, jet: false };
+}
 function reset() {
   const s = L.spawn;
-  p = { x: s.x, y: s.y, z: s.z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw: s.yaw, pitch: 0, hp: D.php, maxhp: D.php, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
-    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, crumbs: 0,
-    run: false, stam: 1, stamT: 0, winded: 0, creep: false, noise: 0, landT: 0, torch: true, fovK: 0, stepD: 0, runAir: false,      // running, crouching, how loud he is, his flashlight (js/player.js's MOVE)
-    gloves: false, grapple: false, jet: false, weapons: ['blaster'], wi: 0, ammo: null };
+  p = Object.assign(body(s.x, s.y, s.z, s.yaw), { hp: D.php, maxhp: D.php, crumbs: 0, torch: true, weapons: ['blaster'], wi: 0, ammo: null });
   if (params.has('all') || GAME.allTools) { p.gloves = p.grapple = p.jet = true; p.weapons = ['blaster', 'scatter', 'plasma', 'spray']; }
   if (params.has('at')) { const a = params.get('at').split(',').map(Number); p.x = a[0]; p.y = a[1]; p.z = a[2]; }
   if (params.has('look')) { const a = params.get('look').split(',').map(Number); p.yaw = a[0] * Math.PI / 180; p.pitch = (a[1] || 0) * Math.PI / 180; }
@@ -504,7 +511,7 @@ for (const r of document.querySelectorAll('input[name=mode]')) {
   r.addEventListener('change', () => { if (r.checked) goLevel({ mode: r.value }); });
 }
 // which Campaign level, which sandbox house: the one in play is loaded again at once, the other kind's is only remembered
-for (const [name, key, mine] of [['clevel', 'campaign', MODE === 'campaign'], ['hlevel', 'house', MODE !== 'campaign']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
+for (const [name, key, mine] of [['clevel', 'campaign', MODE === 'campaign'], ['hlevel', 'house', MODE === 'hunt']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
   r.checked = r.value === (mine ? LEVELNAME : MODE_LEVEL[key === 'campaign' ? 'campaign' : 'hunt']);
   r.disabled = !LEVELS[r.value];
   r.addEventListener('change', () => { if (!r.checked) return; if (mine) goLevel({ [key]: r.value }); else { S[key] = r.value; saveSettings(); } });
@@ -540,7 +547,8 @@ function lookDir() { const cp = Math.cos(p.pitch); return [Math.sin(p.yaw) * cp,
 // take d hearts off the player and knock them away from (fx, fz)
 function hurt(d, fx, fz) {
   if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
-  p.hp -= S.diff === 'easy' ? 1 : d; p.inv = D.inv; p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
+  p.hp -= S.diff === 'easy' ? 1 : d; p.inv = GAME.inv != null ? GAME.inv : D.inv;      // (GAME.inv: a mode's own safe time after a hit, js/deathmatch.js)
+  p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
   const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
   p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
   sfx(160, 0.2, 'sawtooth', 0.06, -100);
@@ -581,16 +589,19 @@ function dmgEnemyIn(e, d, by) {
   puff(mx, my, mz, 10, [0.3, 0.18, 0.08], 30, 0.6, 120, 0.6);
   if (!Snd.names) sfx(120, 0.25, 'sawtooth', 0.06, -80);
   if (GAME.onKill) { try { GAME.onKill(e); } catch (err) { oops('mode onKill', err); } }
-  if (!big && !e.maggot && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false, litter: true } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false, litter: true });
+  if (!big && !e.maggot && !e.bot && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false, litter: true } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false, litter: true });
 }
-function explode(x, y, z) {
+// the Hot Sauce Launcher's splash; by: the exterminator whose shot it was (js/bots.js), which also splashes him
+function explode(x, y, z, by) {
   puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);
-  sfx(80, 0.3, 'sawtooth', 0.07, -40); shake = Math.max(shake, 0.15); fire('noise', x, y, z, 1);
+  if (by) Snd.at('squelch', x, y, z, 1, 0.7); else sfx(80, 0.3, 'sawtooth', 0.07, -40);
+  shake = Math.max(shake, by ? 0.08 : 0.15); fire('noise', x, y, z, 1);
   for (const e of enemies) {
     const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;
     if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
-    if (d < 16) { e.struck = [x, y, z, time]; Hit.by = 'plasma'; dmgEnemy(e, 6); }
+    if (d < 16) { e.struck = [x, y, z, time]; if (by) Bots.blame(e, by); else Hit.by = 'plasma'; dmgEnemy(e, 6); }
   }
+  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < 16) Bots.hurtHim(by, 6, x, z);
 }
 // does this bug touch the player? Then it bites.
 function touch(e) {

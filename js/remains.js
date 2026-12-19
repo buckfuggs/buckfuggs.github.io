@@ -2,7 +2,7 @@
 // exact ammo and the glue boards lie there as ONE pile beside his body, to be run back for within a window of time; after that
 // the pile is carried off to a far find place (he is told where), so the guns are never lost for good.
 //   He KEEPS the fists, the cutter, and the gloves, hook and jetpack (Greg: "No, keep them": they are how he gets back to it).
-//   The poison's time is lost. Waves and the Campaign are untouched: only the Hunt's onDeath (js/modes.js) calls Remains.drop().
+//   The poison's time is lost. The Deathmatch and the Campaign are untouched: only the Hunt's onDeath (js/modes.js) calls Remains.drop().
 //   Remains.drop()    at a death: makes the pile and the body; returns the line to say (or '' when there was nothing to drop)
 //   Remains.list      the piles waiting, oldest first: pickups { kind: 'remains', x, y, z, kit: { weapons, ammo, glue, hand },
 //                     left (seconds; Infinity once carried off), carried, at (the room's name, once carried off) }

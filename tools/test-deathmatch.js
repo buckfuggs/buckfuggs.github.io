@@ -1,0 +1,133 @@
+// Tests for the Deathmatch (js/deathmatch.js): you against three exterminators in the den, first to 10 frags or 6 minutes.
+// The rules: the start, the things lying about and coming back, frags each way, the death beat and coming back
+// where they cannot see him, his short safe time after a hit, the end of the match, the roaches; and that Waves is gone.
+// Run:  node tools/test-deathmatch.js
+'use strict';
+const { test, done } = require('./harness');
+const DM = '?mode=deathmatch', GOD = DM + '&god';
+const PRE = `
+var G = () => GAME.game, T = MODES.deathmatch.tune, sec = n => st(Math.round(n * 60));
+var bots = () => enemies.filter(e => e.type === 'exterminator' && !e.dead);
+var row = name => G().rows.find(r => r.name === name);
+var shoot = (e, by) => { Hit.by = by || 'scatter'; dmgEnemy(e, 999); st(1); };
+var hitBy = (r, d) => { p.inv = 0; MODES.deathmatch.blame(r); hurt(d || 1, p.x + 1, p.z); };
+var standAt = k => { p.x = k.x; p.y = k.y - 3; p.z = k.z; p.vx = p.vy = p.vz = 0; p.onGround = true; st(3); };
+`;
+const T = (name, q, body, ok, opts) => test(name, q, PRE + '(() => {' + body + '})()', ok, opts);
+const clean = v => v.err && !v.err.length;
+
+T('the start: the den; three exterminators, each at a place reached on foot and apart; fists and the Salt Shaker in hand, the gloves, no hook, jetpack or glue; a few roaches; no nest, no big bug, no huddle',
+  DM, `var bs = bots(), foot = L.finds.filter(f => f.foot);
+  var placed = bs.every(b => foot.some(f => Math.hypot(f.x - b.x, f.z - b.z) < 1) || Math.hypot(b.x - L.spawn.x, b.z - L.spawn.z) < 1);
+  st(30);
+  var apart = bs.every((a, i) => bs.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - b.z) >= T.near));
+  return { level: LEVELNAME, n: bs.length, names: bs.map(b => b.bot.name).join(), placed, apart,
+    w: p.weapons.join(), wi: p.weapons[p.wi], salt: p.ammo.scatter, gloves: p.gloves, hook: p.grapple, jet: p.jet, glue: p.glue,
+    roaches: enemies.filter(e => e.type === 'roach' && !e.dead).length, others: enemies.filter(e => !e.dead && e.type !== 'roach' && e.type !== 'exterminator').map(e => e.type).join(), err: ERRORS };`,
+  v => clean(v) && v.level === 'den' && v.n === 3 && v.names === 'Rusty,Mags,Nails' && v.placed && v.apart && v.w === 'hands,scatter' && v.wi === 'scatter' && v.salt > 0 && v.salt < 40
+    && v.gloves && !v.hook && !v.jet && v.glue === 0 && v.roaches === 5 && v.others === '');
+
+T('the things lying about: each gun, the hook and the jetpack once, at places on foot; ammo packs and hearts; the jar only after 30 s, at the place on foot farthest from where he came in',
+  GOD + '&noe', `
+  var foot = L.finds.filter(f => f.foot), on = k => foot.some(f => f.x === k.x && f.z === k.z);
+  var kinds = pickups.filter(k => !k.taken).map(k => k.kind), guns = T.guns.concat(T.tools);
+  var once = guns.every(g => pickups.filter(k => k.kind === g).length === 1 && on(pickups.find(k => k.kind === g)));
+  var jar0 = kinds.includes('poison'); sec(31); var jar = pickups.find(k => k.kind === 'poison');
+  var far = foot.reduce((a, f) => Math.hypot(f.x - L.spawn.x, f.z - L.spawn.z) > Math.hypot(a.x - L.spawn.x, a.z - L.spawn.z) ? f : a);
+  return { once, ammo: kinds.filter(k => /^ammo-/.test(k)).length, hearts: kinds.filter(k => k === 'health').length, jar0, jar: !!jar && jar.x === far.x && jar.z === far.z, err: ERRORS };`,
+  v => clean(v) && v.once && v.ammo >= 10 && v.hearts === 13 && !v.jar0 && v.jar);
+
+T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to hand with some ammo), a heart after 20 s',
+  GOD + '&noe', `
+  var gun = pickups.find(k => k.kind === 'rifle'), at = { x: gun.x, z: gun.z }; standAt(gun);
+  var took = { has: p.weapons.includes('rifle'), inHand: p.weapons[p.wi], pins: p.ammo.rifle, gone: !pickups.some(k => k.kind === 'rifle' && !k.taken) };
+  p.x = L.spawn.x; p.z = L.spawn.z; p.y = L.spawn.y; st(5);
+  sec(18); var early = pickups.some(k => k.kind === 'rifle' && !k.taken);
+  sec(3); var back = pickups.find(k => k.kind === 'rifle' && !k.taken);
+  p.hp = 1; var h = pickups.find(k => k.kind === 'health' && !k.taken && k.y < 10); standAt(h); var healed = p.hp > 1, hgone = !pickups.some(k => k.kind === 'health' && !k.taken && k.x === h.x && k.z === h.z);
+  p.x = L.spawn.x; p.z = L.spawn.z; p.y = L.spawn.y; sec(21); var hback = pickups.some(k => k.kind === 'health' && !k.taken && k.x === h.x && k.z === h.z);
+  return { took, early, back: !!back && back.x === at.x && back.z === at.z, healed, hgone, hback, err: ERRORS };`,
+  v => clean(v) && v.took.has && v.took.inHand === 'rifle' && v.took.pins > 0 && v.took.gone && !v.early && v.back && v.healed && v.hgone && v.hback);
+
+T('his kill is his frag: the exterminator goes, is said in the frag list, and is back in 2.5 s at a place away from him and the others',
+  GOD, `st(10);
+  var r = row('Mags'), e = r.body; shoot(e);
+  var after = { frags: G().you.frags, deaths: r.deaths, body: !!r.body, feed: G().feed.map(f => f.text).join('|') };
+  sec(2); var early = !!r.body; sec(1);
+  var b = r.body, others = bots().filter(o => o !== b);
+  return { after, early, back: !!b && !b.dead, away: b && Math.hypot(b.x - p.x, b.z - p.z) >= T.near && others.every(o => Math.hypot(o.x - b.x, o.z - b.z) >= T.near), err: ERRORS };`,
+  v => clean(v) && v.after.frags === 1 && v.after.deaths === 1 && !v.after.body && v.after.feed === 'You fragged Mags' && !v.early && v.back && v.away);
+
+T('a kill by an exterminator (js/bots.js tags it) is its frag; a kill by a live wire is one off the one killed',
+  GOD, `st(10);
+  var a = row('Rusty'), b = row('Nails'), e = b.body; e.lastBy = a; shoot(e, 'bot');
+  var one = { rusty: a.frags, nails: b.frags, you: G().you.frags };
+  sec(3); shoot(b.body, 'wire');
+  return { one, nails: b.frags, deaths: b.deaths, feed: G().feed.map(f => f.text).join('|'), err: ERRORS };`,
+  v => clean(v) && v.one.rusty === 1 && v.one.nails === 0 && v.one.you === 0 && v.nails === -1 && v.deaths === 2 && v.feed === 'Rusty fragged Nails|Nails fragged itself');
+
+T('his death: after a hit by an exterminator it is its frag; the death beat, then back with full hearts and only his kit (and a gun if he comes back on one), at a place none of them can see',
+  DM + '&death=on', `st(10);
+  p.weapons.push('rifle'); p.grapple = true; p.hp = 1;
+  var r = row('Rusty'); hitBy(r, 2);
+  var at = { beat: Death.on, rusty: r.frags, deaths: G().you.deaths, down: G().you.down };
+  sec(2.5);
+  var seen = bots().some(b => { var dx = p.x - b.x, dy = p.y - b.y, dz = p.z - b.z, d = Math.hypot(dx, dy, dz); return !raycast(b.x, b.y + 5, b.z, dx / d, (dy) / d, dz / d, d - 1); });
+  return { at, beat: Death.on, hp: p.hp === p.maxhp, kit: p.weapons.join(), hook: p.grapple, safe: p.inv > 0, down: G().you.down, seen, err: ERRORS };`,
+  v => clean(v) && v.at.beat && v.at.rusty === 1 && v.at.deaths === 1 && v.at.down && !v.beat && v.hp && /^hands,scatter(,\w+)?$/.test(v.kit) && !v.kit.includes('rifle') && !v.hook && v.safe && !v.down && !v.seen);
+
+T('his death with nobody to blame (a fall, a bug, his own rocket) is one off his own; a hit by an exterminator counts only for 4 s',
+  DM, `st(10);
+  die(); var fall = G().you.frags;
+  var r = row('Mags'); p.inv = 0; MODES.deathmatch.blame(r); sec(5); p.inv = 0; p.hp = 1; hurt(1, p.x + 1, p.z);
+  return { fall, late: G().you.frags, mags: r.frags, deaths: G().you.deaths, err: ERRORS };`,
+  v => clean(v) && v.fall === -1 && v.late === -2 && v.mags === 0 && v.deaths === 2);
+
+T('after a hit he is safe for a quarter second only (in the Hunt still D.inv)',
+  DM, `st(10); p.hp = 8; p.inv = 0;
+  hurt(1, p.x + 1, p.z); var inv = +p.inv.toFixed(2); sec(0.3); hurt(1, p.x + 1, p.z);
+  return { inv, hp: p.hp, err: ERRORS };`,
+  v => clean(v) && v.inv === 0.25 && v.hp === 6);
+test('  (the Hunt)', '?mode=hunt&noe', `st(3); p.inv = 0; hurt(1, p.x + 1, p.z); ({ inv: p.inv, d: D.inv })`, v => v.inv === v.d && v.d >= 1);
+
+T('the end: his 10th frag wins it; the 10th of an exterminator loses it; time up, the most frags (alone) wins',
+  GOD, `st(10);
+  G().you.frags = 9; shoot(row('Rusty').body); var win = { state, text: GAME.text('win')[0] }; reset(); state = 'play'; st(10);
+  row('Mags').frags = 9; row('Mags').body.dead = true; var e = row('Nails').body; e.lastBy = row('Mags'); shoot(e, 'bot'); var lose = { state, text: GAME.text('over')[0] };
+  reset(); state = 'play'; st(10); G().you.frags = 2; row('Rusty').frags = 1; time = T.time - 0.05; st(10);
+  var timeUp = state; reset(); state = 'play'; st(10); G().you.frags = 2; row('Rusty').frags = 2; time = T.time - 0.05; st(10);
+  return { win, lose, timeUp, tie: state, err: ERRORS };`,
+  v => clean(v) && v.win.state === 'win' && /^YOU WIN, 10 frags/.test(v.win.text) && v.lose.state === 'over' && /Mags takes it with 10/.test(v.lose.text) && v.timeUp === 'win' && v.tie === 'over');
+
+T('the roaches: killed, more come out of the vents in time, never more than the number for the difficulty',
+  GOD, `st(10);
+  for (const e of enemies) if (e.type === 'roach') { Hit.by = 'scatter'; dmgEnemy(e, 99); }
+  st(2); var none = enemies.filter(e => e.type === 'roach' && !e.dead).length; sec(45); var later = enemies.filter(e => e.type === 'roach' && !e.dead).length;
+  sec(60); return { none, later, most: enemies.filter(e => e.type === 'roach' && !e.dead).length, frags: G().you.frags, err: ERRORS };`,
+  v => clean(v) && v.none === 0 && v.later >= 3 && v.most <= 5 && v.frags === 0);
+
+T('a minute of it drawn throws nothing; the HUD shows the frags, the time and the leader', GOD,
+  `stDraw(60 * 5); var hud = []; var c = new Proxy({}, { get: (t, k) => k === 'fillText' ? s => hud.push(String(s)) : () => {}, set: () => true }); fire('hud', c, 960, 540);
+   return { hud: hud.filter(s => /FRAGS|LEADER|LEAD BY|TIED|:/.test(s)).join('|'), err: ERRORS };`,
+  v => clean(v) && /FRAGS 0 \/ 10/.test(v.hud) && /5:5\d/.test(v.hud) && /TIED WITH|LEADER/.test(v.hud));
+
+T('Tab held shows the scoreboard over the game (everyone, by frags, his row too) and the game goes on; let go, it is gone; the menu lists Tab',
+  GOD, `sec(2); row('Mags').frags = 3; row('Mags').deaths = 1; G().you.frags = 2; row('Nails').body.hp = 0; row('Nails').body.dead = true; row('Nails').body = null; row('Nails').wait = 99;
+  var texts = () => { var hud = []; var c = new Proxy({}, { get: (t, k) => k === 'fillText' ? s => hud.push(String(s)) : () => {}, set: () => true }); fire('hud', c, 960, 540); return hud; };
+  var off = texts().includes('DEATHMATCH'); K.scores = true; var t0 = time; sec(1); var on = texts(), goes = time > t0; K.scores = false; var gone = !texts().includes('DEATHMATCH');
+  var names = on.filter(s => /^(You|Rusty|Mags|Nails)/.test(s));
+  return { key: KEYMAP.Tab, off, board: on.includes('DEATHMATCH'), names: names.join('|'), first: on[on.indexOf('Mags') - 1], goes, gone,
+    listed: Controls.rows().some(r => r.act === 'scores' && r.keys === 'Tab'), err: ERRORS };`,
+  v => clean(v) && v.key === 'scores' && !v.off && v.board && /^Mags\|You\|Rusty\|Nails  \(down\)$/.test(v.names) && v.first === '1.' && v.goes && v.gone && v.listed);
+
+T('a wire\'s hit on an exterminator is nobody\'s: it does not turn on him, and its death there is one off its own; a bot\'s rocket does not shove him while he is down',
+  GOD, `var e = bots()[0], r = e.bot; e.hurtBy = null; Hit.by = 'wire'; dmgEnemy(e, 1); var turned = !!e.hurtBy; Hit.by = 'wire'; dmgEnemy(e, 999); st(1);
+  var b = bots()[0]; G().you.down = true; p.vx = p.vy = p.vz = 0; Rocket.blast(p.x + 4, p.y + 3, p.z, b); var shoved = Math.hypot(p.vx, p.vy, p.vz) > 0; G().you.down = false;
+  return { turned, frags: r.frags, mine: G().you.frags, shoved, err: ERRORS };`,
+  v => clean(v) && !v.turned && v.frags === -1 && v.mine === 0 && !v.shoved);
+
+test('Waves is gone: no MODES.waves, no twists; ?mode=waves plays the Campaign; the menu offers the Deathmatch', '?mode=waves',
+  `({ waves: typeof MODES.waves, mode: MODE, twist: typeof Tonight.twist, dm: MODE_LEVEL.deathmatch })`,
+  v => v.waves === 'undefined' && v.mode === 'campaign' && v.twist === 'undefined' && v.dm === 'den');
+
+done();

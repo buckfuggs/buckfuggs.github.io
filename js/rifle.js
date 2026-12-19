@@ -49,10 +49,12 @@
     fire('noise', ex, ey, ez, P.noise);
     shake = Math.max(shake, 0.05);
     if (hit) {
-      const e = hit.e;
-      Hit.by = 'rifle'; dmgEnemy(e, P.dmg);
+      // a head (DEFS[type].head: the Deathmatch's exterminators, Greg 12-18: "a good headshot with the pin rifle") hit is a kill
+      const e = hit.e, d0 = DEFS[e.type], head = d0 && d0.head !== undefined && hy >= e.y + e.h - (d0.h - d0.head);
+      if (head) e.headshot = time;
+      Hit.by = 'rifle'; dmgEnemy(e, head ? Math.max(P.dmg, e.hp) : P.dmg);
       if (e.dead) e.squirm = P.squirm[0] + Math.random() * (P.squirm[1] - P.squirm[0]);
-      if (e.dead && wall && wall.ax >= 0 && tw - t < P.carry) e.carried = tw - t, pin(e, d, wall, ex + dx * tw, ey + dy * tw, ez + dz * tw);
+      if (e.dead && !e.bot && wall && wall.ax >= 0 && tw - t < P.carry) e.carried = tw - t, pin(e, d, wall, ex + dx * tw, ey + dy * tw, ez + dz * tw);
       else puff(hx, hy, hz, 6, [0.5, 0.58, 0.12], 25, 0.35, 60, 0.4);
     } else if (wall) {
       stick(hx, hy, hz, d, P.len, null);

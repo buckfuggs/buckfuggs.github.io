@@ -2,7 +2,7 @@
 // in the bungalow, the farmhouse, the gamer's den (levels/den.js) and the Roach Kingdom (levels/kingdom.js): each hollow thing is got into on foot and walked into by the player's own keys; its pocket
 // lies inside it; a huddle there sleeps (still, off the motion tracker) until he comes near, shines his light on it from a way
 // off, makes a noise near it or hurts one, then bursts out of the mouth and scatters, ordinary bugs from then on; the Hunt deals
-// them (3, 4 or 5 by difficulty, ants on Ant Night), Waves and the Campaign none; and what lies inside the hollow things (a
+// them (3, 4 or 5 by difficulty, ants on Ant Night), the Deathmatch and the Campaign none; and what lies inside the hollow things (a
 // find, a heart, old food) is dealt something in some games.
 // Run:  node tools/test-huddles.js
 'use strict';
@@ -187,10 +187,10 @@ t('the bungalow: a shot (a noise of 0.6) 100 cm off wakes a huddle while he is w
 })()`, v => v.far === false && v.quiet === false && v.near === 'noise' && v.away === false && v.hurt === 'hurt' && v.beside === 'hurt');
 
 // ---- the deal ----
-t('the deal: Waves and the Campaign none (even with huddles=all); the Hunt with ?noe none; the usual deal 3, 4 or 5 by difficulty (easy, normal, hard), 4 to 6 roaches each, different pockets in different games, never within 150 cm of the start; Ant Night ants, twice as many',
-  '?mode=waves&level=house&god&huddles=all', `(function () {
+t('the deal: the Deathmatch and the Campaign none (even with huddles=all); the Hunt with ?noe none; the usual deal 3, 4 or 5 by difficulty (easy, normal, hard), 4 to 6 roaches each, different pockets in different games, never within 150 cm of the start; Ant Night ants, twice as many',
+  '?mode=deathmatch&level=house&god&huddles=all', `(function () {
   const R = {};
-  st(30); R.waves = Huddles.list.length + enemies.filter(e => e.huddled).length;
+  st(30); R.dm = Huddles.list.length + enemies.filter(e => e.huddled).length;
   GAME = MODES.campaign; params.set('noe', ''); again(); R.campaign = Huddles.list.length;
   GAME = MODES.hunt; params.delete('huddles'); again(); R.noe = Huddles.list.length;
   params.set('huddles', 'deal');
@@ -204,7 +204,7 @@ t('the deal: Waves and the Campaign none (even with huddles=all); the Hunt with 
   R.night = Tonight.night && Tonight.night.name;
   R.ants = Huddles.list.map(hd => hd.bugs.length + ':' + [...new Set(hd.bugs.map(e => e.type))].join('/')).join(' ');
   return R;
-})()`, v => v.waves === 0 && v.campaign === 0 && v.noe === 0 && v.n.easy === '3' && v.n.normal === '4' && v.n.hard === '5' && v.sizes.split(',').every(s => +s >= 4 && +s <= 6)
+})()`, v => v.dm === 0 && v.campaign === 0 && v.noe === 0 && v.n.easy === '3' && v.n.normal === '4' && v.n.hard === '5' && v.sizes.split(',').every(s => +s >= 4 && +s <= 6)
   && v.picked >= 6 && v.near === 0 && v.night === 'ants' && v.ants.split(' ').length === 4 && v.ants.split(' ').every(s => /^\d+:ant$/.test(s) && +s.split(':')[0] >= 8));
 
 for (const lvl of LEVELS) {

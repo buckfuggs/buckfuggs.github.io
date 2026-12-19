@@ -1,7 +1,7 @@
 // Tests for the sandbox modes and their HUD (js/modes.js) and for the sound (js/audio.js).
 // They play in the kitchen with the original bug thinking: the other parts (ai, nav, carve, the house) are left out, and where
-// the modes would call them a stand-in is put in their place. A crude bot plays Waves on each difficulty and the rows it
-// prints show how long each round took it and how many hearts it lost.
+// the modes would call them a stand-in is put in their place. A crude bot holds the floor in a Hunt. (Waves and its tests were
+// cut 12-18 for the Deathmatch: tools/test-deathmatch.js.)
 // Run:  node tools/test-modes.js
 // To run the same with the other parts loaded as well (the bugs then think with js/ai.js, and the bot's rows show how that plays):
 //   TBH_MODES_WITH=modes,audio,nav,ai,carve,rig,models- node tools/test-modes.js
@@ -10,7 +10,7 @@ process.env.TBH_ONLY = process.env.TBH_MODES_WITH || 'modes,audio';
 const { test, done } = require('./harness');
 const { execFileSync } = require('child_process');
 const path = require('path');
-const HUNT = '?mode=hunt&level=kitchen', WAVES = '?mode=waves&level=kitchen';
+const HUNT = '?mode=hunt&level=kitchen';
 const SANDBOX = ['roach', 'ant', 'spider', 'larva', 'spitter', 'fly', 'centipede', 'widow', 'silverfish', 'moth', 'brute'];
 
 // helpers that run inside the page, in front of each test's own code
@@ -35,12 +35,9 @@ var watch = () => { const spawn0 = spawn; spawn = function (type, x, y, z, o) { 
   born.push({ type, x, y, z, t: time, kid: e.kid, seen: GAME.inView(x, y + e.h / 2, z), d: Math.round(Math.hypot(x - p.x, y - p.y, z - p.z)) }); return e; }; };
 // a guard of a nest: within reach of it on its own level (js/ai.js stands its bugs on a grid of 4 cm, and hangs a widow from the ceiling above)
 var guard = (b, n, rad) => flat(b, n) <= rad + 5 && (Math.abs(b.y - n.y) < 45 || b.type === 'widow');
-// an open floor to fight on: six ways in round the middle of the kitchen floor, in place of the kitchen's own (most of which are up on things)
-var arena = () => { L.vents = [{ x: 250, y: 0, z: 160 }, { x: 380, y: 0, z: 160 }, { x: 240, y: 0, z: 285 }, { x: 385, y: 0, z: 285 }, { x: 310, y: 0, z: 150 }, { x: 310, y: 0, z: 290 }]; reset(); state = 'play'; };
-
 // A crude player. It turns, not too fast, towards the nearest bug it can see and holds the zapper's trigger when lined up; it
 // walks up to bugs far off, backs away from ones on top of it or too high overhead to aim at, and steps aside when a corner is
-// in the way of the shot. Seeing nothing for a while it goes back to where it came in, by way of the supplies if it is hurt.
+// in the way of the shot. Seeing nothing for a while it goes back to where it came in.
 // It never jumps, climbs, flies or changes weapon.
 var blind = 0;
 var bot = () => {
@@ -53,7 +50,7 @@ var bot = () => {
   blind = clear ? 0 : blind > 600 ? 0 : blind + 1;
   let tx, ty, tz, go;
   if (best && (clear || blind < 240)) { const m = mid(best); tx = m[0]; ty = m[1]; tz = m[2]; go = !clear || bd > 90; }
-  else { const k = GAME.game.drop && p.hp < p.maxhp ? GAME.game.drop : L.spawn; tx = k.x; ty = ey; tz = k.z; go = Math.hypot(tx - ex, tz - ez) > 4; }
+  else { const k = L.spawn; tx = k.x; ty = ey; tz = k.z; go = Math.hypot(tx - ex, tz - ez) > 4; }
   const dx = tx - ex, dz = tz - ez, steep = Math.abs(ty - ey) > Math.hypot(dx, dz) * 1.2;      // more than about 50 degrees up or down
   let turn = Math.atan2(dx, -dz) - p.yaw; turn -= Math.round(turn / 6.2832) * 6.2832;
   p.yaw += clamp(turn, -0.07, 0.07); p.pitch += clamp(Math.atan2(ty - ey, Math.hypot(dx, dz)) - p.pitch, -0.07, 0.07);      // about 240 degrees a second
@@ -61,20 +58,6 @@ var bot = () => {
   const a = Math.atan2(dx, -dz), gx = ex + Math.cos(a) * 0.8, gy = ey - 0.6, gz = ez + Math.sin(a) * 0.8, gd = Math.hypot(tx - gx, ty - gy, tz - gz);
   const shot = clear && !raycast(gx, gy, gz, (tx - gx) / gd, (ty - gy) / gd, (tz - gz) / gd, gd - best.r);
   K.fire = shot && Math.abs(turn) < 0.12; K.w = go && !steep && Math.abs(turn) < 1; K.s = steep || clear && (bd < 30 || !shot); K.a = clear && !shot;
-};
-// The bot plays Waves until round n is cleared, it is dead, or fifteen minutes are up.
-// rows: for each round cleared [seconds it took, hearts lost in it]. most: the most bugs alive at once. inSight: how many came out where it could see.
-var botWaves = n => {
-  p.gloves = false;          // or it would climb whatever it walks into
-  const rows = []; let r = 0, t0 = 0, last = p.hp, lost = 0, most = 0;
-  for (let f = 0; f < 60 * 900 && state === 'play'; f++) {
-    const g = GAME.game; bot(); st(1);
-    if (p.hp < last) lost += last - p.hp; last = p.hp;
-    if (enemies.length > most) most = enemies.length;
-    if (g.round !== r) { r = g.round; t0 = time; lost = 0; }
-    else if (r && g.rest > 0 && rows.length < r) { rows.push([Math.round(time - t0), lost]); if (r >= n) break; }
-  }
-  return { rows, end: state === 'over' ? 'died in round ' + r : rows.length >= n ? 'alive' : 'stuck in round ' + r, hearts: p.hp + '/' + p.maxhp, score: GAME.game.score, most, came: born.length, inSight: born.filter(b => b.seen).length, err: ERRORS };
 };
 `;
 
@@ -251,142 +234,9 @@ test('hunt: a restart starts clean', HUNT, page(`
   return { a, b: { left: g.left, total: g.total, nests: nests().length, kills: Object.keys(g.kills).length, deaths: g.deaths, hp: p.hp, time, list: GAME.tracker.list.length, near: GAME.tracker.near === Infinity, taken: pickups.filter(k => k.taken).length }, err: ERRORS };`),
   v => clean(v) && v.a.left === 3 && v.a.kills > 0 && v.a.deaths === 1 && JSON.stringify(v.b) === JSON.stringify({ left: 4, total: 4, nests: 4, kills: 0, deaths: 0, hp: 8, time: 0, list: 0, near: true, taken: 0 }));
 
-test('the noe option: an empty house in both modes', HUNT + '&noe', page(`
+test('the noe option: an empty house', HUNT + '&noe', page(`
   st(600); return { bugs: enemies.length, state, hud: hudText()[0], says: msg, err: ERRORS };`),
   v => clean(v) && v.bugs === 0 && v.state === 'play' && v.hud === 'NESTS LEFT 0 of 0' && v.says === null);
-test('  (waves)', WAVES + '&noe', page(`st(60 * 30); return { bugs: enemies.length, round: G().round, hud: hudText().slice(0, 3), err: ERRORS };`),
-  v => clean(v) && v.bugs === 0 && v.round === 0 && v.hud[2] === 'NO BUGS');
-
-// ================= waves =================
-test('waves: a round starts, ends only when its bugs are dead; then the countdown and the supplies', WAVES + '&god', page(`
-  watch(); const g = G(), a = { round: g.round, rest: g.rest, hud: hudText().slice(0, 3), says: msg.title, pickups: pickups.length };
-  st(60 * 6 + 2); const b = { round: g.round, size: g.size, says: msg.title };
-  let f = 0; while (g.queue.length && f++ < 3000) st(1);
-  const out = { came: born.length, kinds: [...new Set(born.map(x => x.type))].sort().join(), left: g.left, hud: hudText().slice(0, 3) };
-  st(60 * 20); const waited = g.rest + g.round;                       // twenty seconds on they are alive, and so the round goes on
-  const worth = bugs().reduce((s, e) => s + TUNE.cost[e.type] * TUNE.waves.kill, 0); for (const e of bugs()) squash(e); st(3);
-  const c = { rest: Math.round(g.rest), score: g.score - worth, drop: !!g.drop, hearts: pickups.filter(k => k.drop).length, off: g.drop && Math.round(flat(g.drop, p)), says: msg.title, hud: hudText() };
-  st(60 * 5); const d = { rest: Math.round(g.rest), round: g.round, bugs: bugs().length, hud: hudText()[2] }; st(60 * 5 + 5);
-  return { a, b, out, waited, c, d, next: g.round, err: ERRORS };`),
-  v => clean(v) && v.a.round === 0 && v.a.rest === 6 && v.a.hud.join() === 'ROUND 0,SCORE 0,FIRST ROUND IN 6' && v.a.says === 'THE HOUSE AT NIGHT' && v.a.pickups === 0
-    && v.b.round === 1 && v.b.size >= 4 && v.b.says === 'ROUND 1' && v.out.came === v.b.size && v.out.kinds.split(',').every(k => k === 'roach' || k === 'ant') && v.out.left === v.b.size && v.out.hud[2] === 'BUGS LEFT ' + v.b.size
-    && v.waited === 1 && v.c.rest === 10 && v.c.score === 100 && v.c.drop && v.c.hearts === 2 && v.c.off > 20 && v.c.off <= 171 && v.c.says === 'ROUND 1 CLEARED'
-    && v.c.hud[2] === 'NEXT ROUND IN 10' && /^SUPPLIES \d+ cm/.test(v.c.hud[3]) && v.d.rest === 5 && v.d.round === 1 && v.d.bugs === 0 && v.d.hud === 'NEXT ROUND IN 5' && v.next === 2);
-
-test('waves: each round has a bigger budget and lets worse kinds in (never a silverfish); every fifth brings brutes or the queen', WAVES + '&god', page(`
-  const cost = q => q.reduce((s, k) => s + TUNE.cost[k], 0), out = {}, t = TUNE.waves;
-  ['easy', 'normal', 'hard'].forEach((d, i) => {
-    setDifficulty(d); const rows = {}, first = {}; let grows = true, exact = true, last = 0;
-    for (let r = 1; r <= 20; r++) {
-      const q = GAME.plan(r), boss = r % 5 === 0, queen = q.includes('queen'), budget = Math.round((t.budget[i][0] + t.budget[i][1] * (r - 1)) * (boss ? t.bossBudget : 1));
-      const pack = (cost(q) - budget - (queen ? TUNE.cost.queen : 0)) / TUNE.cost.brute;          // what the round holds beyond its budget: the pack
-      for (const k of q) if (!first[k]) first[k] = r;
-      if (boss ? pack % 1 : pack) exact = false;
-      if (!boss) { if (cost(q) <= last) grows = false; last = cost(q); }
-      if ([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].includes(r)) rows[r] = q.length + ' bugs, ' + budget + (boss ? ' + ' + pack + ' brutes' + (queen ? ' + queen' : '') : '');
-    }
-    out[d] = { rows, first, grows, exact, r1: [...new Set(GAME.plan(1))].sort().join() };
-  });
-  return out;`),
-  v => ['easy', 'normal', 'hard'].every((d, i) => { const o = v[d], f = o.first; return o.grows && o.exact && /^(ant|roach|ant,roach)$/.test(o.r1) && f.larva >= 2 && !f.silverfish && f.spider >= 3 && f.fly >= 3 && f.spitter >= 4 && f.moth >= 4 && f.centipede >= 6 && f.widow >= 8
-    && f.brute === 5 && f.queen === 10 && o.rows[5].endsWith('+ ' + [2, 3, 4][i] + ' brutes') && o.rows[15].endsWith('+ ' + [3, 4, 5][i] + ' brutes') && o.rows[10].endsWith('+ queen') && o.rows[20].endsWith('+ queen'); })
-    && v.easy.rows[1].endsWith(', 6') && v.normal.rows[1].endsWith(', 8') && v.hard.rows[1].endsWith(', 11') && v.normal.rows[6].endsWith(', 28'));
-
-test('waves: they come a few at a time, each group from another vent, none where the player could see', WAVES + '&god', page(`
-  arena(); watch(); put(310, 0, 220, 0); st(60 * 6 + 1); const g = G();
-  for (let f = 0; f < 60 * 240 && (g.round < 4 || g.queue.length); f++) { st(1); put(310, 0, 220, 0); if (!g.queue.length) for (const e of bugs()) squash(e); }
-  const groups = []; for (const b of born) { const v = L.vents.findIndex(v => Math.hypot(v.x - b.x, v.z - b.z) < 31), l = groups[groups.length - 1]; if (l && l.t === b.t) l.n++; else groups.push({ t: b.t, v, n: 1 }); }
-  let twice = 0, gap = 1e9; for (let i = 1; i < groups.length; i++) { if (groups[i].v === groups[i - 1].v) twice++; gap = Math.min(gap, groups[i].t - groups[i - 1].t); }
-  return { round: g.round, came: born.length, seen: born.filter(b => b.seen).length, nearest: Math.min(...born.map(b => b.d)), groups: groups.map(x => x.v + 'x' + x.n).join(' '), twice, gap: +gap.toFixed(1), vents: new Set(groups.map(x => x.v)).size, err: ERRORS };`),
-  v => clean(v) && v.round === 4 && v.came > 20 && v.seen === 0 && v.nearest >= 30 && v.twice === 0 && v.vents >= 3 && v.gap >= 2.8 && v.groups.split(' ').every(x => /^[0-5]x[123]$/.test(x)));
-
-test('waves: with js/ai.js there the bugs come by AI.emerge, and one it lets out later still belongs to the round', WAVES + '&god', page(`
-  const held = [], calls = []; AI.emerge = (type, x, y, z) => { calls.push([type, x, y, z]); held.push({ type, at: time + 3 }); };       // this one keeps each bug three seconds before it shows
-  const tick = n => { for (let i = 0; i < n; i++) { st(1); for (let j = held.length - 1; j >= 0; j--) if (held[j].at <= time) spawn(held.splice(j, 1)[0].type, 300, 0, 180); } };
-  const g = G(); tick(60 * 7); let f = 0; while (g.queue.length && f++ < 3000) tick(1);
-  const a = { calls: calls.length, size: g.size, vents: calls.every(c => L.vents.some(v => v.x === c[1] && v.y === c[2] && v.z === c[3])), held: held.length };
-  for (const e of bugs()) squash(e); tick(60); const b = { held: held.length, rest: g.rest, round: g.round, left: g.left };          // the house is empty, but some are still to come
-  tick(150); const c = { out: bugs().length, rest: g.rest }; for (const e of bugs()) squash(e); tick(3);
-  return { a, b, c, ended: g.rest > 0, err: ERRORS };`),
-  v => clean(v) && v.a.calls === v.a.size && v.a.vents && v.a.held > 0 && v.b.held > 0 && v.b.rest === 0 && v.b.round === 1 && v.b.left === v.b.held && v.c.out === v.b.held && v.c.rest === 0 && v.ended);
-
-test('waves: an AI.emerge that throws is noted, and the bugs come the plain way', WAVES + '&god', page(`
-  AI.emerge = () => { throw new Error('boom'); }; st(60 * 12);
-  return { bugs: bugs().length, noted: ERRORS.some(e => e.startsWith('AI.emerge')), others: ERRORS.filter(e => !e.startsWith('AI.emerge')) };`),
-  v => v.bugs > 0 && v.noted && !v.others.length);
-
-test('waves: the nearest vents by the crawl (Nav.dist), and a vent with no way to the player only when there is no other', WAVES + '&god', page(`
-  arena(); watch(); put(310, 0, 220, 0, -85); Nav.dist = (x, y, z) => x === 385 && z === 285 ? 500 : Infinity;         // only one of the six has a way
-  const g = G(); let f = 0; st(60 * 6 + 1); while (g.queue.length && f++ < 3000) st(1);
-  const a = { came: born.length, from: Math.round(Math.max(...born.map(b => Math.hypot(b.x - 385, b.z - 285)))) };
-  Nav.dist = () => Infinity; for (const e of bugs()) squash(e); born.length = 0; f = 0; while ((g.round < 2 || g.queue.length) && f++ < 3000) st(1);
-  return { a, cutOff: born.length, size: g.size, err: ERRORS };`),
-  v => clean(v) && v.a.came >= 4 && v.a.from <= 30 && v.cutOff === v.size && v.size > 0);
-
-test('waves: never more alive than the cap for the round', WAVES + '&god', page(`
-  arena(); const t = TUNE.waves, real = JSON.stringify(t.cap); t.cap = [[3, 1, 9], [3, 1, 9], [3, 1, 9]]; t.gap = [0.1, 0, 0.1]; put(310, 0, 220, 0, -85);
-  const g = G(); g.round = 11; g.rest = 0.01; let most = 0, f = 0; st(2); const size = g.size;
-  for (; f < 60 * 60 && g.round === 12 && g.rest === 0; f++) { st(1); const b = bugs(); if (b.length > most) most = b.length; if (f % 30 === 0 && b.length) squash(b[0]); }
-  return { real, round: g.round, size, most, cleared: g.rest > 0, err: ERRORS };`),
-  v => clean(v) && v.real === '[[6,2,40],[8,3,50],[10,4,60]]' && v.size > 12 && v.most === 9 && v.cleared);
-
-test('waves: after 30 seconds with no kill a bug out of sight that has come no nearer is fetched, and turns up on their floor behind their back', WAVES + '&god', page(`
-  arena(); watch(); put(310, 0, 220, 0); const g = G(); st(60 * 6 + 1); let f = 0; while (g.queue.length && f++ < 3000) st(1);
-  const all = bugs(), away = all[0]; for (const e of all.slice(1)) squash(e); st(1);
-  away.x = away.hx = 250; away.y = away.hy = 0; away.z = away.hz = 295; away.brain = 'pose';             // behind the player, no nearer than where it came out, and it will not come
-  const score = g.score, size = g.size, n = born.length;
-  st(60 * 29); const a = { alive: bugs().length, taken: !!away.dead, rest: g.rest };
-  st(60 * 8); const it = born[born.length - 1], b = { taken: !!away.dead, came: born.length - n, same: it.type === away.type, d: it.d, seen: it.seen, y: it.y, size: g.size - size, score: g.score - score, rest: g.rest, bodies: corpses.length };
-  for (const e of bugs()) squash(e); st(3);
-  return { a, b, ended: g.rest > 0, err: ERRORS };`),
-  v => clean(v) && v.a.alive === 1 && !v.a.taken && v.a.rest === 0 && v.b.taken && v.b.came === 1 && v.b.same && v.b.d >= 50 && v.b.d <= 150 && !v.b.seen && v.b.y === 0 && v.b.size === 1 && v.b.score === 0 && v.b.rest === 0 && !v.b.bodies && v.ended);
-test('  (one that has come 40 cm nearer meanwhile is let be, until it too stops coming)', WAVES + '&god', page(`
-  arena(); watch(); put(310, 0, 220, 0); const g = G(); st(60 * 6 + 1); let f = 0; while (g.queue.length && f++ < 3000) st(1);
-  const all = bugs(), comer = all[0], d0 = born[0].d, size = g.size; for (const e of all.slice(1)) squash(e); st(1);
-  comer.x = comer.hx = 310 - (d0 - 40); comer.y = comer.hy = 0; comer.z = comer.hz = 220; comer.brain = 'pose';             // at the player's left hand, out of sight
-  st(60 * 35); const a = { alive: !comer.dead, same: g.size === size }; st(60 * 30);
-  return { d0, a, later: !!comer.dead, err: ERRORS };`),
-  v => clean(v) && v.d0 >= 45 && v.a.alive && v.a.same && v.later);
-test('  (one the player is looking at is left alone; and with js/ai.js the fetched one comes up by AI.emerge, behind the player too)', WAVES + '&god', page(`
-  arena(); put(310, 0, 220, 0); const g = G(); st(60 * 6 + 1); let f = 0; while (g.queue.length && f++ < 3000) st(1);
-  const all = bugs(), it = all[0]; for (const e of all.slice(1)) squash(e); st(1);
-  it.x = it.hx = 310; it.y = it.hy = 0; it.z = it.hz = 150; it.brain = 'pose'; st(60 * 40); const watched = { alive: !it.dead, size: g.size };          // 70 cm ahead, in plain view
-  const calls = []; AI.emerge = (type, x, y, z) => { calls.push({ type, y, d: Math.round(Math.hypot(x - p.x, z - p.z)), seen: GAME.inView(x, y + 1, z), vent: L.vents.some(v => v.x === x && v.z === z) }); return spawn(type, x, y, z, { brain: 'pose' }); };
-  deg(180); st(60 * 32);
-  return { watched, taken: !!it.dead, calls, same: calls.length && calls[0].type === it.type, err: ERRORS };`),
-  v => clean(v) && v.watched.alive && v.watched.size === 6 && v.taken && v.calls.length === 1 && v.same && !v.calls[0].vent && !v.calls[0].seen && v.calls[0].d >= 50 && v.calls[0].d <= 150 && v.calls[0].y === 0);
-
-test('waves: one life. Dying ends the game and keeps the best; the next game starts clean; a worse game leaves the best alone', WAVES, page(`
-  arena(); const title = GAME.text('title')[0], g = () => G();
-  const safe = () => { p.hp = p.maxhp; p.inv = 1; };
-  const clear = () => { let f = 0; const r = g().round; while (g().round === r && f++ < 4000) { st(1); safe(); } f = 0; while ((g().queue.length || bugs().length) && f++ < 4000) { st(1); safe(); for (const e of bugs()) squash(e); } st(3); };
-  clear(); clear(); const two = { round: g().round, score: g().score, best: JSON.stringify(S.wavesBest) };
-  let f = 0; while (g().round < 3 && f++ < 4000) { st(1); safe(); }
-  p.inv = 0; p.hp = 1; hurt(9, p.x + 1, p.z);
-  const over = { state, round: g().round, score: g().score, best: JSON.stringify(S.wavesBest), text: GAME.text('over'), pause: GAME.text('pause')[0] };
-  st(600); const stopped = g().round + ' ' + g().queue.length + ' ' + g().score;
-  reset(); state = 'play';
-  const again = { round: g().round, score: g().score, rest: g().rest, bugs: enemies.length, pickups: pickups.length, hp: p.hp, list: GAME.tracker.list.length, title: GAME.text('title')[0] };
-  f = 0; while (g().round < 1 && f++ < 4000) st(1); p.inv = 0; p.hp = 1; hurt(9, p.x + 1, p.z);
-  const worse = { state, best: JSON.stringify(S.wavesBest), text: GAME.text('over')[0] };
-  setDifficulty('hard');
-  return { title, two, over, stopped, again, worse, hard: GAME.text('title')[0], err: ERRORS };`),
-  v => { const s = v.over.score, best = JSON.stringify({ normal: { round: 3, score: s } });
-    return clean(v) && !v.title.includes('Best') && v.two.round === 2 && v.two.best === JSON.stringify({ normal: { round: 2, score: v.two.score } }) && v.over.state === 'over' && v.over.round === 3 && s >= 300 && v.over.best === best
-      && v.over.text[0] === 'OVERRUN in round 3 with ' + s + ' points. A new best! Best on normal: round 3, ' + s + ' points.' && v.over.text[1] === 'Try again' && v.stopped === '3 ' + v.stopped.split(' ')[1] + ' ' + s
-      && JSON.stringify(v.again) === JSON.stringify({ round: 0, score: 0, rest: 6, bugs: 0, pickups: 0, hp: 8, list: 0, title: v.again.title }) && v.again.title.endsWith('Best on normal: round 3, ' + s + ' points.')
-      && v.worse.state === 'over' && v.worse.best === best && v.worse.text === 'OVERRUN in round 1 with 0 points. Best on normal: round 3, ' + s + ' points.' && !v.hard.includes('Best'); });
-
-test('waves: falling out of the world costs 2 hearts, not the game, until there are none to spare', WAVES, page(`
-  st(30); put(300, KILLY - 5, 215); st(1); const a = { state, hp: p.hp, back: dist(p, p.cp), says: msg.title };
-  p.hp = 2; put(300, KILLY - 5, 215); st(1);
-  return { a, b: { state, hp: p.hp }, err: ERRORS };`),
-  v => clean(v) && v.a.state === 'play' && v.a.hp === 6 && v.a.back < 1 && v.a.says === 'FELL OUT OF THE HOUSE' && v.b.state === 'over');
-test('  (with the god option it costs nothing)', WAVES + '&god', page(`
-  st(30); for (let i = 0; i < 6; i++) { put(300, KILLY - 5, 215); st(1); }
-  return { state, hp: p.hp, back: dist(p, p.cp), says: msg.sub, err: ERRORS };`),
-  v => clean(v) && v.state === 'play' && v.hp === 8 && v.back < 1 && v.says === 'Back to where you came in.');
-
 // ================= the motion tracker and the HUD =================
 test('tracker: a walking bug shows on it; standing still it fades off; walking again it is back', HUNT + '&god&noe', page(`
   const e = spawn('roach', 300, 0, 160, { brain: 'pose', walk: 12, speed: 20 }), tr = GAME.tracker; st(40);
@@ -412,27 +262,11 @@ test('tracker: sees 160 cm; hollow for what is well above; nests only close by; 
   v => clean(v) && v.quiet === 0 && v.far.list === 0 && v.far.full + v.far.hollow === 0 && v.high.list === 1 && v.high.hollow === 1 && v.high.full === 0 && v.nestNear === 1 && v.nestFar === 0
     && v.ticksAt25 >= 25 && v.ticksAt25 <= 45 && v.ticksAt130 >= 9 && v.ticksAt130 <= 15 && v.ticksStill === 0 && v.reads === '- -');
 
-test('HUD: nothing of the modes lies over the hearts panel or the message bar, at four window sizes, in both modes', HUNT + '&god', page(`
+test('HUD: nothing of the modes lies over the hearts panel or the message bar, at four window sizes', HUNT + '&god', page(`
   spawn('roach', 300, 0, 180, { brain: 'pose', walk: 8 }); st(60);
   return { hunt: [[800, 450], [960, 540], [1300, 700], [1920, 1080]].map(s => clash(s[0], s[1])), drawn: hudCalls().length, err: ERRORS };`),
   v => clean(v) && v.hunt.join() === '0,0,0,0' && v.drawn > 40);
-test('  (waves, with the supplies down and their arrow)', WAVES + '&god', page(`
-  arena(); const g = G(); st(60 * 7); let f = 0; while (g.queue.length && f++ < 3000) st(1); for (const e of bugs()) squash(e); st(3); stDraw(3);
-  return { waves: [[800, 450], [960, 540], [1300, 700], [1920, 1080]].map(s => clash(s[0], s[1])), drop: !!g.drop, arrow: hudCalls().filter(c => c[0] === 'rotate').length, err: ERRORS };`),
-  v => clean(v) && v.waves.join() === '0,0,0,0' && v.drop && v.arrow === 1);
-
 // ================= the bot =================
-// It plays Waves on the open kitchen floor (see arena above). A row per round: [seconds, hearts lost].
-const runs = {};
-for (const diff of ['easy', 'normal', 'hard']) for (const seed of [1, 2, 3]) {
-  const v = test('bot: waves, ' + diff + ', game ' + seed, WAVES, page(`setDifficulty('${diff}'); arena(); watch(); return botWaves(8);`),
-    v => clean(v) && v.most <= 60 && v.inSight * 10 <= v.came && (diff === 'hard' || v.rows.length >= 4), { seed });
-  if (v) (runs[diff] = runs[diff] || []).push(v);
-}
-// The kitchen's own vents are up on the counter and the shelves, in the wall and in a far corner, and the original thinking does
-// not bring a bug down from there: rounds only end because a stalled fight fetches the bugs to the player.
-const own = test('bot: waves on the kitchen\'s own vents, easy: slow, but the rounds still end', WAVES, page(`setDifficulty('easy'); reset(); state = 'play'; watch(); return botWaves(5);`),
-  v => clean(v) && v.rows.length >= 3 && v.inSight * 10 <= v.came);
 test('bot: hunt, three minutes holding the floor: the house keeps sending bugs, never more than the cap', HUNT, page(`
   watch(); p.gloves = false; born.length = 0; let most = 0, hurts = 0, last = p.hp;
   for (let f = 0; f < 60 * 180; f++) { bot(); st(1); if (p.hp < last) hurts += last - p.hp; last = p.hp; const n = bugs().length; if (n > most) most = n; }
@@ -445,7 +279,7 @@ test('sound: with no AudioContext nothing happens and nothing throws', HUNT + '&
   squash(bugs()[0]); st(2);
   return { ac: before, names: Snd.names.join(' '), playing: Snd.playing(), max: Snd.max, fear: Snd.fear(), err: ERRORS };`),
   v => clean(v) && v.ac === null && v.playing === 0 && v.max === 24 && v.fear === 0
-    && 'skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose'.split(' ').every(n => v.names.split(' ').includes(n)));
+    && 'skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear win lose'.split(' ').every(n => v.names.split(' ').includes(n)));
 
 test('sound: every name makes its sound, and each one ends and is taken apart; other names and bad numbers do nothing', HUNT + '&god&noe', sound(`
   const F = fakeAudio(), made = {}, long = {}, silent = [];
@@ -454,7 +288,7 @@ test('sound: every name makes its sound, and each one ends and is taken apart; o
   Snd.ui('nothing'); Snd.at('nothing', p.x, p.y, p.z); Snd.at('ping'); Snd.ui(); Snd.at('thump', NaN, 0, 0); Snd.ui('ping', NaN); Snd.ui('ping', 0); Snd.ui('ping', -1); Snd.at('thump', p.x - 390, 5, p.z);
   const stray = F.made - m, i = F.nodes.length; F.t += 1; Snd.ui('thump', 50, 99); const loud = F.nodes[i].gain.value;         // asked for fifty times the level: it gets its own, no more
   return { names: Snd.names.length, sources: Object.values(made).join(' '), silent, longest: Math.max(...Object.values(long)), live: F.live.length - 2, left, stray, loud, started: F.started, stopped: F.stopped, err: ERRORS };`),
-  v => clean(v) && v.names === 67 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 6 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
+  v => clean(v) && v.names === 66 && !v.silent.length && v.longest <= 4.5 && v.live === 0 && v.left === 6 && v.stray === 0 && v.loud <= 0.45 && v.started === v.stopped);
 
 test('sound: a sound at a place is panned to its side, fainter further off, dull and fainter behind a wall, gone past 380 cm', HUNT + '&god&noe', sound(`
   const F = fakeAudio(); put(300, 0, 215, 0); st(1);
@@ -572,11 +406,4 @@ const bare = campaign(''), mine = campaign('modes,audio');
 test('the Campaign\'s tests give the same results with modes and audio loaded as without any part', '?noe', JSON.stringify(mine.trim().split('\n').pop() + (mine === bare ? ', line for line the same' : ', but DIFFERENT from the run without')),
   () => mine === bare && /all \d+ passed/.test(mine));
 
-// what the bot's games came to
-for (const diff in runs) {
-  const rs = runs[diff], died = rs.filter(v => v.end.startsWith('died')), secs = rs.flatMap(v => v.rows.map(r => r[0])), lost = rs.flatMap(v => v.rows.map(r => r[1]));
-  console.log('bot, ' + diff + ': ' + died.length + ' of ' + rs.length + ' games lost within 8 rounds' + (died.length ? ' (' + died.map(v => v.end).join(', ') + ')' : '') + '; a round took ' + Math.min(...secs) + ' to ' + Math.max(...secs)
-    + ' s (' + Math.round(secs.reduce((s, n) => s + n, 0) / secs.length) + ' on average) and cost ' + (lost.reduce((s, n) => s + n, 0) / lost.length).toFixed(1) + ' hearts on average, ' + Math.max(...lost) + ' at worst');
-}
-if (own) console.log('bot, easy, on the kitchen\'s own vents: ' + own.rows.length + ' rounds cleared (' + own.end + '), ' + own.rows.map(r => r[0]).join(', ') + ' s');
 done();

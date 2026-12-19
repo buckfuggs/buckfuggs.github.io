@@ -173,7 +173,7 @@
   on('start', () => {
     TR.boards = []; TR.sparks = [];
     if (GAME === MODES.campaign) { p.glue = 0; return; }
-    p.glue = T.glue.start;
+    p.glue = GAME === MODES.hunt ? T.glue.start : 0;      // (the Deathmatch has no glue boards)
     const ws = (L.wires || []).slice();                                            // which of them are live: a new deal each game
     for (let i = ws.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0, t = ws[i]; ws[i] = ws[j]; ws[j] = t; }
     for (const w of ws.slice(0, T.wire.live)) sparkAt(w.x, w.y, w.z);

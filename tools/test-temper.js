@@ -1,6 +1,6 @@
 // Tests for the Hunt's temper (js/ai.js, "the Hunt's temper"): the small bugs run from the player, the big ones notice him
 // by sight in the light, his beam, noise or closeness, hunt him one at a time and give it up; guards keep their nests;
-// Waves keeps the plain ways. They play in the kitchen with the lights out (AI.dark = true), as tools/test-ai.js does.
+// They play in the kitchen with the lights out (AI.dark = true), as tools/test-ai.js does.
 // Run:  node tools/test-temper.js
 'use strict';
 const { test, done } = require('./harness');
@@ -86,12 +86,6 @@ T("out of a vent in the Hunt a bug comes minding its own business; a nest's own 
   const kids = enemies.filter(k => k.home === n);
   return out({ awake: e.ai.awake, keen: e.ai.keen, emerging: e.emerging, kids: kids.length });`,
   v => !v.awake && !v.keen && !(v.emerging > 0) && v.kids >= 1);
-
-T('Waves keeps the plain ways: a roach behind him in the dark comes for him', `
-  at(200, 150, -90); const e = bug('roach', 330, 150), d0 = hd(e); let near = 1e9;
-  hold(300, () => { near = Math.min(near, hd(e)); });
-  return out({ temper: !!GAME.temper, awake: e.ai.awake, d0: F1(d0), near: F1(near) });`,
-  v => !v.temper && v.awake && v.near < 25, '?mode=waves&level=kitchen&all&noe&god');
 
 test('in the house, every nest has its guards', '?mode=hunt&god', `(() => {
   const nests = enemies.filter(e => e.type === 'nest'), g = enemies.filter(e => e.home);

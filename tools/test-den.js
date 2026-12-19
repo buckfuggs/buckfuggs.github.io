@@ -2,7 +2,7 @@
 // room loads and is soundly built, that its nests, vents, hearts, finds and kept spaces are where they can be; that a Hunt there has the
 // Megaroach loose and it cannot be killed while a nest lives; that the last nest brings the end fight and holds the win; its shell, its
 // flip (a charge into something big, or a blast), its belly, its rage (flight, roaches out of the piles), its charge throwing the player;
-// that its death wins; Waves in the den; the bugs' map; the models drawn; the menu.
+// that its death wins; the bugs' map; the models drawn; the menu.
 // Run:  node tools/test-den.js
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -63,10 +63,6 @@ test('while a nest lives the Megaroach cannot be killed: brought down, it runs h
   dmgEnemy(e, 1e6); st(30);
   return { alive: out.every(Boolean) && !e.dead && e.hp > 0, wounds: e.wounds, mood: e.mood, err: ERRORS }; })()`,
   v => clean(v) && v.alive && v.wounds <= 2);
-test('in Waves the Megaroach is mortal: it is not undying there', '?mode=waves&level=den&god&stalker=megaroach', `(function () {
-  st(30); const e = Prowler.bug; return { type: e && e.type, err: ERRORS, undying: e ? Prowler.tune.kinds.megaroach.undying && GAME === MODES.hunt : null }; })()`,
-  v => clean(v) && v.type === 'megaroach' && !v.undying);
-
 // the end fight: the nests killed, it comes out
 const FIN = `var NESTS = () => { for (const e of enemies) if (e.type === 'nest' && !e.dead) dmgEnemy(e, 1e9); };
 var fin = () => { st(30); NESTS(); st(200); return Megaroach.boss; };
@@ -133,9 +129,7 @@ test('the models: the roach and the Megaroach drawn walking, on its back, flying
   return { s1, back, w, roach: MODELS.roach.corpse, mega: MODELS.megaroach.corpse, err: ERRORS }; })()`,
   v => clean(v) && v.s1 === 4 && v.back === -1 && v.w > 0.5 && v.roach === 6 && v.mega === 600);
 
-// ---- Waves, the bugs' map ----
-test('Waves in the den: bugs come, a minute of it throws nothing', '?mode=waves&level=den&god', `(function () { let most = 0; for (let i = 0; i < 3600; i++) { st(1); most = Math.max(most, enemies.filter(e => !e.dead).length); } return { most, err: ERRORS }; })()`,
-  v => clean(v) && v.most >= 3);
+// ---- the bugs' map ----
 test('the bugs\' map: from every vent and every nest but the three sealed ones (the cutter\'s) a small bug knows a way to the player; every lair has standing room for a big one', HUNT + '&noe', `(function () {
   const all = L.vents.concat(L.nests), probe = () => all.map(s => { const n = Nav.nearest(s.x, s.y + 1, s.z, 16, 1); return n ? Nav.dist(n.x, n.y, n.z) : -1; });
   for (let i = 0; i < 480; i++) { st(1); if (i % 30 === 0) probe(); }

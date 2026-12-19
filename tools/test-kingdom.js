@@ -2,7 +2,7 @@
 // nests, vents, hearts, finds and kept spaces are where they can be; its lore (the dead rat baking in the patch of sun on the floor, five burritos, the flag on
 // the slope, the L-shaped desk, the holes in the ceiling and the floor); that a player who falls through the floor walks back up the
 // broken board; that the Hunt there has the Megaroach loose, undying until the last nest, and then the end fight, which does not
-// charge it down the hole; Waves there; the bugs' map; the menu.
+// charge it down the hole; the bugs' map; the menu.
 // Run:  node tools/test-kingdom.js
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -133,9 +133,7 @@ test('killed, it wins the Hunt a moment later', HUNT + '&god', FIN + `(function 
   return { dead, n, s2: state, title: msg && msg.title, err: ERRORS }; })()`,
   v => clean(v) && v.dead && v.s2 === 'win');
 
-// ---- Waves, the bugs' map ----
-test('Waves in the kingdom: bugs come, a minute of it throws nothing', '?mode=waves&level=kingdom&god', `(function () { let most = 0; for (let i = 0; i < 3600; i++) { st(1); most = Math.max(most, enemies.filter(e => !e.dead).length); } return { most, err: ERRORS }; })()`,
-  v => clean(v) && v.most >= 3);
+// ---- the bugs' map ----
 test('the bugs\' map: from every vent and every nest but the shut one in the trash a small bug knows a way to the player; every lair has standing room for a big one', HUNT + '&noe', `(function () {
   const all = L.vents.concat(L.nests), probe = () => all.map(s => { const n = Nav.nearest(s.x, s.y + 1, s.z, 16, 1); return n ? Nav.dist(n.x, n.y, n.z) : -1; });
   for (let i = 0; i < 480; i++) { st(1); if (i % 30 === 0) probe(); }

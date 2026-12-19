@@ -13,7 +13,7 @@
 // Then a skittering rush (Snd 'rush') and they burst out: each runs the hollow's `way` out of its mouth, a moment after the one
 // before it, then on a little way out and to one side, and from there it is an ordinary bug of its kind (its brain from js/ai.js,
 // roused: in the Hunt's temper a small one runs for the dark), killed, scored and dropping like any other.
-// Waves and the Campaign deal none. On Ant Night (js/tonight.js) a huddle is ants, twice as many.
+// The Deathmatch and the Campaign deal none. On Ant Night (js/tonight.js) a huddle is ants, twice as many.
 // The address: ?huddles=N deals N (more than there are pockets: all of them), ?huddles=all deals every pocket, even with ?noe and
 // near the start, ?huddles=deal the usual deal even with ?noe (those for tests), ?huddles=none none. ?noe alone deals none. The
 // deal draws the game's own Math.random, in the Hunt's setup only (the 'start' hook, straight after it). tools/harness.js adds

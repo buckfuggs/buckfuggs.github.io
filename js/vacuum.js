@@ -11,7 +11,7 @@
 //                 put the vac away or let something come between, and a bug being pulled drops where it is: when it lands, its
 //                 own brain is back (a fly flies off at once).
 //   the burst     let go of the trigger with a load in it: every bug in the hopper is shot out at once, T.speed cm/s, spread
-//                 a little, dead (they die as they go: each counts as a kill then, points in the Hunt and the Waves, the Hunt's
+//                 a little, dead (they die as they go: each counts as a kill then, points in the Hunt, the Hunt's
 //                 tally; no drop). Each flies as a body (one of the `corpses`, pinned while it flies so that js/main.js leaves it
 //                 alone), tumbling and falling; the first bug it meets takes T.hit damage, and it stops there or at the first
 //                 thing solid, and drops to lie there T.lie seconds like any body.

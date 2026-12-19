@@ -15,8 +15,8 @@
 // (rig, models-*, nav, audio, ai, carve, modes, tonight, huddles, kills, rifle, rocket, ammo, signs, the new weapons, the house level) other than the ones named: use it so that a part
 // somebody else is in the middle of writing cannot break your tests. { only: '' } loads none of them.
 // An address that does not name death= gets death=off: no death beat (js/death.js), so a death is as instant as before it existed.
-// An address that names neither tonight= nor twist= gets tonight=none&twist=none added: a plain night and no twists (js/tonight.js),
-// and so no random number drawn for them. Name either to test them. One that does not name huddles= gets huddles=none: no huddles
+// An address that does not name tonight= gets tonight=none added: a plain night (js/tonight.js),
+// and so no random number drawn for it. Name it to test a night. One that does not name huddles= gets huddles=none: no huddles
 // asleep in the hollow things (js/huddles.js), and no random number drawn for them.
 // boot(query, { gl }) (or test(..., { gl })) hands the game that object as its WebGL context, in place of the stand-in that swallows
 // every call: a stand-in of your own that records the calls (tools/test-instancing.js has one).
@@ -37,7 +37,7 @@ function seeded(seed) {
 
 // boot(query, { page, seed, quiet }) loads every <script> of the page, in order, and returns { run(code), errors, w }
 function boot(query = '', opts = {}) {
-  if (!/[?&](tonight|twist)=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'tonight=none&twist=none';
+  if (!/[?&]tonight=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'tonight=none';
   if (!/[?&]death=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'death=off';
   if (!/[?&]huddles=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'huddles=none';
   const page = path.join(ROOT, opts.page || process.env.TBH_PAGE || 'index.html'), dir = path.dirname(page), html = fs.readFileSync(page, 'utf8');

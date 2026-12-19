@@ -25,7 +25,7 @@
   ];
   const MOUSE = { fire: 'Click', hook: 'Right-click' };      // what the mouse does besides (js/core.js's mousedown)
   const ORDER = ['fire', 'hook', 'jump', 'run', 'creep', 'grab', 'torch', 'next', 'prev', 'use', 'map', 'trap', 'controls'];
-  const SHORT = { jump: 'jump', trap: 'glue', use: 'use', map: 'map', prev: 'prev', next: 'next', grab: 'grab', hook: 'hook', fire: 'fire', run: 'run', torch: 'torch', creep: 'crouch', controls: 'help' };
+  const SHORT = { jump: 'jump', trap: 'glue', use: 'use', map: 'map', prev: 'prev', next: 'next', grab: 'grab', hook: 'hook', fire: 'fire', run: 'run', torch: 'torch', creep: 'crouch', controls: 'help', scores: 'score' };
   const keyName = code => code.replace(/^Key|^Digit/, '').replace(/^Shift(Left|Right)$/, 'Shift').replace(/^Arrow/, '').replace(/^Space$/, 'SPACE');
   const words = a => (typeof ACTION_TEXT !== 'undefined' && ACTION_TEXT[a]) || '';
 
@@ -76,7 +76,7 @@
     10: [150, 150, -1], 11: [230, 150, 1], 12: [98, 84, -1], 13: [98, 128, -1], 14: [76, 106, -1], 15: [120, 106, 1] };
   function padPicture(c, x, y) {
     const acts = Pad.acts || {}, down = Pad.down || [], job = {};
-    for (const a in acts) for (const i of acts[a]) job[i] = SHORT[a] || a;
+    for (const a in acts) { const b = Pad.swap ? Pad.swap(a) : a; for (const i of acts[a]) job[i] = SHORT[b] || b; }      // (in the mode in play: GAME.pad)
     job[Pad.start === undefined ? 9 : Pad.start] = 'play';
     c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 1.5; c.fillStyle = 'rgba(40,42,52,0.9)';
     // the body: a bar with two grips
@@ -105,7 +105,7 @@
     const rs = rows(), pw = Math.min(900, w - 24), ph = Math.min(h - 24, 96 + rs.length * 17 + 220), x = (w - pw) / 2, y = (h - ph) / 2;
     c.fillStyle = 'rgba(8,8,12,0.93)'; c.fillRect(x, y, pw, ph); c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, pw - 1, ph - 1);
     c.textAlign = 'center'; c.font = 'bold 20px monospace'; c.fillStyle = '#ff6'; c.fillText('CONTROLS', w / 2, y + 30);
-    c.font = '12px monospace'; c.fillStyle = '#9fb0c8'; c.fillText('The game is waiting. H, or Select on the controller, goes back.', w / 2, y + 48);
+    c.font = '12px monospace'; c.fillStyle = '#9fb0c8'; c.fillText('The game is waiting. H' + (Pad.swap && Pad.swap('controls') !== 'controls' ? '' : ', or Select on the controller,') + ' goes back.', w / 2, y + 48);
     c.textAlign = 'left'; c.font = 'bold 12px monospace'; c.fillStyle = '#ffd95a';
     const c1 = x + 24, c2 = x + 24 + pw * 0.17, c3 = x + 24 + pw * 0.42;
     c.fillText('KEYS', c1, y + 72); c.fillText('CONTROLLER', c2, y + 72); c.fillText('WHAT IT DOES', c3, y + 72);
