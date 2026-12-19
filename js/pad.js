@@ -58,12 +58,15 @@
   const ACT = { jump: [0], trap: [1], use: [2], map: [3, 12], prev: [14], next: [5, 15], grab: [4], hook: [6], fire: [7], run: [10], torch: [11], creep: [13], controls: [8] };
   const START = 9;
   // Pads in their own order: for each standard number, the pad's own button, or ['hat', axis, -1 or 1] for a d-pad sent as a hat
-  // (two axes, -1, 0 or 1). The sticks are the pad's axes 0 to 3, as in the standard layout.
+  // (two axes, -1, 0 or 1; an axis below 0 counts from the last, -1 being the last). The sticks are the pad's axes 0 to 3, as in
+  // the standard layout.
   // The 8BitDo SN30 Pro in its own (D-input) mode, as Linux gives it: over Bluetooth (2dc8:6101) 16 buttons, and plugged in over
-  // USB (2dc8:6001, "8Bitdo SF30 Pro   8Bitdo SN30 Pro", what it is while charging) 15, in the same order; 8 axes either way (the
-  // triggers' two unused, the d-pad a hat on 6 and 7). From SDL's controller database (Linux: 05000000c82d00000161000000010000 and
-  // 03000000c82d00000160000011010000, the same layout), and each device's own list of buttons and axes on Greg's laptop (2026-12-14).
-  const SN30 = { 0: 1, 1: 0, 2: 4, 3: 3, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 13, 11: 14, 12: ['hat', 7, -1], 13: ['hat', 7, 1], 14: ['hat', 6, -1], 15: ['hat', 6, 1], 16: 2 };
+  // USB (2dc8:6001, "8Bitdo SF30 Pro   8Bitdo SN30 Pro", what it is while charging) 15, in the same order. The d-pad is a hat on
+  // the last two axes: over Bluetooth 8 axes (the triggers' two unused, the hat on 6 and 7); plugged in, on firmware 1.37, only
+  // 6 (the hat on 4 and 5: the kernel's joystick list, 2026-12-19, when the d-pad did nothing wired). From SDL's controller
+  // database (Linux: 05000000c82d00000161000000010000 and 03000000c82d00000160000011010000, the same layout), and each device's
+  // own list of buttons and axes on Greg's laptop (2026-12-14).
+  const SN30 = { 0: 1, 1: 0, 2: 4, 3: 3, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11, 10: 13, 11: 14, 12: ['hat', -1, -1], 13: ['hat', -1, 1], 14: ['hat', -2, -1], 15: ['hat', -2, 1], 16: 2 };
   const LAYOUTS = { '2dc8:6101': SN30, '2dc8:6001': SN30 };
   // The stick modes (S.sticks, the menu's Controller sticks), as an RC transmitter's, read the way Greg reads them (2026-12-14):
   // throttle walks forward and back, pitch looks up and down, yaw turns, roll sidesteps. Mode 1: the left stick pitch and yaw,
@@ -136,7 +139,7 @@
   function on(g, lay, i) {
     const r = lay ? lay[i] : i;
     if (r === undefined) return false;
-    if (Array.isArray(r)) return (+(g.axes || [])[r[1]] || 0) * r[2] > 0.5;
+    if (Array.isArray(r)) { const ax = g.axes || []; return (+ax[r[1] < 0 ? ax.length + r[1] : r[1]] || 0) * r[2] > 0.5; }
     return down(g, r);
   }
   // the job a button's action has in the mode in play: GAME.pad maps an action to another (the Deathmatch: Select is the scoreboard)
