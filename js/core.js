@@ -454,7 +454,7 @@ const ACTION_TEXT = { w: 'move forward', s: 'move back', a: 'sidestep left', d: 
   jump: 'jump; held in the air, the jetpack', hook: 'grapple hook (with the Pin Rifle: its scope)', fire: 'shoot, punch, throw a bottle cap', grab: 'held by wood: the suction gloves grab it and climb',
   run: 'held: run (it tires you, and it is loud)', creep: 'crouch and creep, or stand up again (slow, quiet, low)', torch: 'flashlight on and off', controls: 'this page (the game waits)',
   next: 'next weapon', prev: 'previous weapon', restart: '', w1: 'weapon 1', w2: 'weapon 2', w3: 'weapon 3', w4: 'weapon 4', w5: 'weapon 5', w6: 'weapon 6', w7: 'weapon 7', w8: 'weapon 8', w9: 'weapon 9',
-  use: 'use: pull, lift, knock on walls; a dead bug: pull a leg off, squish it', map: 'the house\'s blueprint', trap: 'lay a glue board (sandbox)' };
+  use: 'use: pull, lift, knock on walls; a dead bug: pull a leg off, squish it', map: 'the house\'s blueprint', trap: 'lay a glue board (the Hunt)' };
 function press(k) { if (!K[k]) J[k] = true; K[k] = true; }
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k && locked) { e.preventDefault(); if (!e.repeat) press(k); } });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) K[k] = false; });
@@ -510,8 +510,11 @@ for (const r of document.querySelectorAll('input[name=sticks]')) {
 // the mode: picking another one saves the choice and loads the page again, because the level may differ
 for (const r of document.querySelectorAll('input[name=mode]')) {
   r.checked = r.value === MODE;
-  r.addEventListener('change', () => { if (r.checked) goLevel({ mode: r.value }); });
+  r.addEventListener('change', () => { if (r.checked) { showLevels(r.value); goLevel({ mode: r.value }); } });
 }
+// the levels of the mode picked, and no other mode's (Greg 12-19: "click your mode and then the levels pop up")
+function showLevels(mode) { for (const el of document.querySelectorAll('#menu .levels')) el.classList.toggle('on', el.dataset.mode === mode); }
+showLevels(MODE);
 // which Campaign level, which sandbox house, which Deathmatch arena: the one in play is loaded again at once, the other kind's is only remembered
 for (const [name, key, mine, of] of [['clevel', 'campaign', MODE === 'campaign', 'campaign'], ['hlevel', 'house', MODE === 'hunt', 'hunt'], ['dlevel', 'arena', MODE === 'deathmatch', 'deathmatch']]) for (const r of document.querySelectorAll('input[name=' + name + ']')) {
   r.checked = r.value === (mine ? LEVELNAME : MODE_LEVEL[of]);

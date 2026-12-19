@@ -120,7 +120,7 @@ test('hunt: a nest at each of the 4 sites, 2 guards by each, 10 loose in the hou
     guards: ns.map(n => bs.filter(b => guard(b, n, t.guardRad)).length), bugs: bs.length, clear: t.clear,
     close: bs.filter(b => dist(b, p) < t.clear - 15 && !ns.some(n => guard(b, n, t.guardRad))).length, nearest: Math.round(Math.min(...bs.map(b => dist(b, p)))),
     kinds: [...new Set(bs.map(b => b.type))].sort(), tools: [p.gloves, p.grapple, p.jet, p.weapons.length - (WEAPONS.cutter ? 1 : 0)], says: msg && [msg.title, msg.sub], pickups: [...new Set(pickups.map(k => k.kind))].join(), err: ERRORS };`),
-  v => clean(v) && v.name === 'Sandbox: hunt' && v.nests === 4 && v.total === 4 && v.left === 4 && v.sites === '0,1,2,3' && v.guards.every(n => n >= 2) && v.bugs === 18 && v.clear === 240 && !v.close
+  v => clean(v) && v.name === 'Hunt' && v.nests === 4 && v.total === 4 && v.left === 4 && v.sites === '0,1,2,3' && v.guards.every(n => n >= 2) && v.bugs === 18 && v.clear === 240 && !v.close
     && v.kinds.every(k => SANDBOX.includes(k)) && v.tools.join() === 'true,true,true,5' && v.says[0] === 'THE HOUSE AT NIGHT' && /^4 nests are hidden.*destroy them all\.$/.test(v.says[1]) && v.pickups === 'health');
 
 test('hunt: 4, 5 or 6 nests by difficulty, well apart, another choice each game', HUNT + '&god', page(`
@@ -405,5 +405,17 @@ const campaign = only => { try { return execFileSync(process.execPath, [path.joi
 const bare = campaign(''), mine = campaign('modes,audio');
 test('the Campaign\'s tests give the same results with modes and audio loaded as without any part', '?noe', JSON.stringify(mine.trim().split('\n').pop() + (mine === bare ? ', line for line the same' : ', but DIFFERENT from the run without')),
   () => mine === bare && /all \d+ passed/.test(mine));
+
+// the menu: three modes, then only the picked one's levels (js/core.js showLevels; Greg 12-19: "click your mode and then the levels
+// pop up", "I don't want to see the word sandbox in there")
+const html = require('fs').readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const menuText = html.slice(html.indexOf('<div id="menu"'), html.indexOf('</section>', html.indexOf('data-tab="game"'))).replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, '');
+const group = m => { const i = html.indexOf('<div class="levels" data-mode="' + m + '">'); return i < 0 ? '' : html.slice(i, html.indexOf('<div class="levels"', i + 1) > 0 ? html.indexOf('<div class="levels"', i + 1) : html.indexOf('<h3>Difficulty')); };
+test('the menu: the modes Campaign, Hunt and Deathmatch; each mode\'s levels in its own group (the Campaign\'s, the houses and "loose", the arenas); no "sandbox" in it',
+  '?noe', `({ shown: typeof showLevels, err: ERRORS })`,
+  v => v.err.length === 0 && v.shown === 'function' && !/sandbox/i.test(menuText) && /<b>Campaign<\/b>[\s\S]*<b>Hunt<\/b>[\s\S]*<b>Deathmatch<\/b>/.test(menuText)
+    && /name="clevel"/.test(group('campaign')) && !/name="[hd]level"/.test(group('campaign'))
+    && /name="hlevel"/.test(group('hunt')) && /id="loose"/.test(group('hunt')) && !/name="[cd]level"/.test(group('hunt'))
+    && /name="dlevel"/.test(group('deathmatch')) && !/name="[ch]level"|id="loose"/.test(group('deathmatch')));
 
 done();
