@@ -139,13 +139,13 @@
   }
 
   // ---- frags ----
-  function frag(by, of) {
+  function frag(by, of, body) {                  // (body: the exterminator's, for the callout)
     if (!M || M.over) return;
     of.deaths++;
     if (by && by !== of) by.frags++; else of.frags--;
     M.feed.push({ t: T.feed, text: by && by !== of ? by.name + ' fragged ' + of.name : of.name + (of.you ? ' fragged yourself' : ' fragged itself') });
     if (M.feed.length > 4) M.feed.shift();
-    if (by === M.you && of !== M.you) Snd.ui('clear');
+    if (by === M.you && of !== M.you) { Snd.ui('clear'); if (window.Shots && Shots.frag) Shots.frag(of.name, body); }      // (the callout over the crosshair: js/shots.js)
     if (by && by.frags >= T.frags) end();
   }
   // the match is over: a win if he has the most frags (alone), else a loss
@@ -210,7 +210,7 @@
       const r = e.bot, by = Hit.src;
       r.body = null; r.wait = T.back;
       // who did it: an exterminator (js/bots.js: Hit.by 'bot', e.lastBy), a trap or wire (nobody: one off its own), else him
-      frag(by === 'bot' ? e.lastBy || null : /^(wire|lamp|glue|script)$/.test(by || '') ? null : M.you, r);
+      frag(by === 'bot' ? e.lastBy || null : /^(wire|lamp|glue|script)$/.test(by || '') ? null : M.you, r, e);
     },
     onDeath() {
       if (!M) return false;

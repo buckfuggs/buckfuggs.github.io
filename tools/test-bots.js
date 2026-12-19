@@ -54,9 +54,9 @@ T('one that falls out of the world comes back at a place on the map, standing',
 T('the Pin Rifle in the head kills at once (HEADSHOT over the crosshair, no points: the Deathmatch keeps none; his frag); in the body it takes 12 of 32; nothing else kills with one hit',
   DM, `var e = bots()[0]; face(e, 150, 250); rifle();
   aimAt(e, 3.4); shot(); var body = { hp: e.hp, dead: !!e.dead };
-  aimAt(e, 5.5); shot(); var head = { dead: !!e.dead, tags: Shots.last ? Shots.last.tags.join(' + ') : '', pts: Shots.last && Shots.last.pts, frags: GAME.game.you.frags };
+  aimAt(e, 5.5); shot(); var head = { dead: !!e.dead, tags: Shots.last ? Shots.last.tags.join(' + ') : '', pts: Shots.last && Shots.last.pts, frag: Shots.last && String(Shots.last.frag), name: e.bot.name, frags: GAME.game.you.frags };
   return { body, head, rocket: Rocket.tune.dmg[0], punch: Hands.tune.poison.dmg, hp: MODES.deathmatch.tune.hp, err: ERRORS };`,
-  v => clean(v) && v.body.hp === 20 && !v.body.dead && v.head.dead && /HEADSHOT/.test(v.head.tags) && v.head.pts === false && v.head.frags === 1
+  v => clean(v) && v.body.hp === 20 && !v.body.dead && v.head.dead && /HEADSHOT/.test(v.head.tags) && v.head.pts === false && v.head.frag === v.head.name && v.head.frags === 1
     && v.rocket < v.hp && v.punch < v.hp);
 
 T('a dead exterminator leaves no ichor splat or shell chips, and is not pinned to the wall',

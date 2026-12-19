@@ -126,6 +126,21 @@ T('a wire\'s hit on an exterminator is nobody\'s: it does not turn on him, and i
   return { turned, frags: r.frags, mine: G().you.frags, shoved, err: ERRORS };`,
   v => clean(v) && !v.turned && v.frags === -1 && v.mine === 0 && !v.shoved);
 
+T('a frag of his is called out over the crosshair as the sweet shots are: +1 FRAG and who; two at once +2 FRAGS; an exterminator\'s frag is not; it fades',
+  GOD, `var texts = () => { var hud = []; var c = new Proxy({}, { get: (t, k) => k === 'fillText' ? s => hud.push(String(s)) : () => {}, set: () => true }); fire('hud', c, 960, 540); return hud.join('|'); };
+  var none = texts(); var bs = bots(); shoot(bs[0]); st(2); var one = texts(), who = (Shots.last.frag || []).join();
+  sec(3); var gone = texts(); bs = bots(); Hit.by = 'rocket'; dmgEnemy(bs[0], 999); Hit.by = 'rocket'; dmgEnemy(bs[1], 999); st(2); var two = texts();
+  sec(3); var b = bots()[0], o = bots()[1]; Bots.blame(o, b); dmgEnemy(o, 999); st(2); var theirs = texts();
+  return { none: none.includes(' FRAG'), one, who, gone: gone.includes('+1 FRAG'), two, theirs: /[+][0-9] FRAG/.test(theirs), err: ERRORS };`,
+  v => clean(v) && !v.none && /\+1 FRAG\|/.test(v.one + '|') && /FRAGGED [A-Z]+/.test(v.one) && v.who.length > 0 && !v.gone && /\+2 FRAGS/.test(v.two) && / \+ /.test(v.two) && !v.theirs);
+
+T('a sweet shot on a roach a moment before a frag is not joined to it: the frag gets its own callout; Shots.frag called for the same body joins',
+  GOD, `var roach = { type: 'roach' }; Shots.last = { n: 25, tags: ['LONG SHOT 11 FT'], pts: false, tier: 0, at: time, joinT: time, frag: null, bodies: [roach] };
+  var b = bots()[0]; shoot(b); var own = { tags: Shots.last.tags.join(), frag: String(Shots.last.frag) };
+  Shots.last = { n: 25, tags: ['HEADSHOT'], pts: false, tier: 0, at: time, joinT: time, frag: null, bodies: [roach] }; Shots.frag('Test', roach);
+  return { own, name: b.bot.name, joined: Shots.last.tags.join() + '/' + Shots.last.frag, err: ERRORS };`,
+  v => clean(v) && v.own.tags === '' && v.own.frag === v.name && v.joined === 'HEADSHOT/Test');
+
 test('Waves is gone: no MODES.waves, no twists; ?mode=waves plays the Campaign; the menu offers the Deathmatch', '?mode=waves',
   `({ waves: typeof MODES.waves, mode: MODE, twist: typeof Tonight.twist, dm: MODE_LEVEL.deathmatch })`,
   v => v.waves === 'undefined' && v.mode === 'campaign' && v.twist === 'undefined' && v.dm === 'den');
