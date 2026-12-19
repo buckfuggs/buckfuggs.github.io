@@ -20,7 +20,7 @@ var shot = () => { K.fire = true; st(1); K.fire = false; st(Math.ceil(Rifle.tune
 // the brain tests: only the bots named stay (the others are taken out, and not back: their rows keep a body), each set afresh
 // where it is put, facing yaw; him at (x, z), his hearts many; G the match
 var G = () => MODES.deathmatch.game, row = n => G().rows.find(r => r.name === n), sec = n => { for (var i = 0; i < n * 60; i++) st(1); };
-var only = (...ns) => { enemies = enemies.filter(e => !e.bot || ns.includes(e.bot.name)); return ns.map(n => enemies.find(e => e.bot && e.bot.name === n)); };
+var only = (...ns) => { enemies = enemies.filter(e => !e.bot || ns.includes(e.bot.name)); return ns.map(n => { var e = enemies.find(e => e.bot && e.bot.name === n); e.bot.style = 'rusher'; return e; }); };      // (each a rusher: no post to go to, unless the test gives it a style)
 var set = (e, x, z, yaw) => { e.body = false; e.x = x; e.y = 0; e.z = z; e.yaw = yaw || 0; e.vx = e.vy = e.vz = 0; e.hp = e.maxhp; Bots.brain(e, 1 / 60); return e; };
 var him = (x, z) => { p.x = x; p.y = 0; p.z = z; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; };
 var away = () => { him(30, 30); G().you.down = true; };
@@ -38,7 +38,7 @@ T('a minute of play in the ' + lv + ': each exterminator is a body with the play
     for (var e of bots()) {
       var l = last.get(e) || [e.x, e.z], d = Math.hypot(e.x - l[0], e.z - l[1]);
       went.set(e.bot.name, (went.get(e.bot.name) || 0) + Math.min(d, 5)); last.set(e, [e.x, e.z]);     // (by name: one that dies comes back a new body)
-      var s = d < 0.05 && !e.holding ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);      // (a sniper holding its perch stands still on purpose)
+      var s = d < 0.05 && !e.cling && !e.holding && !(e.still > 0) && !(e.bot.style === 'camper' && e.target) ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);      // (one on a wall climbs straight up; a sniper or camper holding its post, one standing to shoot the rifle, or a camper fighting from its spot stands still on purpose)
     }
   }
   var bs = bots();
@@ -88,7 +88,7 @@ T('one that sees him in front turns on him and fires (Normal: after about half a
 T('the difficulty: Easy is slower to fire and less true than Normal, Hard quicker and truer',
   DMN, `var out = {};
   for (var d of ['easy', 'normal', 'hard']) {
-    setDifficulty(d); reset(); state = 'play'; noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); him(150, 190); var t0 = time;
+    setDifficulty(d); reset(); state = 'play'; noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); e.gunCd = 0; him(150, 190); var t0 = time;      // (gunCd: its first shot waits on its eyes, not on the gun)
     while (!e.shotT && time - t0 < 5) st(1);
     var first = e.shotT ? e.shotT - t0 : 9; sec(6); out[d] = { first: +first.toFixed(2), lost: 99 - p.hp };
   }
@@ -130,13 +130,25 @@ T('the Pin Rifle at range: it stands still, and fires only once it has stood `sc
   v => clean(v) && v.first !== null && v.first >= 0.6 && v.scopedAt === true && v.moving === 0 && v.stood && v.close !== 'rifle');
 
 T('snipers: each arena has perches, on something to stand on, apart; one with the Pin Rifle goes to a perch and holds it, then goes to another',
-  DMN + '&level=workshop', `noItems(); away(); var [e] = only('Rusty'); set(e, 340, 300, 0); var P = Bots.perches(); e.weapons.push('rifle'); e.ammo.rifle = 30;
+  DMN + '&level=workshop', `noItems(); away(); var [e] = only('Rusty'); e.bot.style = 'sniper'; set(e, 340, 300, 0); var P = Bots.perches(); e.weapons.push('rifle'); e.ammo.rifle = 30;
   var standing = P.every(r => { var v = Ways.nodes[r.i]; return !!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5); });
   var apart = P.every((a, i) => P.every((b, j) => i === j || Math.hypot(...[0, 1, 2].map(k => Ways.nodes[a.i][k] - Ways.nodes[b.i][k])) >= Bots.tune.perch.apart));
   var held = [], t0 = time;
   while (time - t0 < 150) { st(1); var v = e.perch && Ways.nodes[e.perch.i]; if (v && Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 5 && held[held.length - 1] !== e.perch.i) held.push(e.perch.i); }
   return { n: P.length, standing, apart, held, err: ERRORS };`,
   v => clean(v) && v.n === 6 && v.standing && v.apart && v.held.length >= 2 && v.held[0] !== v.held[1]);
+
+T('styles: given out in turn (three: one of each; seven: all three); a camper holds a spot near a gun, tool or heart, looking at it, then another; a rusher never pauses or holds a post',
+  DMN + '&level=workshop', `var three = G().rows.map(r => r.style).sort().join();
+  S.bots = 7; reset(); state = 'play'; var seven = new Set(G().rows.map(r => r.style)).size; S.bots = 3; reset(); state = 'play';
+  noItems(); away(); var [c] = only('Rusty'); c.bot.style = 'camper'; set(c, 340, 300, 0);
+  var C = Bots.camps(), held = [], looks = [], t0 = time;
+  while (time - t0 < 100) { st(1); if (c.holding && held[held.length - 1] !== c.perch.i) { held.push(c.perch.i); sec(1); looks.push(Math.abs(Math.atan2(Math.sin(c.aimYaw - c.perch.yaw), Math.cos(c.aimYaw - c.perch.yaw)))); } }
+  var [r] = only('Rusty'); r.bot.style = 'rusher'; r.weapons.push('rifle'); r.ammo.rifle = 30; r.wait = 0; var rPost = false, rWait = 0; t0 = time;
+  while (time - t0 < 30) { st(1); if (r.perch || r.holding) rPost = true; if (r.wait > 0) rWait++; }
+  var near = C.every(k => MODES.deathmatch.slots.some(s => { var v = Ways.nodes[k.i], d = Math.hypot(s.at.x - v[0], s.at.z - v[2]); return ['gun', 'tool', 'health'].includes(s.sort) && d >= 40 && d <= 130; }));
+  return { three, seven, camps: C.length, near, held: held.length, looks: looks.map(a => +a.toFixed(2)), rPost, rWait, err: ERRORS };`,
+  v => clean(v) && v.three === 'camper,rusher,sniper' && v.seven === 3 && v.camps >= 6 && v.near && v.held >= 2 && v.looks.every(a => a < 0.5) && !v.rPost && v.rWait === 0);
 
 T('stuck where the map does not reach: with no headway for `unstick` s (not fighting, not on a perch), out of his sight, it is put back on a node',
   DMN, `noItems(); away(); var [e] = only('Rusty'); set(e, 150, 250, 0); sec(1);

@@ -198,8 +198,8 @@
       arm();
       if (!kit()) return;
       M.slots = deal(); stock(0);
-      if (window.Bots && Ways.on) Bots.perches();      // (the snipers' perches: worked out now, not mid-match: up to most of a second)
-      if (!noBugs) { for (const name of T.names.slice(0, count())) M.rows.push({ name, frags: 0, deaths: 0, body: null, wait: 0 }); for (const r of M.rows) rise(r); roaches(0, true); }
+      if (window.Bots && Ways.on) { Bots.perches(); Bots.camps(); }      // (the snipers' perches and the campers' spots: worked out now, not mid-match: up to most of a second)
+      if (!noBugs) { const S0 = rnd(3); T.names.slice(0, count()).forEach((name, i) => M.rows.push({ name, frags: 0, deaths: 0, body: null, wait: 0, style: window.Bots ? Bots.tune.styles[(S0 + i) % Bots.tune.styles.length] : '' })); for (const r of M.rows) rise(r); roaches(0, true); }
       say('DEATHMATCH', cap(word(count())) + (count() > 1 ? ' exterminators' : ' exterminator') + ', one room. First to ' + T.frags + ' frags wins. The guns lie about the floor.', 6);
     },
     update(dt) {
@@ -267,6 +267,7 @@
     c.fillText('first to ' + T.frags + '   ' + clock(Math.max(0, T.time - time)) + ' left   ' + S.diff, w / 2, y + 46);
     const cn = x + 46, cf = x + bw - 130, cd = x + bw - 40;
     c.font = 'bold 12px monospace'; c.fillStyle = '#ffd95a'; c.textAlign = 'left'; c.fillText('NAME', cn, y + 72);
+    c.fillText('STYLE', x + 190, y + 72);      // (each exterminator's way of playing: js/bots.js)
     c.textAlign = 'right'; c.fillText('FRAGS', cf, y + 72); c.fillText('DEATHS', cd, y + 72);
     rows.forEach((r, i) => {
       const ry = y + 98 + i * 26, out = !r.you && !r.body;
@@ -274,6 +275,7 @@
       c.font = (r.you ? 'bold ' : '') + '15px monospace'; c.fillStyle = r.you ? '#ffd95a' : out ? '#8a90a0' : '#e8ecf4';
       c.textAlign = 'right'; c.fillText((i + 1) + '.', cn - 10, ry);
       c.textAlign = 'left'; c.fillText(r.name + (out ? '  (down)' : ''), cn, ry);
+      if (r.style) { c.font = '13px monospace'; c.fillStyle = '#9fb0c8'; c.fillText(r.style, x + 190, ry); c.font = (r.you ? 'bold ' : '') + '15px monospace'; c.fillStyle = r.you ? '#ffd95a' : out ? '#8a90a0' : '#e8ecf4'; }
       c.textAlign = 'right'; c.fillText(String(r.frags), cf, ry); c.fillText(String(r.deaths), cd, ry);
     });
     c.textAlign = 'left';

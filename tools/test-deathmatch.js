@@ -74,7 +74,7 @@ T('his death: after a hit by an exterminator it is its frag; the death beat, the
   sec(2.5);
   var seen = bots().some(b => { var dx = p.x - b.x, dy = p.y - b.y, dz = p.z - b.z, d = Math.hypot(dx, dy, dz); return !raycast(b.x, b.y + 5, b.z, dx / d, (dy) / d, dz / d, d - 1); });
   return { at, beat: Death.on, hp: p.hp === p.maxhp, kit: p.weapons.join(), hook: p.grapple, safe: p.inv > 0, down: G().you.down, seen, err: ERRORS };`,
-  v => clean(v) && v.at.beat && v.at.rusty === 1 && v.at.deaths === 1 && v.at.down && !v.beat && v.hp && /^hands,scatter(,\w+)?$/.test(v.kit) && !v.kit.includes('rifle') && !v.hook && v.safe && !v.down && !v.seen);
+  v => clean(v) && v.at.beat && v.at.rusty === 1 && v.at.deaths === 1 && v.at.down && !v.beat && v.hp && /^hands,scatter(,\w+)?$/.test(v.kit) && !v.kit.split(',').includes('rifle') && !v.hook && v.safe && !v.down && !v.seen);
 
 T('his death with nobody to blame (a fall, a bug, his own rocket) is one off his own; a hit by an exterminator counts only for 4 s',
   DM, `st(10);

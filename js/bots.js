@@ -18,6 +18,11 @@
 //             the move. Closer in it takes another gun, or fires from the hip with his spread (twice it, moving). After
 //             `perch.shots` scoped shots from one spot it moves on (Greg 12-19:
 //             "nailed with the sniper rifle from the hip a few too many times", "I would also like to see ... camping and sniping")
+//   styles    each has one (its row's `style`, js/deathmatch.js deals them out; Greg 12-19: "add the campers and the style
+//             mix"): a rusher roams without pausing and goes after what it heard twice as long; a sniper holds perches (above)
+//             once it has the rifle, and goes for the rifle before other guns; a camper holds a spot near a gun, a tool or a
+//             heart lying about (`camp`), looking at it, and fights from it (back to it rather than after anyone out of
+//             reach; hurt, it moves), then moves to another
 //   roam      else a node somewhere, a moment's pause, and on again
 // Its guns are his guns: the same shots, speeds, spreads, damage and times between shots (WEAPONS, Rocket.tune, Rifle.tune,
 // SaltRifle.tune, Hands.tune), the same ammo (Ammo.tune: what a gun comes with, what a pack holds, the most). Its damage to him
@@ -42,6 +47,11 @@
     // snipers' perches: how many a level, how far apart (cm), the distances a node it sees counts at, the fewest it must see;
     // seconds it holds one; rifle shots from one spot before it moves (and how long it moves for); seconds before it perches again
     perch: { n: 6, apart: 120, sees: [150, 900], least: 6, hold: [15, 30], shots: 2, shift: 2.5, again: 6 },
+    // campers' spots: a standing node this far across from a gun, tool or heart's place (cm), with a clear look at it, the
+    // farthest such; spots this far apart; seconds it holds one, and before it takes up another
+    camp: { near: [40, 130], apart: 60, hold: [20, 40], again: 4 },
+    reach: 60,      // (seconds a sniper or camper has to get to its post (the workshop's climbs take most of a minute); not there by then, it leaves that one be)
+    styles: ['rusher', 'sniper', 'camper'],       // (js/deathmatch.js gives them out in turn: three bots, one of each)
     // by difficulty (S.diff): seconds from first sight to the first shot; aim error (radians); turn rate (radians a second);
     // cos of the widest angle off its look it sees at; how well it hears; how much it leads a moving target; how often it strafes
     // in a fight, and jumps while it does (a second)
@@ -300,7 +310,7 @@
     if (GUN[k.kind] && WEAPONS[k.kind]) {
       if (e.weapons.includes(k.kind)) return 0;
       let best = 0; for (const w of e.weapons) if (has(e, w)) best = Math.max(best, GUN[w] ? GUN[w].want : 0);
-      return Math.max(0, GUN[k.kind].want - best) + 0.5;
+      return Math.max(0, GUN[k.kind].want - best) + 0.5 + (k.kind === 'rifle' && e.bot && e.bot.style === 'sniper' ? 3 : 0);      // (a sniper wants the rifle most)
     }
     const m = /^ammo-(\w+)$/.exec(k.kind || '');
     if (m && window.Ammo) {
@@ -345,7 +355,7 @@
     e.aimYaw = e.yaw; e.aimPitch = 0; e.err = [0, 0]; e.errT = 0; e.track = 0; e.gunCd = 0.5;
     e.seen = new Map(); e.lookT = Math.random() * T.look; e.heardN = heard; e.skip = new Map();
     e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
-    e.still = 0; e.scoped = false; e.spot = null; e.shiftT = 0; e.perch = null; e.holdT = 0; e.perchAgain = 0;
+    e.still = 0; e.scoped = false; e.spot = null; e.shiftT = 0; e.perch = null; e.holdT = 0; e.perchAgain = 0; e.turnT = -99;
   }
   // turn the look toward (yaw, pitch) at the skill's rate; how far off it still is
   function turn(e, y, pt, rate, dt) {
@@ -390,6 +400,13 @@
     // its feet: into its gun's range and out of the other's way, strafing (and now and then a jump)
     const keys = { yaw: e.aimYaw, tap: {} };
     if (sniping) return keys;      // (standing: the scope)
+    // a camper fights from its spot: on it, it stands; off it, with the other out of its gun's reach, it goes back to it, not
+    // after them (hurt a moment ago, it moves as any other)
+    const v = e.bot.style === 'camper' && e.perch && Ways.nodes[e.perch.i];
+    if (v && !hurt) {
+      if (Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15) return keys;
+      if (d > g.at[1] * 0.85) { if (e.dest !== e.perch.i || e.there) { e.dest = null; head(e, e.perch.i); } return walk(e) || keys; }
+    }
     if (d > g.at[1] * 0.85) { keys.w = true; keys.run = d > 150; }
     else if (d < g.at[0]) keys.s = true;
     if ((e.strafeT -= dt) <= 0) { e.strafeT = rnd(0.6, 1.8); e.strafe = Math.random() < sk.strafe ? (Math.random() < 0.5 ? -1 : 1) : 0; }
@@ -433,15 +450,42 @@
     }
     return (PERCHES = out);
   }
-  // the perch a sniper (one with the Pin Rifle and pins) holds now: kept for `perch.hold` s once there; then, after
-  // `perch.again` s, one of the two nearest that no other holds (not the last one); null: none (no rifle, or between perches)
+  // ---- campers' spots ----
+  // by each gun, tool and heart's place of the match (js/deathmatch.js slots): the standing node `camp.near` across from it that
+  // sees it, the farthest such, looking at it; `camp.apart` from each other. Worked out again when the match is laid afresh.
+  let CAMPS = null, CAMPS_OF = null;
+  function camps() {
+    const slots = (MODES.deathmatch && MODES.deathmatch.slots) || [];
+    if (CAMPS && CAMPS_OF === slots) return CAMPS;
+    const N = Ways.nodes, C = T.camp, out = [];
+    for (const s of slots) {
+      if (!['gun', 'tool', 'health'].includes(s.sort)) continue;
+      const a = s.at; let best = null, bd = 0;
+      N.forEach((v, i) => {
+        const dx = a.x - v[0], dy = a.y - (v[1] + 5.2), dz = a.z - v[2], dh = Math.hypot(dx, dz), d = Math.hypot(dx, dy, dz);
+        if (dh < C.near[0] || dh > C.near[1] || Math.abs(a.y - 3 - v[1]) > 25 || dh <= bd) return;
+        if (!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5) || raycast(v[0], v[1] + 5.2, v[2], dx / d, dy / d, dz / d, d - 1)) return;
+        best = { i, yaw: Math.atan2(dx, -dz) }; bd = dh;
+      });
+      if (best && out.every(o => o.i !== best.i && Math.hypot(...[0, 1, 2].map(k => N[o.i][k] - N[best.i][k])) >= C.apart)) out.push(best);
+    }
+    CAMPS_OF = slots;
+    return (CAMPS = out);
+  }
+
+  // its post: the perch a sniper (one with the Pin Rifle and pins) or the spot a camper holds now: kept for `hold` s once there;
+  // then, after `again` s, one of the two nearest that no other holds (not the last one); null: none (another style, a sniper
+  // with no rifle, or between posts)
   function perchOf(e) {
-    if (!has(e, 'rifle')) { e.perch = null; return null; }
-    if (e.perch && e.holdT && time > e.holdT) { e.last = e.perch; e.perch = null; e.holdT = 0; e.perchAgain = time + T.perch.again; }
+    const style = e.bot && e.bot.style, P = style === 'camper' ? T.camp : T.perch;
+    const all = style === 'sniper' && has(e, 'rifle') ? perches() : style === 'camper' ? camps() : null;
+    if (!all) { e.perch = null; return null; }
+    if (e.perch && !all.includes(e.perch)) e.perch = null;
+    if (e.perch && (e.holdT ? time > e.holdT : time - e.postT > T.reach)) { e.last = e.perch; e.perch = null; e.holdT = 0; e.perchAgain = time + P.again; }
     if (e.perch || time < e.perchAgain) return e.perch;
     const held = enemies.filter(o => o !== e && o.bot && o.perch).map(o => o.perch);
-    const all = perches(), free = all.filter(r => !held.includes(r) && (r !== e.last || all.length < 2)).map(r => [Math.hypot(Ways.nodes[r.i][0] - e.x, Ways.nodes[r.i][2] - e.z), r]).sort((a, b) => a[0] - b[0]);
-    e.perch = free.length ? free[Math.min(free.length - 1, Math.floor(Math.random() * 2))][1] : null;
+    const free = all.filter(r => !held.includes(r) && (r !== e.last || all.length < 2)).map(r => [Math.hypot(Ways.nodes[r.i][0] - e.x, Ways.nodes[r.i][2] - e.z), r]).sort((a, b) => a[0] - b[0]);
+    e.perch = free.length ? free[Math.min(free.length - 1, Math.floor(Math.random() * 2))][1] : null; e.postT = time;
     return e.perch;
   }
 
@@ -479,19 +523,21 @@
       // where to: hearts (backing off), someone it lost or heard, a thing it needs, or anywhere
       if ((e.itemT -= dt) <= 0) { e.itemT = 1; e.item = wantItem(e); }
       if (e.item && !worth(e, e.item)) e.item = null;
-      const lost = e.chase && time - e.chase.t < T.keep ? e.chase : e.clue && time - e.clue.t < T.keep ? e.clue : null;
+      const keep = T.keep * (e.bot.style === 'rusher' ? 2 : 1), lost = e.chase && time - e.chase.t < keep ? e.chase : e.clue && time - e.clue.t < keep ? e.clue : null;
       let goal = null;
-      // a fresh sound or a hit from out of sight: first it stops and turns to it
-      if (lost && !e.flee && time - lost.t < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
+      // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s)
+      if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > 3) e.turnT = time;
+      if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
       else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
       else if (perch && !(e.item && e.item.kind === 'health')) {
-        // a sniper: to its perch, then holding it, looking out over the room and a little to each side
+        // a sniper or a camper: to its post, then holding it, looking out over the room (a camper: at the thing it waits by) and a little to each side
         // (there only standing on it: a fight may have taken it off it since it got there)
         const v = Ways.nodes[perch.i], on = Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15;
         if (e.dest === perch.i && e.there && !on) e.dest = null;
         head(e, perch.i);
-        if (e.there && on) { e.holding = true; if (!e.holdT) e.holdT = time + rnd(T.perch.hold[0], T.perch.hold[1]); keys = { yaw: perch.yaw + 0.7 * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
+        const H = e.bot.style === 'camper' ? T.camp.hold : T.perch.hold;
+        if (e.there && on) { e.holding = true; if (!e.holdT) e.holdT = time + rnd(H[0], H[1]); keys = { yaw: perch.yaw + (e.bot.style === 'camper' ? 0.35 : 0.7) * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
       }
       else if (lost) goal = lost;
       else if (e.item) goal = e.item;
@@ -507,7 +553,7 @@
         } else e.stepT = 0;
       } else if (!e.flee && (e.dest == null || e.there)) {
         if ((e.wait = (e.wait || 0) - dt) > 0) keys = { yaw: e.yaw, tap: {} };
-        else { e.wait = rnd(T.wait[0], T.wait[1]); head(e, Math.floor(Math.random() * Ways.nodes.length)); }
+        else { e.wait = e.bot.style === 'rusher' ? 0 : rnd(T.wait[0], T.wait[1]); head(e, Math.floor(Math.random() * Ways.nodes.length)); }
       }
       if (!keys) keys = walk(e) || { yaw: e.yaw, tap: {} };
       turn(e, keys.yaw, 0, sk.turn, dt);      // (it looks where it goes)
@@ -524,5 +570,5 @@
 
   on('update', () => { if (match()) { if (time - owe.t > 4) owe.n = 0; pay(); } });
   BRAINS.exterminator = brain;
-  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, perchOf };
+  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf };
 })();
