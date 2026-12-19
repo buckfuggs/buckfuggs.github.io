@@ -1,5 +1,5 @@
 // Buck Fuggs — the Deathmatch (Greg 12-18: "hunting other people, other exterminators"; it took Waves' place as the sandbox's second mode).
-// You against three exterminators in an arena (the den, the Roach Kingdom, the workshop: js/core.js ARENAS, the menu's S.arena): first to `T.frags` frags, or the most when `T.time` runs out.
+// You against the exterminators (1 to 7, the menu's S.bots, 3 at first) in an arena (the den, the Roach Kingdom, the workshop: js/core.js ARENAS, the menu's S.arena): first to `T.frags` frags, or the most when `T.time` runs out.
 //   The exterminators are bugs in `enemies` (type 'exterminator', e.bot = their row of the table), so every weapon, rayBug, the
 //   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (js/bots.js: each one is a
 //   body moved by the player's own movement code), their model MODELS.exterminator (js/models-buck.js). Each has `T.hp`
@@ -23,7 +23,8 @@
   'use strict';
   const T = {
     frags: 10, time: 360,                         // the match: first to this many frags, or this many seconds
-    names: ['Rusty', 'Mags', 'Nails'],            // the exterminators (one each)
+    names: ['Rusty', 'Mags', 'Nails', 'Grub', 'Dusty', 'Moss', 'Flint'],      // the exterminators, the first S.bots of them (js/models-buck.js COLORS: one colour each)
+    bots: [1, 7, 3],                              // how many: the fewest and most the menu offers, and the first pick (7: about 1.5 ms a frame of bots)
     hp: 32,                                       // an exterminator's life, the same on every difficulty (that is its skill: js/bots.js), in bug damage: the Pin Rifle
                                                   // does 12, a rocket at most 26, a poisoned punch 30: only a Pin Rifle shot in the head (DEFS head) kills at once
     inv: 0.25,                                    // his safe time after a hit
@@ -49,6 +50,10 @@
   DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 }; BUGNAME.exterminator = 'Exterminator';      // head: from this height up it is the head (js/rifle.js)
   if (!BRAINS.exterminator) BRAINS.exterminator = () => {};      // (a stand-in: js/bots.js puts the real one here)
   KEYMAP.Tab = 'scores'; ACTION_TEXT.scores = 'held, in the Deathmatch: the scoreboard (Select there too, in place of the controls page)';
+
+  // how many exterminators: the menu's S.bots, kept to T.bots's range; and that in words
+  const count = () => Math.max(T.bots[0], Math.min(T.bots[1], Math.round(+S.bots) || T.bots[2]));
+  const word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][n] || String(n), cap = w => w[0].toUpperCase() + w.slice(1);
 
   // ---- places ----
   // where a thing lies (its y is 3 over what it stands on) and where feet stand there
@@ -193,8 +198,8 @@
       arm();
       if (!kit()) return;
       M.slots = deal(); stock(0);
-      if (!noBugs) { for (const name of T.names) M.rows.push({ name, frags: 0, deaths: 0, body: null, wait: 0 }); for (const r of M.rows) rise(r); roaches(0, true); }
-      say('DEATHMATCH', 'Three exterminators, one room. First to ' + T.frags + ' frags wins. The guns lie about the floor.', 6);
+      if (!noBugs) { for (const name of T.names.slice(0, count())) M.rows.push({ name, frags: 0, deaths: 0, body: null, wait: 0 }); for (const r of M.rows) rise(r); roaches(0, true); }
+      say('DEATHMATCH', cap(word(count())) + (count() > 1 ? ' exterminators' : ' exterminator') + ', one room. First to ' + T.frags + ' frags wins. The guns lie about the floor.', 6);
     },
     update(dt) {
       if (!M || state !== 'play') return;
@@ -225,7 +230,7 @@
     },
     text(kind) {
       const rows = table(), line = rows.map(r => r.name + ' ' + r.frags).join(', ');
-      if (kind === 'title' || !M) return ['You are Buck Fuggs, exterminator, 6 cm tall, and tonight three other exterminators are in ' + (L.name || 'the house').replace(/^The /, 'the ') + ' with you. You have your fists and the Salt Shaker; the guns, the hook and the jetpack lie about the floor. First to ' + T.frags + ' frags in ' + clock(T.time) + ' wins.', 'Fight'];
+      if (kind === 'title' || !M) return ['You are Buck Fuggs, exterminator, 6 cm tall, and tonight ' + word(count()) + (count() > 1 ? ' other exterminators are' : ' other exterminator is') + ' in ' + (L.name || 'the house').replace(/^The /, 'the ') + ' with you. You have your fists and the Salt Shaker; the guns, the hook and the jetpack lie about the floor. First to ' + T.frags + ' frags in ' + clock(T.time) + ' wins.', 'Fight'];
       if (kind === 'win') return ['YOU WIN, ' + M.you.frags + ' frags in ' + clock(Math.min(time, T.time)) + '. ' + line + '.', 'Fight again'];
       if (kind === 'over') return ['YOU LOSE. ' + rows[0].name + ' takes it with ' + rows[0].frags + '. ' + line + '.', 'Fight again'];
       return ['Paused. ' + clock(Math.max(0, T.time - time)) + ' left. ' + line + '.', 'Carry on'];

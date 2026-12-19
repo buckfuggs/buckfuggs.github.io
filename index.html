@@ -70,6 +70,8 @@
   #menu .tiles b { display: block; color: #fff; font-size: 15px; margin-bottom: 3px; }
   #menu .tiles span { color: #a79d84; font-size: 12px; }
   #menu .chips label { padding: 6px 12px; }
+  #menu .levels { display: none; }      /* only the picked mode's levels show (js/core.js) */
+  #menu .levels.on { display: block; }
   #menu .tiles input, #menu .chips input { position: absolute; opacity: 0; pointer-events: none; }
   #menu .tiles label:hover, #menu .chips label:hover { background: rgba(255, 255, 255, 0.1); }
   #menu .tiles label:has(input:checked), #menu .chips label:has(input:checked) { border-color: #ffd23f; background: rgba(255, 210, 63, 0.16); color: #fff; }
@@ -156,15 +158,18 @@
     <h3>Mode</h3>
     <div class="tiles">
       <label><input type="radio" name="mode" value="campaign"><b>Campaign</b><span>Level by level: find your gear, then find the boss.</span></label>
-      <label><input type="radio" name="mode" value="hunt"><b>Sandbox: Hunt</b><span>A whole house at night. Find the nests and destroy them.</span></label>
-      <label><input type="radio" name="mode" value="deathmatch"><b>Deathmatch</b><span>You against three exterminators. First to 10.</span></label>
+      <label><input type="radio" name="mode" value="hunt"><b>Hunt</b><span>A whole house at night. Find the nests and destroy them.</span></label>
+      <label><input type="radio" name="mode" value="deathmatch"><b>Deathmatch</b><span>You against the exterminators. First to 10.</span></label>
     </div>
-    <h3>Campaign level</h3>
+    <div class="levels" data-mode="campaign">
+    <h3>Level</h3>
     <div class="chips">
       <label><input type="radio" name="clevel" value="kitchen">1 The kitchen</label>
       <label><input type="radio" name="clevel" value="garage">2 The garage</label>
     </div>
-    <h3>Sandbox house</h3>
+    </div>
+    <div class="levels" data-mode="hunt">
+    <h3>House</h3>
     <div class="chips">
       <label><input type="radio" name="hlevel" value="house">The bungalow</label>
       <label><input type="radio" name="hlevel" value="farmhouse">The farmhouse</label>
@@ -172,13 +177,26 @@
       <label><input type="radio" name="hlevel" value="kingdom">The Roach Kingdom</label>
       <label><input type="radio" name="hlevel" value="workshop">The workshop</label>
     </div>
-    <h3>Deathmatch arena</h3>
+    <label class="check"><input type="checkbox" id="loose">Something's loose in the house <small>(one big bug roams it and hunts you)</small></label>
+    </div>
+    <div class="levels" data-mode="deathmatch">
+    <h3>Arena</h3>
     <div class="chips">
       <label><input type="radio" name="dlevel" value="den">The gamer's den</label>
       <label><input type="radio" name="dlevel" value="kingdom">The Roach Kingdom</label>
       <label><input type="radio" name="dlevel" value="workshop">The workshop</label>
     </div>
-    <label class="check"><input type="checkbox" id="loose">Something's loose in the house <small>(the sandbox: one big bug roams it and hunts you)</small></label>
+    <h3>Exterminators</h3>
+    <div class="chips">
+      <label><input type="radio" name="bots" value="1">1</label>
+      <label><input type="radio" name="bots" value="2">2</label>
+      <label><input type="radio" name="bots" value="3">3</label>
+      <label><input type="radio" name="bots" value="4">4</label>
+      <label><input type="radio" name="bots" value="5">5</label>
+      <label><input type="radio" name="bots" value="6">6</label>
+      <label><input type="radio" name="bots" value="7">7</label>
+    </div>
+    </div>
     <h3>Difficulty</h3>
     <div class="chips">
       <label><input type="radio" name="diff" value="easy">Easy</label>

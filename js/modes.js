@@ -402,7 +402,7 @@
     kit: { found, jar, put, spot, vents, emerge, plate, usable, inView, tip: TIP } };
 
   MODES.hunt = {
-    ...shared, name: 'Sandbox: hunt',
+    ...shared, name: 'Hunt',
     temper: true,                                 // js/ai.js: the small bugs run from the player, the big ones hunt him now and then, the guards keep their nests
     beat: true,                                   // js/death.js: a death by a bite has the death beat
     crowd,                                        // crowd('roamers' | 'low' | 'fill' | 'cap'): how many bugs in this game (for tests)
