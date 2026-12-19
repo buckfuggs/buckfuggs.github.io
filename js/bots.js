@@ -13,9 +13,10 @@
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
 //   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
 //   sniper    one with the Pin Rifle holds a perch (a node that sees much of the room, worked out once a level) for `perch.hold`
-//             s, looking out over it, then goes to another; it stands still to shoot the rifle: after `scope` s standing on
-//             someone it looks through the scope (dead on, and a glint shows at its face); before that, or moving, it shoots
-//             from the hip with his spread (twice it, moving). After `perch.shots` shots from one spot it moves on (Greg 12-19:
+//             s, looking out over it, then goes to another. At range (the rifle's `at`) it fires the rifle only standing still:
+//             after `scope` s standing on someone it looks through the scope (dead on, and a glint shows at its face); never on
+//             the move. Closer in it takes another gun, or fires from the hip with his spread (twice it, moving). After
+//             `perch.shots` scoped shots from one spot it moves on (Greg 12-19:
 //             "nailed with the sniper rifle from the hip a few too many times", "I would also like to see ... camping and sniping")
 //   roam      else a node somewhere, a moment's pause, and on again
 // Its guns are his guns: the same shots, speeds, spreads, damage and times between shots (WEAPONS, Rocket.tune, Rifle.tune,
@@ -245,7 +246,7 @@
     // through the scope dead on; else his hip spread, twice it on the move
     const P = Rifle.tune, sp = e.scoped ? 0 : P.spread * (e.speed > 1 ? T.hipMove : 1), j = () => (Math.random() - 0.5) * 2 * sp;
     let l = [l0[0] + j(), l0[1] + j(), l0[2] + j()]; const ln = Math.hypot(l[0], l[1], l[2]); l = [l[0] / ln, l[1] / ln, l[2] / ln];
-    if (e.spot) e.spot.n++;
+    if (e.spot && e.scoped) e.spot.n++;
     const w = raycast(ex, ey, ez, l[0], l[1], l[2], P.range), max = w ? w.t : P.range;
     const b = rayBug(ex, ey, ez, l, max, P.pad, e), u = rayHim(ex, ey, ez, l[0], l[1], l[2], max, P.pad);
     const him = u >= 0 && (!b || u < b.t), t = him ? u : b ? b.t : max;
@@ -375,7 +376,7 @@
     const hurt = e.hurtBy && time - e.hurtBy.t < 1, Pp = T.perch;
     if (e.spot && Math.hypot(e.x - e.spot.x, e.z - e.spot.z) > 20) e.spot = null;
     if (e.spot && e.spot.n >= Pp.shots) { e.shiftT = time + Pp.shift; e.spot = null; }
-    const sniping = k === 'rifle' && d >= g.at[0] && !hurt && !(time < e.shiftT);
+    const sniping = k === 'rifle' && d >= g.at[0] && d <= g.at[1] * 0.85 && !hurt && !(time < e.shiftT);      // (further: it walks in)
     e.still = sniping && e.speed < 1 ? e.still + dt : 0;
     e.scoped = e.still >= T.scope;
     if (sniping && !e.spot) e.spot = { x: e.x, z: e.z, n: 0 };
@@ -444,9 +445,22 @@
     return e.perch;
   }
 
+  // where one that fell out of the world (or was stuck) is put back: of a few nodes at random, one out of his sight, well
+  // away from him and from the others (the first that is, else the last tried)
+  function drop(e) {
+    const N = Ways.nodes; let n = 0;
+    for (let i = 0; i < 20; i++) {
+      n = Math.floor(Math.random() * N.length); const v = N[n];
+      const dx = v[0] - p.x, dy = v[1] + 4 - p.y - EYE, dz = v[2] - p.z, d = Math.hypot(dx, dy, dz) || 1;
+      const away = !himUp() || (Math.hypot(dx, dz) > 300 && !!raycast(p.x, p.y + EYE, p.z, dx / d, dy / d, dz / d, d - 0.5));
+      if (away && !enemies.some(o => o !== e && o.bot && Math.hypot(o.x - v[0], o.y - v[1], o.z - v[2]) < 30)) break;
+    }
+    return n;
+  }
+
   function brain(e, dt) {
     if (!e.body) init(e);
-    if (e.fell) { e.fell = false; const s = Ways.nodes[Math.floor(Math.random() * Ways.nodes.length)]; if (s) { e.x = s[0]; e.y = s[1]; e.z = s[2]; } e.vx = e.vy = e.vz = 0; e.go = null; e.route = null; e.dest = null; }
+    if (e.fell) { e.fell = false; const s = Ways.nodes[drop(e)]; if (s) { e.x = s[0]; e.y = s[1]; e.z = s[2]; } e.vx = e.vy = e.vz = 0; e.go = null; e.route = null; e.dest = null; }
     const sk = skill();
     e.gunCd -= dt;
     if (!Ways.on || !match()) { move(e, { yaw: e.yaw, tap: {} }, dt); return; }
@@ -460,7 +474,7 @@
     let keys = null;
     if (t && (!e.flee || close)) keys = fight(e, t, dt, sk);
     else {
-      e.still = 0; e.scoped = false;
+      e.still = 0; e.scoped = false; e.holding = false;
       const perch = e.flee ? null : perchOf(e);
       // where to: hearts (backing off), someone it lost or heard, a thing it needs, or anywhere
       if ((e.itemT -= dt) <= 0) { e.itemT = 1; e.item = wantItem(e); }
@@ -473,8 +487,11 @@
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
       else if (perch && !(e.item && e.item.kind === 'health')) {
         // a sniper: to its perch, then holding it, looking out over the room and a little to each side
+        // (there only standing on it: a fight may have taken it off it since it got there)
+        const v = Ways.nodes[perch.i], on = Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15;
+        if (e.dest === perch.i && e.there && !on) e.dest = null;
         head(e, perch.i);
-        if (e.there) { if (!e.holdT) e.holdT = time + rnd(T.perch.hold[0], T.perch.hold[1]); keys = { yaw: perch.yaw + 0.7 * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
+        if (e.there && on) { e.holding = true; if (!e.holdT) e.holdT = time + rnd(T.perch.hold[0], T.perch.hold[1]); keys = { yaw: perch.yaw + 0.7 * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
       }
       else if (lost) goal = lost;
       else if (e.item) goal = e.item;
@@ -500,7 +517,7 @@
     e.pitch = e.aimPitch;
     // stuck where the map does not reach (walking into something, its routes failing over and over): after `unstick` s with no
     // headway, and him not looking, it is put back on a node as one that fell out of the world is
-    if (e.target || (e.perch && e.there)) e.anchor = null;
+    if (e.target || e.holding) e.anchor = null;
     else if (!e.anchor || Math.hypot(e.x - e.anchor.x, e.y - e.anchor.y, e.z - e.anchor.z) > 15) e.anchor = { x: e.x, y: e.y, z: e.z, t: time };
     else if (time - e.anchor.t > T.unstick && !(himUp() && clear(e, p))) { e.fell = true; e.anchor = null; }
   }

@@ -38,7 +38,7 @@ T('a minute of play in the ' + lv + ': each exterminator is a body with the play
     for (var e of bots()) {
       var l = last.get(e) || [e.x, e.z], d = Math.hypot(e.x - l[0], e.z - l[1]);
       went.set(e.bot.name, (went.get(e.bot.name) || 0) + Math.min(d, 5)); last.set(e, [e.x, e.z]);     // (by name: one that dies comes back a new body)
-      var s = d < 0.05 && !(e.perch && e.there) ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);      // (a sniper holding its perch stands still on purpose)
+      var s = d < 0.05 && !e.holding ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);      // (a sniper holding its perch stands still on purpose)
     }
   }
   var bs = bots();
@@ -143,7 +143,7 @@ T('stuck where the map does not reach: with no headway for `unstick` s (not figh
   e.anchor = { x: e.x, y: e.y, z: e.z, t: time - Bots.tune.unstick - 1 }; var x0 = e.x, z0 = e.z; e.target = null; sec(0.2);
   var v = Ways.nodes[Ways.near(e.x, e.y, e.z)];
   return { moved: Math.round(Math.hypot(e.x - x0, e.z - z0)), onNode: Math.hypot(v[0] - e.x, v[2] - e.z) < 10, err: ERRORS };`,
-  v => clean(v) && v.onNode);
+  v => clean(v) && v.onNode && v.moved > 5);
 
 T('by need: badly hurt, it backs off to hearts and takes them; with only the Salt Shaker, it fetches a better gun lying about',
   DMN, `away(); var [e] = only('Rusty'); set(e, 150, 250, 0); for (var s of G().slots) s.wait = 1e9;
