@@ -120,6 +120,12 @@ T('Tab held shows the scoreboard over the game (everyone, by frags, his row too)
     listed: Controls.rows().some(r => r.act === 'scores' && r.keys === 'Tab'), err: ERRORS };`,
   v => clean(v) && v.key === 'scores' && !v.off && v.board && /^Mags\|You\|Rusty\|Nails  \(down\)$/.test(v.names) && v.first === '1.' && v.goes && v.gone && v.listed);
 
+T('a wire\'s hit on an exterminator is nobody\'s: it does not turn on him, and its death there is one off its own; a bot\'s rocket does not shove him while he is down',
+  GOD, `var e = bots()[0], r = e.bot; e.hurtBy = null; Hit.by = 'wire'; dmgEnemy(e, 1); var turned = !!e.hurtBy; Hit.by = 'wire'; dmgEnemy(e, 999); st(1);
+  var b = bots()[0]; G().you.down = true; p.vx = p.vy = p.vz = 0; Rocket.blast(p.x + 4, p.y + 3, p.z, b); var shoved = Math.hypot(p.vx, p.vy, p.vz) > 0; G().you.down = false;
+  return { turned, frags: r.frags, mine: G().you.frags, shoved, err: ERRORS };`,
+  v => clean(v) && !v.turned && v.frags === -1 && v.mine === 0 && !v.shoved);
+
 test('Waves is gone: no MODES.waves, no twists; ?mode=waves plays the Campaign; the menu offers the Deathmatch', '?mode=waves',
   `({ waves: typeof MODES.waves, mode: MODE, twist: typeof Tonight.twist, dm: MODE_LEVEL.deathmatch })`,
   v => v.waves === 'undefined' && v.mode === 'campaign' && v.twist === 'undefined' && v.dm === 'den');

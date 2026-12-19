@@ -111,7 +111,8 @@
   on('noise', (x, y, z, loud) => { if (match()) { noises.push({ x, y, z, loud, t: time, n: ++heard }); if (noises.length > 24) noises.shift(); } });
   on('reset', () => { noises.length = 0; owe.n = 0; owe.by = null; });
   // who hurt it: him, or the exterminator whose hit it was (it turns on them)
-  on('hit', e => { if (e.bot && !e.dead) e.hurtBy = { who: Hit.src === 'bot' ? e.lastBy && e.lastBy.body : p, t: time }; });
+  // (a trap's, a wire's or a lamp's hit is nobody's: as js/deathmatch.js's onKill counts it)
+  on('hit', e => { if (e.bot && !e.dead && !/^(wire|lamp|glue|script)$/.test(Hit.src || '')) e.hurtBy = { who: Hit.src === 'bot' ? e.lastBy && e.lastBy.body : p, t: time }; });
 
   // ---- eyes ----
   function others(e) {
@@ -431,5 +432,5 @@
 
   on('update', () => { if (match()) { if (time - owe.t > 4) owe.n = 0; pay(); } });
   BRAINS.exterminator = brain;
-  window.Bots = { tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor };
+  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor };
 })();

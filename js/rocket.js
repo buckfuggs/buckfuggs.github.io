@@ -60,7 +60,7 @@
       c.fling = [dx / l * s, 0, dz / l * s]; c.slid = false; c.vy = 30 + 70 * k; c.y += 0.5; c.corpseT = Math.max(c.corpseT, c.corpse + 30);
     }
     // and the player is shoved: up and away, the harder the nearer
-    if (pd < R0 && !hidden(p.x, p.y + 3, p.z, 2)) {
+    if (pd < R0 && !(by && !Bots.himUp()) && !hidden(p.x, p.y + 3, p.z, 2)) {      // (a bot's: not while he is down, or the match is over)
       const k = 1 - pd / R0, l = pd || 1, ux = (p.x - x) / l, uy = (p.y + 3 - y) / l, uz = (p.z - z) / l;
       if (by) Bots.hurtHim(by, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k, x, z);
       else if (pd < R0 * P.hurt) hurt(1, x, z);

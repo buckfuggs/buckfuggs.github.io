@@ -140,7 +140,7 @@
     return down(g, r);
   }
   // the job a button's action has in the mode in play: GAME.pad maps an action to another (the Deathmatch: Select is the scoreboard)
-  const swap = a => (typeof GAME !== 'undefined' && GAME && GAME.pad && GAME.pad[a]) || a;
+  const swap = a => (window.Controls && Controls.open) ? a : (typeof GAME !== 'undefined' && GAME && GAME.pad && GAME.pad[a]) || a;      // (the controls page open: Select closes it, as anywhere)
   Pad.swap = swap;
   // a stick pushed past its dead zone: [x, y] of the way it points, and how far, 0..1 (1 from `full` out). null inside the dead zone.
   function stick(x, y, dead, full) {
