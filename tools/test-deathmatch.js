@@ -1,5 +1,5 @@
 // Tests for the Deathmatch (js/deathmatch.js): you against three exterminators in the den, first to 10 frags or 6 minutes.
-// The rules only (step 1): the start, the things lying about and coming back, frags each way, the death beat and coming back
+// The rules: the start, the things lying about and coming back, frags each way, the death beat and coming back
 // where they cannot see him, his short safe time after a hit, the end of the match, the roaches; and that Waves is gone.
 // Run:  node tools/test-deathmatch.js
 'use strict';
@@ -110,6 +110,15 @@ T('a minute of it drawn throws nothing; the HUD shows the frags, the time and th
   `stDraw(60 * 5); var hud = []; var c = new Proxy({}, { get: (t, k) => k === 'fillText' ? s => hud.push(String(s)) : () => {}, set: () => true }); fire('hud', c, 960, 540);
    return { hud: hud.filter(s => /FRAGS|LEADER|LEAD BY|TIED|:/.test(s)).join('|'), err: ERRORS };`,
   v => clean(v) && /FRAGS 0 \/ 10/.test(v.hud) && /5:5\d/.test(v.hud) && /TIED WITH|LEADER/.test(v.hud));
+
+T('Tab held shows the scoreboard over the game (everyone, by frags, his row too) and the game goes on; let go, it is gone; the menu lists Tab',
+  GOD, `sec(2); row('Mags').frags = 3; row('Mags').deaths = 1; G().you.frags = 2; row('Nails').body.hp = 0; row('Nails').body.dead = true; row('Nails').body = null; row('Nails').wait = 99;
+  var texts = () => { var hud = []; var c = new Proxy({}, { get: (t, k) => k === 'fillText' ? s => hud.push(String(s)) : () => {}, set: () => true }); fire('hud', c, 960, 540); return hud; };
+  var off = texts().includes('DEATHMATCH'); K.scores = true; var t0 = time; sec(1); var on = texts(), goes = time > t0; K.scores = false; var gone = !texts().includes('DEATHMATCH');
+  var names = on.filter(s => /^(You|Rusty|Mags|Nails)/.test(s));
+  return { key: KEYMAP.Tab, off, board: on.includes('DEATHMATCH'), names: names.join('|'), first: on[on.indexOf('Mags') - 1], goes, gone,
+    listed: Controls.rows().some(r => r.act === 'scores' && r.keys === 'Tab'), err: ERRORS };`,
+  v => clean(v) && v.key === 'scores' && !v.off && v.board && /^Mags\|You\|Rusty\|Nails  \(down\)$/.test(v.names) && v.first === '1.' && v.goes && v.gone && v.listed);
 
 test('Waves is gone: no MODES.waves, no twists; ?mode=waves plays the Campaign; the menu offers the Deathmatch', '?mode=waves',
   `({ waves: typeof MODES.waves, mode: MODE, twist: typeof Tonight.twist, dm: MODE_LEVEL.deathmatch })`,

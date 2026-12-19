@@ -16,6 +16,8 @@
 // For other parts: MODES.deathmatch.game ({ rows, you, over, feed }), .tune, .credit(bot, row): who hit the exterminator last
 // (js/bots.js sets e.lastBy and Hit.by 'bot' before its dmgEnemy), .blame(row): an exterminator hit him (before its hurt()),
 // .spot(away): the farthest place from where those in `away` could see it, .slots: the item places.
+// The scoreboard: Tab held (the controller's Select, by the mode's `pad`) shows everyone's frags and deaths over the game.
+// Sweet shots (js/shots.js) name a great frag of his (HEADSHOT, LONG SHOT, ...) without points: the mode has no bonus().
 // Address: ?mode=deathmatch (the den: js/core.js MODE_LEVEL), with noe: no exterminators and no roaches.
 (function () {
   'use strict';
@@ -46,6 +48,7 @@
 
   DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 }; BUGNAME.exterminator = 'Exterminator';      // head: from this height up it is the head (js/rifle.js)
   if (!BRAINS.exterminator) BRAINS.exterminator = () => {};      // (a stand-in: js/bots.js puts the real one here)
+  KEYMAP.Tab = 'scores'; ACTION_TEXT.scores = 'held, in the Deathmatch: the scoreboard (Select there too, in place of the controls page)';
 
   // ---- places ----
   // where a thing lies (its y is 3 over what it stands on) and where feet stand there
@@ -175,6 +178,7 @@
     name: 'Deathmatch', level: 'den', tune: T,
     temper: true,                                 // js/ai.js: the roaches run from him
     beat: true,                                   // js/death.js
+    pad: { controls: 'scores' },                  // js/pad.js: the controller's Select is the scoreboard here, not the controls page (H still opens that)
     inv: T.inv,                                   // js/core.js hurt()
     get game() { return M; },
     get slots() { return M ? M.slots : []; },
@@ -242,5 +246,28 @@
       c.fillText(f.text, x + 238, 78 + 16 * i); c.globalAlpha = 1;
     });
     c.textAlign = 'left';
+    if (K.scores && state === 'play' && !(window.Controls && Controls.open)) board(c, w, h, rows);
   });
+  // the scoreboard, while Tab (the controller's Select) is held: everyone by frags, then fewest deaths; the game goes on under it
+  function board(c, w, h, rows) {
+    const bw = Math.min(440, w - 24), bh = 90 + rows.length * 26, x = (w - bw) / 2, y = Math.max(12, h * 0.42 - bh / 2);
+    c.fillStyle = 'rgba(8,8,12,0.86)'; c.fillRect(x, y, bw, bh);
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1);
+    c.textAlign = 'center'; c.font = 'bold 18px monospace'; c.fillStyle = '#ff6'; c.fillText('DEATHMATCH', w / 2, y + 28);
+    c.font = '12px monospace'; c.fillStyle = '#9fb0c8';
+    c.fillText('first to ' + T.frags + '   ' + clock(Math.max(0, T.time - time)) + ' left   ' + S.diff, w / 2, y + 46);
+    const cn = x + 46, cf = x + bw - 130, cd = x + bw - 40;
+    c.font = 'bold 12px monospace'; c.fillStyle = '#ffd95a'; c.textAlign = 'left'; c.fillText('NAME', cn, y + 72);
+    c.textAlign = 'right'; c.fillText('FRAGS', cf, y + 72); c.fillText('DEATHS', cd, y + 72);
+    rows.forEach((r, i) => {
+      const ry = y + 98 + i * 26, out = !r.you && !r.body;
+      if (r.you) { c.fillStyle = 'rgba(255,217,90,0.14)'; c.fillRect(x + 8, ry - 18, bw - 16, 24); }
+      c.font = (r.you ? 'bold ' : '') + '15px monospace'; c.fillStyle = r.you ? '#ffd95a' : out ? '#8a90a0' : '#e8ecf4';
+      c.textAlign = 'right'; c.fillText((i + 1) + '.', cn - 10, ry);
+      c.textAlign = 'left'; c.fillText(r.name + (out ? '  (down)' : ''), cn, ry);
+      c.textAlign = 'right'; c.fillText(String(r.frags), cf, ry); c.fillText(String(r.deaths), cd, ry);
+    });
+    c.textAlign = 'left';
+  }
+  MODES.deathmatch.board = board;
 })();

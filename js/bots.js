@@ -1,4 +1,4 @@
-// Buck Fuggs — the Deathmatch's exterminators: their bodies (step 3) and their minds (step 4).
+// Buck Fuggs — the Deathmatch's exterminators: their bodies and their minds.
 // Each is a bug in `enemies` (js/deathmatch.js spawns them: type 'exterminator', e.bot its row) whose body is a player's body
 // (js/core.js body()): Bots.move(e, keys, dt) runs js/player.js's own updPlayer on it, so it walks, runs, jumps, crouches and
 // climbs with the gloves exactly as he does, as fast and as high. It goes about the level's map (js/ways.js): a route to a node,
