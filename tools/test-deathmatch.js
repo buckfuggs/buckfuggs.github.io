@@ -151,6 +151,15 @@ for (const lv of TESTED)
       guns, ammo, dealt, roachesOnly: enemies.every(e => e.bot || e.type === 'roach'), dm: MODE_LEVEL.deathmatch, err: ERRORS };`,
     v => clean(v) && v.arenas === TESTED.join() && v.lv === lv && v.ways && v.bots === 3 && v.mapped && v.guns && v.ammo > 0 && v.dealt && v.roachesOnly && v.dm === 'den');
 
+T('how many exterminators: the menu\'s S.bots, 1 to 7 (3 at first; out of range or junk kept to it), each its own name and colour, apart; the texts say how many',
+  DM, `var out = {}, first = bots().length;
+  for (var n of [1, 7, 99, 'x']) { S.bots = n; reset(); state = 'play'; var bs = bots();
+    out[n] = { n: bs.length, rows: G().rows.length, names: new Set(bs.map(e => e.bot.name)).size, title: MODES.deathmatch.text('title')[0].match(/tonight ([a-z]+) other exterminators? (is|are)/).slice(1).join(' ') }; }
+  S.bots = 3;
+  return { first, out, colours: T.names.every(n => BuckModel.COLORS[n]) && new Set(T.names.map(n => String(BuckModel.COLORS[n]))).size === T.names.length, err: ERRORS };`,
+  v => clean(v) && v.first === 3 && v.out[1].n === 1 && v.out[1].title === 'one is' && v.out[7].n === 7 && v.out[7].rows === 7 && v.out[7].names === 7 && v.out[7].title === 'seven are'
+    && v.out[99].n === 7 && v.out.x.n === 3 && v.colours);
+
 test('Waves is gone: no MODES.waves, no twists; ?mode=waves plays the Campaign; the menu offers the Deathmatch', '?mode=waves',
   `({ waves: typeof MODES.waves, mode: MODE, twist: typeof Tonight.twist, dm: MODE_LEVEL.deathmatch })`,
   v => v.waves === 'undefined' && v.mode === 'campaign' && v.twist === 'undefined' && v.dm === 'den');

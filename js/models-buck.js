@@ -1,6 +1,6 @@
 // Buck Fuggs — an exterminator seen from outside: the Deathmatch's bots (js/bots.js), MODELS.exterminator. Built as the bugs are
 // (js/models-insects.js's HOW TO), but put together by hand: a body that walks on two legs is not what Rig's legs are for.
-// 6 tall as he is: work boots, coveralls in the exterminator's own colour (Rusty rust, Mags teal, Nails plum), a hard hat, goggles
+// 6 tall as he is: work boots, coveralls in the exterminator's own colour (Rusty rust, Mags teal, Nails plum, Grub ochre, Dusty slate, Moss green, Flint red), a hard hat, goggles
 // that glow in the dark and a respirator over the face, a sprayer tank on the back, rubbered gauntlets; the weapon in hand is the
 // player's own model (window.Gear), the fists bare.
 // It reads off the bug (js/bots.js sets them): yaw, pitch (where it looks), moving, ground, cling, creep, speed, ph (its stride),
@@ -74,7 +74,7 @@
     rubberC(K.lathe([[0.2, -0.3], [0.25, -FORE_L + 0.1], [0.22, -FORE_L]], { sides: 8, cap: false })),               // the gauntlet's cuff
     rubberC(K.move(K.ellipsoid(0.2, 0.24, 0.17, { lo: true }), 0, -FORE_L - 0.16, 0))));                              // the fist
   const EYE = [0.16, 0.42, -0.52, 0.07], GLOW = [0.45, 1, 0.85];
-  const COLORS = { Rusty: [0.78, 0.36, 0.16], Mags: [0.16, 0.56, 0.56], Nails: [0.5, 0.36, 0.62] }, PLAIN = [0.6, 0.55, 0.45];
+  const COLORS = { Rusty: [0.78, 0.36, 0.16], Mags: [0.16, 0.56, 0.56], Nails: [0.5, 0.36, 0.62], Grub: [0.66, 0.54, 0.14], Dusty: [0.44, 0.5, 0.6], Moss: [0.3, 0.52, 0.22], Flint: [0.66, 0.18, 0.24] }, PLAIN = [0.6, 0.55, 0.45];
   const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
   const CLOTH = [0, 0, 0], HAT = [0, 0, 0], PLAIN_T = [1, 1, 1], at = Rig.at;
 

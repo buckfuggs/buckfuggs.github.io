@@ -416,6 +416,6 @@ test('the menu: the modes Campaign, Hunt and Deathmatch; each mode\'s levels in 
   v => v.err.length === 0 && v.shown === 'function' && !/sandbox/i.test(menuText) && /<b>Campaign<\/b>[\s\S]*<b>Hunt<\/b>[\s\S]*<b>Deathmatch<\/b>/.test(menuText)
     && /name="clevel"/.test(group('campaign')) && !/name="[hd]level"/.test(group('campaign'))
     && /name="hlevel"/.test(group('hunt')) && /id="loose"/.test(group('hunt')) && !/name="[cd]level"/.test(group('hunt'))
-    && /name="dlevel"/.test(group('deathmatch')) && !/name="[ch]level"|id="loose"/.test(group('deathmatch')));
+    && /name="dlevel"/.test(group('deathmatch')) && /name="bots" value="1"[\s\S]*name="bots" value="7"/.test(group('deathmatch')) && !/name="[ch]level"|id="loose"/.test(group('deathmatch')));
 
 done();
