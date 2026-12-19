@@ -145,7 +145,7 @@
     if (by && by !== of) by.frags++; else of.frags--;
     M.feed.push({ t: T.feed, text: by && by !== of ? by.name + ' fragged ' + of.name : of.name + (of.you ? ' fragged yourself' : ' fragged itself') });
     if (M.feed.length > 4) M.feed.shift();
-    if (by === M.you && of !== M.you) Snd.ui('clear');
+    if (by === M.you && of !== M.you) { Snd.ui('clear'); if (window.Shots && Shots.frag) Shots.frag(of.name); }      // (the callout over the crosshair: js/shots.js)
     if (by && by.frags >= T.frags) end();
   }
   // the match is over: a win if he has the most frags (alone), else a loss

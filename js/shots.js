@@ -22,7 +22,8 @@
 // fly or moth hovering asleep (at a lamp, at food; in the Campaign's brain, one that has not noticed him). Nor for nests or
 // scenery (maggots, trail ants), nor a bug he hit that a trap finished in the same step (Hit.src, js/core.js: the trap's tag). JUMP SHOT goes by the step: every kill of one step was made in the same jump.
 // The Hunt adds the points (MODES.hunt.bonus, with a line under the score); the Campaign and the
-// Deathmatch keep no such score, so there it is the name alone. Shots.last is the latest; Shots.all the last few.
+// Deathmatch keep no such score, so there it is the name alone; in the Deathmatch a frag of his is called out the same way
+// (Shots.frag(name): '+1 FRAG' and who, with the sweet shot's names when it was one; Greg 12-19). Shots.last is the latest; Shots.all the last few.
 // Sound: Snd 'sweet' (higher for a bigger one).
 (() => {
   const SH = {
@@ -34,11 +35,21 @@
     size: [28, 36, 46, 58],                       // px of the points, by tier (the names, 15 px and up)
     cheer: [null, null, 'GREAT SHOT!', 'SHOT OF THE NIGHT!'],      // over the rarest, by tier
     show: [1.1, 0.5, 0.25],                       // seconds it holds, then fades; and how much longer it holds for each tier
+    join: 0.2,                                    // seconds within which a frag and a sweet shot (or another frag) share one callout
   };
   const FLY = { fly: 1, moth: 1 }, FT = 30.48;
   const TRAP = { wire: 1, glue: 1, lamp: 1, script: 1 };      // tags (Hit.src) of kills that are never his
   const groups = new Map();                       // the time of a step: the bugs he killed in it
-  const S = window.Shots = { tune: SH, last: null, all: [] };
+  const S = window.Shots = { tune: SH, last: null, all: [], frag };
+  // a frag of his (the Deathmatch, js/deathmatch.js): the callout says so, '+1 FRAG' where the points go and who under it; a
+  // sweet shot of the same kill (scored a step later) joins it, and so do more frags in the same moment (+2 FRAGS)
+  const fresh = L => L && time - L.at < SH.join;
+  function frag(name) {
+    const L = S.last;
+    if (fresh(L) && L.frag) { L.frag.push(name); return; }
+    if (fresh(L) && !L.frag) { L.frag = [name]; return; }      // (the sweet shot came first)
+    S.last = { n: 0, tags: [], pts: false, tier: 0, at: time, frag: [name] };
+  }
 
   on('hit', e => {
     if (e.hp > 0 || e.shot || e.type === 'nest' || e.maggot || TRAP[Hit.src] || Hit.src === 'bot') return;      // ('bot': an exterminator's kill)
@@ -86,8 +97,8 @@
     if (!v) return;
     if (ks[0].jump) { v *= SH.x.jump; tags.push('JUMP SHOT'); }
     v = Math.round(v / 5) * 5;
-    const pts = !!GAME.bonus, tier = SH.tiers.filter(x => v >= x).length;
-    S.last = { n: v, tags, pts, tier, at: time };
+    const pts = !!GAME.bonus, tier = SH.tiers.filter(x => v >= x).length, f = fresh(S.last) && S.last.frag && !S.last.tags.length ? S.last : null;
+    S.last = { n: v, tags, pts, tier, at: f ? f.at : time, frag: f ? f.frag : null };      // (a frag of this kill already called out: one callout)
     S.all.push(S.last); if (S.all.length > 20) S.all.shift();
     if (pts) { try { GAME.bonus(v, tags.length === 1 ? tags[0].replace(/ \d+ FT$/, '') : 'SWEET SHOT'); } catch (err) { oops('shot bonus', err); } }
     Snd.ui('sweet', 0.8, [1, 1.12, 1.26, 1.5][tier]);
@@ -113,7 +124,12 @@
     };
     const big = SH.size[L.tier] * pop, glow = L.tier >= 2 ? 6 * L.tier : 0, cheer = SH.cheer[L.tier];
     let top = y;
-    if (L.pts) { say('+' + L.n, big, col, y, glow); top = y - big * 0.95; say(line, Math.min(15 + 2 * L.tier, fit), '#fff', top); }
+    if (L.frag) {
+      const n = L.frag.length, who = 'FRAGGED ' + L.frag.join(' + ').toUpperCase(), sub = L.tags.length ? line + '  ·  ' + who : who;
+      say('+' + n + ' FRAG' + (n > 1 ? 'S' : ''), big, col, y, glow); top = y - big * 0.95;
+      say(sub, Math.min(15 + 2 * L.tier, w * 0.92 / (sub.length * 0.6)), '#fff', top);
+    }
+    else if (L.pts) { say('+' + L.n, big, col, y, glow); top = y - big * 0.95; say(line, Math.min(15 + 2 * L.tier, fit), '#fff', top); }
     else say(line, Math.min(20 * pop, fit), col, y, glow);
     if (cheer) say(cheer, Math.min(18 + 3 * L.tier, w * 0.92 / (cheer.length * 0.6)) * Math.min(pop, 1.3), col, top - 30, glow);
     c.restore();
