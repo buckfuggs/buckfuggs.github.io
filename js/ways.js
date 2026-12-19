@@ -55,8 +55,10 @@
   // { yaw, w, a, d, run, grab, jump, tap: { jump, creep, grab } } (tap: pressed this frame), for body's own movement. go.done
   // when it stands on b; go.fail when it took too long or fell somewhere else (the caller picks a new route from where it is).
   Ways.go = li => ({ li, phase: 'start', f: 0, t: 0, topY: -1e9, still: 0, sh: 0 });
+  // a go to node n itself, from wherever the body is: a straight walk (to get onto the map: from the nearest node it can see)
+  Ways.reach = n => ({ li: -1, n, phase: 'start', f: 0, t: 0 });
   Ways.drive = (go, b) => {
-    const k = Ways.links[go.li], A = Ways.nodes[k[0]], B = Ways.nodes[k[1]], kind = KINDS[k[2]];
+    const k = go.li < 0 ? [go.n, go.n, 0] : Ways.links[go.li], B = Ways.nodes[k[1]], kind = KINDS[k[2]];
     const keys = { yaw: b.yaw, w: false, a: false, d: false, run: false, grab: false, jump: false, tap: {} };
     const dt = 1 / 60; go.t += dt;
     // walking to a spot: face it and hold forward till within `close`, then let go till he stands still on it

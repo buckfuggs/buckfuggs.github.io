@@ -11,16 +11,17 @@ var bots = () => enemies.filter(e => e.type === 'exterminator' && !e.dead);
 var row = name => G().rows.find(r => r.name === name);
 var shoot = (e, by) => { Hit.by = by || 'scatter'; dmgEnemy(e, 999); st(1); };
 var hitBy = (r, d) => { p.inv = 0; MODES.deathmatch.blame(r); hurt(d || 1, p.x + 1, p.z); };
-var stand = k => { p.x = k.x; p.y = k.y - 3; p.z = k.z; p.vx = p.vy = p.vz = 0; p.onGround = true; st(3); };
+var standAt = k => { p.x = k.x; p.y = k.y - 3; p.z = k.z; p.vx = p.vy = p.vz = 0; p.onGround = true; st(3); };
 `;
 const T = (name, q, body, ok, opts) => test(name, q, PRE + '(() => {' + body + '})()', ok, opts);
 const clean = v => v.err && !v.err.length;
 
 T('the start: the den; three exterminators, each at a place reached on foot and apart; fists and the Salt Shaker in hand, the gloves, no hook, jetpack or glue; a few roaches; no nest, no big bug, no huddle',
-  DM, `st(30);
-  var bs = bots(), foot = L.finds.filter(f => f.foot);
+  DM, `var bs = bots(), foot = L.finds.filter(f => f.foot);
+  var placed = bs.every(b => foot.some(f => Math.hypot(f.x - b.x, f.z - b.z) < 1) || Math.hypot(b.x - L.spawn.x, b.z - L.spawn.z) < 1);
+  st(30);
   var apart = bs.every((a, i) => bs.every((b, j) => i === j || Math.hypot(a.x - b.x, a.z - b.z) >= T.near));
-  return { level: LEVELNAME, n: bs.length, names: bs.map(b => b.bot.name).join(), placed: bs.every(b => foot.some(f => Math.hypot(f.x - b.x, f.z - b.z) < 1) || Math.hypot(b.x - L.spawn.x, b.z - L.spawn.z) < 1), apart,
+  return { level: LEVELNAME, n: bs.length, names: bs.map(b => b.bot.name).join(), placed, apart,
     w: p.weapons.join(), wi: p.weapons[p.wi], salt: p.ammo.scatter, gloves: p.gloves, hook: p.grapple, jet: p.jet, glue: p.glue,
     roaches: enemies.filter(e => e.type === 'roach' && !e.dead).length, others: enemies.filter(e => !e.dead && e.type !== 'roach' && e.type !== 'exterminator').map(e => e.type).join(), err: ERRORS };`,
   v => clean(v) && v.level === 'den' && v.n === 3 && v.names === 'Rusty,Mags,Nails' && v.placed && v.apart && v.w === 'hands,scatter' && v.wi === 'scatter' && v.salt > 0 && v.salt < 40
@@ -38,12 +39,12 @@ T('the things lying about: each gun, the hook and the jetpack once, at places on
 
 T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to hand with some ammo), a heart after 20 s',
   GOD + '&noe', `
-  var gun = pickups.find(k => k.kind === 'rifle'), at = { x: gun.x, z: gun.z }; stand(gun);
+  var gun = pickups.find(k => k.kind === 'rifle'), at = { x: gun.x, z: gun.z }; standAt(gun);
   var took = { has: p.weapons.includes('rifle'), inHand: p.weapons[p.wi], pins: p.ammo.rifle, gone: !pickups.some(k => k.kind === 'rifle' && !k.taken) };
   p.x = L.spawn.x; p.z = L.spawn.z; p.y = L.spawn.y; st(5);
   sec(18); var early = pickups.some(k => k.kind === 'rifle' && !k.taken);
   sec(3); var back = pickups.find(k => k.kind === 'rifle' && !k.taken);
-  p.hp = 1; var h = pickups.find(k => k.kind === 'health' && !k.taken && k.y < 10); stand(h); var healed = p.hp > 1, hgone = !pickups.some(k => k.kind === 'health' && !k.taken && k.x === h.x && k.z === h.z);
+  p.hp = 1; var h = pickups.find(k => k.kind === 'health' && !k.taken && k.y < 10); standAt(h); var healed = p.hp > 1, hgone = !pickups.some(k => k.kind === 'health' && !k.taken && k.x === h.x && k.z === h.z);
   p.x = L.spawn.x; p.z = L.spawn.z; p.y = L.spawn.y; sec(21); var hback = pickups.some(k => k.kind === 'health' && !k.taken && k.x === h.x && k.z === h.z);
   return { took, early, back: !!back && back.x === at.x && back.z === at.z, healed, hgone, hback, err: ERRORS };`,
   v => clean(v) && v.took.has && v.took.inHand === 'rifle' && v.took.pins > 0 && v.took.gone && !v.early && v.back && v.healed && v.hgone && v.hback);
@@ -65,7 +66,7 @@ T('a kill by an exterminator (js/bots.js tags it) is its frag; a kill by a live 
   return { one, nails: b.frags, deaths: b.deaths, feed: G().feed.map(f => f.text).join('|'), err: ERRORS };`,
   v => clean(v) && v.one.rusty === 1 && v.one.nails === 0 && v.one.you === 0 && v.nails === -1 && v.deaths === 2 && v.feed === 'Rusty fragged Nails|Nails fragged itself');
 
-T('his death: after a hit by an exterminator it is its frag; the death beat, then back with full hearts and only his kit, at a place none of them can see',
+T('his death: after a hit by an exterminator it is its frag; the death beat, then back with full hearts and only his kit (and a gun if he comes back on one), at a place none of them can see',
   DM + '&death=on', `st(10);
   p.weapons.push('rifle'); p.grapple = true; p.hp = 1;
   var r = row('Rusty'); hitBy(r, 2);
@@ -73,7 +74,7 @@ T('his death: after a hit by an exterminator it is its frag; the death beat, the
   sec(2.5);
   var seen = bots().some(b => { var dx = p.x - b.x, dy = p.y - b.y, dz = p.z - b.z, d = Math.hypot(dx, dy, dz); return !raycast(b.x, b.y + 5, b.z, dx / d, (dy) / d, dz / d, d - 1); });
   return { at, beat: Death.on, hp: p.hp === p.maxhp, kit: p.weapons.join(), hook: p.grapple, safe: p.inv > 0, down: G().you.down, seen, err: ERRORS };`,
-  v => clean(v) && v.at.beat && v.at.rusty === 1 && v.at.deaths === 1 && v.at.down && !v.beat && v.hp && v.kit === 'hands,scatter' && !v.hook && v.safe && !v.down && !v.seen);
+  v => clean(v) && v.at.beat && v.at.rusty === 1 && v.at.deaths === 1 && v.at.down && !v.beat && v.hp && /^hands,scatter(,\w+)?$/.test(v.kit) && !v.kit.includes('rifle') && !v.hook && v.safe && !v.down && !v.seen);
 
 T('his death with nobody to blame (a fall, a bug, his own rocket) is one off his own; a hit by an exterminator counts only for 4 s',
   DM, `st(10);

@@ -396,12 +396,17 @@ MODES.campaign = {
 // and maybe beat (a bite's death has js/death.js's beat) and inv (seconds safe after a hit, in place of D.inv) }
 let GAME = MODES.campaign;
 
+// A body that moves as he does (js/player.js's updPlayer): his own, and in the Deathmatch each exterminator's (js/bots.js, which
+// sets bot on it: updPlayer then only moves it, as js/player.js says)
+function body(x, y, z, yaw) {
+  return { x, y, z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
+    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0,
+    run: false, stam: 1, stamT: 0, winded: 0, creep: false, noise: 0, landT: 0, fovK: 0, stepD: 0, runAir: false,      // running, crouching, how loud (js/player.js's MOVE)
+    gloves: false, grapple: false, jet: false };
+}
 function reset() {
   const s = L.spawn;
-  p = { x: s.x, y: s.y, z: s.z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw: s.yaw, pitch: 0, hp: D.php, maxhp: D.php, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
-    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, crumbs: 0,
-    run: false, stam: 1, stamT: 0, winded: 0, creep: false, noise: 0, landT: 0, torch: true, fovK: 0, stepD: 0, runAir: false,      // running, crouching, how loud he is, his flashlight (js/player.js's MOVE)
-    gloves: false, grapple: false, jet: false, weapons: ['blaster'], wi: 0, ammo: null };
+  p = Object.assign(body(s.x, s.y, s.z, s.yaw), { hp: D.php, maxhp: D.php, crumbs: 0, torch: true, weapons: ['blaster'], wi: 0, ammo: null });
   if (params.has('all') || GAME.allTools) { p.gloves = p.grapple = p.jet = true; p.weapons = ['blaster', 'scatter', 'plasma', 'spray']; }
   if (params.has('at')) { const a = params.get('at').split(',').map(Number); p.x = a[0]; p.y = a[1]; p.z = a[2]; }
   if (params.has('look')) { const a = params.get('look').split(',').map(Number); p.yaw = a[0] * Math.PI / 180; p.pitch = (a[1] || 0) * Math.PI / 180; }

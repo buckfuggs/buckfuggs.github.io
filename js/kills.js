@@ -106,9 +106,12 @@
   on('died', e => {
     if (e.hp > 0) return;                         // taken away without being killed (fetched back into the walls)
     const m = mid(e), mm = [m[0], m[1], m[2]];
-    Snd.at('crunch', mm[0], mm[1], mm[2], clamp(0.45 + e.r * 0.07, 0.5, 1) * (e.squashed ? KILL.squash[2] : 1), clamp(1.5 - e.r * 0.07, 0.6, 1.4));
-    splat(e, mm); chips(e, mm);
-    e.stay = KILL.stay;
+    if (e.bot) { Snd.at('thump', mm[0], mm[1], mm[2], 0.8, 0.8); e.stay = 0; }      // an exterminator (js/bots.js): no ichor, no shell; its model's own time
+    else {
+      Snd.at('crunch', mm[0], mm[1], mm[2], clamp(0.45 + e.r * 0.07, 0.5, 1) * (e.squashed ? KILL.squash[2] : 1), clamp(1.5 - e.r * 0.07, 0.6, 1.4));
+      splat(e, mm); chips(e, mm);
+      e.stay = KILL.stay;
+    }
     if (e.r >= 6) shake = Math.max(shake, 0.03 + e.r * 0.006);
     if (e.squashed) { flatten(MODELS[e.type]); return; }       // crushed where it stood: not thrown
     if (e.pinned) return;

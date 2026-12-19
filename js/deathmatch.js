@@ -1,8 +1,9 @@
 // Buck Fuggs — the Deathmatch (Greg 12-18: "hunting other people, other exterminators"; it took Waves' place as the sandbox's second mode).
 // You against three exterminators in the gamer's den: first to `T.frags` frags, or the most when `T.time` runs out.
 //   The exterminators are bugs in `enemies` (type 'exterminator', e.bot = their row of the table), so every weapon, rayBug, the
-//   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (a stand-in that stands still,
-//   until the bot step: js/bots.js).
+//   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (js/bots.js: each one is a
+//   body moved by the player's own movement code), their model MODELS.exterminator (js/models-buck.js). Each has `T.hp`
+//   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
 //   Items: the den's find places reached on foot (L.finds, foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
 //   Taken, a thing comes back where it was after `T.again[sort]` seconds. The level's heart places hold hearts, back the same way.
@@ -21,7 +22,8 @@
   const T = {
     frags: 10, time: 360,                         // the match: first to this many frags, or this many seconds
     names: ['Rusty', 'Mags', 'Nails'],            // the exterminators (one each)
-    hp: 30,                                       // an exterminator's life (times D.ehp, as a bug's), in bug damage: the Pin Rifle does 12
+    hp: 32,                                       // an exterminator's life, the same on every difficulty (that is its skill: js/bots.js), in bug damage: the Pin Rifle
+                                                  // does 12, a rocket at most 26, a poisoned punch 30: only a Pin Rifle shot in the head (DEFS head) kills at once
     inv: 0.25,                                    // his safe time after a hit
     safe: 2,                                      // and after he comes back
     back: 2.5,                                    // an exterminator comes back this long after its death
@@ -42,7 +44,7 @@
   let M = null;                                   // the match in play: { rows, you, over, feed, slots, roachT }
   const kit = () => MODES.hunt && MODES.hunt.kit;
 
-  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0 }; BUGNAME.exterminator = 'Exterminator';
+  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 };      // head: from this height up it is the head (js/rifle.js) BUGNAME.exterminator = 'Exterminator';
   if (!BRAINS.exterminator) BRAINS.exterminator = () => {};      // (a stand-in: js/bots.js puts the real one here)
 
   // ---- places ----
@@ -127,7 +129,8 @@
 
   // ---- the exterminators ----
   function rise(r) {
-    const s = spot(bodies(r)), e = spawn('exterminator', s.x, s.y, s.z, { brain: 'exterminator', bot: r, noTouch: true });
+    const s = spot(bodies(r)), e = spawn('exterminator', s.x, s.y, s.z, { brain: 'exterminator', bot: r, noTouch: true, weapon: 'scatter' });
+    e.hp = e.maxhp = T.hp;                                                    // (not a bug's: the difficulty does not change it)
     e.yaw = Math.atan2(p.x - s.x, -(p.z - s.z)); r.body = e;
     return e;
   }

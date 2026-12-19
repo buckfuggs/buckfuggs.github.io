@@ -11,6 +11,7 @@
 //   MID-AIR           a crawler killed in the air (leaping, falling)
 //   PINNED            the pin carried the body SH.carry cm or more onto a wall or ceiling (js/rifle.js: bug.carried)
 //   DEATH FROM ABOVE  a stomp after a fall of SH.drop cm or more (js/player.js: p.stomping, his speed down)
+//   HEADSHOT          a Pin Rifle shot in an exterminator's head (js/rifle.js: bug.headshot; the Deathmatch)
 //   DOUBLE KILL ...   two or more killed by one shot, swat, stomp or blast (worth the lot, times one less than how many,
 //                     up to SH.multi)
 // and these then multiply it: JUMP SHOT (he was off the ground: a jump, a fall, the jetpack, the hook) and NO-SCOPE (a long
@@ -28,7 +29,7 @@
     long: 250, wing: 150, carry: 10, drop: 60,   // cm (long: picked for aiming with a pad, which has no aim help in this game)
     base: 25, grow: 1.5,                          // a sweet shot's worth; a long shot's is base x (distance / long) ^ grow
     multi: 3,                                     // the most a multi-kill multiplies by (a rocket into a swarm of 8: 600, not 1400)
-    x: { wing: 2, air: 2, pinned: 2, drop: 2, jump: 2, hip: 1.5 },
+    x: { wing: 2, air: 2, pinned: 2, drop: 2, head: 2, jump: 2, hip: 1.5 },
     tiers: [100, 300, 1000],                      // points from which the callout is bigger, hotter in colour, higher in pitch
     size: [28, 36, 46, 58],                       // px of the points, by tier (the names, 15 px and up)
     cheer: [null, null, 'GREAT SHOT!', 'SHOT OF THE NIGHT!'],      // over the rarest, by tier
@@ -49,7 +50,7 @@
       t: time, duck: !!duck, d: Math.hypot(at[0] - p.x, at[1] - p.y - EYE, at[2] - p.z),
       fly: fly && !duck, air: !fly && !!((a && a.air) || (e.leap > 0 && e.ground === false)),
       stomp: p.stomping || 0, jump: !p.onGround && !p.cling && !p.stomping,
-      hip: p.weapons[p.wi] === 'rifle' && (p.zoom || 1) < 1.1,
+      hip: p.weapons[p.wi] === 'rifle' && (p.zoom || 1) < 1.1, head: e.headshot === time,
     };
     const g = groups.get(time); if (g) g.push(e); else groups.set(time, [e]);
   });
@@ -67,6 +68,7 @@
     if (k.air) { v *= SH.x.air; tags.push('MID-AIR'); }
     if (e.pinned && e.up && (e.carried || 0) >= SH.carry) { v *= SH.x.pinned; tags.push('PINNED'); }
     if (k.stomp >= Math.sqrt(2 * GRAV * SH.drop)) { v *= SH.x.drop; tags.push('DEATH FROM ABOVE'); }
+    if (k.head) { v *= SH.x.head; tags.push('HEADSHOT'); }
     if (tags.length && k.hip && k.d >= SH.long) { v *= SH.x.hip; tags.push('NO-SCOPE'); }
     return { v: tags.length ? v : 0, tags, jump: k.jump };
   }

@@ -136,8 +136,12 @@ function grabWall(fx, fz) {
   for (const c of sides) if (c.k > 0.4 && gripTouch(c)) return { nx: c.nx, nz: c.nz };
   return null;
 }
+// It also moves an exterminator's body in the Deathmatch (js/bots.js puts the body in p, its keys in K and J, its eyes' height in EYE,
+// and sets p.bot): then it only moves. No sounds in his ears (its steps and landings are heard where it is), no stomping, no fall
+// damage, nothing hot, no weapons, no pickups, no hint, no death beat; a fall out of the world sets p.fell.
 function updPlayer(dt) {
-  if (window.Death && Death.on) { p.noise = 0; Death.step(dt); return; }      // (the death beat: js/death.js; he is locked)
+  const me = !p.bot;
+  if (me && window.Death && Death.on) { p.noise = 0; Death.step(dt); return; }      // (the death beat: js/death.js; he is locked)
   const zk = 1 / (p.zoom || 1);           // through a scope the keys (and a controller's stick) turn the view slower too
   // a controller (js/pad.js) gives its right stick as K.turnX, K.turnY (radians a second) and its left stick as K.moveF, K.moveR
   // (-1..1, forward and right), used when no key moves: pushed half way, half speed (go)
@@ -159,13 +163,13 @@ function updPlayer(dt) {
   } else if ((p.stamT -= dt) <= 0) p.stam = Math.min(1, p.stam + dt * MV.regain / MV.stamina);
   if (p.winded > 0) {
     p.winded -= dt;
-    if ((p.pantT -= dt) <= 0) { p.pantT = MV.pant; Snd.ui('pant', clamp(p.winded / MV.windedT + 0.3, 0.3, 1), 0.95 + p.winded * 7 % 0.1); if (Pad.rumble) Pad.rumble(0, 0.2, 90); }
+    if ((p.pantT -= dt) <= 0 && me) { p.pantT = MV.pant; Snd.ui('pant', clamp(p.winded / MV.windedT + 0.3, 0.3, 1), 0.95 + p.winded * 7 % 0.1); if (Pad.rumble) Pad.rumble(0, 0.2, 90); }
   }
   EYE = approach(EYE, p.creep ? MV.low.eye : MV.tall.eye, MV.duck * dt);
   p.fovK = approach(p.fovK, p.run ? MV.fov : 0, 30 * dt);
   const top = SPEED * (p.run ? MV.run : p.creep ? MV.creep : p.winded > 0 ? MV.winded : 1);      // how fast he goes on the ground now
   const look = lookDir(), ex = p.x, ey = p.y + EYE, ez = p.z;
-  aimHit = raycast(ex, ey, ez, look[0], look[1], look[2], RANGE);
+  if (me) aimHit = raycast(ex, ey, ez, look[0], look[1], look[2], RANGE);
 
   // a weapon with a scope (WEAPONS[key].scope) takes the hook's button for it while it is in hand
   if (J.hook && p.grapple && !WEAPONS[p.weapons[p.wi]].scope) {
@@ -177,7 +181,7 @@ function updPlayer(dt) {
 
   if (p.cling) {
     const c = p.cling; p.vx = p.vz = p.vy = 0; p.onGround = false; p.fallD = 0;      // (a grip ends a fall: FALL)
-    if (J.jump) { p.cling = null; p.vx = c.nx * 45; p.vz = c.nz * 45; p.vy = 58; p.clingCd = 0.35; p.jetArmed = false; sfx(420, 0.06); }
+    if (J.jump) { p.cling = null; p.vx = c.nx * 45; p.vz = c.nz * 45; p.vy = 58; p.clingCd = 0.35; p.jetArmed = false; if (me) sfx(420, 0.06); }
     else if (!K.grab) { p.cling = null; p.clingCd = 0.1; }     // the grab button let go: he drops
     else {
       let tx = -c.nz, tz = c.nx; if (tx * Rx + tz * Rz < 0) { tx = -tx; tz = -tz; }
@@ -200,7 +204,7 @@ function updPlayer(dt) {
     if (p.onGround) p.coyote = 0.1; else p.coyote -= dt;
     // jump pressed a moment before landing still jumps when the feet touch (the buffer), and a moment after leaving an edge (coyote)
     if (J.jump) p.jbuf = 0.15; else p.jbuf = (p.jbuf || 0) - dt;
-    if (p.jbuf > 0 && p.coyote > 0) { p.vy = JUMP; p.coyote = 0; p.jbuf = 0; p.leap = true; p.jetArmed = false; sfx(380, 0.07, 'square', 0.03, 200); }
+    if (p.jbuf > 0 && p.coyote > 0) { p.vy = JUMP; p.coyote = 0; p.jbuf = 0; p.leap = true; p.jetArmed = false; if (me) sfx(380, 0.07, 'square', 0.03, 200); }
     if (!p.onGround) {
       if (!K.jump) p.jetArmed = true;
       else if (p.jetArmed && p.jet && p.fuel > 0) {
@@ -229,12 +233,12 @@ function updPlayer(dt) {
     if (f.bx || f.bz) { p.bumpB = f.bx || f.bz; p.bumpV = f.bx ? Math.abs(p.vx) : Math.abs(p.vz); }      // what he walked into, and how fast (js/clutter-noise.js)
     if (f.bx) p.vx = 0; if (f.bz) p.vz = 0;
     const wasGround = p.onGround;
-    if (p.vy < -STOMP.min) stomp(p.vy * dt);         // dropping onto a bug crushes it, and he bounces off (STOMP, above)
+    if (me && p.vy < -STOMP.min) stomp(p.vy * dt);         // dropping onto a bug crushes it, and he bounces off (STOMP, above)
     const vy0 = p.vy;
     let fy = moveEnt(p, 0, p.vy * dt, 0);
     p.onGround = !!(fy.by && fy.sy < 0);
     if (p.onGround && !wasGround) { p.landB = fy.by; p.landV = -vy0; }      // what he landed on (js/clutter-noise.js)
-    if (p.onGround && !wasGround && vy0 < -MV.landV) { p.landT = MV.landT; Snd.ui('step', clamp(-vy0 / 160, 0.4, 1), 0.7); }      // a landing is heard
+    if (p.onGround && !wasGround && vy0 < -MV.landV) { p.landT = MV.landT; if (me) Snd.ui('step', clamp(-vy0 / 160, 0.4, 1), 0.7); else Snd.at('step', p.x, p.y, p.z, clamp(-vy0 / 160, 0.4, 1), 0.7); }      // a landing is heard
     // walking down a slope: keep the feet on it (or every step down it would be a little fall). Only from a slope, or onto one that
     // starts right at the edge walked off (the top of the plank at the bench's edge)
     if (!p.onGround && wasGround && p.vy <= 0 && !p.hook && !(p.launchT > 0)) {
@@ -245,7 +249,7 @@ function updPlayer(dt) {
     // above, so walking down a slope is no fall. Put somewhere else since the last step (a respawn, ?at) is not one either.
     if (vy0 >= 0 || p.hook || p.jetting || !(Math.abs(p.fallAt - oy) < 20)) p.fallD = 0; else p.fallD = (p.fallD || 0) + Math.max(0, oy - p.y);
     p.fallAt = p.y;
-    if (p.onGround && !wasGround && p.fallD >= FALL.safe) fall(p.fallD);
+    if (me && p.onGround && !wasGround && p.fallD >= FALL.safe) fall(p.fallD);
     if (p.onGround) p.fallD = 0;
     p.ground = p.onGround ? fy.by : null;
     if (p.onGround || p.cling) p.leap = false;
@@ -255,12 +259,12 @@ function updPlayer(dt) {
       const sp = Math.hypot(p.vx, p.vz), gait = p.run ? 'run' : p.creep ? 'creep' : 'walk';
       if (sp > 5) {
         p.bob += dt * 11 * (p.run ? 1.45 : p.creep ? 0.6 : 1);
-        if ((p.stepD += sp * dt) >= MV.stride[gait]) { p.stepD = 0; Snd.ui('step', MV.stepVol[gait] * Math.min(1, sp / SPEED + 0.3), 0.9 + (p.stepN = (p.stepN || 0) + 1) * 0.37 % 0.25); }      // his own footfalls
+        if ((p.stepD += sp * dt) >= MV.stride[gait]) { p.stepD = 0; const v = MV.stepVol[gait] * Math.min(1, sp / SPEED + 0.3), r = 0.9 + (p.stepN = (p.stepN || 0) + 1) * 0.37 % 0.25; if (me) Snd.ui('step', v, r); else Snd.at('step', p.x, p.y, p.z, v, r); }      // footfalls: his own, or a bot's where it is
       }
-      if (fy.by.mat === 'H') { hurt(1, p.x - Fx, p.z - Fz); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
+      if (fy.by.mat === 'H') { if (me) hurt(1, p.x - Fx, p.z - Fz); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
       else if (fy.by.launch) {
         const v = fy.by.launch; p.vx = v[0]; p.vy = v[1]; p.vz = v[2]; p.onGround = false; p.launchT = 1.6; p.jetArmed = false; p.coyote = 0;
-        puff(p.x, p.y, p.z, 14, [1, 0.8, 0.3], 25); sfx(300, 0.25, 'square', 0.06, 900);
+        puff(p.x, p.y, p.z, 14, [1, 0.8, 0.3], 25); if (me) sfx(300, 0.25, 'square', 0.06, 900);
       }
     }
     // the suction gloves grab only while the grab button is held (Shift, the pad's L1): the wood he faces, within reach, standing or
@@ -268,10 +272,10 @@ function updPlayer(dt) {
     // pulling himself over a top. On the hook, only a fresh press: grab held does not undo a hook just fired.)
     if (p.gloves && p.clingCd <= 0 && K.grab && !(p.onGround && fw < 0) && !(p.mantle > 0) && (!p.hook || J.grab)) {
       const c = grabWall(Fx, Fz);
-      if (c && stand()) { p.cling = c; p.hook = null; if (!WEAPONS[p.weapons[p.wi]].scope) K.hook = false; sfx(500, 0.03, 'triangle'); }      // (the rifle's scope stays up)
+      if (c && stand()) { p.cling = c; p.hook = null; if (me && !WEAPONS[p.weapons[p.wi]].scope) K.hook = false; if (me) sfx(500, 0.03, 'triangle'); }      // (the rifle's scope stays up)
     }
   }
-  if (p.y < KILLY) die();
+  if (p.y < KILLY) { if (me) die(); else { p.fell = true; return; } }
   // how loud he is now, 0..1 (MOVE.noise): what the stalker hears (js/stealth.js)
   {
     const N = MV.noise, sp = Math.hypot(p.vx, p.vz);
@@ -281,6 +285,7 @@ function updPlayer(dt) {
     if (p.winded > 0) nz = Math.max(nz, N.winded * Math.min(1, p.winded / (MV.windedT * 0.5)));
     p.noise = nz;
   }
+  if (!me) return;
   const cd0 = p.fireCd;
 
   // weapons
