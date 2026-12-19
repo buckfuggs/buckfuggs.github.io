@@ -53,7 +53,10 @@
   // ---- places ----
   // where a thing lies (its y is 3 over what it stands on) and where feet stand there
   const feet = f => ({ x: f.x, y: f.y - 3, z: f.z });
-  const places = () => (L.finds || []).filter(f => f.foot).map(feet).concat(L.spawn ? [{ x: L.spawn.x, y: L.spawn.y, z: L.spawn.z }] : []);
+  // (only those on the bots' map: a place on foot it leaves off, a one-way hollow, holds nothing and is no place to come back,
+  // or he could camp where no exterminator goes: the Roach Kingdom's hoodie heap)
+  const onMap = s => { if (!Ways.on) return true; const v = Ways.nodes[Ways.near(s.x, s.y, s.z)]; return Math.hypot(v[0] - s.x, v[2] - s.z) < 15 && Math.abs(v[1] - s.y) < 10; };
+  const places = () => (L.finds || []).filter(f => f.foot).map(feet).filter(onMap).concat(L.spawn ? [{ x: L.spawn.x, y: L.spawn.y, z: L.spawn.z }] : []);
   // could an eye at (ex, ey, ez) see a body standing at s
   const sees = (ex, ey, ez, s) => { const dx = s.x - ex, dy = s.y + 5 - ey, dz = s.z - ez, d = Math.hypot(dx, dy, dz); return d < 1 || !raycast(ex, ey, ez, dx / d, dy / d, dz / d, d - 1); };
   // The place farthest from where the others could see it: away is a list of bodies ({ x, y, z } feet, eyes 5 over). One none of
@@ -80,7 +83,7 @@
   // A slot: one place and what it holds for the match. make() lays a fresh one; once it is taken, it is back after `again`.
   function slot(sort, at, make) { return { sort, at, make, k: null, wait: 0 }; }
   function deal() {
-    const K = kit(), out = [], foot = (L.finds || []).filter(f => f.foot).slice(), high = (L.finds || []).filter(f => !f.foot);
+    const K = kit(), out = [], walk = f => f.foot && onMap(feet(f)), foot = (L.finds || []).filter(walk), high = (L.finds || []).filter(f => !walk(f));      // (a place on foot off the bots' map counts as high: ammo only)
     for (let i = foot.length - 1; i > 0; i--) { const j = rnd(i + 1), s = foot[i]; foot[i] = foot[j]; foot[j] = s; }
     // the farthest place on foot from where he comes in holds the jar, then the guns and tools at random
     const s0 = L.spawn || p; foot.sort((a, b) => Math.hypot(b.x - s0.x, b.z - s0.z) - Math.hypot(a.x - s0.x, a.z - s0.z));
