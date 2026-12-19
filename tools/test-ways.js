@@ -11,6 +11,9 @@ const ARENAS = {
   // the den's two: the heart on the PC tower under the desk, and the one on the closet's top shelf
   den: { n: [60, 120], box: [[-15, 435], [0, 250], [-15, 475]], air: ['232,51,30', '400,208,435'] },
   workshop: { n: [150, 300], box: [[-15, 700], [0, 300], [-15, 670]], air: [] },
+  // the Kingdom's map goes under its floor and down the pit too; off it: three hearts up high with no way up on foot, and a find
+  // place on the floor whose only way back is the way in (stuck-check's trap check passes it; the map wants two ways)
+  kingdom: { n: [150, 300], box: [[-120, 520], [-210, 320], [-20, 500]], air: ['86,8,420', '192,51,46', '370,79,385', '200,239,260'] },
 };
 const clean = v => v.err && !v.err.length;
 
