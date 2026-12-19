@@ -43,12 +43,13 @@
   const S = window.Shots = { tune: SH, last: null, all: [], frag };
   // a frag of his (the Deathmatch, js/deathmatch.js): the callout says so, '+1 FRAG' where the points go and who under it; a
   // sweet shot of the same kill (scored a step later) joins it, and so do more frags in the same moment (+2 FRAGS)
-  const fresh = L => L && time - L.at < SH.join;
-  function frag(name) {
+  // A callout takes in another only while fresh (SH.join since the last thing it took in), and a sweet shot and a frag only when
+  // they are the same kill (L.bodies: the bodies it calls out): a roach's long shot does not become Rusty's.
+  const fresh = L => L && time - L.joinT < SH.join;
+  function frag(name, e) {
     const L = S.last;
-    if (fresh(L) && L.frag) { L.frag.push(name); return; }
-    if (fresh(L) && !L.frag) { L.frag = [name]; return; }      // (the sweet shot came first)
-    S.last = { n: 0, tags: [], pts: false, tier: 0, at: time, frag: [name] };
+    if (fresh(L) && (L.frag || L.bodies.includes(e))) { (L.frag || (L.frag = [])).push(name); if (!L.bodies.includes(e)) L.bodies.push(e); L.joinT = time; return; }
+    S.last = { n: 0, tags: [], pts: false, tier: 0, at: time, joinT: time, frag: [name], bodies: [e] };
   }
 
   on('hit', e => {
@@ -97,9 +98,16 @@
     if (!v) return;
     if (ks[0].jump) { v *= SH.x.jump; tags.push('JUMP SHOT'); }
     v = Math.round(v / 5) * 5;
-    const pts = !!GAME.bonus, tier = SH.tiers.filter(x => v >= x).length, f = fresh(S.last) && S.last.frag && !S.last.tags.length ? S.last : null;
-    S.last = { n: v, tags, pts, tier, at: f ? f.at : time, frag: f ? f.frag : null };      // (a frag of this kill already called out: one callout)
-    S.all.push(S.last); if (S.all.length > 20) S.all.shift();
+    const pts = !!GAME.bonus, tier = SH.tiers.filter(x => v >= x).length, f = S.last, join = fresh(f) && f.frag && es.some(e => f.bodies.includes(e));
+    if (join) {                                   // a frag of this kill is called out already: the sweet shot joins it (and another before it stays)
+      for (const t of tags) if (!f.tags.includes(t)) f.tags.push(t);
+      f.n = Math.max(f.n, v); f.tier = Math.max(f.tier, tier); f.pts = pts; f.joinT = time;
+      S.all.push(Object.assign({}, f, { n: v, tags, tier }));
+    } else {
+      S.last = { n: v, tags, pts, tier, at: time, joinT: time, frag: null, bodies: es.slice() };
+      S.all.push(S.last);
+    }
+    if (S.all.length > 20) S.all.shift();
     if (pts) { try { GAME.bonus(v, tags.length === 1 ? tags[0].replace(/ \d+ FT$/, '') : 'SWEET SHOT'); } catch (err) { oops('shot bonus', err); } }
     Snd.ui('sweet', 0.8, [1, 1.12, 1.26, 1.5][tier]);
   }
