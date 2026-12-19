@@ -85,6 +85,15 @@ T('one that sees him in front turns on him and fires (Normal: after about half a
   return { first, target, lost, by, deaths: G().you.deaths, frags: row('Rusty').frags, err: ERRORS };`,
   v => clean(v) && v.first >= 0.4 && v.first < 1.5 && v.target && v.lost >= 2 && v.by === 'Rusty' && v.deaths === 1 && v.frags === 1);
 
+T('its aim settles to half its error at best however long it tracks him (Greg: nailed by the Salt Rifle)',
+  DMN + '&level=workshop', `noItems(); var [e] = only('Rusty'); set(e, 340, 300, 0); e.weapons = ['hands', 'saltrifle']; e.ammo.scatter = 999; him(340, 120);
+  var off = [], t0 = time;
+  Bots.hurtHim = () => {};      // (no hurt: a hit would knock him off and lose it its aim)
+  while (time - t0 < 20) { st(1); if (e.target === p && e.track > 2) off.push(Math.abs(Math.atan2(Math.sin(e.aimYaw - Math.atan2(p.x - e.x, -(p.z - e.z))), Math.cos(e.aimYaw - Math.atan2(p.x - e.x, -(p.z - e.z)))))); }
+  var mean = off.reduce((a, b) => a + b, 0) / Math.max(1, off.length);
+  return { n: off.length, mean: +mean.toFixed(4), err: ERRORS };`,
+  v => clean(v) && v.n > 60 && v.mean > 0.012);
+
 T('the difficulty: Easy is slower to fire and less true than Normal, Hard quicker and truer',
   DMN, `var out = {};
   for (var d of ['easy', 'normal', 'hard']) {
