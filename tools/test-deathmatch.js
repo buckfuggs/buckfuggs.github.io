@@ -28,7 +28,7 @@ T('the start: the den; three exterminators, each at a place reached on foot and 
   v => clean(v) && v.level === 'den' && v.n === 3 && v.names === 'Rusty,Mags,Nails' && v.placed && v.apart && v.w === 'hands,scatter' && v.wi === 'scatter' && v.salt > 0 && v.salt < 40
     && v.gloves && !v.hook && !v.jet && v.glue === 0 && v.roaches === 5 && v.others === '');
 
-T('the things lying about: each gun, the hook and the jetpack once, at places on foot; ammo packs and hearts; the jar only after 30 s, at the place on foot farthest from where he came in',
+T('the things lying about: each gun, the hook and the jetpack once, at places on foot; ammo packs and no hearts (Greg 12-20); the jar only after 30 s, at the place on foot farthest from where he came in',
   GOD + '&noe', `
   var foot = L.finds.filter(f => f.foot), on = k => foot.some(f => f.x === k.x && f.z === k.z);
   var kinds = pickups.filter(k => !k.taken).map(k => k.kind), guns = T.guns.concat(T.tools);
@@ -36,19 +36,27 @@ T('the things lying about: each gun, the hook and the jetpack once, at places on
   var jar0 = kinds.includes('poison'); sec(31); var jar = pickups.find(k => k.kind === 'poison');
   var far = foot.reduce((a, f) => Math.hypot(f.x - L.spawn.x, f.z - L.spawn.z) > Math.hypot(a.x - L.spawn.x, a.z - L.spawn.z) ? f : a);
   return { once, ammo: kinds.filter(k => /^ammo-/.test(k)).length, hearts: kinds.filter(k => k === 'health').length, jar0, jar: !!jar && jar.x === far.x && jar.z === far.z, err: ERRORS };`,
-  v => clean(v) && v.once && v.ammo >= 10 && v.hearts === 13 && !v.jar0 && v.jar);
+  v => clean(v) && v.once && v.ammo >= 10 && v.hearts === 0 && !v.jar0 && v.jar);
 
-T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to hand with some ammo), a heart after 20 s',
+T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to hand with some ammo)',
   GOD + '&noe', `
   var gun = pickups.find(k => k.kind === 'rifle'), at = { x: gun.x, z: gun.z }; standAt(gun);
   var took = { has: p.weapons.includes('rifle'), inHand: p.weapons[p.wi], pins: p.ammo.rifle, gone: !pickups.some(k => k.kind === 'rifle' && !k.taken) };
   p.x = L.spawn.x; p.z = L.spawn.z; p.y = L.spawn.y; st(5);
   sec(18); var early = pickups.some(k => k.kind === 'rifle' && !k.taken);
   sec(3); var back = pickups.find(k => k.kind === 'rifle' && !k.taken);
-  p.hp = 1; var h = pickups.find(k => k.kind === 'health' && !k.taken && k.y < 10); standAt(h); var healed = p.hp > 1, hgone = !pickups.some(k => k.kind === 'health' && !k.taken && k.x === h.x && k.z === h.z);
-  p.x = L.spawn.x; p.z = L.spawn.z; p.y = L.spawn.y; sec(21); var hback = pickups.some(k => k.kind === 'health' && !k.taken && k.x === h.x && k.z === h.z);
-  return { took, early, back: !!back && back.x === at.x && back.z === at.z, healed, hgone, hback, err: ERRORS };`,
-  v => clean(v) && v.took.has && v.took.inHand === 'rifle' && v.took.pins > 0 && v.took.gone && !v.early && v.back && v.healed && v.hgone && v.hback);
+  return { took, early, back: !!back && back.x === at.x && back.z === at.z, err: ERRORS };`,
+  v => clean(v) && v.took.has && v.took.inHand === 'rifle' && v.took.pins > 0 && v.took.gone && !v.early && v.back);
+
+for (const lv of ['den', 'kingdom', 'workshop', 'kitchen'])
+  T('no hearts in the ' + lv + ' (Greg 12-20: "do away with health pickups in deathmatch"): none at the start, none after a minute, none from roaches killed',
+    DM + '&god&level=' + lv, `var h = () => pickups.filter(k => k.kind === 'health' && !k.taken).length, start = h(); sec(60);
+    var later = h(), n = 0; for (var i = 0; i < 30; i++) { var e = enemies.find(e => e.type === 'roach' && !e.dead); if (!e) { sec(2); continue; } Hit.by = 'scatter'; dmgEnemy(e, 999); st(1); n++; }
+    return { start, later, killed: n, after: h(), err: ERRORS };`,
+    v => clean(v) && v.start === 0 && v.later === 0 && v.killed > 5 && v.after === 0);
+test('the Hunt still has hearts: bugs killed drop them', '?mode=hunt&god', `(() => { st(3); var h0 = pickups.filter(k => k.kind === 'health').length;
+  for (var j = 0; j < 40; j++) { var b = spawn('roach', p.x + 50, p.y, p.z); Hit.by = 'scatter'; dmgEnemy(b, 999); }
+  return { dropped: pickups.filter(k => k.kind === 'health').length - h0, err: ERRORS }; })()`, v => !v.err.length && v.dropped > 0);
 
 T('his kill is his frag: the exterminator goes, is said in the frag list, and is back in 2.5 s at a place away from him and the others',
   GOD, `st(10);

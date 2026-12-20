@@ -154,7 +154,7 @@ T('snipers: each arena has perches, on something to stand on, apart; one with th
   return { n: P.length, standing, apart, held, err: ERRORS };`,
   v => clean(v) && v.n === 6 && v.standing && v.apart && v.held.length >= 2 && v.held[0] !== v.held[1]);
 
-T('styles: given out in turn (three: one of each; seven: all three); a camper holds a spot near a gun, tool or heart, looking at it, then another; a rusher never pauses or holds a post',
+T('styles: given out in turn (three: one of each; seven: all three); a camper holds a spot near a gun or tool (no hearts: Greg 12-20), looking at it, then another; a rusher never pauses or holds a post',
   DMN + '&level=workshop', `var three = G().rows.map(r => r.style).sort().join();
   S.bots = 7; reset(); state = 'play'; var seven = new Set(G().rows.map(r => r.style)).size; S.bots = 3; reset(); state = 'play';
   noItems(); away(); var [c] = only('Rusty'); c.bot.style = 'camper'; set(c, 340, 300, 0);
@@ -162,9 +162,9 @@ T('styles: given out in turn (three: one of each; seven: all three); a camper ho
   while (time - t0 < 100) { st(1); if (c.holding && held[held.length - 1] !== c.perch.i) { held.push(c.perch.i); sec(1); looks.push(Math.abs(Math.atan2(Math.sin(c.aimYaw - c.perch.yaw), Math.cos(c.aimYaw - c.perch.yaw)))); } }
   var [r] = only('Rusty'); r.bot.style = 'rusher'; r.weapons.push('rifle'); r.ammo.rifle = 30; r.wait = 0; var rPost = false, rWait = 0; t0 = time;
   while (time - t0 < 30) { st(1); if (r.perch || r.holding) rPost = true; if (r.wait > 0) rWait++; }
-  var near = C.every(k => MODES.deathmatch.slots.some(s => { var v = Ways.nodes[k.i], d = Math.hypot(s.at.x - v[0], s.at.z - v[2]); return ['gun', 'tool', 'health'].includes(s.sort) && d >= 40 && d <= 130; }));
+  var near = C.every(k => MODES.deathmatch.slots.some(s => { var v = Ways.nodes[k.i], d = Math.hypot(s.at.x - v[0], s.at.z - v[2]); return ['gun', 'tool'].includes(s.sort) && d >= 40 && d <= 130; }));
   return { three, seven, camps: C.length, near, held: held.length, looks: looks.map(a => +a.toFixed(2)), rPost, rWait, err: ERRORS };`,
-  v => clean(v) && v.three === 'camper,rusher,sniper' && v.seven === 3 && v.camps >= 6 && v.near && v.held >= 2 && v.looks.every(a => a < 0.5) && !v.rPost && v.rWait === 0);
+  v => clean(v) && v.three === 'camper,rusher,sniper' && v.seven === 3 && v.camps >= 3 && v.near && v.held >= 2 && v.looks.every(a => a < 0.5) && !v.rPost && v.rWait === 0);
 
 T('stuck where the map does not reach: with no headway for `unstick` s (not fighting, not on a perch), out of his sight, it is put back on a node',
   DMN, `noItems(); away(); var [e] = only('Rusty'); set(e, 150, 250, 0); sec(1);
@@ -173,14 +173,15 @@ T('stuck where the map does not reach: with no headway for `unstick` s (not figh
   return { moved: Math.round(Math.hypot(e.x - x0, e.z - z0)), onNode: Math.hypot(v[0] - e.x, v[2] - e.z) < 10, err: ERRORS };`,
   v => clean(v) && v.onNode && v.moved > 5);
 
-T('by need: badly hurt, it backs off to hearts and takes them; with only the Salt Shaker, it fetches a better gun lying about',
-  DMN, `away(); var [e] = only('Rusty'); set(e, 150, 250, 0); for (var s of G().slots) s.wait = 1e9;
-  for (var k of pickups) if (k.kind !== 'health') k.taken = true;
-  e.hp = 8; var t0 = time; while (e.hp <= 8 && time - t0 < 40) st(1);
-  var healed = e.hp > 8, hsecs = +(time - t0).toFixed(1);
+T('badly hurt, it backs off from him once a life, for `flee` s, then fights on, hurt as it is (no hearts: Greg 12-20); with only the Salt Shaker, it fetches a better gun lying about',
+  DMN, `noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); him(150, 160); e.hp = 8; sec(0.5);
+  var fled = !!e.flee, d0 = Math.hypot(e.x - p.x, e.z - p.z); sec(3); var d1 = Math.hypot(e.x - p.x, e.z - p.z), shotT = e.shotT || 0;
+  sec(Bots.tune.flee); var over = !e.flee;
+  him(e.x + 60 * Math.sin(e.aimYaw), e.z - 60 * Math.cos(e.aimYaw)); var again = false, t0 = time; while (time - t0 < 10) { st(1); if (e.flee) again = true; e.hp = Math.min(e.hp, 8); }
+  var fought = (e.shotT || 0) > shotT;
   reset(); state = 'play'; away(); [e] = only('Rusty'); set(e, 150, 250, 0);
   t0 = time; while (e.weapons.length < 3 && time - t0 < 60) st(1);
-  return { healed, hsecs, guns: e.weapons.join(), gsecs: +(time - t0).toFixed(1), err: ERRORS };`,
-  v => clean(v) && v.healed && v.guns.split(',').length >= 3);
+  return { fled, d0: +d0.toFixed(0), d1: +d1.toFixed(0), over, again, fought, guns: e.weapons.join(), err: ERRORS };`,
+  v => clean(v) && v.fled && v.d1 > v.d0 + 20 && v.over && !v.again && v.fought && v.guns.split(',').length >= 3);
 
 done();
