@@ -35,6 +35,11 @@ T('no gloves: from the floor, not onto the rack, the north chair, the stove gap\
 T('the arena\'s find places: in the room, each over something to stand on, none inside a box', C,
   `var F = L.arena.finds; [F.length, F.filter(f => !pointSolid(f.x, f.y - 3 - 0.5, f.z) || pointSolid(f.x, f.y, f.z)).map(f => [f.x, f.y, f.z].join())]`,
   v => v[0] >= 16 && v[1].length === 0);
+// the level's how-to lines along the bottom (L.hints, Greg 12-20: "the campaign text prompts still show up in deathmatch in the kitchen"):
+// standing in each one's place, the Campaign shows it and Deathmatch none, nor any other line but the match's own
+const HINTS = `var seen = []; for (const h of L.hints) { p.x = (h.x0 + h.x1) / 2; p.y = h.y0 + 1; p.z = (h.z0 + h.z1) / 2; p.vx = p.vz = p.vy = 0; p.cling = null; st(2); seen.push(hint); } [seen, msg && msg.title]`;
+T('the level\'s how-to lines: each shows in the Campaign where it stands', C, HINTS, v => v[0].length === 7 && v[0].every(t => t));
+T('  and none of them in Deathmatch, nor anything said but the match\'s own', '?mode=deathmatch&level=kitchen&god', HINTS, v => v[0].length === 7 && v[0].every(t => t == null) && (v[1] == null || v[1] === 'DEATHMATCH'));
 // the snipers' perches (Greg 12-19: "put more sniper perches up high in the kitchen"): the level's own, at the edges of high things;
 // a sniper with the Pin Rifle, set down at the start, gets onto each (within 4 cm of its spot, still standing) and holds it
 T('snipers: the kitchen\'s own perches, all but one up high; a sniper with the rifle gets from the start onto each and holds it, on its spot', '?mode=deathmatch&level=kitchen&god',
