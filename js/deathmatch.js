@@ -116,7 +116,7 @@
     // ammo for the guns of the match, in turn, at the places left on foot and those high up
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
     foot.concat(high).forEach((f, i) => { if (kinds.length) { const of = kinds[i % kinds.length]; out.push(slot('ammo', f, () => Ammo.pack(of, f.x, f.y, f.z))); } });
-    if (S.dmHearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
+    if (M.hearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
     return out;
   }
   function stock(dt) {
@@ -198,7 +198,8 @@
 
   MODES.deathmatch = {
     name: 'Deathmatch', tune: T,
-    get noHearts() { return !S.dmHearts; },      // js/core.js (no heart from a bug killed), js/secrets.js (none in the loot), js/bots.js
+    get noHearts() { return !(M ? M.hearts : S.dmHearts); },      // js/core.js (no heart from a bug killed), js/secrets.js (none in the loot), js/bots.js
+                                                  // (the match's own, set at its start: a pick in the pause menu counts from the next)
     temper: true,                                 // js/ai.js: the roaches run from him
     beat: true,                                   // js/death.js
     pad: { controls: 'scores' },                  // js/pad.js: the controller's Select is the scoreboard here, not the controls page (H still opens that)
@@ -209,7 +210,7 @@
     // an exterminator hit him: if that takes his last heart, the frag is its
     blame(r) { if (M) { M.by = r; M.byT = time; } },
     setup() {
-      M = { rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99 };
+      M = { hearts: !!S.dmHearts, rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99 };
       arm();
       if (!kit()) return;
       M.slots = deal(); stock(0);
