@@ -83,7 +83,7 @@ T('one that sees him in front turns on him and fires (Normal: after about half a
   var first = e.shotT ? +(e.shotT - t0).toFixed(2) : null, target = e.target === p; sec(4); var lost = 99 - p.hp, by = G().by && G().by.name;
   p.hp = 1; p.inv = 0; sec(4);
   return { first, target, lost, by, deaths: G().you.deaths, frags: row('Rusty').frags, err: ERRORS };`,
-  v => clean(v) && v.first >= 0.4 && v.first < 1.5 && v.target && v.lost >= 2 && v.by === 'Rusty' && v.deaths === 1 && v.frags === 1);
+  v => clean(v) && v.first >= 0.4 && v.first < 1.5 && v.target && v.lost >= 1 && v.by === 'Rusty' && v.deaths === 1 && v.frags === 1);      // (lost: its Salt Shaker, wilder since Greg 12-20)
 
 T('its aim settles to half its error at best however long it tracks him (Greg: nailed by the Salt Rifle)',
   DMN + '&level=workshop', `noItems(); var [e] = only('Rusty'); set(e, 340, 300, 0); e.weapons = ['hands', 'saltrifle']; e.ammo.scatter = 999; him(340, 120);
@@ -93,6 +93,21 @@ T('its aim settles to half its error at best however long it tracks him (Greg: n
   var mean = off.reduce((a, b) => a + b, 0) / Math.max(1, off.length);
   return { n: off.length, mean: +mean.toFixed(4), err: ERRORS };`,
   v => clean(v) && v.n > 60 && v.mean > 0.012);
+
+T('the salt guns (Greg 12-20, "pelted far too accurately with salt-based weapons"): on Normal, against him strafing close in, its grains land well under what a dead-on shot lands',
+  DMN, `var out = {};
+  var run = (gun, d, dead) => {
+    reset(); state = 'play'; var sk = Bots.tune.skill.normal, keep = [sk.aim, sk.lead, Bots.tune.settle, Bots.GUN[gun].wild]; if (dead) { sk.aim = 0; sk.lead = 1; Bots.tune.settle = 0; }
+    var [e] = only('Rusty'); set(e, 150, 300, 0); e.weapons = ['hands', gun]; e.weapon = gun; e.ammo[ammoOf(gun)] = 999;
+    var hits = 0, shots = 0, last = e.shotT, real = Bots.hurtHim, t0 = time; Bots.hurtHim = by => { if (by === e) hits++; };
+    while (time - t0 < 20) { var ph = (time - t0) % 1.2; p.x = 125 + (ph < 0.6 ? ph : 1.2 - ph) * 82; p.y = 0; p.z = 300 - d; p.vx = ph < 0.6 ? 82 : -82; p.vy = p.vz = 0; p.hp = p.maxhp; G().you.down = false;
+      e.x = 150; e.z = 300; e.vx = e.vz = 0; st(1); if (e.shotT !== last) { shots++; last = e.shotT; } }
+    Bots.hurtHim = real; [sk.aim, sk.lead, Bots.tune.settle] = keep;
+    return shots ? +(hits / (shots * (gun === 'scatter' ? 8 : SaltRifle.tune.grains))).toFixed(2) : null;
+  };
+  out.rifle = [run('saltrifle', 50), run('saltrifle', 50, true)]; out.shaker = [run('scatter', 25), run('scatter', 25, true)];
+  return { out, wild: [Bots.GUN.scatter.wild, Bots.GUN.saltrifle.wild, Bots.GUN.rifle.wild], err: ERRORS };`,
+  v => clean(v) && v.out.rifle[0] < 0.4 && v.out.rifle[1] > 0.8 && v.out.shaker[0] < 0.75 * v.out.shaker[1] && !v.wild[2]);
 
 T('the difficulty: Easy is slower to fire and less true than Normal, Hard quicker and truer',
   DMN, `var out = {};
@@ -153,6 +168,29 @@ T('snipers: each arena has perches, on something to stand on, apart; one with th
   while (time - t0 < 150) { st(1); var v = e.perch && Ways.nodes[e.perch.i]; if (v && Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 5 && held[held.length - 1] !== e.perch.i) held.push(e.perch.i); }
   return { n: P.length, standing, apart, held, err: ERRORS };`,
   v => clean(v) && v.n === 6 && v.standing && v.apart && v.held.length >= 2 && v.held[0] !== v.held[1]);
+
+for (const lv of ['den', 'kingdom'])
+T('snipers hold their perch in the ' + lv + ' (Greg 12-20, "not camping or sniping much"): on it, it stays, looking out along it; out of pins it keeps it; with him in sight it fights from it, back on it after each move',
+  DMN + '&level=' + lv, `noItems(); away(); var [e] = only('Rusty'); e.bot.style = 'sniper';
+  var P = Bots.perches(), v0 = Ways.nodes[P[0].i]; set(e, v0[0], v0[2], 0); e.y = v0[1]; e.weapons.push('rifle'); e.ammo.rifle = 30;
+  var onP = () => e.perch && Math.hypot(...[0, 1, 2].map(k => Ways.nodes[e.perch.i][k] - [e.x, e.y, e.z][k])) < 15;
+  var t0 = time; while (!(e.holding && onP()) && time - t0 < 60) st(1);
+  var got = e.holding && onP(), q = e.perch, on = 0, look = 0, N = 0; e.holdT = time + 99;      // (its hold not over in the test)
+  for (var i = 0; i < 600; i++) { st(1); N++; if (e.perch === q && onP()) on++; if (Math.abs(Math.atan2(Math.sin(e.yaw - q.yaw), Math.cos(e.yaw - q.yaw))) < 0.9) look++; }
+  e.ammo.rifle = 30; var v = Ways.nodes[q.i], spot = null;
+  for (var n of Ways.nodes) { var dx = n[0] - v[0], dy = n[1] + 3 - (v[1] + 5.2), dz = n[2] - v[2], l = Math.hypot(dx, dy, dz), w = Math.atan2(dx, -dz) - q.yaw;
+    if (l > 170 && l < 450 && Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) < 0.5 && !raycast(v[0], v[1] + 5.2, v[2], dx / l, dy / l, dz / l, l - 1)) { spot = n; break; } }
+  G().you.down = false; var fought = 0, onF = 0; t0 = time;
+  while (time - t0 < 12) { if (spot) { p.x = spot[0]; p.y = spot[1]; p.z = spot[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; } st(1); if (e.target === p) { fought++; if (onP()) onF++; } }
+  var end = onP(), back = null, nb = null;
+  for (var a = 0; a < 6.3 && !nb; a += 0.4) { var x = v[0] - Math.sin(q.yaw + a) * 18, z = v[2] + Math.cos(q.yaw + a) * 18, f = raycast(x, v[1] + 2, z, 0, -1, 0, 4);
+    if (f && !raycast(v[0], v[1] + 3, v[2], (x - v[0]) / 18, 0, (z - v[2]) / 18, 18)) nb = [x, v[1], z]; }      // (a spot 18 cm off it on the same floor: a push)
+  if (nb) { e.x = nb[0]; e.y = nb[1]; e.z = nb[2]; e.vx = e.vz = 0; e.dest = q.i; e.there = true; e.hurtBy = null; t0 = time;      // (pushed off it, its route still saying it is there)
+    while (time - t0 < 6 && !onP()) { p.x = spot[0]; p.y = spot[1]; p.z = spot[2]; p.vx = p.vy = p.vz = 0; p.inv = 0; st(1); } back = e.perch === q && onP(); }
+  G().you.down = true; away(); sec(4);
+  e.ammo.rifle = 0; sec(3); var dry = [e.perch === q, onP(), e.holding, e.dest, e.perch && +(e.holdT - time).toFixed(1), e.item && e.item.kind, e.flee];
+  return { got, on: +(on / N).toFixed(2), look: +(look / N).toFixed(2), dry, spot: !!spot, fought, onF: fought ? +(onF / fought).toFixed(2) : null, end, nb: !!nb, back, err: ERRORS };`,
+  v => clean(v) && v.got && v.on > 0.95 && v.look > 0.95 && v.dry[0] && (v.dry[1] || v.dry[5] === 'ammo-rifle') && v.spot && v.fought > 120 && v.onF > 0.6 && v.end && (!v.nb || v.back));      // (back: pushed off it, it goes back; dry: its perch kept; on it, or off fetching pins)
 
 T('with Health pickups on: badly hurt, it backs off to hearts and takes them',
   DMN, `S.dmHearts = true; reset(); state = 'play'; away(); var [e] = only('Rusty'); set(e, 150, 250, 0); for (var s of G().slots) s.wait = 1e9;
