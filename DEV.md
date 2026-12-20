@@ -404,8 +404,9 @@ obvious from there:
   perches up high in the kitchen"): spots 6 cm in from the front edges of the wall cabinet, the hood, the spice shelf and the rack's top, the
   counter's lip, the plank, and one on the floor, since the map's nodes up there sit too far back to see down. js/bots.js `perches()` takes a
   level's own list where it has one (each perch then has `at`, its spot, reached from its nearest node by a few straight steps); a bot taking
-  those steps or holding its post keeps its keys (the idle wander no longer overrides them, so the scan along `perch.yaw` now shows in every
-  arena). `tools/test-kitchen.js` walks the new ways and sends a sniper to each perch.
+  those steps or holding such a perch keeps its keys (the idle wait and wander would walk it off the edge). Elsewhere that idle branch still
+  overrides a holder's keys, so in the other arenas a sniper or camper on its post does not scan along `perch.yaw`; letting every holder keep
+  its keys changes the bots' paths everywhere and tipped test-bots' Kingdom minute (a bot stuck 9.5 s), so it was left out. `tools/test-kitchen.js` walks the new ways and sends a sniper to each perch.
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
   and jars to `L.finds` (`tune.finds`); a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`

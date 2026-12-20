@@ -559,7 +559,7 @@
         if (!last) e.lastT = 0; else if (!e.lastT) e.lastT = time;
         else if (time - e.lastT > 3) { e.lastT = 0; e.last = perch; e.perch = null; e.holdT = 0; e.perchAgain = time + T.perch.again; keys = null; post = false; }      // (blocked on the way: it leaves that one be)
         const H = e.bot.style === 'camper' ? T.camp.hold : T.perch.hold;
-        if (e.there && on) { post = true; e.holding = true; if (!e.holdT) e.holdT = time + rnd(H[0], H[1]); keys = { yaw: perch.yaw + (e.bot.style === 'camper' ? 0.35 : 0.7) * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
+        if (e.there && on) { post = !!a; e.holding = true; if (!e.holdT) e.holdT = time + rnd(H[0], H[1]); keys = { yaw: perch.yaw + (e.bot.style === 'camper' ? 0.35 : 0.7) * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
       }
       else if (lost) goal = lost;
       else if (e.item) goal = e.item;
@@ -573,7 +573,7 @@
             if ((e.stepT = (e.stepT || 0) + dt) > 2.5) { e.skip.set(goal, time + 12); e.item = null; e.stepT = 0; e.dest = null; }
           } else { e.chase = null; e.clue = null; e.dest = null; }
         } else e.stepT = 0;
-      } else if (!post && !e.flee && (e.dest == null || e.there)) {      // (not when it holds its post or takes its last steps onto it: those keys stand)
+      } else if (!post && !e.flee && (e.dest == null || e.there)) {      // (not when it takes its last steps onto a level's own perch or holds one: those keys stand)
         if ((e.wait = (e.wait || 0) - dt) > 0) keys = { yaw: e.yaw, tap: {} };
         else { e.wait = e.bot.style === 'rusher' ? 0 : rnd(T.wait[0], T.wait[1]); head(e, Math.floor(Math.random() * Ways.nodes.length)); }
       }
