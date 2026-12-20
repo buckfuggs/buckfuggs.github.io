@@ -14,6 +14,8 @@ const ARENAS = {
   // the Kingdom's map goes under its floor and down the pit too; off it: three hearts up high with no way up on foot, and the find
   // place in the hoodie heap's hollow, whose way back the map could not drive (js/deathmatch.js deals nothing there)
   kingdom: { n: [150, 300], box: [[-120, 520], [-210, 320], [-20, 500]], air: ['86,8,420', '192,51,46', '370,79,385', '200,239,260'] },
+  // the kitchen's one: the heart on the glass cabinet's top (the hook or the jetpack, as in the Campaign; the bots do without it)
+  kitchen: { n: [80, 160], box: [[-5, 560], [0, 240], [-5, 305]], air: ['140,203,10'] },
 };
 const clean = v => v.err && !v.err.length;
 
@@ -49,7 +51,7 @@ for (const lv of Object.keys(ARENAS).filter(k => !process.argv[2] || k === proce
 
   test(lv + ': a node at the start, at every find place on foot and at every heart a body can walk to (within 15 cm)', Q, page(`
     const far = q => Math.min(...Ways.nodes.map(v => dist(v, q)));
-    const places = [[L.spawn.x, L.spawn.y, L.spawn.z]].concat(L.finds.filter(f => f.foot).map(f => [f.x, f.y, f.z]), L.pickups.map(k => [k.x, k.y, k.z]));
+    const places = [[L.spawn.x, L.spawn.y, L.spawn.z]].concat(((L.arena && L.arena.finds) || L.finds).filter(f => f.foot).map(f => [f.x, f.y, f.z]), L.pickups.filter(k => !L.arena || k.kind === "health").map(k => [k.x, k.y, k.z]));
     const out = places.filter(q => far(q) > 15).map(q => q.map(Math.round).join(','));
     return { out, n: places.length, err: ERRORS };`),
     v => clean(v) && v.n >= 14 && v.out.sort().join(' ') === A.air.slice().sort().join(' '));

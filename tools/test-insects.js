@@ -362,7 +362,9 @@ test('the Campaign: 1080 drawn frames, each of its kinds seen close up', '?mode=
     const e = enemies.find(q => q.type === t); count[t] = enemies.filter(q => q.type === t).length; near[t] = 0; PER[t] = 0;
     if (!e) continue;
     for (let j = 0; j < 120; j++) {
-      p.x = e.x; p.y = e.y; p.z = e.z + 30; p.vx = p.vy = p.vz = 0; deg(0, -5); e.calls = 0; stDraw(1); enemies.forEach(legs);
+      // (from the first side with a clear look at it: one in a corner behind the bin is looked at from the open side, not from inside the bin)
+      const side = [[0, 30], [30, 0], [-30, 0], [0, -30]].find(([dx, dz]) => !raycast(e.x, e.y + 3, e.z, dx / 30, 0, dz / 30, 32)) || [0, 30];
+      p.x = e.x + side[0]; p.y = e.y; p.z = e.z + side[1]; p.vx = p.vy = p.vz = 0; deg(0, -5); p.yaw = Math.atan2(-side[0], side[1]); e.calls = 0; stDraw(1); enemies.forEach(legs);
       if (e.rig && e.calls > 2) near[t]++;
     }
     most[t] = PER[t];

@@ -13,13 +13,14 @@
     steel: [0.58, 0.62, 0.66], steelDark: [0.30, 0.33, 0.36], fridge: [0.84, 0.87, 0.89], glass: [0.55, 0.80, 0.88],
     hot: [1.0, 0.35, 0.1], sky: [0.62, 0.84, 0.95], white: [0.95, 0.94, 0.90], door: [0.70, 0.50, 0.30], chair: [0.72, 0.30, 0.22],
     plaster: [0.50, 0.47, 0.42], rug: [0.35, 0.45, 0.60], mug: [0.85, 0.30, 0.25], book: [0.25, 0.45, 0.35], bowl: [0.90, 0.85, 0.60],
-    apple: [0.80, 0.15, 0.12], cereal: [0.95, 0.75, 0.15], can: [0.75, 0.20, 0.20], spice: [0.75, 0.45, 0.15], toast: [1.0, 0.8, 0.3]
+    apple: [0.80, 0.15, 0.12], cereal: [0.95, 0.75, 0.15], can: [0.75, 0.20, 0.20], spice: [0.75, 0.45, 0.15], toast: [1.0, 0.8, 0.3],
+    plank: [0.68, 0.52, 0.32], board: [0.74, 0.58, 0.36], rack: [0.36, 0.24, 0.14]
   };
   const boxes = [];
   // surfaces with no pattern given get one from their color
   const AUTO = { steel: 6, steelDark: 6, fridge: 6, wall: 7, ceil: 7, plaster: 7, white: 7, counter: 8, rug: 9 };
   // what the sandbox's cutter makes of a surface, by its color: 1 cuts fast (drywall, card), 2 slowly (wood); anything else it cannot cut
-  const CUT = { wall: 1, plaster: 1, cereal: 1, book: 1, wood: 2, woodDark: 2, shelf: 2, door: 2, chair: 2 };
+  const CUT = { wall: 1, plaster: 1, cereal: 1, book: 1, wood: 2, woodDark: 2, shelf: 2, door: 2, chair: 2, board: 2, rack: 2 };      // (the plank is a slope: never cut)
   const B = (x, y, z, w, h, d, mat, color, pat = 0) => { const b = { x0: x, y0: y, z0: z, x1: x + w, y1: y + h, z1: z + d, mat, color: C[color], pat: pat || AUTO[color] || 0, cut: CUT[color] || 0 }; boxes.push(b); return b; };
 
   // ---- kitchen: 400 wide, 300 deep, 240 high ----
@@ -49,7 +50,7 @@
   B(404, 0, 0, 10, 240, 60, 'S', 'plaster');             // wall filling, leaving a corridor and a shaft
   B(404, 190, 60, 10, 50, 10, 'S', 'plaster');
   B(404, 10, 70, 10, 230, 60, 'S', 'plaster');
-  B(404, 0, 130, 10, 240, 60, 'S', 'plaster');
+  B(404, 10, 130, 10, 230, 60, 'S', 'plaster');           // (over the corridor: it runs on under this to the doorway, on the pantry side of the door)
   B(404, 0, 60, 1, 176, 10, 'W', 'wood', 2);             // a lath to climb up the shaft
   B(400, 200, 190, 20, 40, 80, 'S', 'wall');             // above the door
   B(404, 7, 190, 6, 193, 80, 'W', 'door', 2);            // the door, with a gap under it
@@ -131,10 +132,53 @@
   B(242, 0, 195, 3, 42, 3, 'W', 'chair', 2); B(242, 0, 222, 3, 42, 3, 'W', 'chair', 2);
   B(310, 76, 215, 28, 8, 28, 'S', 'bowl'); B(317, 84, 222, 14, 12, 14, 'S', 'apple');
 
+  // ---- for the Deathmatch too (Greg 12-19: "I want it to be a deathmatch arena, too"): more to climb, cross and hide behind,
+  // in the spirit of the giant-kitchen maps, its own layout. Nothing here is a way off the floor without the gloves, so the
+  // Campaign keeps its order (gloves, then the hook into the wall cabinet, then the jetpack to the fridge top).
+  // A second chair on the table's north side, its back to the counter
+  B(285, 42, 130, 30, 3, 30, 'W', 'chair', 2);            // seat
+  B(285, 0, 130, 3, 100, 3, 'W', 'chair', 2); B(312, 0, 130, 3, 100, 3, 'W', 'chair', 2);   // back posts
+  B(288, 70, 130, 24, 25, 2, 'W', 'chair', 2);
+  B(285, 0, 157, 3, 42, 3, 'W', 'chair', 2); B(312, 0, 157, 3, 42, 3, 'W', 'chair', 2);
+  B(288, 45, 136, 24, 10, 22, 'W', 'book', 2); B(290, 55, 146, 20, 10, 13, 'W', 'book', 2);    // cookbooks stacked on its seat: steps up to the table
+  // a third knocked over on its back by the left wall: the seat a wall to hide behind, its legs sticking out over the floor
+  B(35, 0, 110, 3, 3, 100, 'W', 'chair', 2); B(62, 0, 110, 3, 3, 100, 'W', 'chair', 2);   // back posts, lying
+  B(38, 0, 115, 24, 2, 25, 'W', 'chair', 2);
+  B(35, 0, 165, 30, 30, 3, 'W', 'chair', 2);              // seat, on edge
+  B(35, 27, 168, 3, 3, 42, 'W', 'chair', 2); B(62, 27, 168, 3, 3, 42, 'W', 'chair', 2);     // legs, in the air
+  // a loose shelf plank laid from the counter to the table: a bridge, a gentle slope, the floor under it open
+  { const b = B(262, 74, 56, 12, 20, 122, 'W', 'plank', 2); b.planes = [MeshKit.slope(2, 60, 91, 170, 77, true), MeshKit.slope(2, 60, 90, 170, 76, false)]; }
+  // a cutting board stood on end at the counter's right end, flush with the cabinet sides: the gap by the stove is one climb
+  // from the floor to the wall cabinet's top
+  B(286, 90, 4, 4, 52, 12, 'W', 'board', 2);
+  // a baker's rack against the front wall: walk under it; each shelf has a gap at one end (east, west, east in turn) with two
+  // cookbooks there as steps up to the next (the low one at the front, the tall one behind it, then a hop sideways onto the
+  // shelf over); the shelf at 82 is a hop from the table; its top looks over the room
+  B(225, 0, 268, 3, 116, 32, 'W', 'rack', 2); B(342, 0, 268, 3, 116, 32, 'W', 'rack', 2);    // ends
+  B(228, 18, 268, 114, 2, 32, 'W', 'shelf', 2);           // bottom shelf, its top 20: open under it, too high to jump to (the gloves: climb an end)
+  B(320, 20, 270, 22, 11, 14, 'W', 'book', 2); B(320, 20, 284, 22, 22, 14, 'W', 'book', 2);   // steps 31, 42 to the next
+  B(228, 46, 268, 92, 2, 32, 'W', 'shelf', 2);            // 48, gap at the east end
+  B(228, 48, 270, 22, 11, 14, 'W', 'book', 2); B(228, 48, 284, 22, 22, 14, 'W', 'book', 2);   // steps 59, 70
+  B(250, 80, 268, 92, 2, 32, 'W', 'shelf', 2);            // 82, gap at the west end
+  B(320, 82, 270, 22, 11, 14, 'W', 'book', 2); B(320, 82, 284, 22, 22, 14, 'W', 'book', 2);   // steps 93, 104
+  B(228, 114, 268, 92, 2, 32, 'W', 'shelf', 2);           // top, 116, gap at the east end
+  B(240, 20, 280, 16, 20, 14, 'S', 'glass', 5); B(262, 48, 284, 26, 18, 14, 'W', 'cereal');      // a jar, a bread box
+  B(290, 82, 280, 14, 22, 14, 'S', 'can'); B(236, 116, 280, 20, 14, 16, 'S', 'mug');            // a can, a pot
+
   const crumb = (x, y, z) => ({ kind: 'crumb', x, y, z });
   (window.LEVELS = window.LEVELS || {}).kitchen = {
-    name: 'Kitchen',
+    name: 'The Kitchen',
     boxes,
+    // the Deathmatch's places for things (js/deathmatch.js: in place of L.finds, which the kitchen leaves out so its test Hunt
+    // still hands out every weapon): y 3 over what it lies on; foot: reached on foot with the gloves
+    arena: { finds: [
+      [60, 3, 40], [125, 13, 30], [125, 51, 20], [250, 13, 30], [150, 93, 50], [235, 93, 50], [330, 3, 30], [330, 171, 30],
+      [255, 203, 18], [285, 79, 225], [330, 3, 185], [300, 68, 152], [409, 3, 160], [490, 3, 205], [535, 173, 200],
+      [270, 119, 284], [300, 3, 284], [272, 85, 284], [50, 3, 190], [90, 3, 280], [380, 3, 280]
+    ].map(([x, y, z]) => ({ x, y, z, tier: 1, foot: true })),
+      // the snipers' perches (js/bots.js perches(); Greg 12-19: "put more sniper perches up high in the kitchen"): spots 6 cm in from
+      // the front edges of the wall cabinet, the hood, the spice shelf and the rack's top, the counter's lip, the plank; one on the floor
+      perches: [[255, 200, 29], [330, 168, 44], [385, 176, 74], [285, 116, 274], [150, 90, 54], [266, 82, 130], [106, 0, 221]] },
     // boxes of these colors stay square; the renderer bevels the rest (js/render.js, bevOf)
     square: [C.floor, C.wall, C.ceil, C.tile, C.plaster, C.sky, C.glass],
     sky: [0.86, 0.82, 0.70],
@@ -185,7 +229,7 @@
     hints: [
       { x0: 230, x1: 400, z0: 150, z1: 300, y0: 0, y1: 20, need: 'gloves', text: 'Everything is miles overhead. Something is rustling behind the fridge, far left.' },
       { x0: 286, x1: 302, z0: 0, z1: 70, y0: 0, y1: 20, need: 'gloves', text: 'A gap between the cabinets and the stove. No way up without some grip.' },
-      { x0: 212, x1: 290, z0: 0, z1: 60, y0: 88, y1: 110, need: 'grapple', text: 'The wall cabinets are way overhead. A hook could reach them. Try inside the lower cabinets.' },
+      { x0: 212, x1: 290, z0: 0, z1: 60, y0: 88, y1: 110, need: 'grapple', text: 'The wall cabinets are way overhead. Grip could take you up the board by the stove, or a hook could reach them. Try inside the lower cabinets.' },
       { x0: 218, x1: 292, z0: 0, z1: 40, y0: 198, y1: 230, need: 'jet', text: 'Too far to jump, and nothing sticks to glass.' },
       { x0: 404, x1: 414, z0: 58, z1: 72, y0: 0, y1: 12, need: 'gloves', text: 'A wooden lath runs up inside the wall. You would need grip to climb it.' },
       { x0: 385, x1: 400, z0: 110, z1: 140, y0: 0, y1: 12, text: 'A mouse hole.' },

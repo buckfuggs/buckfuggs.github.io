@@ -169,7 +169,7 @@ T('200 cuts crowded onto the partition, from the room and from inside the wall',
 T('restore, and a level reset, give back exactly the boxes the level started with', Q, `
   var snap = L.boxes.slice(), sol = solids.slice(), bounds = snap.map(b => six(b).join()), told = []; on('world', b => told.push(b.slice())); tool();
   var whole = () => L.boxes.length === snap.length && L.boxes.every((b, i) => b === snap[i] && b.bi === i && b.seq === i && !b.src && six(b).join() === bounds[i]) && solids.length === sol.length && solids.every((b, i) => b === sol[i]) && !Carve.holes.length;
-  var mess = () => { for (const h of [[400, 0, 91, 414, 9, 99], [414, 0, 176, 428, 9, 184], [400, 0, 176, 414, 9, 184], [404, 0, 126, 412, 9, 140], [136, 9, 46, 144, 18, 60], [296, 62, 196, 304, 76, 204], [400, 30, 20, 404, 39, 28]]) Carve.cut(h); return [Carve.holes.length, L.boxes.length - snap.length]; };
+  var mess = () => { for (const h of [[400, 0, 91, 414, 9, 99], [414, 0, 176, 428, 9, 184], [400, 0, 176, 414, 9, 184], [404, 10, 126, 412, 19, 140], [136, 9, 46, 144, 18, 60], [296, 62, 196, 304, 76, 204], [400, 30, 20, 404, 39, 28]]) Carve.cut(h); return [Carve.holes.length, L.boxes.length - snap.length]; };
   var m1 = mess(), open1 = !pointSolid(402, 4, 95), cutTold = told.length; told.length = 0;
   var back = Carve.restore(), whole1 = whole(), shut1 = pointSolid(402, 4, 95) === snap.find(b => b.x0 === 400 && b.z0 === 70), restoreTold = told.slice(), twice = Carve.restore();
   var m2 = mess(); at(390, 0, 110, 90, 0); K.fire = true; st(20); var ringBefore = Carve.ring; K.fire = false; reset(); state = 'play';
