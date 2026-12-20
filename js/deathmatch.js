@@ -15,6 +15,8 @@
 //   A death within `T.blame` s of an exterminator's hit is that one's frag; any other death (a fall, his own rocket, a bug) is
 //   one off his own. After a hit he is safe for `T.inv` s only (the mode's `inv`, in place of D.inv's full second: steady fire
 //   would be wasted on him otherwise).
+//   The guns' numbers are the mode's own where `T.arms` names one (js/core.js tuned(): the Zapper, the Bug Spray, the Salt Rifle, the Hot Sauce,
+//   the rocket's blast and its maker's share of it, the poison's time), for him and the exterminators alike; the Hunt and the Campaign keep theirs.
 //   A few roaches go about the room (`T.roaches`), topped up from the vents. No nests, no huddles, no big bug, no tracker.
 //   Fair for live players (Greg 12-20, "all of them sound good"; tools/test-dm-fair.js). Each is a rule of the mode, the same for
 //   him and the exterminators; the difficulty changes only their skill:
@@ -45,6 +47,16 @@
     bots: [1, 7, 3],                              // how many: the fewest and most the menu offers, and the first pick (7: about 1.5 ms a frame of bots)
     hp: 32,                                       // an exterminator's life, the same on every difficulty (that is its skill: js/bots.js), in bug damage: the Pin Rifle
                                                   // does 12, a rocket at most 26, a poisoned punch 30: only a Pin Rifle shot in the head (DEFS head) kills at once
+    // The guns' numbers in this mode only (Greg 12-20, after the audit: four guns took 4 s or more to kill with every shot landing; the aim, about 1.5 to 3 s
+    // each at its own range). js/core.js tuned() reads it, for his shots and the exterminators' alike; a gun or number not here is as everywhere else.
+    arms: {
+      blaster: { dmg: 2, speed: 500 },            // the Zapper: 1 and 320 cm/s elsewhere (32 life: 4.7 s, now 2.3 s; a bolt a walking man cannot sidestep at mid range)
+      spray: { dmg: 0.75 },                       // the Bug Spray: 0.5 (2.8 s, now 1.9 s: better than the Salt Shaker only right up close)
+      saltrifle: { dmg: 1.5 },                    // a grain of the Salt Rifle: 1 (six shots, now four)
+      plasma: { direct: 10, radius: 24 },         // the Hot Sauce: a shot that lands on a body does this besides the splash's 6 (six hits, now two); the splash reaches 24 cm, not 16
+      rocket: { radius: 30, self: 0.5 },          // the rocket's blast: 30 cm, not 42 (seven of his heights); its maker takes half of it, he in whole hearts rounded down (elsewhere his own costs him one heart at most, an exterminator's all of it)
+      hands: { poison: 18 }                       // seconds a jar of bug poison lasts: 30 elsewhere
+    },
     inv: 0.25,                                    // his safe time after a hit
     safe: 2,                                      // and after he comes back
     back: 2.5,                                    // an exterminator comes back this long after its death
@@ -237,6 +249,7 @@
     beat: true,                                   // js/death.js
     pad: { controls: 'scores' },                  // js/pad.js: the controller's Select is the scoreboard here, not the controls page (H still opens that)
     inv: T.inv,                                   // js/core.js hurt()
+    arms: T.arms,                                 // js/core.js tuned(): the guns' numbers here
     get php() { return hearts(); },               // js/core.js: his hearts whatever the difficulty, and each hit its real cost on Easy too
     noKnock: true,                                // js/core.js hurt(): only a punch (Hit.knock) and a rocket's own shove (js/rocket.js) throw him or break his climb or hook
     falls: 'normal',                              // js/player.js fall(): a long drop costs him hearts as on Normal on every difficulty (never his last), safe after it for `inv`

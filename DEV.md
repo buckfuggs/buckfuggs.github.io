@@ -179,6 +179,11 @@ bug can reach) and `storeys` (the storeys' names, lowest first: `['the crawl spa
   the axis of the face hit, `s` the way that face points; on a slope's plane the axis it faces most, and `n` its normal).
 * State: `p`, `enemies`, `corpses`, `shots`, `spits`, `parts`, `pickups`, `state` (`'title' | 'play' | 'win' |
   'over'`), `time` (seconds played), `K` (keys held: `K.fire`, `K.w` ...), `J` (pressed this frame), `KEYMAP`, `ACTION_TEXT` (each action's words for the controls page: a new key needs a line here, or adds one).
+* A mode's own gun numbers: `tuned(gun, field, usual)` gives `GAME.arms[gun][field]` where the mode in play has one, else `usual`
+  (`shotDmg(shot)`: the same for a shot of `shots`). Only the Deathmatch has a table (`MODES.deathmatch.arms`, its `tune.arms`; Greg 12-20: the Zapper's
+  damage and bolt speed, the Bug Spray's and a Salt Rifle grain's damage, the Hot Sauce's direct hit and splash reach, the rocket's blast reach
+  and its maker's share of it, the poison's time), for him and the exterminators alike; the Campaign and the Hunt read the usual numbers.
+  A new number for that mode: a row there and a `tuned()` where the gun reads it. `tools/test-arms.js` checks both sides.
 * Doing things: `spawn(type, x, y, z, opts)` → the bug; `dmgEnemy(bug, d)` (a weapon first sets `Hit.by = '<its key>'` on the line before: who made the hit; dmgEnemy takes the tag at once so it never lingers, and `Hit.src` holds it while the hit is dealt, for the `hit` hook (not `died`: that fires later, from the main loop). Untagged damage is x1. js/tilt.js reads it); `hurt(d, fromX, fromZ)` (the player; safe after it for the mode's `GAME.inv` seconds where it has one, the Deathmatch's quarter second, else `D.inv`; in a mode with its own hearts, `GAME.php`, d is taken as it is on Easy too and may be part of a heart; in a mode with `noKnock` it throws him and breaks his climb and hook only when the caller set `Hit.knock = true` on the line before);
   `touch(bug)`; `explode(x,y,z)`; `puff(x,y,z, n, color, speed, life, gravity, size)` (particles);
   `say(title, sub, seconds)`; `sfx(freq, dur, wave, vol, slide)` (a plain beep); `lookDir()`; `mid(bug)`;

@@ -265,6 +265,11 @@ const WEAPONS = {
 // A weapon's def may also carry ammo: 'other' (it fires that weapon's ammo: the Salt Rifle shares the Salt Shaker's packets),
 // and here(): false in a level where it is no use (it is not dealt there). ammoOf(k): the kind of ammo the weapon k uses.
 const ammoOf = k => (WEAPONS[k] && WEAPONS[k].ammo) || k;
+// A mode's own number for a gun (GAME.arms: js/deathmatch.js's table, for him and the exterminators alike): tuned('blaster', 'dmg', 1)
+// is the mode's, or the 1 given where the mode has none (the Campaign, the Hunt: as they were).
+const tuned = (k, f, v) => { const a = GAME.arms && GAME.arms[k]; return a && a[f] != null ? a[f] : v; };
+// what a shot of `shots` does to the body it meets: its own dmg, or the mode's; the Hot Sauce's (0 of its own: the splash does it) the mode's `direct`
+const shotDmg = s => s.kind === 'plasma' ? tuned('plasma', 'direct', 0) : tuned(s.kind, 'dmg', s.dmg);
 // The number keys in the sandbox (12-17, with more weapons than keys): each key holds a group, and pressing it again goes to the
 // next of the group the player has. The Campaign keeps keys 1-9 as the weapons in the order they came.
 const SLOT = { hands: 1, swatter: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, spray: 5, air: 5, vacuum: 5,
@@ -642,12 +647,13 @@ function explode(x, y, z, by) {
   puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);
   if (by) Snd.at('squelch', x, y, z, 1, 0.7); else sfx(80, 0.3, 'sawtooth', 0.07, -40);
   shake = Math.max(shake, by ? 0.08 : 0.15); fire('noise', x, y, z, 1);
+  const R0 = tuned('plasma', 'radius', 16);
   for (const e of enemies) {
     const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;
     if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
-    if (d < 16) { e.struck = [x, y, z, time]; if (by) Bots.blame(e, by); else Hit.by = 'plasma'; dmgEnemy(e, 6); }
+    if (d < R0) { e.struck = [x, y, z, time]; if (by) Bots.blame(e, by); else Hit.by = 'plasma'; dmgEnemy(e, 6); }
   }
-  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < 16) Bots.hurtHim(by, 6, x, z);
+  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < R0) Bots.hurtHim(by, 6, x, z);
 }
 // does this bug touch the player? Then it bites.
 function touch(e) {
