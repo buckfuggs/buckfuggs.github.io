@@ -3,6 +3,7 @@
 //                   P.reach of the eye along the look, unless a wall or floor comes first: P.dmg off it, and a small bug is shoved back.
 //   bug poison      a pickup, kind 'poison' (Hands.jar(x, y, z) makes one): full hearts, and for P.time seconds the gloves drip
 //                   with it. A poisoned punch does P.poison.dmg, comes faster and throws bugs further. The fists come to hand.
+//   Hands.lasts     seconds the jar last drunk lasts: P.time, or the mode's own (js/core.js tuned(): the Deathmatch's is shorter).
 //   Hands.poison    seconds of poison left (0: none).  Hands.punch: the punch now in flight, for the view model: { side: 1 right
 //                   or -1 left, t: seconds since it was thrown } (t is large when the fists are at rest).
 //   a body          (Greg 12-18: "desecrate a bug body with the use button ... pull off a roach's leg to use as a weapon briefly";
@@ -119,9 +120,9 @@
   function drink(k) {
     if (!p.weapons.includes('hands')) p.weapons.unshift('hands');
     p.wi = p.weapons.indexOf('hands');
-    p.hp = p.maxhp; H.poison = P.time; p.fireCd = 0;
-    if (!window.Toast || Toast.first('poison')) say('BUG POISON', 'Your gloves drip with it: for ' + P.time + ' seconds a punch kills almost anything, and your hearts are full. Fists are key ' + (p.wi + 1) + '.', 5);
-    if (window.Toast) Toast.add({ key: 'poison', title: 'BUG POISON', color: GREEN, sub: 'punches kill for ' + P.time + ' s' });
+    p.hp = p.maxhp; H.poison = H.lasts = tuned('hands', 'poison', P.time); p.fireCd = 0;
+    if (!window.Toast || Toast.first('poison')) say('BUG POISON', 'Your gloves drip with it: for ' + H.lasts + ' seconds a punch kills almost anything, and your hearts are full. Fists are key ' + (p.wi + 1) + '.', 5);
+    if (window.Toast) Toast.add({ key: 'poison', title: 'BUG POISON', color: GREEN, sub: 'punches kill for ' + H.lasts + ' s' });
     puff(k.x, k.y, k.z, 30, GREEN, 30, 0.8, 0, 0.6);
     Snd.ui('poison');
   }
@@ -143,7 +144,7 @@
       for (let i = 0; i < n; i++) { c.fillStyle = i < g.n ? 'rgba(230,200,150,' + end.toFixed(2) + ')' : 'rgba(255,255,255,0.12)'; c.fillRect(150 + i * 13, y0 + 6, 9, 10); }
     }
     if (!(H.poison > 0) || state !== 'play') return;
-    const f = H.poison / P.time, end = H.poison < 4 ? 0.5 + 0.5 * Math.sin(time * 14) : 1, g = c.createRadialGradient(w / 2, h / 2, h * 0.35, w / 2, h / 2, h * 0.85);
+    const f = H.poison / (H.lasts || P.time), end = H.poison < 4 ? 0.5 + 0.5 * Math.sin(time * 14) : 1, g = c.createRadialGradient(w / 2, h / 2, h * 0.35, w / 2, h / 2, h * 0.85);
     g.addColorStop(0, 'rgba(90,255,70,0)'); g.addColorStop(1, 'rgba(90,255,70,' + (0.2 * end).toFixed(3) + ')');
     c.fillStyle = g; c.fillRect(0, 0, w, h);
     c.fillStyle = 'rgba(10,10,14,0.78)'; c.fillRect(10, 82, 250, 22); c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 1; c.strokeRect(10.5, 82.5, 249, 21);

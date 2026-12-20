@@ -17,7 +17,7 @@ function oops(where, e) {
 const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, dmHearts: false, gfx: 'auto', fps: false, deathScene: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
-// php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
+// php: your hearts (a mode may have its own, GAME.php: the Deathmatch's 8 whatever the difficulty, and no 'one heart a hit' on Easy there). ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
 const DIFF = {
   easy: { php: 12, ehp: 0.7, espd: 0.8, aggro: 0.75, spit: 1.5, drop: 0.45, inv: 1.6, note: 'More hearts, slower and weaker bugs, every hit costs one heart, more hearts dropped.' },
   normal: { php: 8, ehp: 1, espd: 1, aggro: 1, spit: 1, drop: 0.25, inv: 1, note: 'The way it was built.' },
@@ -265,6 +265,11 @@ const WEAPONS = {
 // A weapon's def may also carry ammo: 'other' (it fires that weapon's ammo: the Salt Rifle shares the Salt Shaker's packets),
 // and here(): false in a level where it is no use (it is not dealt there). ammoOf(k): the kind of ammo the weapon k uses.
 const ammoOf = k => (WEAPONS[k] && WEAPONS[k].ammo) || k;
+// A mode's own number for a gun (GAME.arms: js/deathmatch.js's table, for him and the exterminators alike): tuned('blaster', 'dmg', 1)
+// is the mode's, or the 1 given where the mode has none (the Campaign, the Hunt: as they were).
+const tuned = (k, f, v) => { const a = GAME.arms && GAME.arms[k]; return a && a[f] != null ? a[f] : v; };
+// what a shot of `shots` does to the body it meets: its own dmg, or the mode's; the Hot Sauce's (0 of its own: the splash does it) the mode's `direct`
+const shotDmg = s => s.kind === 'plasma' ? tuned('plasma', 'direct', 0) : tuned(s.kind, 'dmg', s.dmg);
 // The number keys in the sandbox (12-17, with more weapons than keys): each key holds a group, and pressing it again goes to the
 // next of the group the player has. The Campaign keeps keys 1-9 as the weapons in the order they came.
 const SLOT = { hands: 1, swatter: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, spray: 5, air: 5, vacuum: 5,
@@ -425,7 +430,7 @@ function reset() {
 function setDifficulty(name) {
   S.diff = name; D = DIFF[name]; saveSettings();
   if (!p) return;
-  p.maxhp = D.php; p.hp = Math.min(p.hp, p.maxhp);
+  p.maxhp = GAME.php || D.php; p.hp = Math.min(p.hp, p.maxhp);      // (GAME.php: a mode's own hearts whatever the difficulty, js/deathmatch.js)
   for (const e of enemies) { const d = DEFS[e.type]; if (!d) continue; const m = Math.ceil(d.hp * D.ehp); e.hp = Math.max(1, Math.ceil(e.hp / e.maxhp * m)); e.maxhp = m; }
 }
 
@@ -499,9 +504,11 @@ for (const r of document.querySelectorAll('input[name=gfx]')) {
 bindCheck('loose', 'loose'); $('loose').addEventListener('change', () => { if (state === 'title') reset(); });      // the sandbox's big bug (js/prowler.js): at once on the title screen, else at the next start
 for (const r of document.querySelectorAll('input[name=diff]')) {
   r.checked = r.value === S.diff;
-  r.addEventListener('change', () => { if (r.checked) { setDifficulty(r.value); $('diffnote').textContent = D.note; } });
+  r.addEventListener('change', () => { if (r.checked) { setDifficulty(r.value); diffNote(); } });
 }
-$('diffnote').textContent = D.note;
+// the line under the difficulty: the mode's own where it has one (MODES[MODE].notes, by difficulty: js/deathmatch.js, which calls this once it is loaded)
+function diffNote() { const n = MODES[MODE] && MODES[MODE].notes, t = (n && n[S.diff]) || D.note; $('diffnote').textContent = t; return t; }
+diffNote();
 // the Deathmatch's exterminators, how many (js/deathmatch.js T.bots): on the title screen the match is laid again at once, else at the next start
 S.bots = Math.max(1, Math.min(7, Math.round(+S.bots) || 3));      // (a saved one out of the menu's range: kept to it, as js/deathmatch.js does)
 for (const r of document.querySelectorAll('input[name=bots]')) {
@@ -581,16 +588,23 @@ function flashHit(n, fx, fz) {
   p.hitDir = Math.hypot(fx - p.x, fz - p.z) > 0.3; p.hitX = fx; p.hitZ = fz;
 }
 // take d hearts off the player and knock them away from (fx, fz); side false: the red flash has no arc (a hot floor: (fx, fz) is only for the knock)
+// In a mode with its own hearts (GAME.php: the Deathmatch) a hit costs what it says on Easy too, and d may be part of a heart; in
+// one with `noKnock` (the Deathmatch) he is thrown, and his climb and hook broken, only by a hit whose caller set `Hit.knock = true`
+// on the line before (a punch: js/bots.js; a hot floor: js/player.js's passes side false and always throws).
 function hurt(d, fx, fz, side) {
+  const knock = !GAME.noKnock || Hit.knock || side === false; Hit.knock = false;
   if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
-  const n = S.diff === 'easy' ? 1 : d; flashHit(n, side === false ? null : fx, fz);
+  const n = S.diff === 'easy' && !GAME.php ? 1 : d; flashHit(n, side === false ? null : fx, fz);
   p.hp -= n; p.inv = GAME.inv != null ? GAME.inv : D.inv;      // (GAME.inv: a mode's own safe time after a hit, js/deathmatch.js)
-  p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
-  const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
-  p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
+  shake = 0.25;
+  if (knock) {
+    p.cling = null; p.hook = null; p.clingCd = 0.3;
+    const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
+    p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;
+  }
   sfx(160, 0.2, 'sawtooth', 0.06, -100);
   if (Pad.rumble) Pad.rumble(0.9, 0.6, 220);
-  if (p.hp <= 0) die(true, fx, fz);
+  if (p.hp <= 1e-9) die(true, fx, fz);      // (parts of a heart: a sliver left by rounding is none)
 }
 // bug damage took his last heart (by: true, with where it came from): in the Hunt that is the death beat (js/death.js), the mode's own
 // onDeath running as ever at its start; a fall out of the house or from a height calls die() with no argument: no beat
@@ -607,7 +621,7 @@ function die(by, fx, fz) {
 // saltrifle, rifle, rocket, swatter, hands, stomp, vacuum, cutter, wire, lamp, glue ...). dmgEnemy takes the tag at once, so it
 // never lingers for the next hit; while the hit is dealt (the damage tilt in js/tilt.js, the 'hit' hook) `Hit.src` holds it.
 // Damage with no tag is x1 and has no source. js/tilt.js reads it; a later bonus for a well-placed shot can read `Hit.src` in a 'hit' hook.
-const Hit = { by: null, src: null };
+const Hit = { by: null, src: null, knock: false };      // (knock: the next hurt() throws him even where the mode has `noKnock`)
 function dmgEnemy(e, d) {
   const by = Hit.by; Hit.by = null;
   if (e.dead) return;
@@ -633,12 +647,13 @@ function explode(x, y, z, by) {
   puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);
   if (by) Snd.at('squelch', x, y, z, 1, 0.7); else sfx(80, 0.3, 'sawtooth', 0.07, -40);
   shake = Math.max(shake, by ? 0.08 : 0.15); fire('noise', x, y, z, 1);
+  const R0 = tuned('plasma', 'radius', 16);
   for (const e of enemies) {
     const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;
     if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
-    if (d < 16) { e.struck = [x, y, z, time]; if (by) Bots.blame(e, by); else Hit.by = 'plasma'; dmgEnemy(e, 6); }
+    if (d < R0) { e.struck = [x, y, z, time]; if (by) Bots.blame(e, by); else Hit.by = 'plasma'; dmgEnemy(e, 6); }
   }
-  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < 16) Bots.hurtHim(by, 6, x, z);
+  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < R0) Bots.hurtHim(by, 6, x, z);
 }
 // does this bug touch the player? Then it bites.
 function touch(e) {

@@ -32,7 +32,8 @@
 
   // by: the exterminator whose rocket it was (js/bots.js): the hits are its, and it hurts him as it does them
   function blast(x, y, z, by) {
-    const R0 = P.radius;
+    // (a mode's own, js/deathmatch.js `arms`: the reach, and `self`, the share of the blast its own maker takes, he or an exterminator)
+    const R0 = tuned('rocket', 'radius', P.radius), self = tuned('rocket', 'self', 0);
     puff(x, y, z, 60, [1, 0.55, 0.15], 140, 0.42, 0, 1.5); puff(x, y, z, 28, [1, 0.92, 0.45], 80, 0.3, 0, 1.2); puff(x, y, z, 30, [0.34, 0.32, 0.31], 40, 1.8, -12, 2);
     Snd.at('bang', x, y, z, 1, 0.95 + Math.random() * 0.1);
     fire('noise', x, y, z, P.noise);
@@ -48,7 +49,8 @@
       const k = 1 - d / R0;
       e.blastAt = [x, y, z]; e.blow = 1 + P.fling * k;
       if (by) Bots.blame(e, by); else Hit.by = 'rocket';
-      dmgEnemy(e, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k);
+      const dd = P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k;
+      dmgEnemy(e, self && by && e === by ? dd * self : dd);
       if (e.hp > 0) e.blastAt = undefined;
     }
     // the bodies already lying near are thrown about
@@ -63,9 +65,11 @@
     if (pd < R0 && !(by && !Bots.himUp()) && !hidden(p.x, p.y + 3, p.z, 2)) {      // (a bot's: not while he is down, or the match is over)
       const k = 1 - pd / R0, l = pd || 1, ux = (p.x - x) / l, uy = (p.y + 3 - y) / l, uz = (p.z - z) / l;
       if (by) Bots.hurtHim(by, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k, x, z);
+      else if (self) { const n = Math.floor((P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k) * self / ((window.Bots && Bots.tune.heart) || 4)); if (n >= 1) hurt(n, x, z); }      // (whole hearts, rounded down: at his feet 2, a rocket jump; from about 19 cm out none)
       else if (pd < R0 * P.hurt) hurt(1, x, z);
       p.vx += ux * P.push * k; p.vz += uz * P.push * k; p.vy = Math.max(p.vy, 0) + Math.max(0.6, uy) * P.push * k;
       p.onGround = false; p.cling = null; p.coyote = 0; p.launchT = Math.max(p.launchT || 0, 0.8);
+      if (GAME.noKnock) p.hook = null;      // (the Deathmatch: there only this shove and a punch break his hook, not hurt())
     }
   }
 

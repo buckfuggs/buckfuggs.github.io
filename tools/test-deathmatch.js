@@ -38,15 +38,15 @@ T('the things lying about: each gun, the hook and the jetpack once, at places on
   return { once, ammo: kinds.filter(k => /^ammo-/.test(k)).length, hearts: kinds.filter(k => k === 'health').length, jar0, jar: !!jar && jar.x === far.x && jar.z === far.z, err: ERRORS };`,
   v => clean(v) && v.once && v.ammo >= 9 && v.hearts === 0 && !v.jar0 && v.jar);
 
-T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to hand with some ammo)',
+T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to hand with some ammo; the rocket and the Pin Rifle are slower: tools/test-dm-fair.js)',
   GOD + '&noe', `
-  var gun = pickups.find(k => k.kind === 'rifle'), at = { x: gun.x, z: gun.z }; standAt(gun);
-  var took = { has: p.weapons.includes('rifle'), inHand: p.weapons[p.wi], pins: p.ammo.rifle, gone: !pickups.some(k => k.kind === 'rifle' && !k.taken) };
+  var gun = pickups.find(k => k.kind === 'blaster'), at = { x: gun.x, z: gun.z }; standAt(gun);
+  var took = { has: p.weapons.includes('blaster'), inHand: p.weapons[p.wi], pins: p.ammo[ammoOf("blaster")], gone: !pickups.some(k => k.kind === 'blaster' && !k.taken) };
   p.x = L.spawn.x; p.z = L.spawn.z; p.y = L.spawn.y; st(5);
-  sec(18); var early = pickups.some(k => k.kind === 'rifle' && !k.taken);
-  sec(3); var back = pickups.find(k => k.kind === 'rifle' && !k.taken);
+  sec(18); var early = pickups.some(k => k.kind === 'blaster' && !k.taken);
+  sec(3); var back = pickups.find(k => k.kind === 'blaster' && !k.taken);
   return { took, early, back: !!back && back.x === at.x && back.z === at.z, err: ERRORS };`,
-  v => clean(v) && v.took.has && v.took.inHand === 'rifle' && v.took.pins > 0 && v.took.gone && !v.early && v.back);
+  v => clean(v) && v.took.has && v.took.inHand === 'blaster' && v.took.pins > 0 && v.took.gone && !v.early && v.back);
 
 for (const lv of ['den', 'kingdom', 'workshop', 'kitchen'])
   T('no hearts in the ' + lv + ' with Health pickups off (Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): none at the start, none after a minute, none from roaches killed',
