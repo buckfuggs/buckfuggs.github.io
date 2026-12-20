@@ -218,7 +218,8 @@
       for (const f of M.feed) f.t -= dt;
       M.feed = M.feed.filter(f => f.t > 0);
       if (M.over) return;
-      if (time >= limits().time) { end(); return; }
+      const lim = limits();      // (read each frame: a pick made in the pause menu counts at once, a frag limit someone already has ends it)
+      if (time >= lim.time || table()[0].frags >= lim.frags) { end(); return; }
       if (!kit()) return;
       stock(dt);
       for (const r of M.rows) if (!r.body && (r.wait -= dt) <= 0) rise(r);
