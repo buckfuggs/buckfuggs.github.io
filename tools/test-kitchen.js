@@ -35,4 +35,21 @@ T('no gloves: from the floor, not onto the rack, the north chair, the stove gap\
 T('the arena\'s find places: in the room, each over something to stand on, none inside a box', C,
   `var F = L.arena.finds; [F.length, F.filter(f => !pointSolid(f.x, f.y - 3 - 0.5, f.z) || pointSolid(f.x, f.y, f.z)).map(f => [f.x, f.y, f.z].join())]`,
   v => v[0] >= 16 && v[1].length === 0);
+// the snipers' perches (Greg 12-19: "put more sniper perches up high in the kitchen"): the level's own, at the edges of high things;
+// a sniper with the Pin Rifle, set down at the start, gets onto each (within 4 cm of its spot, still standing) and holds it
+T('snipers: the kitchen\'s own perches, all but one up high; a sniper with the rifle gets from the start onto each and holds it, on its spot', '?mode=deathmatch&level=kitchen&god',
+  `S.bots = 1; reset(); state = 'play'; for (const k of pickups) k.taken = true; GAME.game.slots.forEach(s => { s.wait = 1e9; });
+   const e = enemies.find(q => q.bot); e.body = false; Bots.brain(e, 1 / 60); e.bot.style = 'sniper'; e.weapons.push('rifle'); e.ammo.rifle = 30;
+   const P = Bots.perches(), r = P.map(q => {
+     e.x = L.spawn.x; e.y = L.spawn.y; e.z = L.spawn.z; e.vx = e.vy = e.vz = 0; e.hp = e.maxhp; e.dest = null; e.there = false; e.target = null; e.item = null;
+     e.perch = q; e.postT = time; e.holdT = 0; e.perchAgain = 0; var held = false;
+     for (let f = 0; f < 60 * 30 && !held; f++) { GAME.game.you.down = true; p.x = -500; p.z = -500; e.perch = q; st(1); held = e.holding; }
+     if (!held) return false;
+     for (let f = 0; f < 180; f++) { GAME.game.you.down = true; p.x = -500; p.z = -500; st(1); }      // (and it stays there, on its surface, 3 s on)
+     return Math.hypot(e.x - q.at.x, e.y - q.at.y, e.z - q.at.z) < 4 && e.onGround;
+   });
+   // each spot's node: on the same surface, a few straight steps off (the last steps only go so far)
+   const besideIt = P.every(q => { const v = Ways.nodes[q.i]; return Math.abs(v[1] - q.at.y) < 3 && Math.hypot(v[0] - q.at.x, v[2] - q.at.z) < 30; });
+   [P.length, P.filter(q => q.at.y > 30).length, r, besideIt, ERRORS.length]`,
+  v => v[0] === 7 && v[1] === 6 && v[2].every(Boolean) && v[3] && v[4] === 0);
 done();

@@ -400,7 +400,12 @@ obvious from there:
   at one end with two cookbooks as steps to the next, the low one in front; the shelf at 82 a hop from the table), and the corridor in the right
   wall runs on under the filling to the doorway on the pantry side of the door (the pantry is no dead end). None is a way off the floor without the
   gloves, so the Campaign keeps its order of tools; the fridge top and the glass cabinet stay hook-or-jetpack only (in the Deathmatch: off the
-  bots' map). Its Deathmatch places are `L.arena.finds`. `tools/test-kitchen.js` walks the new ways.
+  bots' map). Its Deathmatch places are `L.arena.finds`. Its snipers' perches are its own, `L.arena.perches` (Greg 12-19: "put more sniper
+  perches up high in the kitchen"): spots 6 cm in from the front edges of the wall cabinet, the hood, the spice shelf and the rack's top, the
+  counter's lip, the plank, and one on the floor, since the map's nodes up there sit too far back to see down. js/bots.js `perches()` takes a
+  level's own list where it has one (each perch then has `at`, its spot, reached from its nearest node by a few straight steps); a bot taking
+  those steps or holding its post keeps its keys (the idle wander no longer overrides them, so the scan along `perch.yaw` now shows in every
+  arena). `tools/test-kitchen.js` walks the new ways and sends a sniper to each perch.
 * **Modes** (`js/modes.js`): one tuning table, `GAME.tune`; `arm()` gives the start's kit and deals the hook, the jetpack, the weapons
   and jars to `L.finds` (`tune.finds`); a bug with `maggot`
   set (js/signs.js) is scenery: the modes do not count it and the tracker does not show it; `GAME.game` holds the running numbers, `GAME.tracker`

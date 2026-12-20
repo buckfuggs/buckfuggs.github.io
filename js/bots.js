@@ -436,9 +436,20 @@
   // the nodes on something to stand on that see most of the room (other nodes `perch.sees` off, a clear line from its eyes to their chest), the best
   // `perch.n` of them `perch.apart` from each other; each with the way it looks out (toward the middle of what it sees).
   // Worked out the first time one is wanted, once a level.
+  // A level can name its own instead (L.arena.perches, [x, y, z] each: the kitchen's, at the front edges of high things, where the
+  // map's nodes sit too far back to see down): each held at that spot, `at`, reached from its nearest node by a few straight steps.
   let PERCHES = null;
   function perches() {
     if (PERCHES) return PERCHES;
+    const own = L.arena && L.arena.perches;
+    if (own) return (PERCHES = own.map(([x, y, z]) => {
+      let sx = 0, sz = 0;
+      for (const u of Ways.nodes) {
+        const dx = u[0] - x, dy = u[1] + 4 - (y + 5.2), dz = u[2] - z, d = Math.hypot(dx, dy, dz);
+        if (d >= T.perch.sees[0] && d <= T.perch.sees[1] && !raycast(x, y + 5.2, z, dx / d, dy / d, dz / d, d - 0.5)) { sx += dx / d; sz += dz / d; }
+      }
+      return { i: Ways.near(x, y, z), at: { x, y, z }, yaw: Math.atan2(sx, -sz) };
+    }));
     const N = Ways.nodes, P = T.perch, out = [];
     const rate = N.map((v, i) => {
       let n = 0, sx = 0, sz = 0;
@@ -530,7 +541,7 @@
       if ((e.itemT -= dt) <= 0) { e.itemT = 1; e.item = wantItem(e); }
       if (e.item && !worth(e, e.item)) e.item = null;
       const keep = T.keep * (e.bot.style === 'rusher' ? 2 : 1), lost = e.chase && time - e.chase.t < keep ? e.chase : e.clue && time - e.clue.t < keep ? e.clue : null;
-      let goal = null;
+      let goal = null, post = false;      // (post: keys of its post set below)
       // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s; hits, once a second)
       if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > (e.hurtBy && time - e.hurtBy.t < 0.8 ? 1 : 3)) e.turnT = time;      // (a hit: once a second)
       if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
@@ -539,11 +550,16 @@
       else if (perch && !(e.item && e.item.kind === 'health')) {
         // a sniper or a camper: to its post, then holding it, looking out over the room (a camper: at the thing it waits by) and a little to each side
         // (there only standing on it: a fight may have taken it off it since it got there)
-        const v = Ways.nodes[perch.i], on = Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15;
-        if (e.dest === perch.i && e.there && !on) e.dest = null;
+        // (a level's own perch: on it within 4 cm of its spot, walked to straight from its node)
+        const v = Ways.nodes[perch.i], a = perch.at, on = a ? Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) < 4 : Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15;
+        const last = a && !on && e.dest === perch.i && e.there && Math.abs(a.y - e.y) < 3 && Math.hypot(a.x - e.x, a.z - e.z) < 30;
+        if (e.dest === perch.i && e.there && !on && !last) e.dest = null;
         head(e, perch.i);
+        if (last) { keys = { yaw: Math.atan2(a.x - e.x, -(a.z - e.z)), w: true, tap: {} }; post = true; }
+        if (!last) e.lastT = 0; else if (!e.lastT) e.lastT = time;
+        else if (time - e.lastT > 3) { e.lastT = 0; e.last = perch; e.perch = null; e.holdT = 0; e.perchAgain = time + T.perch.again; keys = null; post = false; }      // (blocked on the way: it leaves that one be)
         const H = e.bot.style === 'camper' ? T.camp.hold : T.perch.hold;
-        if (e.there && on) { e.holding = true; if (!e.holdT) e.holdT = time + rnd(H[0], H[1]); keys = { yaw: perch.yaw + (e.bot.style === 'camper' ? 0.35 : 0.7) * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
+        if (e.there && on) { post = true; e.holding = true; if (!e.holdT) e.holdT = time + rnd(H[0], H[1]); keys = { yaw: perch.yaw + (e.bot.style === 'camper' ? 0.35 : 0.7) * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
       }
       else if (lost) goal = lost;
       else if (e.item) goal = e.item;
@@ -557,7 +573,7 @@
             if ((e.stepT = (e.stepT || 0) + dt) > 2.5) { e.skip.set(goal, time + 12); e.item = null; e.stepT = 0; e.dest = null; }
           } else { e.chase = null; e.clue = null; e.dest = null; }
         } else e.stepT = 0;
-      } else if (!e.flee && (e.dest == null || e.there)) {
+      } else if (!post && !e.flee && (e.dest == null || e.there)) {      // (not when it holds its post or takes its last steps onto it: those keys stand)
         if ((e.wait = (e.wait || 0) - dt) > 0) keys = { yaw: e.yaw, tap: {} };
         else { e.wait = e.bot.style === 'rusher' ? 0 : rnd(T.wait[0], T.wait[1]); head(e, Math.floor(Math.random() * Ways.nodes.length)); }
       }

@@ -175,7 +175,10 @@
       [60, 3, 40], [125, 13, 30], [125, 51, 20], [250, 13, 30], [150, 93, 50], [235, 93, 50], [330, 3, 30], [330, 171, 30],
       [255, 203, 18], [285, 79, 225], [330, 3, 185], [300, 68, 152], [409, 3, 160], [490, 3, 205], [535, 173, 200],
       [270, 119, 284], [300, 3, 284], [272, 85, 284], [50, 3, 190], [90, 3, 280], [380, 3, 280]
-    ].map(([x, y, z]) => ({ x, y, z, tier: 1, foot: true })) },
+    ].map(([x, y, z]) => ({ x, y, z, tier: 1, foot: true })),
+      // the snipers' perches (js/bots.js perches(); Greg 12-19: "put more sniper perches up high in the kitchen"): spots 6 cm in from
+      // the front edges of the wall cabinet, the hood, the spice shelf and the rack's top, the counter's lip, the plank; one on the floor
+      perches: [[255, 200, 29], [330, 168, 44], [385, 176, 74], [285, 116, 274], [150, 90, 54], [266, 82, 130], [106, 0, 221]] },
     // boxes of these colors stay square; the renderer bevels the rest (js/render.js, bevOf)
     square: [C.floor, C.wall, C.ceil, C.tile, C.plaster, C.sky, C.glass],
     sky: [0.86, 0.82, 0.70],
