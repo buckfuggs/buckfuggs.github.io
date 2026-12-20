@@ -107,11 +107,59 @@ T('not in the Hunt: no cherry bomb to find and none of its packs lying about, wi
 T('not in the Hunt with every weapon handed out either', '?mode=hunt&noe&god&all', `return { has: p.weapons.includes('cherry'), packs: pickups.filter(k => k.kind === 'ammo-cherry').length, err: ERRORS };`,
   v => clean(v) && !v.has && v.packs === 0);
 
-T('the exterminators leave it alone: half a minute of a match, and none has taken the cherry bomb or its packs, none holds one',
-  DM + '&god', `var k = pickups.find(q => q.kind === 'cherry'); sec(30);
-  var bs = enemies.filter(e => e.type === 'exterminator' && !e.dead);
-  return { there: !!k && !k.taken, has: bs.some(e => (e.weapons || []).includes('cherry')), n: bs.length, err: ERRORS };`,
-  v => clean(v) && v.there && !v.has && v.n >= 1);
+// ---- the exterminators (js/bots.js) ----
+// (the helpers of tools/test-bots.js: only the one named stays, set afresh where it is put; him standing at a place with hearts to spare)
+const BOT = `
+var only = (...ns) => { enemies = enemies.filter(e => !e.bot || ns.includes(e.bot.name)); return ns.map(n => { var e = enemies.find(e => e.bot && e.bot.name === n); e.bot.style = 'rusher'; return e; }); };
+var set = (e, x, z, yaw) => { e.body = false; e.x = x; e.y = 0; e.z = z; e.yaw = yaw || 0; e.vx = e.vy = e.vz = 0; e.hp = e.maxhp; Bots.brain(e, 1 / 60); return e; };
+var him = (x, z) => { p.x = x; p.y = 0; p.z = z; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; };
+var away = () => { him(30, 30); G().you.down = true; };
+var noItems = () => { for (var k of pickups) k.taken = true; G().slots.forEach(s => { s.wait = 1e9; }); };
+// run till the next bomb is out (at most n s), then till it has gone off: { b: the bomb, at: where it went off } or null
+var thrown = n => { var t0 = time; while (!C.bombs.length && time - t0 < n) st(1); var b = C.bombs[0]; if (!b) return null; var at = null; while (C.bombs.includes(b)) { at = [b.x, b.y, b.z]; st(1); } return { b, at }; };
+`;
+const TB = (name, q, body, ok) => T(name, q, BOT + body, ok);
+const DMB = '?mode=deathmatch&level=den';
+
+TB('an exterminator takes the cherry bomb lying about (2 of them; not a gun in its hand), and wants no more once it has 4',
+  DMB, `away(); var [e] = only('Rusty'), k = pickups.find(q => q.kind === 'cherry'); for (var q of pickups) if (q !== k) q.taken = true;
+  var v = Ways.nodes[Ways.near(k.x, k.y - 3, k.z)]; e.body = false; e.x = v[0]; e.y = v[1]; e.z = v[2]; e.vx = e.vy = e.vz = 0; Bots.brain(e, 1 / 60);
+  var t0 = time; while (!k.taken && time - t0 < 30) st(1);
+  var n = e.ammo.cherry, hand = e.weapons.join(); e.ammo.cherry = 4; var k2 = { kind: 'cherry', x: e.x, y: e.y + 3, z: e.z, taken: false }; pickups.push(k2); sec(1);
+  return { took: k.taken, n, hand, left: !k2.taken, err: ERRORS };`,
+  v => clean(v) && v.took && v.n === 2 && v.hand === 'hands,scatter' && v.left);
+
+// (these on the stage: the exterminator at (100, 180) facing him, he at (100, z))
+TB('with one, and him standing about 110 cm off in sight, it throws: the bomb is its own, goes off by him and not by it, he is hurt and the hit is its; right on top of him it does not throw',
+  DMB, `noItems(); stage(); var [e] = only('Rusty'); var put = z => { set(e, 100, 180, 0); e.y = 500; e.ammo.cherry = 2; e.ammo.scatter = 0; him(100, z); p.y = 500; C.bombs.length = 0; }; put(70);
+  var t0 = time; while (!C.bombs.length && time - t0 < 6) st(1); var b = C.bombs[0], at = null; e.brain = 'pose';      // (thrown: it stands, so that the bomb's is the only hit)
+  while (b && C.bombs.includes(b)) { at = [b.x, b.y, b.z]; st(1); } st(2);
+  var d = at && Math.hypot(at[0] - p.x, at[2] - p.z), own = at && Math.hypot(at[0] - e.x, at[2] - e.z), lost = 99 - p.hp, by = G().by && G().by.name, left = e.ammo.cherry;
+  e.brain = 'exterminator'; put(145); sec(4);
+  return { threw: !!b, mine: b && b.by === e, d: d && +d.toFixed(0), own: own && +own.toFixed(0), lost, by, left, close: C.bombs.length, err: ERRORS };`,
+  v => clean(v) && v.threw && v.mine && v.d < 25 && v.own > 45 && v.lost >= 1 && v.by === 'Rusty' && v.left === 1 && v.close === 0);
+
+TB('him up on a perch with a wall at his back, in its sight: it throws one up there, and it goes off by him',
+  DMB, `noItems(); stage(); var [e] = only('Rusty'); set(e, 100, 180, 0); e.y = 500; e.ammo.scatter = 0; e.ammo.cherry = 1;
+  addBox({ x0: 70, y0: 500, z0: 40, x1: 130, y1: 512, z1: 90, mat: 'S', color: [0.5, 0.5, 0.5], pat: 0 }); wall(40); him(100, 56); p.y = 512;
+  var r = thrown(5), d = r && Math.hypot(r.at[0] - p.x, r.at[1] - p.y, r.at[2] - p.z); st(2);
+  return { threw: !!r, d: d && +d.toFixed(0), up: r && r.at[1] > 511, lost: 99 - p.hp, err: ERRORS };`,
+  v => clean(v) && v.threw && v.up && v.d < 16 && v.lost >= 1);
+
+TB('a lit one at its feet: it runs, and is out of its reach when it goes off (one held still there is hurt); its own too; and with a wall behind it, along the wall',
+  DMB, `noItems(); stage(); away(); var [e] = only('Rusty'); var put = () => { set(e, 100, 100, 0); e.y = 500; st(20); };
+  put(); C.lob(e.x + 6, 501, e.z, 0, 0, 0); var r = thrown(1), far = Math.hypot(r.at[0] - e.x, r.at[2] - e.z), hp = e.hp;
+  e.brain = 'pose'; put(); C.lob(e.x + 6, 501, e.z, 0, 0, 0); thrown(1); var held = e.maxhp - e.hp;
+  e.brain = 'exterminator'; put(); C.lob(e.x + 6, 501, e.z, 0, 0, 0, e); var r2 = thrown(1), far2 = Math.hypot(r2.at[0] - e.x, r2.at[2] - e.z);
+  addBox({ x0: 90, y0: 500, z0: 40, x1: 94, y1: 560, z1: 160, mat: 'S', color: [0.5, 0.5, 0.5], pat: 0 });
+  put(); C.lob(e.x + 6, 501, e.z, 0, 0, 0); var r3 = thrown(1), far3 = Math.hypot(r3.at[0] - e.x, r3.at[2] - e.z);
+  return { far: +far.toFixed(0), unhurt: hp === e.maxhp, held, far2: +far2.toFixed(0), far3: +far3.toFixed(0), err: ERRORS };`,
+  v => clean(v) && v.far > 30 && v.unhurt && v.held >= 12 && v.far2 > 30 && v.far3 > 30);
+
+TB('three minutes of the exterminators fighting each other (him out of it): no fault, and they have thrown some',
+  DMB, `away(); var n = 0, seen = new Set(); for (var i = 0; i < 180 * 60; i++) { st(1); for (var b of C.bombs) if (b.by && !seen.has(b)) { seen.add(b); n++; } }
+  return { n, err: ERRORS };`,
+  v => clean(v) && v.n >= 1);
 
 T('drawn without a fault: in the hand, lying about, in the air, blinking, and going off', DM + '&noe&god', `
   stage(); gun(3); stDraw(3); throwIt(); stDraw(20); Cherry.lob(100, 520, 120, 10, 0, 0); stDraw(100);
