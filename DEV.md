@@ -368,7 +368,9 @@ obvious from there:
   `Megaroach.tune.roam` round it, no roaches called, no bar). Its damage stays js/prowler.js's (armour, floors, wounds), but on
   its back every hit counts as its weak spot and a blast throws it over; hurt twice it rages (flies every `fly.wait`). Between
   moves `Prowler.brawling` ends it (lost him `tune.lost` s, he hid, the time is up) and `Prowler.unbrawl` puts it back on the
-  crawl map; any mood change (a wound: flee) ends it at once. `tools/test-prowler.js` checks it.
+  crawl map; any mood change (a wound: flee) ends it at once. A brawl starts only where its body is clear of every solid: hugging
+  a wall on the crawl map it is first set a few cm off it, on its own side (`clear()`; core.js `moveEnt` would put a body that starts
+  inside a wall's box out on that wall's far side), and with no such room it does not start. `tools/test-prowler.js` checks it.
   In the walls (Greg 12-18: "stuck in the wall ... by one of the outlets"): the crawl map takes it where a roach goes, through an
   outlet and along a wall's bays, where its body (40 long, 14 high) does not fit. `Prowler.fits(bug, x, y, z, up)` asks whether a kind
   with `room` (`Prowler.tune.kinds.megaroach.room`, cm) has that much free along each axis round its middle there. It never picks a

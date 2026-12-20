@@ -7,7 +7,7 @@
 //   eyes      every `look` s a ray to each other body (him, the other two) within `sight`, in front of it (skill fov) or close by
 //   ears      the 'noise' hook (shots, blasts, landings) and the others' footsteps (body.noise, js/player.js) within `hear` x loud
 //   target    of those it sees, the nearest, the one that hurt it last, the one it is already on (bots fight each other too)
-//   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks), fires once it has had
+//   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks, to half at most: `settle`), fires once it has had
 //             its target in sight `react` s, with the best gun it has for the distance; keeps to that gun's range and strafes
 //   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
@@ -44,6 +44,7 @@
     heal: 12,                                     // a heart pickup: this much life (his: 3 of 8 hearts)
     unstick: 12,                                  // seconds with no headway (not fighting, not holding a perch) before one is put back on the map, out of his sight
     scope: 0.6, hipMove: 2,                       // the Pin Rifle: seconds standing still on someone before it is through the scope; the hip spread's times over on the move
+    settle: 0.5,                                  // the most its wandering aim error settles while it tracks someone (of its skill's `aim`; through the scope: all of it)
     // snipers' perches: how many a level, how far apart (cm), the distances a node it sees counts at, the fewest it must see;
     // seconds it holds one; rifle shots from one spot before it moves (and how long it moves for); seconds before it perches again
     perch: { n: 6, apart: 120, sees: [150, 900], least: 6, hold: [15, 30], shots: 2, shift: 2.5, again: 6 },
@@ -377,7 +378,7 @@
     if (g.drop) ay += 0.5 * g.drop * fly * fly - 12 * fly;
     if ((e.errT -= dt) <= 0) { e.errT = rnd(0.35, 0.8); const a = sk.aim * (1 + Math.min(1, Math.hypot(t.vx || 0, t.vz || 0) / 60)); e.err = [rnd(-a, a), rnd(-a, a) * 0.6]; }
     e.track += dt;
-    const settle = 1 / (1 + e.track * 1.2);
+    const settle = Math.max(e.scoped ? 0 : T.settle, 1 / (1 + e.track * 1.2));      // (never better than `settle` of it, but through the scope: Greg 12-19, nailed by the Salt Rifle)
     const dx = ax - e.x, dz = az - e.z, dh = Math.hypot(dx, dz);
     const yaw = Math.atan2(dx, -dz) + e.err[0] * settle, pitch = Math.atan2(ay - ey, dh) + e.err[1] * settle;
     const off = turn(e, yaw, pitch, sk.turn, dt);
@@ -405,7 +406,12 @@
     const v = e.bot.style === 'camper' && e.perch && Ways.nodes[e.perch.i];
     if (v && !hurt) {
       if (Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15) return keys;
-      if (d > g.at[1] * 0.85) { if (e.dest !== e.perch.i || e.there) { e.dest = null; head(e, e.perch.i); } return walk(e) || keys; }
+      if (d > g.at[1] * 0.85) {
+        if (e.dest !== e.perch.i) head(e, e.perch.i);
+        const k = !e.there && walk(e);
+        if (k) return k;
+        e.perch = null; e.holdT = 0; e.perchAgain = time + T.camp.again;      // (its way back failed: off its post, it fights as any other)
+      }
     }
     if (d > g.at[1] * 0.85) { keys.w = true; keys.run = d > 150; }
     else if (d < g.at[0]) keys.s = true;
@@ -479,8 +485,8 @@
   function perchOf(e) {
     const style = e.bot && e.bot.style, P = style === 'camper' ? T.camp : T.perch;
     const all = style === 'sniper' && has(e, 'rifle') ? perches() : style === 'camper' ? camps() : null;
-    if (!all) { e.perch = null; return null; }
-    if (e.perch && !all.includes(e.perch)) e.perch = null;
+    if (!all) { e.perch = null; e.holdT = 0; return null; }
+    if (e.perch && !all.includes(e.perch)) { e.perch = null; e.holdT = 0; }
     if (e.perch && (e.holdT ? time > e.holdT : time - e.postT > T.reach)) { e.last = e.perch; e.perch = null; e.holdT = 0; e.perchAgain = time + P.again; }
     if (e.perch || time < e.perchAgain) return e.perch;
     const held = enemies.filter(o => o !== e && o.bot && o.perch).map(o => o.perch);
@@ -525,8 +531,8 @@
       if (e.item && !worth(e, e.item)) e.item = null;
       const keep = T.keep * (e.bot.style === 'rusher' ? 2 : 1), lost = e.chase && time - e.chase.t < keep ? e.chase : e.clue && time - e.clue.t < keep ? e.clue : null;
       let goal = null;
-      // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s)
-      if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > 3) e.turnT = time;
+      // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s; hits, once a second)
+      if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > (e.hurtBy && time - e.hurtBy.t < 0.8 ? 1 : 3)) e.turnT = time;      // (a hit: once a second)
       if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
       else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }

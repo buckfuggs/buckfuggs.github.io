@@ -269,7 +269,8 @@
     c.fillText('first to ' + T.frags + '   ' + clock(Math.max(0, T.time - time)) + ' left   ' + S.diff, w / 2, y + 46);
     const cn = x + 46, cf = x + bw - 130, cd = x + bw - 40;
     c.font = 'bold 12px monospace'; c.fillStyle = '#ffd95a'; c.textAlign = 'left'; c.fillText('NAME', cn, y + 72);
-    c.fillText('STYLE', x + 190, y + 72);      // (each exterminator's way of playing: js/bots.js)
+    const cs = bw >= 400 ? x + 190 : 0;      // (each exterminator's way of playing, js/bots.js: left out on a narrow screen)
+    if (cs) c.fillText('STYLE', cs, y + 72);
     c.textAlign = 'right'; c.fillText('FRAGS', cf, y + 72); c.fillText('DEATHS', cd, y + 72);
     rows.forEach((r, i) => {
       const ry = y + 98 + i * 26, out = !r.you && !r.body;
@@ -277,7 +278,7 @@
       c.font = (r.you ? 'bold ' : '') + '15px monospace'; c.fillStyle = r.you ? '#ffd95a' : out ? '#8a90a0' : '#e8ecf4';
       c.textAlign = 'right'; c.fillText((i + 1) + '.', cn - 10, ry);
       c.textAlign = 'left'; c.fillText(r.name + (out ? '  (down)' : ''), cn, ry);
-      if (r.style) { c.font = '13px monospace'; c.fillStyle = '#9fb0c8'; c.fillText(r.style, x + 190, ry); c.font = (r.you ? 'bold ' : '') + '15px monospace'; c.fillStyle = r.you ? '#ffd95a' : out ? '#8a90a0' : '#e8ecf4'; }
+      if (r.style && cs) { c.font = '13px monospace'; c.fillStyle = '#9fb0c8'; c.fillText(r.style, cs, ry); c.font = (r.you ? 'bold ' : '') + '15px monospace'; c.fillStyle = r.you ? '#ffd95a' : out ? '#8a90a0' : '#e8ecf4'; }
       c.textAlign = 'right'; c.fillText(String(r.frags), cf, ry); c.fillText(String(r.deaths), cd, ry);
     });
     c.textAlign = 'left';

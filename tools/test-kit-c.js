@@ -90,7 +90,9 @@ T('the bug bomb: once the fog is full, bugs hidden near it come out (in the wall
   until(() => {
     if (wall.fog && wall.fog.mode === 'emerge') seen.wall[0] = true;
     if (duct.fog && duct.fog.mode === 'emerge') seen.duct[0] = true;
-    if (seen.wall[0] && (wall.x < 393 || wall.dead)) seen.wall[1] = true;
+    // out of the wall: in the bedroom past the drywall, or its middle into the fog (out at the outlet it may meet the fog and duck
+    // back in: js/bugbomb.js turns its emerge to flee only once it is in the fog, and a flee may lead back through the outlet)
+    if (seen.wall[0] && (wall.x < 393 || wall.dead || (wall.fog && wall.fog.mode === 'flee'))) seen.wall[1] = true;
     if (seen.duct[0] && (duct.y > -1 || duct.dead)) seen.duct[1] = true;
     return !BugBomb.bombs.length || (seen.wall[1] && seen.duct[1]);
   }, 60 * 30);
