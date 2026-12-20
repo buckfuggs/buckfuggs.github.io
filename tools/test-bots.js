@@ -105,6 +105,13 @@ T('the difficulty: Easy is slower to fire and less true than Normal, Hard quicke
   return { out, err: ERRORS };`,
   v => clean(v) && v.out.easy.first > v.out.normal.first && v.out.normal.first > v.out.hard.first && v.out.easy.lost <= v.out.hard.lost && v.out.hard.lost > 0);
 
+T('what it sees (Greg: "nerf bot view"): him standing 60 cm off, 50 degrees off its look it sees on Normal, 62 off it does not; on Easy 40 off it sees, 50 off it does not; on Hard 62 off it sees',
+  DMN, `noItems(); var [e] = only('Rusty'), out = {};
+  var at = a => { a *= Math.PI / 180; set(e, 150, 250, 0); e.aimYaw = 0; e.seen.clear(); e.lookT = 0; him(150 + 60 * Math.sin(a), 250 - 60 * Math.cos(a)); Bots.brain(e, 1 / 60); return e.seen.has(p); };
+  for (var d of ['normal', 'easy', 'hard']) { setDifficulty(d); out[d] = [40, 50, 62].map(at); }
+  return { out, err: ERRORS };`,
+  v => clean(v) && v.out.normal.join() === 'true,true,false' && v.out.easy.join() === 'true,false,false' && v.out.hard.join() === 'true,true,true');
+
 T('it hears: a shot behind it, it turns and finds him; his running steps coming up behind it, the same (walking: closer, creeping: hardly)',
   DMN, `noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); him(150, 330); sec(1); var before = e.target === p;
   fire('noise', p.x, p.y + 5, p.z, 0.6); var t0 = time; while (e.target !== p && time - t0 < 4) st(1);

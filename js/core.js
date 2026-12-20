@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, gfx: 'auto', fps: false, deathScene: true };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, gfx: 'auto', fps: false, deathScene: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -508,6 +508,16 @@ for (const r of document.querySelectorAll('input[name=bots]')) {
   r.checked = +r.value === S.bots;
   r.addEventListener('change', () => { if (!r.checked) return; S.bots = +r.value; saveSettings(); if (state === 'title' && MODE === 'deathmatch') { reset(); menuMode = null; } });      // (menuMode: the title's text says how many)
 }
+// the Deathmatch's limits (js/deathmatch.js limits()): frags to win and minutes, 0 for none; never both none, so one's None is greyed while the other's is picked
+const dmPicks = n => Array.from(document.querySelectorAll('input[name=' + n + ']'));
+if (!dmPicks('frags').some(r => +r.value === +S.frags)) S.frags = 10;      // (a saved one the menu does not offer: back to the first pick)
+if (!dmPicks('mins').some(r => +r.value === +S.mins) || (!+S.frags && !+S.mins)) S.mins = 5;
+function dmLimits() {
+  for (const [n, o] of [['frags', 'mins'], ['mins', 'frags']]) for (const r of dmPicks(n)) { r.checked = +r.value === +S[n]; r.disabled = +r.value === 0 && +S[o] === 0; }
+}
+for (const n of ['frags', 'mins']) for (const r of dmPicks(n))
+  r.addEventListener('change', () => { if (!r.checked) return; S[n] = +r.value; saveSettings(); dmLimits(); if (state === 'title' && MODE === 'deathmatch') { reset(); menuMode = null; } });      // (menuMode: the title's text says the limits)
+dmLimits();
 // the controller's stick mode (js/pad.js's MODES)
 for (const r of document.querySelectorAll('input[name=sticks]')) {
   r.checked = Number(r.value) === S.sticks;
