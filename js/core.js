@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, gfx: 'auto', fps: false, deathScene: true };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, dmHearts: false, gfx: 'auto', fps: false, deathScene: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts. ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -518,6 +518,11 @@ function dmLimits() {
 for (const n of ['frags', 'mins']) for (const r of dmPicks(n))
   r.addEventListener('change', () => { if (!r.checked) return; S[n] = +r.value; saveSettings(); dmLimits(); if (state === 'title' && MODE === 'deathmatch') { reset(); menuMode = null; } });      // (menuMode: the title's text says the limits)
 dmLimits();
+// the Deathmatch's hearts (js/deathmatch.js noHearts): off at first; on the title screen the match is laid again at once
+for (const r of document.querySelectorAll('input[name=dmhearts]')) {
+  r.checked = (r.value === 'on') === !!S.dmHearts;
+  r.addEventListener('change', () => { if (!r.checked) return; S.dmHearts = r.value === 'on'; saveSettings(); if (state === 'title' && MODE === 'deathmatch') { reset(); menuMode = null; } });
+}
 // the controller's stick mode (js/pad.js's MODES)
 for (const r of document.querySelectorAll('input[name=sticks]')) {
   r.checked = Number(r.value) === S.sticks;
@@ -621,7 +626,7 @@ function dmgEnemyIn(e, d, by) {
   puff(mx, my, mz, 10, [0.3, 0.18, 0.08], 30, 0.6, 120, 0.6);
   if (!Snd.names) sfx(120, 0.25, 'sawtooth', 0.06, -80);
   if (GAME.onKill) { try { GAME.onKill(e); } catch (err) { oops('mode onKill', err); } }
-  if (!big && !e.maggot && !e.bot && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false, litter: true } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false, litter: true });
+  if (!big && !e.maggot && !e.bot && !GAME.noHearts && Math.random() < D.drop * (e.type === 'ant' || e.type === 'larva' ? 0.4 : 1)) pickups.push(e.up ? { kind: 'health', x: mx, y: my, z: mz, taken: false, litter: true } : { kind: 'health', x: e.x, y: e.y + 2, z: e.z, taken: false, litter: true });
 }
 // the Hot Sauce Launcher's splash; by: the exterminator whose shot it was (js/bots.js), which also splashes him
 function explode(x, y, z, by) {

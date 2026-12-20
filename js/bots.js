@@ -9,7 +9,8 @@
 //   target    of those it sees, the nearest, the one that hurt it last, the one it is already on (bots fight each other too)
 //   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks, to half at most: `settle`), fires once it has had
 //             its target in sight `react` s, with the best gun it has for the distance; keeps to that gun's range and strafes
-//   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way
+//   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way; with no
+//             hearts in the match (the menu's Health pickups off: GAME.noHearts) only once a life, for `flee[1]` s, then it fights on
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
 //   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
 //   sniper    one with the Pin Rifle holds a perch (a node that sees much of the room, worked out once a level) for `perch.hold`
@@ -39,7 +40,7 @@
     sight: 900, near: 30, look: 0.1,              // cm it sees at most; this close it knows someone is there, looking or not; seconds between looks
     hear: 320, keep: 5,                           // cm a noise of loudness 1 carries to it; seconds it goes after someone it lost
     heart: 4,                                     // bug damage that costs him a heart
-    low: 0.4, calm: 0.75, flee: 8,                // backs off under this share of its life, till over `calm` or `flee` s have gone
+    low: 0.4, calm: 0.75, flee: [8, 5],           // backs off under this share of its life, till over `calm` or flee[0] s have gone (no hearts: once, flee[1] s)
     item: 700, itemNode: [35, 10],                // cm across the map the farthest thing it goes for; a thing must be this near a node (across, up)
     heal: 12,                                     // a heart pickup: this much life (his: 3 of 8 hearts)
     unstick: 12,                                  // seconds with no headway (not fighting, not holding a perch) before one is put back on the map, out of his sight
@@ -355,7 +356,7 @@
     if (window.Ammo) e.ammo.scatter = Ammo.tune.guns.scatter.found;
     e.aimYaw = e.yaw; e.aimPitch = 0; e.err = [0, 0]; e.errT = 0; e.track = 0; e.gunCd = 0.5;
     e.seen = new Map(); e.lookT = Math.random() * T.look; e.heardN = heard; e.skip = new Map();
-    e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
+    e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.fled = false; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
     e.still = 0; e.scoped = false; e.spot = null; e.shiftT = 0; e.perch = null; e.holdT = 0; e.perchAgain = 0; e.turnT = -99;
   }
   // turn the look toward (yaw, pitch) at the skill's rate; how far off it still is
@@ -529,8 +530,9 @@
     if ((e.lookT -= dt) <= 0) { e.lookT = T.look; look(e, sk); choose(e); }
     if (e.target && !alive(e.target)) e.target = null;
     // backing off: hurt badly (one right on top of it is fought all the same)
-    if (e.hp < e.maxhp * T.low && !e.flee) e.flee = time;
-    if (e.flee && (e.hp >= e.maxhp * T.calm || time - e.flee > T.flee)) e.flee = 0;
+    const none = GAME.noHearts;      // (no hearts to go for: it backs off once, then fights on)
+    if (e.hp < e.maxhp * T.low && !e.flee && !(none && e.fled)) { e.flee = time; e.fled = true; }
+    if (e.flee && (e.hp >= e.maxhp * T.calm || time - e.flee > T.flee[none ? 1 : 0])) e.flee = 0;
     const t = e.target, close = t && Math.hypot(t.x - e.x, t.z - e.z) < 40;
     let keys = null;
     if (t && (!e.flee || close)) keys = fight(e, t, dt, sk);

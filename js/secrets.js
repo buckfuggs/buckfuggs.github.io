@@ -163,7 +163,7 @@
       s.stock = [];
       for (const l of s.loot || []) {
         let k = null; const kind = kinds[ki++];
-        if (kind === 'health') k = { kind: 'health', x: l.x, y: l.y, z: l.z, taken: false };
+        if (kind === 'health') k = GAME.noHearts ? null : { kind: 'health', x: l.x, y: l.y, z: l.z, taken: false };
         else if (kind === 'poison' && window.Hands) k = Hands.jar(l.x, l.y, l.z);
         else if (kind === 'ammo' && guns.length) k = Ammo.pack(guns[Math.random() * guns.length | 0], l.x, l.y, l.z);
         if (k) { pickups.push(k); s.stock.push(k); }

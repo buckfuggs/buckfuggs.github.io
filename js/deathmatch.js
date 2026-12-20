@@ -7,7 +7,9 @@
 //   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
 //   Items: the arena's find places reached on foot (L.arena.finds where the level has them, else L.finds; foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
-//   Taken, a thing comes back where it was after `T.again[sort]` seconds. The level's heart places hold hearts, back the same way.
+//   Taken, a thing comes back where it was after `T.again[sort]` seconds. Hearts only with the menu's Health pickups on (S.dmHearts,
+//   off at first; Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): then the level's heart places hold
+//   them, back the same way, and bugs killed drop them; off, none anywhere (`noHearts`: js/core.js, js/secrets.js).
 //   He starts and comes back with `T.kit` (the fists and the Salt Shaker, and the gloves).
 //   A death: the death beat (js/death.js, the mode's `beat`), then back at the place farthest from where the others could see him.
 //   A death within `T.blame` s of an exterminator's hit is that one's frag; any other death (a fall, his own rocket, a bug) is
@@ -114,7 +116,7 @@
     // ammo for the guns of the match, in turn, at the places left on foot and those high up
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
     foot.concat(high).forEach((f, i) => { if (kinds.length) { const of = kinds[i % kinds.length]; out.push(slot('ammo', f, () => Ammo.pack(of, f.x, f.y, f.z))); } });
-    for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
+    if (M.hearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
     return out;
   }
   function stock(dt) {
@@ -196,6 +198,8 @@
 
   MODES.deathmatch = {
     name: 'Deathmatch', tune: T,
+    get noHearts() { return !(M ? M.hearts : S.dmHearts); },      // js/core.js (no heart from a bug killed), js/secrets.js (none in the loot), js/bots.js
+                                                  // (the match's own, set at its start: a pick in the pause menu counts from the next)
     temper: true,                                 // js/ai.js: the roaches run from him
     beat: true,                                   // js/death.js
     pad: { controls: 'scores' },                  // js/pad.js: the controller's Select is the scoreboard here, not the controls page (H still opens that)
@@ -206,7 +210,7 @@
     // an exterminator hit him: if that takes his last heart, the frag is its
     blame(r) { if (M) { M.by = r; M.byT = time; } },
     setup() {
-      M = { rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99 };
+      M = { hearts: !!S.dmHearts, rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99 };
       arm();
       if (!kit()) return;
       M.slots = deal(); stock(0);
