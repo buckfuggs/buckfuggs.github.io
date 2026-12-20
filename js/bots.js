@@ -13,14 +13,14 @@
 //             hearts in the match (the menu's Health pickups off: GAME.noHearts) only once a life, for `flee[1]` s, then it fights on
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
 //   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
-//   sniper    one with the Pin Rifle holds a perch (a node that sees much of the room, worked out once a level) for `perch.hold`
+//   sniper    one with the Pin Rifle (pins or not) holds a perch (a node that sees much of the room, worked out once a level) for `perch.hold`
 //             s, looking out over it, then goes to another. At range (the rifle's `at`) it fires the rifle only standing still:
 //             after `scope` s standing on someone it looks through the scope (dead on, and a glint shows at its face); never on
 //             the move. Closer in it takes another gun, or fires from the hip with his spread (twice it, moving). After
 //             `perch.shots` scoped shots from one spot it moves on (Greg 12-19:
 //             "nailed with the sniper rifle from the hip a few too many times", "I would also like to see ... camping and sniping")
 //             It fights from its perch (stands on it, the rifle before the rocket at range; that move is a pause there), off it
-//             only when hurt, then back; it keeps its perch while it holds the rifle, pins or not, but leaves it to fetch the rifle or pins
+//             only when hurt, then back; out of pins it keeps its perch, but leaves it to fetch pins
 //             (Greg 12-20: "the bots are back to middle-of-the-room melee and are not camping or sniping much")
 //   styles    each has one (its row's `style`, js/deathmatch.js deals them out; Greg 12-19: "add the campers and the style
 //             mix"): a rusher roams without pausing and goes after what it heard twice as long; a sniper holds perches (above)
@@ -421,9 +421,14 @@
     if (v && !hurt) {
       if (onPost(e, e.perch)) return keys;
       if (d > g.at[1] * 0.85 || (sn && Math.hypot(v[0] - e.x, v[2] - e.z) < T.perch.back)) {
+        // (a level's own perch: the last steps from its node, as in brain(), 3 s at most; else, there but off it: a fresh route)
+        const q = e.perch.at, step = q && Math.abs(q.y - e.y) < 3 && Math.hypot(q.x - e.x, q.z - e.z) < 30;
+        if (e.dest === e.perch.i && e.there && !step) e.dest = null;
         if (e.dest !== e.perch.i) head(e, e.perch.i);
-        const q = e.perch.at, k = !e.there ? walk(e) : q && Math.hypot(q.x - e.x, q.z - e.z) < 30 ? { yaw: Math.atan2(q.x - e.x, -(q.z - e.z)), w: true, tap: {} } : null;      // (a level's own perch: the last steps from its node)
+        if (!step || !e.there) e.lastT = 0; else if (!e.lastT) e.lastT = time;
+        const k = !e.there ? walk(e) : step && time - e.lastT <= 3 ? { yaw: Math.atan2(q.x - e.x, -(q.z - e.z)), w: true, tap: {} } : null;
         if (k) return k;
+        e.lastT = 0;
         e.perch = null; e.holdT = 0; e.perchAgain = time + (sn ? T.perch : T.camp).again;      // (its way back failed: off its post, it fights as any other)
       }
     }
@@ -506,7 +511,7 @@
 
   // on its post: within 4 cm of a level's own perch's spot, else 15 cm of the node
   function onPost(e, q) { const a = q.at, v = Ways.nodes[q.i]; return a ? Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) < 4 : Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15; }
-  // its post: the perch a sniper (one with the Pin Rifle and pins) or the spot a camper holds now: kept for `hold` s once there;
+  // its post: the perch a sniper (one with the Pin Rifle, pins or not) or the spot a camper holds now: kept for `hold` s once there;
   // then, after `again` s, one of the two nearest that no other holds (not the last one); null: none (another style, a sniper
   // with no rifle, or between posts)
   function perchOf(e) {
@@ -564,7 +569,7 @@
       if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
       else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
-      else if (perch && !(e.item && (e.item.kind === 'health' || (e.bot.style === 'sniper' && (e.item.kind === 'rifle' || e.item.kind === 'ammo-' + ammoOf('rifle')))))) {      // (off its post for hearts; a sniper, for the rifle or pins)
+      else if (perch && !(e.item && (e.item.kind === 'health' || (e.bot.style === 'sniper' && e.item.kind === 'ammo-' + ammoOf('rifle'))))) {      // (off its post for hearts; a sniper, for pins)
         // a sniper or a camper: to its post, then holding it, looking out over the room (a camper: at the thing it waits by) and a little to each side
         // (there only standing on it: a fight may have taken it off it since it got there)
         // (a level's own perch: on it within 4 cm of its spot, walked to straight from its node)

@@ -167,10 +167,15 @@ T('snipers hold their perch in the ' + lv + ' (Greg 12-20, "not camping or snipi
     if (l > 170 && l < 450 && Math.abs(Math.atan2(Math.sin(w), Math.cos(w))) < 0.5 && !raycast(v[0], v[1] + 5.2, v[2], dx / l, dy / l, dz / l, l - 1)) { spot = n; break; } }
   G().you.down = false; var fought = 0, onF = 0; t0 = time;
   while (time - t0 < 12) { if (spot) { p.x = spot[0]; p.y = spot[1]; p.z = spot[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; } st(1); if (e.target === p) { fought++; if (onP()) onF++; } }
-  var end = onP(); G().you.down = true; away(); sec(4);
+  var end = onP(), back = null, nb = null;
+  for (var a = 0; a < 6.3 && !nb; a += 0.4) { var x = v[0] - Math.sin(q.yaw + a) * 18, z = v[2] + Math.cos(q.yaw + a) * 18, f = raycast(x, v[1] + 2, z, 0, -1, 0, 4);
+    if (f && !raycast(v[0], v[1] + 3, v[2], (x - v[0]) / 18, 0, (z - v[2]) / 18, 18)) nb = [x, v[1], z]; }      // (a spot 18 cm off it on the same floor: a push)
+  if (nb) { e.x = nb[0]; e.y = nb[1]; e.z = nb[2]; e.vx = e.vz = 0; e.dest = q.i; e.there = true; e.hurtBy = null; t0 = time;      // (pushed off it, its route still saying it is there)
+    while (time - t0 < 6 && !onP()) { p.x = spot[0]; p.y = spot[1]; p.z = spot[2]; p.vx = p.vy = p.vz = 0; p.inv = 0; st(1); } back = e.perch === q && onP(); }
+  G().you.down = true; away(); sec(4);
   e.ammo.rifle = 0; sec(3); var dry = [e.perch === q, onP(), e.holding, e.dest, e.perch && +(e.holdT - time).toFixed(1), e.item && e.item.kind, e.flee];
-  return { got, on: +(on / N).toFixed(2), look: +(look / N).toFixed(2), dry, spot: !!spot, fought, onF: fought ? +(onF / fought).toFixed(2) : null, end, err: ERRORS };`,
-  v => clean(v) && v.got && v.on > 0.95 && v.look > 0.95 && v.dry[0] && (v.dry[1] || v.dry[5] === 'ammo-rifle') && v.spot && v.fought > 120 && v.onF > 0.6 && v.end);      // (dry: its perch kept; on it, or off fetching pins)
+  return { got, on: +(on / N).toFixed(2), look: +(look / N).toFixed(2), dry, spot: !!spot, fought, onF: fought ? +(onF / fought).toFixed(2) : null, end, nb: !!nb, back, err: ERRORS };`,
+  v => clean(v) && v.got && v.on > 0.95 && v.look > 0.95 && v.dry[0] && (v.dry[1] || v.dry[5] === 'ammo-rifle') && v.spot && v.fought > 120 && v.onF > 0.6 && v.end && (!v.nb || v.back));      // (back: pushed off it, it goes back; dry: its perch kept; on it, or off fetching pins)
 
 T('with Health pickups on: badly hurt, it backs off to hearts and takes them',
   DMN, `S.dmHearts = true; reset(); state = 'play'; away(); var [e] = only('Rusty'); set(e, 150, 250, 0); for (var s of G().slots) s.wait = 1e9;
