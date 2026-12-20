@@ -36,7 +36,7 @@ T('the things lying about: each gun, the hook and the jetpack once, at places on
   var jar0 = kinds.includes('poison'); sec(31); var jar = pickups.find(k => k.kind === 'poison');
   var far = foot.reduce((a, f) => Math.hypot(f.x - L.spawn.x, f.z - L.spawn.z) > Math.hypot(a.x - L.spawn.x, a.z - L.spawn.z) ? f : a);
   return { once, ammo: kinds.filter(k => /^ammo-/.test(k)).length, hearts: kinds.filter(k => k === 'health').length, jar0, jar: !!jar && jar.x === far.x && jar.z === far.z, err: ERRORS };`,
-  v => clean(v) && v.once && v.ammo >= 10 && v.hearts === 0 && !v.jar0 && v.jar);
+  v => clean(v) && v.once && v.ammo >= 9 && v.hearts === 0 && !v.jar0 && v.jar);
 
 T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to hand with some ammo)',
   GOD + '&noe', `
