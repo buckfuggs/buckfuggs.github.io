@@ -83,7 +83,7 @@ T('one that sees him in front turns on him and fires (Normal: after about half a
   var first = e.shotT ? +(e.shotT - t0).toFixed(2) : null, target = e.target === p; sec(4); var lost = 99 - p.hp, by = G().by && G().by.name;
   p.hp = 1; p.inv = 0; sec(4);
   return { first, target, lost, by, deaths: G().you.deaths, frags: row('Rusty').frags, err: ERRORS };`,
-  v => clean(v) && v.first >= 0.4 && v.first < 1.5 && v.target && v.lost >= 2 && v.by === 'Rusty' && v.deaths === 1 && v.frags === 1);
+  v => clean(v) && v.first >= 0.4 && v.first < 1.5 && v.target && v.lost >= 1 && v.by === 'Rusty' && v.deaths === 1 && v.frags === 1);      // (lost: its Salt Shaker, wilder since Greg 12-20)
 
 T('its aim settles to half its error at best however long it tracks him (Greg: nailed by the Salt Rifle)',
   DMN + '&level=workshop', `noItems(); var [e] = only('Rusty'); set(e, 340, 300, 0); e.weapons = ['hands', 'saltrifle']; e.ammo.scatter = 999; him(340, 120);
@@ -93,6 +93,21 @@ T('its aim settles to half its error at best however long it tracks him (Greg: n
   var mean = off.reduce((a, b) => a + b, 0) / Math.max(1, off.length);
   return { n: off.length, mean: +mean.toFixed(4), err: ERRORS };`,
   v => clean(v) && v.n > 60 && v.mean > 0.012);
+
+T('the salt guns (Greg 12-20, "pelted far too accurately with salt-based weapons"): on Normal, against him strafing close in, its grains land well under what a dead-on shot lands',
+  DMN, `var out = {};
+  var run = (gun, d, dead) => {
+    reset(); state = 'play'; var sk = Bots.tune.skill.normal, keep = [sk.aim, sk.lead, Bots.tune.settle, Bots.GUN[gun].wild]; if (dead) { sk.aim = 0; sk.lead = 1; Bots.tune.settle = 0; }
+    var [e] = only('Rusty'); set(e, 150, 300, 0); e.weapons = ['hands', gun]; e.weapon = gun; e.ammo[ammoOf(gun)] = 999;
+    var hits = 0, shots = 0, last = e.shotT, real = Bots.hurtHim, t0 = time; Bots.hurtHim = by => { if (by === e) hits++; };
+    while (time - t0 < 20) { var ph = (time - t0) % 1.2; p.x = 125 + (ph < 0.6 ? ph : 1.2 - ph) * 82; p.y = 0; p.z = 300 - d; p.vx = ph < 0.6 ? 82 : -82; p.vy = p.vz = 0; p.hp = p.maxhp; G().you.down = false;
+      e.x = 150; e.z = 300; e.vx = e.vz = 0; st(1); if (e.shotT !== last) { shots++; last = e.shotT; } }
+    Bots.hurtHim = real; [sk.aim, sk.lead, Bots.tune.settle] = keep;
+    return shots ? +(hits / (shots * (gun === 'scatter' ? 8 : SaltRifle.tune.grains))).toFixed(2) : null;
+  };
+  out.rifle = [run('saltrifle', 50), run('saltrifle', 50, true)]; out.shaker = [run('scatter', 25), run('scatter', 25, true)];
+  return { out, wild: [Bots.GUN.scatter.wild, Bots.GUN.saltrifle.wild, Bots.GUN.rifle.wild], err: ERRORS };`,
+  v => clean(v) && v.out.rifle[0] < 0.4 && v.out.rifle[1] > 0.8 && v.out.shaker[0] < 0.75 * v.out.shaker[1] && !v.wild[2]);
 
 T('the difficulty: Easy is slower to fire and less true than Normal, Hard quicker and truer',
   DMN, `var out = {};

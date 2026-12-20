@@ -68,13 +68,16 @@
       hard: { react: 0.25, aim: 0.03, turn: 10, fov: 0.42, hear: 1.4, lead: 1, strafe: 1, jump: 0.35 }
     }
   };
-  // its guns: how much it wants each (the best it has for the distance is in hand), and the range it fights at, cm [closest, farthest]
+  // its guns: how much it wants each (the best it has for the distance is in hand), and the range it fights at, cm [closest, farthest];
+  // `wild`: its aim error with that gun is this many times its skill's, never settling, and drawn afresh each shot (the salt guns:
+  // their spread hid the error, so the exterminators fired them as well as a dead-on shot; Greg 12-20, "pelted far too accurately")
+  const W = { scatter: 2, saltrifle: 1.2 };      // (the salt guns' `wild`, below)
   const GUN = {
     hands: { want: 0, at: [0, 7] },
-    scatter: { want: 2, at: [0, 70], speed: 270 },
+    scatter: { want: 2, at: [0, 70], speed: 270, wild: W.scatter },
     spray: { want: 3, at: [0, 40], speed: 120 },
     blaster: { want: 3, at: [20, 350], speed: 320 },
-    saltrifle: { want: 4, at: [25, 250], speed: 800 },
+    saltrifle: { want: 4, at: [25, 250], speed: 800, wild: W.saltrifle },
     plasma: { want: 4, at: [50, 260], speed: 150, drop: 60 },
     rifle: { want: 5, at: [150, 1200], speed: 0 },      // (closer in: another gun, or from the hip)
     rocket: { want: 6, at: [55, 450], speed: 200 }
@@ -388,9 +391,9 @@
     const ax = t.x + (t.vx || 0) * lead, az = t.z + (t.vz || 0) * lead;
     let ay = t.y + 3 + (t.onGround ? 0 : (t.vy || 0) * lead);
     if (g.drop) ay += 0.5 * g.drop * fly * fly - 12 * fly;
-    if ((e.errT -= dt) <= 0) { e.errT = rnd(0.35, 0.8); const a = sk.aim * (1 + Math.min(1, Math.hypot(t.vx || 0, t.vz || 0) / 60)); e.err = [rnd(-a, a), rnd(-a, a) * 0.6]; }
+    if ((e.errT -= dt) <= 0) { e.errT = rnd(0.35, 0.8); const a = sk.aim * (g.wild || 1) * (1 + Math.min(1, Math.hypot(t.vx || 0, t.vz || 0) / 60)); e.err = [rnd(-a, a), rnd(-a, a) * 0.6]; }
     e.track += dt;
-    const settle = Math.max(e.scoped ? 0 : T.settle, 1 / (1 + e.track * 1.2));      // (never better than `settle` of it, but through the scope: Greg 12-19, nailed by the Salt Rifle)
+    const settle = g.wild ? 1 : Math.max(e.scoped ? 0 : T.settle, 1 / (1 + e.track * 1.2));      // (never better than `settle` of it, but through the scope: Greg 12-19, nailed by the Salt Rifle)
     const dx = ax - e.x, dz = az - e.z, dh = Math.hypot(dx, dz);
     const yaw = Math.atan2(dx, -dz) + e.err[0] * settle, pitch = Math.atan2(ay - ey, dh) + e.err[1] * settle;
     const off = turn(e, yaw, pitch, sk.turn, dt);
@@ -409,6 +412,7 @@
     if (s && time - s.first >= sk.react && off < tol && e.gunCd <= 0 && d <= g.at[1] * 1.1 && (k !== 'rifle' || d < g.at[0] || e.scoped)) {
       const cp = Math.cos(e.aimPitch), dir = [Math.sin(e.aimYaw) * cp, Math.sin(e.aimPitch), -Math.cos(e.aimYaw) * cp];
       if (!shoot(e, dir, d)) e.weapon = gunFor(e, d);
+      else if (g.wild) e.errT = 0;      // (a salt gun: the next shot's error drawn afresh)
     }
     // its feet: into its gun's range and out of the other's way, strafing (and now and then a jump)
     const keys = { yaw: e.aimYaw, tap: {} };
