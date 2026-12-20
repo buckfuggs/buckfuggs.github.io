@@ -339,5 +339,5 @@ function updPlayer(dt) {
     sfx(520, 0.12, 'square', 0.05); setTimeout(() => sfx(780, 0.2, 'square', 0.05), 110);
   }
   hint = null;
-  for (const h of L.hints || []) if (!(h.need && p[h.need]) && p.x >= h.x0 && p.x < h.x1 && p.y >= h.y0 && p.y < h.y1 && p.z >= h.z0 && p.z < h.z1) hint = h.text;
+  for (const h of MODE === 'deathmatch' ? [] : L.hints || []) if (!(h.need && p[h.need]) && p.x >= h.x0 && p.x < h.x1 && p.y >= h.y0 && p.y < h.y1 && p.z >= h.z0 && p.z < h.z1) hint = h.text;      // (the level's how-to lines: the Campaign's and the Hunt's, not Deathmatch's; Greg 12-20)
 }

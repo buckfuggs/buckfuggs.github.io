@@ -8,7 +8,7 @@
 //             card.times: how many pickups it stands for)   n   what this pickup adds to card.n (8 pins)
 //     bar     [was, now] 0..1: a small bar, how full before and after (merged cards keep the first 'was')
 //     grey    a refusal ("PINS FULL"): grey, never counted up
-//   Toast.first(kind)   true the first time it is asked for that kind since the page loaded: the long how-to text goes in the
+//   Toast.first(kind)   true the first time it is asked for that kind since the page loaded (in Deathmatch never): the long how-to text goes in the
 //                       bottom panel (say()) only then; the card carries the short version every time
 //   Toast.cards         the cards showing now, oldest first (the tests read it)
 // Every number is in Toast.tune. tools/test-toast.js tests it.
@@ -25,7 +25,7 @@
   const cards = [], told = new Set();
   const TO = window.Toast = { tune: T, cards, add, first };
 
-  function first(kind) { if (told.has(kind)) return false; told.add(kind); return true; }
+  function first(kind) { if (MODE === 'deathmatch' || told.has(kind)) return false; told.add(kind); return true; }      // (Deathmatch: never, its cards say enough; Greg 12-20)
   function add(o) {
     const old = o.key && cards.find(c => c.key === o.key && c.t < T.merge && c.t < T.life);
     if (old) {
