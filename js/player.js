@@ -16,7 +16,7 @@ const STOMP = {
   most: { queen: 3, matriarch: 3, longone: 3, mother: 3, jumper: 3, megaroach: 3 },      // the big ones: a stomp takes at most this off them, before their own armour
                                 // (the Widow hangs upside down, so she is never stomped; she is here in case she ever stands)
   bounce: 45,                   // cm/s up after a stomp. A bug that lived is met again at about 45 on the way down: under min, so not stomped twice
-  safe: 0.25,                   // seconds he cannot be bitten after a stomp (under 0.6: the HUD's red flash of a hurt does not show)
+  safe: 0.25,                   // seconds he cannot be bitten after a stomp (no red flash: that is a hurt's, js/core.js flashHit)
   shake: 0.08                   // how much the view shakes
 };
 const STOMPED = [];             // (bug, the top his feet met, bug, top, ...: one list, used again each time)
@@ -118,8 +118,8 @@ function fall(d) {
   const h = FALL.hearts.find(a => d >= a[0]), n = h ? h[1] : 0;
   if (!n) return;
   const hard = S.diff === 'hard';
-  p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(1, p.hp - n);
-  p.inv = Math.max(p.inv, D.inv); shake = FALL.shake;          // (p.inv: the HUD's red flash, as for a bite)
+  const was = p.hp; p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(1, p.hp - n);
+  p.inv = Math.max(p.inv, D.inv); shake = FALL.shake; if (p.hp < was) flashHit(was - p.hp, null);          // (the HUD's red flash, as for a bite: from no side)
   sfx(140, 0.25, 'sawtooth', 0.07, -90);
   if (Pad.rumble) Pad.rumble(1, 0.7, 260);
   fire('fall', d, n);
@@ -261,7 +261,7 @@ function updPlayer(dt) {
         p.bob += dt * 11 * (p.run ? 1.45 : p.creep ? 0.6 : 1);
         if ((p.stepD += sp * dt) >= MV.stride[gait]) { p.stepD = 0; const v = MV.stepVol[gait] * Math.min(1, sp / SPEED + 0.3), r = 0.9 + (p.stepN = (p.stepN || 0) + 1) * 0.37 % 0.25; if (me) Snd.ui('step', v, r); else Snd.at('step', p.x, p.y, p.z, v, r); }      // footfalls: his own, or a bot's where it is
       }
-      if (fy.by.mat === 'H') { if (me) hurt(1, p.x - Fx, p.z - Fz); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
+      if (fy.by.mat === 'H') { if (me) hurt(1, p.x - Fx, p.z - Fz, false); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
       else if (fy.by.launch) {
         const v = fy.by.launch; p.vx = v[0]; p.vy = v[1]; p.vz = v[2]; p.onGround = false; p.launchT = 1.6; p.jetArmed = false; p.coyote = 0;
         puff(p.x, p.y, p.z, 14, [1, 0.8, 0.3], 25); if (me) sfx(300, 0.25, 'square', 0.06, 900);

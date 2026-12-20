@@ -144,7 +144,7 @@
     if (window.Death && Death.hold(comeBack)) return;
     if (!M || M.over) return;
     const s = spot(bodies(M.you));
-    p.x = s.x; p.y = s.y; p.z = s.z; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp; p.inv = T.safe; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
+    p.x = s.x; p.y = s.y; p.z = s.z; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp; p.inv = T.safe; p.hitAt = -99; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
     const r = L.rooms && L.rooms[0], cx = r ? (r[0] + r[3]) / 2 : s.x, cz = r ? (r[2] + r[5]) / 2 : s.z - 1;
     p.yaw = Math.atan2(cx - s.x, -(cz - s.z)); p.pitch = 0;      // (facing into the room)
     arm(); M.you.down = false;
