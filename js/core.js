@@ -403,7 +403,7 @@ let GAME = MODES.campaign;
 // sets bot on it: updPlayer then only moves it, as js/player.js says)
 function body(x, y, z, yaw) {
   return { x, y, z, r: 1.5, h: 6, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, onGround: false, cling: null, clingCd: 0, mantle: 0, mvx: 0, mvz: 0, launchT: 0,
-    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0,
+    hook: null, fuel: 2.5, maxFuel: 2.5, jetArmed: false, jetting: false, inv: 0, fireCd: 0, coyote: 0, bob: 0, hitAt: -99, hitK: 0,      // (hitAt, hitK: the last hit's red flash, flashHit)
     run: false, stam: 1, stamT: 0, winded: 0, creep: false, noise: 0, landT: 0, fovK: 0, stepD: 0, runAir: false,      // running, crouching, how loud (js/player.js's MOVE)
     gloves: false, grapple: false, jet: false };
 }
@@ -565,10 +565,20 @@ function puff(x, y, z, n, color, sp = 30, life = 0.5, g = 0, size = 0.5) {
 }
 function say(title, sub, t = 7) { msg = { title, sub, t }; }
 function lookDir() { const cp = Math.cos(p.pitch); return [Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp]; }
+// a hit on him shows (Greg 12-19: "better on-screen indication that I've been hit ... a flash of red"): js/hud.js draws red at the screen's
+// edges for HIT.t s, stronger the more hearts it took (HIT.k: at 1, then each more heart; a fresh hit while one shows: the stronger),
+// and with (fx, fz) a red arc toward where it came from, turning as he turns. n hearts taken; fx null: from nowhere (a fall)
+const HIT = { t: 0.5, k: [0.45, 0.2] };
+function flashHit(n, fx, fz) {
+  const f = Math.max(0, 1 - (time - p.hitAt) / HIT.t), was = f <= 1 ? p.hitK * f : 0;
+  p.hitAt = time; p.hitK = Math.max(was, Math.min(1, HIT.k[0] + HIT.k[1] * (n - 1)));
+  p.hitDir = fx != null && Math.hypot(fx - p.x, fz - p.z) > 0.3; p.hitX = fx; p.hitZ = fz;
+}
 // take d hearts off the player and knock them away from (fx, fz)
 function hurt(d, fx, fz) {
   if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
-  p.hp -= S.diff === 'easy' ? 1 : d; p.inv = GAME.inv != null ? GAME.inv : D.inv;      // (GAME.inv: a mode's own safe time after a hit, js/deathmatch.js)
+  const n = S.diff === 'easy' ? 1 : d; flashHit(n, fx, fz);
+  p.hp -= n; p.inv = GAME.inv != null ? GAME.inv : D.inv;      // (GAME.inv: a mode's own safe time after a hit, js/deathmatch.js)
   p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
   const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
   p.vx = dx / l * 45; p.vz = dz / l * 45; p.vy = 35; p.onGround = false;

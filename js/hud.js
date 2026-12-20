@@ -3,12 +3,27 @@
 
 // ================= HUD =================
 function panel(x, y, w, h) { hx.fillStyle = 'rgba(10,10,14,0.78)'; hx.fillRect(x, y, w, h); hx.strokeStyle = 'rgba(255,255,255,0.25)'; hx.lineWidth = 1; hx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1); }
+// the red flash of a hit on him now (js/core.js flashHit): how strong at the edges (a), and the way to where it came from
+// (ang: radians off straight ahead, clockwise, null when it came from nowhere); null when none shows
+function hitFx() {
+  const f = 1 - (time - p.hitAt) / HIT.t;
+  if (!(f > 0 && f <= 1) || state !== 'play') return null;
+  let ang = null;
+  if (p.hitDir) { const dx = p.hitX - p.x, dz = p.hitZ - p.z, s = Math.sin(p.yaw), c = Math.cos(p.yaw); ang = Math.atan2(dx * c + dz * s, dx * s - dz * c); }
+  return { a: 0.8 * p.hitK * f, ang };
+}
 function drawHud() {
   const w = hud.width, h = hud.height, cx = w / 2, cy = h / 2;
   hx.clearRect(0, 0, w, h);
   if (state === 'title') return;
   fire('lens', hx, w, h);
-  if (p.inv > 0.6 && state === 'play') { hx.fillStyle = 'rgba(255,0,0,' + Math.min(0.4, (p.inv - 0.6) * 0.8) + ')'; hx.fillRect(0, 0, w, h); }
+  const hit = hitFx();
+  if (hit) {      // red at the edges, the middle clear; the arc toward the hit, past the crosshair
+    const g = hx.createRadialGradient(cx, cy, Math.min(w, h) * 0.3, cx, cy, Math.hypot(w, h) / 2);
+    g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(0.5, 'rgba(230,0,0,' + (hit.a * 0.45).toFixed(3) + ')'); g.addColorStop(1, 'rgba(200,0,0,' + hit.a.toFixed(3) + ')');
+    hx.fillStyle = g; hx.fillRect(0, 0, w, h);
+    if (hit.ang != null) { const c = hit.ang - Math.PI / 2; hx.strokeStyle = 'rgba(255,40,40,' + Math.min(1, hit.a * 1.5).toFixed(3) + ')'; hx.lineWidth = 9; hx.lineCap = 'round'; hx.beginPath(); hx.arc(cx, cy, Math.min(w, h) * 0.36, c - 0.35, c + 0.35); hx.stroke(); hx.lineCap = 'butt'; }
+  }
   if (!(p.zoom > 1.6)) { hx.strokeStyle = '#fff'; hx.lineWidth = 2; hx.beginPath(); hx.moveTo(cx - 9, cy); hx.lineTo(cx - 3, cy); hx.moveTo(cx + 3, cy); hx.lineTo(cx + 9, cy); hx.moveTo(cx, cy - 9); hx.lineTo(cx, cy - 3); hx.moveTo(cx, cy + 3); hx.lineTo(cx, cy + 9); hx.stroke(); }      // (through a scope, it has its own)
   if (p.grapple && aimHit && aimHit.b.mat === 'W') { hx.strokeStyle = '#6f6'; hx.beginPath(); hx.arc(cx, cy, 14, 0, 6.283); hx.stroke(); }
   hx.textAlign = 'left'; hx.font = 'bold 14px monospace';

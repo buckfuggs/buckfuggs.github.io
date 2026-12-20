@@ -16,7 +16,7 @@ const STOMP = {
   most: { queen: 3, matriarch: 3, longone: 3, mother: 3, jumper: 3, megaroach: 3 },      // the big ones: a stomp takes at most this off them, before their own armour
                                 // (the Widow hangs upside down, so she is never stomped; she is here in case she ever stands)
   bounce: 45,                   // cm/s up after a stomp. A bug that lived is met again at about 45 on the way down: under min, so not stomped twice
-  safe: 0.25,                   // seconds he cannot be bitten after a stomp (under 0.6: the HUD's red flash of a hurt does not show)
+  safe: 0.25,                   // seconds he cannot be bitten after a stomp (no red flash: that is a hurt's, js/core.js flashHit)
   shake: 0.08                   // how much the view shakes
 };
 const STOMPED = [];             // (bug, the top his feet met, bug, top, ...: one list, used again each time)
@@ -118,8 +118,8 @@ function fall(d) {
   const h = FALL.hearts.find(a => d >= a[0]), n = h ? h[1] : 0;
   if (!n) return;
   const hard = S.diff === 'hard';
-  p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(1, p.hp - n);
-  p.inv = Math.max(p.inv, D.inv); shake = FALL.shake;          // (p.inv: the HUD's red flash, as for a bite)
+  const was = p.hp; p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(1, p.hp - n);
+  p.inv = Math.max(p.inv, D.inv); shake = FALL.shake; if (p.hp < was) flashHit(was - p.hp, null);          // (the HUD's red flash, as for a bite: from no side)
   sfx(140, 0.25, 'sawtooth', 0.07, -90);
   if (Pad.rumble) Pad.rumble(1, 0.7, 260);
   fire('fall', d, n);
