@@ -27,6 +27,7 @@
 //     regain     with Health pickups off, anyone not hit for `T.regain.after` s gets life back at `T.regain.rate` a second.
 //     safe       back from a death he is safe `T.safe` s: hits then are not owed (the mode's `safe`, js/bots.js); his guns are
 //                held `T.hold` s, and his first shot or punch ends the safe time.
+//     falls      a long drop costs him Normal's hearts on every difficulty and never his last (the mode's `falls`, js/player.js).
 //     running    costs no stamina, so nobody gets winded (the mode's `freeRun`, js/player.js; picked over keeping stamina and
 //                dropping only the winded crawl: one rule, nothing to explain on the HUD).
 // For other parts: MODES.deathmatch.game ({ rows, you, over, feed }), .tune, .credit(bot, row): who hit the exterminator last
@@ -238,6 +239,7 @@
     inv: T.inv,                                   // js/core.js hurt()
     get php() { return hearts(); },               // js/core.js: his hearts whatever the difficulty, and each hit its real cost on Easy too
     noKnock: true,                                // js/core.js hurt(): only a punch (Hit.knock) and a rocket's own shove (js/rocket.js) throw him or break his climb or hook
+    falls: 'normal',                              // js/player.js fall(): a long drop costs him hearts as on Normal on every difficulty (never his last), safe after it for `inv`
     freeRun: true,                                // js/player.js: running costs no stamina (the exterminators' too: the same code)
     get safe() { return !!(M && M.safe && p.inv > 0); },      // safe after coming back: js/bots.js owes him nothing for a hit meanwhile
     dropGun,
@@ -307,7 +309,7 @@
   MODES.deathmatch.notes = {
     easy: 'Slower exterminators with a poorer aim, that see and hear less. Your life is the same as theirs on every difficulty.',
     normal: 'The exterminators as they were built. Your life is the same as theirs on every difficulty.',
-    hard: 'Quicker, truer exterminators that see and hear more, lead their shots and dodge. Your life is the same as theirs on every difficulty.'
+    hard: 'Quicker, truer exterminators that see and hear more, lead their shots and dodge. Your life is the same as theirs on every difficulty.'      // (falls too: `falls`)
   };
   if (typeof diffNote === 'function') diffNote();
   on('reset', () => { M = null; });

@@ -106,6 +106,7 @@ function stand() {
 // kill you on hard mode"). The drop is the height he has fallen since he last went up, or was slowed by the hook, the jetpack or a
 // grip on a wall (so braking saves him), counted as he falls: not by how fast he lands, which tops out at 230 cm/s after 165 cm.
 // Easy: never. Normal: a fall never takes his last heart. Hard: it can, and a drop of `kill` or more kills him outright.
+// A mode may fix the rule whatever the difficulty (GAME.falls: the Deathmatch's 'normal', with its own short safe time after).
 const FALL = {
   safe: 80,                                   // cm: a drop under this costs nothing (off a chair, a bed, a table)
   hearts: [[220, 3], [150, 2], [80, 1]],      // a drop of at least this many cm costs this many hearts: a counter or shelf 1, the
@@ -115,12 +116,13 @@ const FALL = {
 };
 // he has landed from a drop of d cm
 function fall(d) {
-  if (S.diff === 'easy' || state !== 'play' || params.has('god')) return;
+  const diff = GAME.falls || S.diff;      // (a mode's own rule whatever the difficulty: the Deathmatch's falls are Normal's)
+  if (diff === 'easy' || state !== 'play' || params.has('god')) return;
   const h = FALL.hearts.find(a => d >= a[0]), n = h ? h[1] : 0;
   if (!n) return;
-  const hard = S.diff === 'hard';
+  const hard = diff === 'hard';
   const was = p.hp; p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(Math.min(1, p.hp), p.hp - n);      // (min: under a heart, the Deathmatch's parts of one, a fall gives none back)
-  p.inv = Math.max(p.inv, D.inv); shake = FALL.shake; if (p.hp < was) flashHit(was - p.hp, null);          // (the HUD's red flash, as for a bite: from no side)
+  p.inv = Math.max(p.inv, GAME.falls && GAME.inv != null ? GAME.inv : D.inv); shake = FALL.shake; if (p.hp < was) flashHit(was - p.hp, null);          // (the HUD's red flash, as for a bite: from no side)
   sfx(140, 0.25, 'sawtooth', 0.07, -90);
   if (Pad.rumble) Pad.rumble(1, 0.7, 260);
   fire('fall', d, n);

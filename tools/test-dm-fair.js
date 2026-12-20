@@ -160,4 +160,16 @@ T('the menu\'s line under the difficulty: in the Deathmatch it speaks of the ext
 test('the Hunt\'s line under the difficulty is as it was', '?mode=hunt', `(() => { setDifficulty('easy'); var easy = diffNote(); setDifficulty('normal'); return { easy, same: easy === DIFF.easy.note, err: ERRORS }; })()`,
   v => !v.err.length && v.same && /one heart/.test(v.easy));
 
+T('falls are the same on every difficulty (Normal\'s: 160 cm costs 2 hearts, 230 cm 3, never his last; safe a quarter second after)',
+  DM + '&noe', `var out = {};
+  for (var d of ['easy', 'normal', 'hard']) { setDifficulty(d); reset(); state = 'play'; him(150, 250); st(5); p.inv = 0; fall(160); var a = p.hp, inv = p.inv; p.inv = 0; fall(230); var b = p.hp; p.hp = 2; fall(230); out[d] = { a, b, c: p.hp, inv, deaths: G().you.deaths }; }
+  setDifficulty('normal');
+  return { out, err: ERRORS };`,
+  v => clean(v) && ['easy', 'normal', 'hard'].every(d => { const o = v.out[d]; return o.a === 6 && o.b === 3 && o.c === 1 && o.inv === 0.25 && o.deaths === 0; }));
+test('the Hunt\'s falls are as they were: none on Easy, never his last heart on Normal, a long one kills on Hard', '?mode=hunt', `(() => { var out = {};
+  for (var d of ['easy', 'normal', 'hard']) { setDifficulty(d); reset(); state = 'play'; st(2); p.inv = 0; var h = p.hp; fall(160); var lost = h - p.hp, inv = p.inv; p.hp = 2; p.inv = 0; fall(160); out[d] = { lost, inv, low: p.hp }; }
+  setDifficulty('normal');
+  return { out, err: ERRORS }; })()`,
+  v => !v.err.length && v.out.easy.lost === 0 && v.out.easy.low === 2 && v.out.normal.lost === 2 && v.out.normal.inv === 1 && v.out.normal.low === 1 && v.out.hard.lost === 2 && v.out.hard.inv === 0.7 && v.out.hard.low !== 1);
+
 done();
