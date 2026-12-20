@@ -499,9 +499,11 @@ for (const r of document.querySelectorAll('input[name=gfx]')) {
 bindCheck('loose', 'loose'); $('loose').addEventListener('change', () => { if (state === 'title') reset(); });      // the sandbox's big bug (js/prowler.js): at once on the title screen, else at the next start
 for (const r of document.querySelectorAll('input[name=diff]')) {
   r.checked = r.value === S.diff;
-  r.addEventListener('change', () => { if (r.checked) { setDifficulty(r.value); $('diffnote').textContent = D.note; } });
+  r.addEventListener('change', () => { if (r.checked) { setDifficulty(r.value); diffNote(); } });
 }
-$('diffnote').textContent = D.note;
+// the line under the difficulty: the mode's own where it has one (MODES[MODE].notes, by difficulty: js/deathmatch.js, which calls this once it is loaded)
+function diffNote() { const n = MODES[MODE] && MODES[MODE].notes, t = (n && n[S.diff]) || D.note; $('diffnote').textContent = t; return t; }
+diffNote();
 // the Deathmatch's exterminators, how many (js/deathmatch.js T.bots): on the title screen the match is laid again at once, else at the next start
 S.bots = Math.max(1, Math.min(7, Math.round(+S.bots) || 3));      // (a saved one out of the menu's range: kept to it, as js/deathmatch.js does)
 for (const r of document.querySelectorAll('input[name=bots]')) {

@@ -151,4 +151,13 @@ T('a fall with less than a heart left (Normal: a fall never kills) leaves what h
   return { half, three, two: p.hp, deaths: G().you.deaths, err: ERRORS };`,
   v => clean(v) && v.half === 0.5 && v.three === 1 && v.two === 1 && v.deaths === 0);
 
+T('the menu\'s line under the difficulty: in the Deathmatch it speaks of the exterminators, not of more hearts or one heart a hit',
+  DM + '&noe', `var out = {};
+  for (var d of ['easy', 'normal', 'hard']) { setDifficulty(d); out[d] = diffNote(); }
+  setDifficulty('normal');
+  return { out, err: ERRORS };`,
+  v => clean(v) && ['easy', 'normal', 'hard'].every(d => /exterminators/.test(v.out[d]) && !/heart/.test(v.out[d])) && new Set(Object.values(v.out)).size === 3);
+test('the Hunt\'s line under the difficulty is as it was', '?mode=hunt', `(() => { setDifficulty('easy'); var easy = diffNote(); setDifficulty('normal'); return { easy, same: easy === DIFF.easy.note, err: ERRORS }; })()`,
+  v => !v.err.length && v.same && /one heart/.test(v.easy));
+
 done();

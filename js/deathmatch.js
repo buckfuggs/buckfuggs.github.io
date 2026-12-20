@@ -303,6 +303,13 @@
       return ['Paused. ' + left() + '. ' + line + '.', 'Carry on'];
     }
   };
+  // the menu's line under the difficulty (js/core.js diffNote): here it changes the exterminators only, not his hearts
+  MODES.deathmatch.notes = {
+    easy: 'Slower exterminators with a poorer aim, that see and hear less. Your life is the same as theirs on every difficulty.',
+    normal: 'The exterminators as they were built. Your life is the same as theirs on every difficulty.',
+    hard: 'Quicker, truer exterminators that see and hear more, lead their shots and dodge. Your life is the same as theirs on every difficulty.'
+  };
+  if (typeof diffNote === 'function') diffNote();
   on('reset', () => { M = null; });
 
   // ---- HUD: frags, the leader, the time; the frag list under it ----
