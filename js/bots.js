@@ -230,7 +230,7 @@
     // from the muzzle at the point the look is on, d off (as his guns aim at what the crosshair is on)
     const D = Math.max(d, 12), fx = ex + dir[0] * D - mx, fy = ey + dir[1] * D - my, fz = ez + dir[2] * D - mz, fl = Math.hypot(fx, fy, fz);
     const ax = fx / fl, ay = fy / fl, az = fz / fl, j = s => (Math.random() - 0.5) * s;
-    if (k === 'blaster') { shots.push({ x: mx, y: my, z: mz, vx: ax * 320, vy: ay * 320, vz: az * 320, life: 1.2, dmg: 1, kind: k, g: 0, by: e }); Snd.at('zap', mx, my, mz, 0.7); }
+    if (k === 'blaster') { const v = tuned(k, 'speed', 320); shots.push({ x: mx, y: my, z: mz, vx: ax * v, vy: ay * v, vz: az * v, life: 384 / v, dmg: 1, kind: k, g: 0, by: e }); Snd.at('zap', mx, my, mz, 0.7); }
     else if (k === 'scatter') {
       for (let i = 0; i < 8; i++) { const s = 240 + Math.random() * 60; shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.26)) * s, vy: (ay + j(0.26)) * s, vz: (az + j(0.26)) * s, life: 0.3, dmg: 1, kind: k, g: 0, by: e }); }
       Snd.at('saltgun', mx, my, mz, 0.8, 0.75);
@@ -373,7 +373,7 @@
     if (k !== e.weapon) { e.weapon = k; e.gunCd = Math.max(e.gunCd, 0.35); }
     const g = GUN[k];
     // where to aim: the chest, ahead of where it goes for a shot that flies, over it for one that drops; and the wandering error
-    const fly = g.speed ? d / g.speed : 0, lead = sk.lead * fly;
+    const gs = g.speed && tuned(k, 'speed', g.speed), fly = gs ? d / gs : 0, lead = sk.lead * fly;      // (the mode's speed for the gun, js/deathmatch.js `arms`: it leads by the shot it really fires)
     const ax = t.x + (t.vx || 0) * lead, az = t.z + (t.vz || 0) * lead;
     let ay = t.y + 3 + (t.onGround ? 0 : (t.vy || 0) * lead);
     if (g.drop) ay += 0.5 * g.drop * fly * fly - 12 * fly;
