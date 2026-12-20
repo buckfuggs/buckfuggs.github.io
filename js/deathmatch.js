@@ -1,5 +1,6 @@
 // Buck Fuggs — the Deathmatch (Greg 12-18: "hunting other people, other exterminators"; it took Waves' place as the sandbox's second mode).
-// You against the exterminators (1 to 7, the menu's S.bots, 3 at first) in an arena (the den, the Roach Kingdom, the workshop: js/core.js ARENAS, the menu's S.arena): first to `T.frags` frags, or the most when `T.time` runs out.
+// You against the exterminators (1 to 7, the menu's S.bots, 3 at first) in an arena (the den, the Roach Kingdom, the workshop: js/core.js ARENAS, the menu's S.arena): first to
+// the menu's S.frags frags (10 at first), or the most when its S.mins minutes (5 at first) run out; either can be none, not both (limits()).
 //   The exterminators are bugs in `enemies` (type 'exterminator', e.bot = their row of the table), so every weapon, rayBug, the
 //   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (js/bots.js: each one is a
 //   body moved by the player's own movement code), their model MODELS.exterminator (js/models-buck.js). Each has `T.hp`
@@ -22,7 +23,7 @@
 (function () {
   'use strict';
   const T = {
-    frags: 10, time: 360,                         // the match: first to this many frags, or this many seconds
+    frags: 10, mins: 5,                           // the match, till he picks his own (the menu's S.frags and S.mins; 0: none): first to this many frags, or the most after this many minutes
     names: ['Rusty', 'Mags', 'Nails', 'Grub', 'Dusty', 'Moss', 'Flint'],      // the exterminators, the first S.bots of them (js/models-buck.js COLORS: one colour each)
     bots: [1, 7, 3],                              // how many: the fewest and most the menu offers, and the first pick (7: about 1.5 ms a frame of bots)
     hp: 32,                                       // an exterminator's life, the same on every difficulty (that is its skill: js/bots.js), in bug damage: the Pin Rifle
@@ -53,6 +54,15 @@
 
   // how many exterminators: the menu's S.bots, kept to T.bots's range; and that in words
   const count = () => Math.max(T.bots[0], Math.min(T.bots[1], Math.round(+S.bots) || T.bots[2]));
+  // the match's limits: frags to win and seconds, from the menu (Infinity: none; never both: then the time is T.mins)
+  function limits() {
+    const f = +S.frags >= 0 ? Math.round(+S.frags) : T.frags, m = +S.mins >= 0 ? +S.mins : T.mins;
+    return { frags: f || Infinity, time: (m || (f ? 0 : T.mins)) * 60 || Infinity };
+  }
+  // the goal in words: 'First to 10 frags in 5:00 wins.', 'First to 10 frags wins.', 'The most frags in 5:00 wins.'
+  const goal = () => { const l = limits(); return (l.frags < Infinity ? 'First to ' + l.frags + ' frags' : 'The most frags') + (l.time < Infinity ? ' in ' + clock(l.time) : '') + ' wins.'; };
+  // the clock: the time left, or with no time limit the time played
+  const left = () => { const l = limits(); return l.time < Infinity ? clock(Math.max(0, l.time - time)) + ' left' : clock(time) + ' played'; };
   const word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][n] || String(n), cap = w => w[0].toUpperCase() + w.slice(1);
 
   // ---- places ----
@@ -154,7 +164,7 @@
     M.feed.push({ t: T.feed, text: by && by !== of ? by.name + ' fragged ' + of.name : of.name + (of.you ? ' fragged yourself' : ' fragged itself') });
     if (M.feed.length > 4) M.feed.shift();
     if (by === M.you && of !== M.you) { Snd.ui('clear'); if (window.Shots && Shots.frag) Shots.frag(of.name, body); }      // (the callout over the crosshair: js/shots.js)
-    if (by && by.frags >= T.frags) end();
+    if (by && by.frags >= limits().frags) end();
   }
   // the match is over: a win if he has the most frags (alone), else a loss
   function end() {
@@ -190,7 +200,7 @@
     inv: T.inv,                                   // js/core.js hurt()
     get game() { return M; },
     get slots() { return M ? M.slots : []; },
-    spot, table,
+    spot, table, limits,
     // an exterminator hit him: if that takes his last heart, the frag is its
     blame(r) { if (M) { M.by = r; M.byT = time; } },
     setup() {
@@ -200,7 +210,7 @@
       M.slots = deal(); stock(0);
       if (window.Bots && Ways.on) { Bots.perches(); Bots.camps(); }      // (the snipers' perches and the campers' spots: worked out now, not mid-match: up to most of a second)
       if (!noBugs) { const S0 = rnd(3); T.names.slice(0, count()).forEach((name, i) => M.rows.push({ name, frags: 0, deaths: 0, body: null, wait: 0, style: window.Bots ? Bots.tune.styles[(S0 + i) % Bots.tune.styles.length] : '' })); for (const r of M.rows) rise(r); roaches(0, true); }
-      say('DEATHMATCH', cap(word(count())) + (count() > 1 ? ' exterminators' : ' exterminator') + ', one room. First to ' + T.frags + ' frags wins. The guns lie about the floor.', 6);
+      say('DEATHMATCH', cap(word(count())) + (count() > 1 ? ' exterminators' : ' exterminator') + ', one room. ' + goal() + ' The guns lie about the floor.', 6);
     },
     update(dt) {
       if (!M || state !== 'play') return;
@@ -208,7 +218,7 @@
       for (const f of M.feed) f.t -= dt;
       M.feed = M.feed.filter(f => f.t > 0);
       if (M.over) return;
-      if (time >= T.time) { end(); return; }
+      if (time >= limits().time) { end(); return; }
       if (!kit()) return;
       stock(dt);
       for (const r of M.rows) if (!r.body && (r.wait -= dt) <= 0) rise(r);
@@ -231,10 +241,10 @@
     },
     text(kind) {
       const rows = table(), line = rows.map(r => r.name + ' ' + r.frags).join(', ');
-      if (kind === 'title' || !M) return ['You are Buck Fuggs, exterminator, 6 cm tall, and tonight ' + word(count()) + (count() > 1 ? ' other exterminators are' : ' other exterminator is') + ' in ' + (L.name || 'the house').replace(/^The /, 'the ') + ' with you. You have your fists and the Salt Shaker; the guns, the hook and the jetpack lie about the floor. First to ' + T.frags + ' frags in ' + clock(T.time) + ' wins.', 'Fight'];
-      if (kind === 'win') return ['YOU WIN, ' + M.you.frags + ' frags in ' + clock(Math.min(time, T.time)) + '. ' + line + '.', 'Fight again'];
+      if (kind === 'title' || !M) return ['You are Buck Fuggs, exterminator, 6 cm tall, and tonight ' + word(count()) + (count() > 1 ? ' other exterminators are' : ' other exterminator is') + ' in ' + (L.name || 'the house').replace(/^The /, 'the ') + ' with you. You have your fists and the Salt Shaker; the guns, the hook and the jetpack lie about the floor. ' + goal(), 'Fight'];
+      if (kind === 'win') return ['YOU WIN, ' + M.you.frags + ' frags in ' + clock(Math.min(time, limits().time)) + '. ' + line + '.', 'Fight again'];
       if (kind === 'over') return ['YOU LOSE. ' + rows[0].name + ' takes it with ' + rows[0].frags + '. ' + line + '.', 'Fight again'];
-      return ['Paused. ' + clock(Math.max(0, T.time - time)) + ' left. ' + line + '.', 'Carry on'];
+      return ['Paused. ' + left() + '. ' + line + '.', 'Carry on'];
     }
   };
   on('reset', () => { M = null; });
@@ -245,8 +255,9 @@
     const x = w - 260, rows = table(), lead = rows[0], you = M.you;
     kit().plate(c, x, 10, 250, 50);
     c.textAlign = 'left'; c.font = 'bold 14px monospace'; c.fillStyle = '#ffd95a';
-    c.fillText('FRAGS ' + you.frags + ' / ' + T.frags, x + 12, 31);
-    c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText(clock(Math.max(0, T.time - time)), x + 238, 31);
+    const lim = limits();
+    c.fillText('FRAGS ' + you.frags + (lim.frags < Infinity ? ' / ' + lim.frags : ''), x + 12, 31);
+    c.textAlign = 'right'; c.fillStyle = '#fff'; c.fillText(clock(lim.time < Infinity ? Math.max(0, lim.time - time) : time), x + 238, 31);      // (no time limit: the time played)
     c.textAlign = 'left'; c.font = '13px monospace'; c.fillStyle = '#cde';
     const second = rows.find(r => r !== you);
     c.fillText(lead === you ? (second && second.frags === you.frags ? 'TIED WITH ' + second.name.toUpperCase() : 'YOU LEAD BY ' + (you.frags - (second ? second.frags : 0))) : 'LEADER ' + lead.name.toUpperCase() + ' ' + lead.frags, x + 12, 50);
@@ -264,7 +275,8 @@
     c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1);
     c.textAlign = 'center'; c.font = 'bold 18px monospace'; c.fillStyle = '#ff6'; c.fillText('DEATHMATCH', w / 2, y + 28);
     c.font = '12px monospace'; c.fillStyle = '#9fb0c8';
-    c.fillText('first to ' + T.frags + '   ' + clock(Math.max(0, T.time - time)) + ' left   ' + S.diff, w / 2, y + 46);
+    const lim = limits();
+    c.fillText((lim.frags < Infinity ? 'first to ' + lim.frags : 'no frag limit') + '   ' + left() + '   ' + S.diff, w / 2, y + 46);
     const cn = x + 46, cf = x + bw - 130, cd = x + bw - 40;
     c.font = 'bold 12px monospace'; c.fillStyle = '#ffd95a'; c.textAlign = 'left'; c.fillText('NAME', cn, y + 72);
     const cs = bw >= 400 ? x + 190 : 0;      // (each exterminator's way of playing, js/bots.js: left out on a narrow screen)
