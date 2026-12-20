@@ -154,6 +154,13 @@ T('snipers: each arena has perches, on something to stand on, apart; one with th
   return { n: P.length, standing, apart, held, err: ERRORS };`,
   v => clean(v) && v.n === 6 && v.standing && v.apart && v.held.length >= 2 && v.held[0] !== v.held[1]);
 
+T('with Health pickups on: badly hurt, it backs off to hearts and takes them',
+  DMN, `S.dmHearts = true; reset(); state = 'play'; away(); var [e] = only('Rusty'); set(e, 150, 250, 0); for (var s of G().slots) s.wait = 1e9;
+  for (var k of pickups) if (k.kind !== 'health') k.taken = true;
+  e.hp = 8; var t0 = time; while (e.hp <= 8 && time - t0 < 40) st(1);
+  return { healed: e.hp > 8, secs: +(time - t0).toFixed(1), err: ERRORS };`,
+  v => clean(v) && v.healed);
+
 T('styles: given out in turn (three: one of each; seven: all three); a camper holds a spot near a gun or tool (no hearts: Greg 12-20), looking at it, then another; a rusher never pauses or holds a post',
   DMN + '&level=workshop', `var three = G().rows.map(r => r.style).sort().join();
   S.bots = 7; reset(); state = 'play'; var seven = new Set(G().rows.map(r => r.style)).size; S.bots = 3; reset(); state = 'play';
@@ -173,10 +180,10 @@ T('stuck where the map does not reach: with no headway for `unstick` s (not figh
   return { moved: Math.round(Math.hypot(e.x - x0, e.z - z0)), onNode: Math.hypot(v[0] - e.x, v[2] - e.z) < 10, err: ERRORS };`,
   v => clean(v) && v.onNode && v.moved > 5);
 
-T('badly hurt, it backs off from him once a life, for `flee` s, then fights on, hurt as it is (no hearts: Greg 12-20); with only the Salt Shaker, it fetches a better gun lying about',
+T('badly hurt, with no hearts (Health pickups off: Greg 12-20), it backs off from him once a life, for `flee[1]` s, then fights on, hurt as it is; with only the Salt Shaker, it fetches a better gun lying about',
   DMN, `noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); him(150, 160); e.hp = 8; sec(0.5);
   var fled = !!e.flee, d0 = Math.hypot(e.x - p.x, e.z - p.z); sec(3); var d1 = Math.hypot(e.x - p.x, e.z - p.z), shotT = e.shotT || 0;
-  sec(Bots.tune.flee); var over = !e.flee;
+  sec(Bots.tune.flee[1]); var over = !e.flee;
   him(e.x + 60 * Math.sin(e.aimYaw), e.z - 60 * Math.cos(e.aimYaw)); var again = false, t0 = time; while (time - t0 < 10) { st(1); if (e.flee) again = true; e.hp = Math.min(e.hp, 8); }
   var fought = (e.shotT || 0) > shotT;
   reset(); state = 'play'; away(); [e] = only('Rusty'); set(e, 150, 250, 0);

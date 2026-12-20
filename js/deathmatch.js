@@ -7,8 +7,9 @@
 //   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
 //   Items: the arena's find places reached on foot (L.arena.finds where the level has them, else L.finds; foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
-//   Taken, a thing comes back where it was after `T.again[sort]` seconds. No hearts (Greg 12-20: "do away with health pickups in
-//   deathmatch"): not at the level's heart places, not dropped by a bug killed, not in a secret (`noHearts`: js/core.js, js/secrets.js).
+//   Taken, a thing comes back where it was after `T.again[sort]` seconds. Hearts only with the menu's Health pickups on (S.dmHearts,
+//   off at first; Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): then the level's heart places hold
+//   them, back the same way, and bugs killed drop them; off, none anywhere (`noHearts`: js/core.js, js/secrets.js).
 //   He starts and comes back with `T.kit` (the fists and the Salt Shaker, and the gloves).
 //   A death: the death beat (js/death.js, the mode's `beat`), then back at the place farthest from where the others could see him.
 //   A death within `T.blame` s of an exterminator's hit is that one's frag; any other death (a fall, his own rocket, a bug) is
@@ -36,7 +37,7 @@
     kit: ['hands', 'scatter'],                    // what he has at the start and when he comes back (and the gloves); the second comes to hand
     guns: ['blaster', 'saltrifle', 'spray', 'plasma', 'rifle', 'rocket'],      // the guns lying about, one place each
     tools: ['grapple', 'jet'],                    // and these, one place each
-    again: { gun: 20, tool: 30, ammo: 15, poison: 90 },      // seconds before a thing taken is back
+    again: { gun: 20, tool: 30, ammo: 15, health: 20, poison: 90 },      // seconds before a thing taken is back
     poison: 30,                                   // the jar first comes out this far into the match
     roaches: [4, 5, 6], every: 8,                 // roaches going about (easy / normal / hard), and seconds between one coming out when short
     near: 30,                                     // an exterminator never comes back within this of another one, or of him
@@ -115,6 +116,7 @@
     // ammo for the guns of the match, in turn, at the places left on foot and those high up
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
     foot.concat(high).forEach((f, i) => { if (kinds.length) { const of = kinds[i % kinds.length]; out.push(slot('ammo', f, () => Ammo.pack(of, f.x, f.y, f.z))); } });
+    if (S.dmHearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
     return out;
   }
   function stock(dt) {
@@ -196,7 +198,7 @@
 
   MODES.deathmatch = {
     name: 'Deathmatch', tune: T,
-    noHearts: true,                               // js/core.js (no heart from a bug killed), js/secrets.js (none in the loot)
+    get noHearts() { return !S.dmHearts; },      // js/core.js (no heart from a bug killed), js/secrets.js (none in the loot), js/bots.js
     temper: true,                                 // js/ai.js: the roaches run from him
     beat: true,                                   // js/death.js
     pad: { controls: 'scores' },                  // js/pad.js: the controller's Select is the scoreboard here, not the controls page (H still opens that)
