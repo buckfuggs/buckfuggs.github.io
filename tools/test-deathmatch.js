@@ -1,4 +1,5 @@
-// Tests for the Deathmatch (js/deathmatch.js): you against three exterminators in the den, first to 10 frags or 6 minutes.
+// Tests for the Deathmatch (js/deathmatch.js): you against three exterminators in the den, first to 10 frags or 5 minutes
+// (the menu's own limits: S.frags and S.mins).
 // The rules: the start, the things lying about and coming back, frags each way, the death beat and coming back
 // where they cannot see him, his short safe time after a hit, the end of the match, the roaches; and that Waves is gone.
 // Run:  node tools/test-deathmatch.js
@@ -94,8 +95,8 @@ T('the end: his 10th frag wins it; the 10th of an exterminator loses it; time up
   GOD, `st(10);
   G().you.frags = 9; shoot(row('Rusty').body); var win = { state, text: GAME.text('win')[0] }; reset(); state = 'play'; st(10);
   row('Mags').frags = 9; row('Mags').body.dead = true; var e = row('Nails').body; e.lastBy = row('Mags'); shoot(e, 'bot'); var lose = { state, text: GAME.text('over')[0] };
-  reset(); state = 'play'; st(10); G().you.frags = 2; row('Rusty').frags = 1; time = T.time - 0.05; st(10);
-  var timeUp = state; reset(); state = 'play'; st(10); G().you.frags = 2; row('Rusty').frags = 2; time = T.time - 0.05; st(10);
+  reset(); state = 'play'; st(10); G().you.frags = 2; row('Rusty').frags = 1; time = MODES.deathmatch.limits().time - 0.05; st(10);
+  var timeUp = state; reset(); state = 'play'; st(10); G().you.frags = 2; row('Rusty').frags = 2; time = MODES.deathmatch.limits().time - 0.05; st(10);
   return { win, lose, timeUp, tie: state, err: ERRORS };`,
   v => clean(v) && v.win.state === 'win' && /^YOU WIN, 10 frags/.test(v.win.text) && v.lose.state === 'over' && /Mags takes it with 10/.test(v.lose.text) && v.timeUp === 'win' && v.tie === 'over');
 
@@ -109,7 +110,7 @@ T('the roaches: killed, more come out of the vents in time, never more than the 
 T('a minute of it drawn throws nothing; the HUD shows the frags, the time and the leader', GOD,
   `stDraw(60 * 5); var hud = []; var c = new Proxy({}, { get: (t, k) => k === 'fillText' ? s => hud.push(String(s)) : () => {}, set: () => true }); fire('hud', c, 960, 540);
    return { hud: hud.filter(s => /FRAGS|LEADER|LEAD BY|TIED|:/.test(s)).join('|'), err: ERRORS };`,
-  v => clean(v) && /FRAGS 0 \/ 10/.test(v.hud) && /5:5\d/.test(v.hud) && /TIED WITH|LEADER/.test(v.hud));
+  v => clean(v) && /FRAGS 0 \/ 10/.test(v.hud) && /4:5\d/.test(v.hud) && /TIED WITH|LEADER/.test(v.hud));
 
 T('Tab held shows the scoreboard over the game (everyone, by frags, his row too) and the game goes on; let go, it is gone; the menu lists Tab',
   GOD, `sec(2); row('Mags').frags = 3; row('Mags').deaths = 1; G().you.frags = 2; row('Nails').body.hp = 0; row('Nails').body.dead = true; row('Nails').body = null; row('Nails').wait = 99;
@@ -150,6 +151,20 @@ for (const lv of TESTED)
     return { arenas: ARENAS.join(), lv: LEVELNAME, ways: Ways.on && L.ways === LEVELS['${lv}'].ways, bots: bots().length, mapped: bots().every(e => { var v = Ways.nodes[Ways.near(e.x, e.y, e.z)]; return Math.hypot(v[0] - e.x, v[2] - e.z) < 40 && Math.abs(v[1] - e.y) < 5; }),
       guns, ammo, dealt, roachesOnly: enemies.every(e => e.bot || e.type === 'roach'), dm: MODE_LEVEL.deathmatch, err: ERRORS };`,
     v => clean(v) && v.arenas === TESTED.join() && v.lv === lv && v.ways && v.bots === 3 && v.mapped && v.guns && v.ammo > 0 && v.dealt && v.roachesOnly && v.dm === 'den');
+
+T('his own limits: the menu\'s S.frags and S.mins (10 and 5 at first); 5 frags wins at 5; no frag limit plays on to the time; no time limit plays on to the frags; never neither (then 5 minutes); the texts say so',
+  GOD, `var L0 = MODES.deathmatch.limits(), first = { f: L0.frags, t: L0.time, title: GAME.text('title')[0].match(/First to.*wins\\./)[0] };
+  S.frags = 5; reset(); state = 'play'; st(10); G().you.frags = 4; shoot(row('Rusty').body); var five = state;
+  S.frags = 0; S.mins = 3; reset(); state = 'play'; st(10); G().you.frags = 50; shoot(row('Rusty').body); var noFrags = { s: state, title: GAME.text('title')[0].match(/The most.*wins\\./)[0] };
+  time = 180 - 0.05; st(10); noFrags.end = state;
+  S.frags = 10; S.mins = 0; reset(); state = 'play'; st(10); time = 5000; st(10); var noTime = { s: state, title: GAME.text('title')[0].match(/First to.*wins\\./)[0], pause: GAME.text('pause')[0].slice(0, 22) };
+  G().you.frags = 9; shoot(row('Rusty').body); noTime.end = state;
+  S.frags = 0; S.mins = 0; var nl = MODES.deathmatch.limits(), neither = { none: nl.frags === Infinity, time: nl.time };
+  return { first, five, noFrags, noTime, neither, err: ERRORS };`,
+  v => clean(v) && v.first.f === 10 && v.first.t === 300 && v.first.title === 'First to 10 frags in 5:00 wins.' && v.five === 'win'
+    && v.noFrags.s === 'play' && v.noFrags.title === 'The most frags in 3:00 wins.' && v.noFrags.end === 'win'
+    && v.noTime.s === 'play' && v.noTime.title === 'First to 10 frags wins.' && /^Paused\. 83:\d\d played/.test(v.noTime.pause) && v.noTime.end === 'win'
+    && v.neither.none && v.neither.time === 300);
 
 T('how many exterminators: the menu\'s S.bots, 1 to 7 (3 at first; out of range or junk kept to it), each its own name and colour, apart; the texts say how many',
   DM, `var out = {}, first = bots().length;
