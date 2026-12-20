@@ -8,9 +8,10 @@
 //   to `dmg[1]` at the edge, and so does whoever threw it; it shoves him a little, shakes the view and is a loud noise.
 //   Of the Deathmatch's 32 life it takes 20 at most: it finishes somebody hurt, or moves him, and never kills from full alone.
 // Deathmatch only: its key is in js/deathmatch.js's T.thrown (one lies about each arena, 2 with it, 4 at most, back 20 s after it
-// is taken); the Hunt does not deal it, and lays none of its packs (js/ammo.js, its weight 0). Key 8, with the rockets (SLOT). The exterminators do not take or throw it yet (js/bots.js has no row for it), but
-// a bomb may carry `by` (the exterminator that threw it), as a rocket does: its hits are then that one's, and it hurts him by
-// Bots.hurtHim.
+// is taken); the Hunt does not deal it, and lays none of its packs (js/ammo.js, its weight 0). Key 8, with the rockets (SLOT).
+// The exterminators take it, throw it and run from a lit one (js/bots.js, its `cherry` numbers): a bomb of theirs carries `by`
+// (the one that threw it), as a rocket does: its hits are then that one's, and it hurts him by Bots.hurtHim.
+// Cherry.end(x, y, z, vx, vy, vz): a dry run of a throw, where it would be when it goes off.
 // Cherry.bombs: the ones out ({ x, y, z, vx, vy, vz, t, rest, by }); Cherry.tune: the numbers; Cherry.toss(ctx) (ctx as a
 // weapon's custom gets it); Cherry.lob(x, y, z, vx, vy, vz, by); Cherry.blast(x, y, z, by); Cherry.dmg(d): what it does d cm off.
 // Its models in the hand, as a find and as a pack are in js/models-kit-d.js; the one in flight is drawn here.
@@ -61,7 +62,7 @@
 
   // ---- in the air: it falls, and comes back off what it meets ----
   const D3 = [0, 0, 0], N3 = [0, 0, 0];
-  function knock(b, v) { if (v > 15) Snd.at('tick', b.x, b.y, b.z, Math.min(1, 0.3 + v / 160), 0.7); }
+  function knock(b, v) { if (v > 15 && !b.dry) Snd.at('tick', b.x, b.y, b.z, Math.min(1, 0.3 + v / 160), 0.7); }
   function fly(b, dt) {
     b.vy -= P.g * dt;
     const sp = len(b.vx, b.vy, b.vz), s = sp * dt;
@@ -69,9 +70,9 @@
     const dx = b.vx / sp, dy = b.vy / sp, dz = b.vz / sp;
     b.spin += s / P.r * 0.5;
     D3[0] = dx; D3[1] = dy; D3[2] = dz;
-    const h = raycast(b.x, b.y, b.z, dx, dy, dz, s + P.r * 3), e = rayBug(b.x, b.y, b.z, D3, s + P.r, 0, b.by);
+    const h = raycast(b.x, b.y, b.z, dx, dy, dz, s + P.r * 3), e = b.dry ? null : rayBug(b.x, b.y, b.z, D3, s + P.r, 0, b.by);
     let u = -1;      // (an exterminator's: how far to him)
-    if (b.by && window.Bots) u = Bots.rayHim(b.x, b.y, b.z, dx, dy, dz, s + P.r, 0);
+    if (b.by && !b.dry && window.Bots) u = Bots.rayHim(b.x, b.y, b.z, dx, dy, dz, s + P.r, 0);
     // a body first: it drops off it
     const bt = e && (u < 0 || e.t <= u) ? e.t : u;
     if (bt >= 0 && (!h || bt < h.t)) {
@@ -202,5 +203,14 @@
     }
   });
 
-  window.Cherry = { bombs, tune: P, toss, lob, blast, dmg: dmgAt };
+  // A dry run, for js/bots.js: where one thrown so would be when its fuse is out, bodies aside. One shared array comes back.
+  const DRY = { dry: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rest: false, spin: 0 }, END = [0, 0, 0];
+  function end(x, y, z, vx, vy, vz) {
+    DRY.x = x; DRY.y = y; DRY.z = z; DRY.vx = vx; DRY.vy = vy; DRY.vz = vz; DRY.rest = false;
+    for (let i = Math.round(P.fuse * 60); i > 0; i--) { if (DRY.rest) roll(DRY, 1 / 60); else fly(DRY, 1 / 60); }
+    END[0] = DRY.x; END[1] = DRY.y; END[2] = DRY.z;
+    return END;
+  }
+
+  window.Cherry = { bombs, tune: P, toss, lob, blast, end, dmg: dmgAt };
 })();

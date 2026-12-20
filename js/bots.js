@@ -24,6 +24,10 @@
 //             once it has the rifle, and goes for the rifle before other guns; a camper holds a spot near a gun, a tool or a
 //             heart lying about (`camp`), looking at it, and fights from it (back to it rather than after anyone out of
 //             reach; hurt, it moves), then moves to another
+//   cherry    the Cherry Bomb (js/cherry.js) is no gun in hand: it takes them as things lying about (the fewer it has the more it
+//             wants one), and throws one now and then at the one it fights (standing about, or hurt; up on a perch it sees
+//             too), each throw tried dry first so that it ends by them and not by itself; and it runs
+//             from a lit one near it, its own too, after its skill's `react` s
 //   roam      else a node somewhere, a moment's pause, and on again
 // Its guns are his guns: the same shots, speeds, spreads, damage and times between shots (WEAPONS, Rocket.tune, Rifle.tune,
 // SaltRifle.tune, Hands.tune), the same ammo (Ammo.tune: what a gun comes with, what a pack holds, the most). Its damage to him
@@ -53,6 +57,15 @@
     // farthest such; spots this far apart; seconds it holds one, and before it takes up another
     camp: { near: [40, 130], apart: 60, hold: [20, 40], again: 4 },
     reach: 60,      // (seconds a sniper or camper has to get to its post (the workshop's climbs take most of a minute); not there by then, it leaves that one be)
+    // the Cherry Bomb (js/cherry.js; not a gun in hand: thrown with the other hand, now and then). at: how far off it throws one, cm;
+    // every: seconds between throws; tries: seconds before it thinks again when a throw would not do. It throws at someone standing
+    // about (slower than `still` cm/s) or with `weak` life or less, else `chance` of the time; only at one it sees now, and not while backing off (no throws round
+    // a corner at where it lost someone). A throw is tried dry first (Cherry.end) at every angle up from up[0] to up[1] radians
+    // by up[2] (the low ones roll on to them, the high ones come down by them, on a perch too, or back off a wall beyond):
+    // the one ending nearest, thrown only if that is within `near` of the place, in the open to it, and `safe` from itself.
+    // It runs from a lit one within `flee` cm that nothing solid hides, once it has been that near for its skill's `react` s.
+    // want: how much it wants one with none (as a gun's `want` over the one in its hand).
+    cherry: { want: 2.5, at: [60, 220], every: [4, 9], tries: 0.5, still: 20, weak: 20, chance: 0.6, up: [0, 1, 0.08], near: 14, safe: 45, flee: 45 },
     styles: ['rusher', 'sniper', 'camper'],       // (js/deathmatch.js gives them out in turn: three bots, one of each)
     // by difficulty (S.diff): seconds from first sight to the first shot; aim error (radians); turn rate (radians a second);
     // cos of the widest angle off its look it sees at (Greg 12-19 "nerf bot view": 90, 110 and 130 degrees across, was 113, 139 and 163; his own is about 107 on a wide screen); how well it hears; how much it leads a moving target; how often it strafes
@@ -309,6 +322,10 @@
   function worth(e, k) {
     if (k.taken || (e.skip.get(k) || 0) > time) return 0;
     if (k.kind === 'health') return e.hp < e.maxhp * T.calm ? 3 * (1 - e.hp / e.maxhp) + 1 : 0;
+    if (k.kind === 'cherry') {      // (cherry bombs: wanted the fewer it has)
+      const g = window.Cherry && window.Ammo && Ammo.tune.guns.cherry, n = e.ammo.cherry || 0;
+      return g && n < g.max ? T.cherry.want * (1 - n / g.max) : 0;
+    }
     if (GUN[k.kind] && WEAPONS[k.kind]) {
       if (e.weapons.includes(k.kind)) return 0;
       let best = 0; for (const w of e.weapons) if (has(e, w)) best = Math.max(best, GUN[w] ? GUN[w].want : 0);
@@ -337,6 +354,7 @@
     for (const k of pickups) {
       if (k.taken || Math.hypot(k.x - e.x, k.z - e.z) > PICK.r || k.y < e.y - PICK.below || k.y > e.y + e.h + PICK.above || !worth(e, k)) continue;
       if (k.kind === 'health') e.hp = Math.min(e.maxhp, e.hp + T.heal);
+      else if (k.kind === 'cherry') { const g = Ammo.tune.guns.cherry; e.ammo.cherry = Math.min(g.max, (e.ammo.cherry || 0) + g.found); }
       else if (GUN[k.kind]) {
         e.weapons.push(k.kind);
         const a = ammoOf(k.kind), g = window.Ammo && Ammo.tune.guns[a];
@@ -358,6 +376,7 @@
     e.seen = new Map(); e.lookT = Math.random() * T.look; e.heardN = heard; e.skip = new Map();
     e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.fled = false; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
     e.still = 0; e.scoped = false; e.spot = null; e.shiftT = 0; e.perch = null; e.holdT = 0; e.perchAgain = 0; e.turnT = -99;
+    e.bombT = 0; e.bombRoll = 1; e.dodgeT = 0;
   }
   // turn the look toward (yaw, pitch) at the skill's rate; how far off it still is
   function turn(e, y, pt, rate, dt) {
@@ -423,6 +442,53 @@
     if (e.strafe && Math.random() < sk.jump * dt) keys.tap.jump = true;
     e.dest = null; e.go = null; e.route = null;      // (when the fight is over it sets out afresh from wherever it is)
     return keys;
+  }
+
+  // ---- the Cherry Bomb ----
+  // throw one so that it ends by (tx, ty, tz), a place on a floor: his throw's speed, at the angle up that a dry run of each says
+  // ends nearest; false if none would do
+  function lob(e, tx, ty, tz, sk) {
+    const C = window.Cherry, P = C.tune, B = T.cherry;
+    const ey = eyeY(e) - 0.5, dx = tx - e.x, dz = tz - e.z, dh = Math.hypot(dx, dz), ux = dx / dh, uz = dz / dh, ox = e.x + ux * 2, oz = e.z + uz * 2;
+    if (raycast(e.x, ey, e.z, ux, 0, uz, 2 + P.r * 2)) return false;      // (its hand is at a wall)
+    let best = null, bd = B.near;
+    for (let th = B.up[0]; th <= B.up[1]; th += B.up[2]) {
+      const vh = Math.cos(th) * P.v, vy = Math.sin(th) * P.v, at = C.end(ox, ey, oz, ux * vh, vy, uz * vh);
+      const ax = tx - at[0], ay = ty + 3 - at[1], az = tz - at[2], d = Math.hypot(ax, ay, az);
+      if (d >= bd || Math.hypot(at[0] - e.x, at[1] - e.y - 3, at[2] - e.z) < B.safe || (d > 3 && raycast(at[0], at[1], at[2], ax / d, ay / d, az / d, d - 2))) continue;
+      bd = d; best = [vh, vy];
+    }
+    if (!best) return false;
+    const a = Math.atan2(ux, -uz) + rnd(-sk.aim, sk.aim);      // (its aim's error, across)
+    C.lob(ox, ey, oz, Math.sin(a) * best[0], best[1], -Math.cos(a) * best[0], e);
+    e.ammo.cherry--;
+    Snd.at('swish', ox, ey, oz, 0.5, 1.1); fire('noise', e.x, ey, e.z, 0.2);
+    return true;
+  }
+  // whether to throw one now: at the one it fights, in sight (standing about, or hurt, or now and then)
+  function bomb(e, sk) {
+    const B = T.cherry, t = e.target;
+    if (!t || e.flee || !sees(e, t)) return;
+    const s = e.seen.get(t); if (time - s.first < sk.react) return;
+    const sp = Math.hypot(t.vx || 0, t.vz || 0), life = t === p ? p.hp * T.heart : t.hp;
+    if (!(sp < B.still || life <= B.weak || e.bombRoll < B.chance)) return;
+    const lead = sp < B.still ? 0 : 0.8 * sk.lead, x = t.x + (t.vx || 0) * lead, y = t.y, z = t.z + (t.vz || 0) * lead;
+    const dh = Math.hypot(x - e.x, z - e.z);
+    if (dh < B.at[0] || dh > B.at[1]) return;
+    e.bombT = time + B.tries * rnd(0.8, 1.6);      // (not all of them trying in one frame)
+    if (!lob(e, x, y, z, sk)) return;
+    e.bombT = time + rnd(B.every[0], B.every[1]); e.bombRoll = Math.random(); e.gunCd = Math.max(e.gunCd, 0.4);
+  }
+  // the lit one it should run from, if any: the nearest within `flee` that nothing solid hides, once it has had its skill's `react` s of it
+  function danger(e, sk) {
+    const C = window.Cherry; let best = null, bd = T.cherry.flee;
+    if (C) for (const b of C.bombs) {
+      const dx = b.x - e.x, dy = b.y - e.y - 3, dz = b.z - e.z, d = Math.hypot(dx, dy, dz);
+      if (d < bd && (d < 3 || !raycast(e.x, e.y + 3, e.z, dx / d, dy / d, dz / d, d - 1))) { bd = d; best = b; }
+    }
+    if (!best) { e.dodgeT = 0; return null; }
+    if (!e.dodgeT) e.dodgeT = time;
+    return time - e.dodgeT >= sk.react ? best : null;
   }
 
   // a node well away from the one hurting it (of a few at random, the farthest)
@@ -535,6 +601,7 @@
     if (e.flee && (e.hp >= e.maxhp * T.calm || time - e.flee > T.flee[none ? 1 : 0])) e.flee = 0;
     const t = e.target, close = t && Math.hypot(t.x - e.x, t.z - e.z) < 40;
     let keys = null;
+    if (e.ammo.cherry > 0 && time >= e.bombT && window.Cherry) bomb(e, sk);
     if (t && (!e.flee || close)) keys = fight(e, t, dt, sk);
     else {
       e.still = 0; e.scoped = false; e.holding = false;
@@ -582,6 +649,17 @@
       if (!keys) keys = walk(e) || { yaw: e.yaw, tap: {} };
       turn(e, keys.yaw, 0, sk.turn, dt);      // (it looks where it goes)
       e.track = 0;
+    }
+    // a lit cherry bomb near: away from it at a run, whatever else it was doing (fighting, it keeps its aim and goes sideways or back)
+    const lit = danger(e, sk);
+    if (lit) {
+      let ay = Math.atan2(e.x - lit.x, -(e.z - lit.z));
+      // (something in the way: along it, to the side with more room)
+      const room = a => { const h = raycast(e.x, e.y + 3, e.z, Math.sin(a), 0, -Math.cos(a), 40); return h ? h.t : 40; };
+      if (room(ay) < 12) ay += room(ay + 1.57) >= room(ay - 1.57) ? 1.57 : -1.57;
+      const yaw = e.target && keys ? keys.yaw : ay, rel = wrap(ay - yaw), c = Math.cos(rel), sn = Math.sin(rel);
+      keys = { yaw, w: c > 0.38, s: c < -0.38, d: sn > 0.38, a: sn < -0.38, run: true, tap: (keys && keys.tap) || {} };
+      e.still = 0; e.scoped = false; e.dest = null; e.go = null; e.route = null;
     }
     move(e, keys, dt);
     e.pitch = e.aimPitch;
