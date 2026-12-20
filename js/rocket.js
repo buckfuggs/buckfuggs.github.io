@@ -66,6 +66,7 @@
       else if (pd < R0 * P.hurt) hurt(1, x, z);
       p.vx += ux * P.push * k; p.vz += uz * P.push * k; p.vy = Math.max(p.vy, 0) + Math.max(0.6, uy) * P.push * k;
       p.onGround = false; p.cling = null; p.coyote = 0; p.launchT = Math.max(p.launchT || 0, 0.8);
+      if (GAME.noKnock) p.hook = null;      // (the Deathmatch: there only this shove and a punch break his hook, not hurt())
     }
   }
 

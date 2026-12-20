@@ -28,7 +28,7 @@ function drawHud() {
   if (p.grapple && aimHit && aimHit.b.mat === 'W') { hx.strokeStyle = '#6f6'; hx.beginPath(); hx.arc(cx, cy, 14, 0, 6.283); hx.stroke(); }
   hx.textAlign = 'left'; hx.font = 'bold 14px monospace';
   panel(10, 10, 290, p.jet ? 66 : 50);
-  for (let i = 0; i < p.maxhp; i++) { hx.fillStyle = i < p.hp ? '#f46' : '#422'; hx.fillRect(20 + i * 16, 18, 12, 12); }
+  for (let i = 0; i < p.maxhp; i++) { const f = clamp(p.hp - i, 0, 1); hx.fillStyle = '#422'; hx.fillRect(20 + i * 16, 18, 12, 12); if (f > 0) { hx.fillStyle = '#f46'; hx.fillRect(20 + i * 16, 18, Math.max(1, Math.round(12 * f)), 12); } }      // (part of a heart: the Deathmatch, js/deathmatch.js)
   const wd = WEAPONS[p.weapons[p.wi]]; hx.fillStyle = `rgb(${wd.color.map(v => v * 255 | 0)})`; hx.fillText(wd.name, 20, 50);
   let ix = 240; for (const [f, c] of [['gloves', '#3ad16b'], ['grapple', '#e8e2c0'], ['jet', '#f39a1d']]) { hx.fillStyle = p[f] ? c : '#333'; hx.fillRect(ix, 38, 14, 14); ix += 18; }
   hx.fillStyle = p.torch === false ? '#333' : '#fff2b0'; hx.beginPath(); hx.arc(227, 45, 6, 0, 6.283); hx.fill();      // his flashlight: lit, or switched off (X)

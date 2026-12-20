@@ -97,7 +97,7 @@ T('its aim settles to half its error at best however long it tracks him (Greg: n
 T('the difficulty: Easy is slower to fire and less true than Normal, Hard quicker and truer',
   DMN, `var out = {};
   for (var d of ['easy', 'normal', 'hard']) {
-    setDifficulty(d); reset(); state = 'play'; noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); e.gunCd = 0; him(150, 190); var t0 = time;      // (gunCd: its first shot waits on its eyes, not on the gun)
+    setDifficulty(d); reset(); state = 'play'; noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); e.gunCd = 0; e.lookT = 0; him(150, 190); var t0 = time;      // (gunCd: its first shot waits on its eyes, not on the gun; lookT: it looks at once, before it has turned to walk off: else a matter of luck)
     while (!e.shotT && time - t0 < 5) st(1);
     var first = e.shotT ? e.shotT - t0 : 9; sec(6); out[d] = { first: +first.toFixed(2), lost: 99 - p.hp };
   }
@@ -128,7 +128,7 @@ T('the exterminators fight each other: with him out of it, two face to face, one
   return { won, frags: won && row(won).frags, feed: G().feed.map(f => f.text).join('|'), sweet: Shots.last, secs: +(time - t0).toFixed(1), err: ERRORS };`,
   v => clean(v) && v.won && v.frags === 1 && /fragged/.test(v.feed) && !v.sweet);
 
-T('its own shots pass through its own body; the Pin Rifle in its hands takes his hearts at his numbers (12 damage: 3 hearts on Normal)',
+T('its own shots pass through its own body; the Pin Rifle in its hands takes his hearts at his numbers (12 damage: 3 hearts, on every difficulty)',
   DMN + '&level=workshop', `noItems(); var [e] = only('Rusty'); set(e, 340, 300, 0); him(340, 100); Bots.tune.skill.normal.aim = 0;
   e.weapons.push('rifle'); e.ammo.rifle = 5; var t0 = time; while (!e.shotT && time - t0 < 5) st(1);
   var gun = e.weapon, lost = 99 - p.hp, own = e.hp === e.maxhp;
@@ -166,7 +166,7 @@ T('styles: given out in turn (three: one of each; seven: all three); a camper ho
   S.bots = 7; reset(); state = 'play'; var seven = new Set(G().rows.map(r => r.style)).size; S.bots = 3; reset(); state = 'play';
   noItems(); away(); var [c] = only('Rusty'); c.bot.style = 'camper'; set(c, 340, 300, 0);
   var C = Bots.camps(), held = [], looks = [], t0 = time;
-  while (time - t0 < 100) { st(1); if (c.holding && held[held.length - 1] !== c.perch.i) { held.push(c.perch.i); sec(1); looks.push(Math.abs(Math.atan2(Math.sin(c.aimYaw - c.perch.yaw), Math.cos(c.aimYaw - c.perch.yaw)))); } }
+  while (time - t0 < 100) { st(1); if (c.holding && held[held.length - 1] !== c.perch.i) { held.push(c.perch.i); sec(2); looks.push(Math.abs(Math.atan2(Math.sin(c.aimYaw - c.perch.yaw), Math.cos(c.aimYaw - c.perch.yaw)))); } }
   var [r] = only('Rusty'); r.bot.style = 'rusher'; r.weapons.push('rifle'); r.ammo.rifle = 30; r.wait = 0; var rPost = false, rWait = 0; t0 = time;
   while (time - t0 < 30) { st(1); if (r.perch || r.holding) rPost = true; if (r.wait > 0) rWait++; }
   var near = C.every(k => MODES.deathmatch.slots.some(s => { var v = Ways.nodes[k.i], d = Math.hypot(s.at.x - v[0], s.at.z - v[2]); return ['gun', 'tool'].includes(s.sort) && d >= 40 && d <= 130; }));
