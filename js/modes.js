@@ -101,7 +101,7 @@
   function respawn(title, sub, secs) {
     if (window.Death && Death.hold(() => respawn(title, sub, secs))) return;      // (the death beat keeps it till it is over: js/death.js)
     const c = p.back || p.cp; p.back = null;      // (p.back: this time only, somewhere else: js/remains.js)
-    p.x = c.x; p.y = c.y; p.z = c.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
+    p.x = c.x; p.y = c.y; p.z = c.z; p.vx = p.vy = p.vz = 0; p.inv = 2; p.hitAt = -99; p.hook = null; p.cling = null; p.fallD = 0; spits = [];
     say(title, sub, secs || 3);
   }
   function nestsLeft() { const es = enemies; let n = 0; for (let i = 0; i < es.length; i++) if (es[i].type === 'nest' && !es[i].dead) n++; return n; }

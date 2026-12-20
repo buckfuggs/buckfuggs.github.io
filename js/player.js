@@ -261,7 +261,7 @@ function updPlayer(dt) {
         p.bob += dt * 11 * (p.run ? 1.45 : p.creep ? 0.6 : 1);
         if ((p.stepD += sp * dt) >= MV.stride[gait]) { p.stepD = 0; const v = MV.stepVol[gait] * Math.min(1, sp / SPEED + 0.3), r = 0.9 + (p.stepN = (p.stepN || 0) + 1) * 0.37 % 0.25; if (me) Snd.ui('step', v, r); else Snd.at('step', p.x, p.y, p.z, v, r); }      // footfalls: his own, or a bot's where it is
       }
-      if (fy.by.mat === 'H') { if (me) hurt(1, p.x - Fx, p.z - Fz); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
+      if (fy.by.mat === 'H') { if (me) hurt(1, p.x - Fx, p.z - Fz, false); puff(p.x, p.y, p.z, 10, [1, 0.6, 0.1], 20); }
       else if (fy.by.launch) {
         const v = fy.by.launch; p.vx = v[0]; p.vy = v[1]; p.vz = v[2]; p.onGround = false; p.launchT = 1.6; p.jetArmed = false; p.coyote = 0;
         puff(p.x, p.y, p.z, 14, [1, 0.8, 0.3], 25); if (me) sfx(300, 0.25, 'square', 0.06, 900);

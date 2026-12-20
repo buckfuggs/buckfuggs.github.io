@@ -11,10 +11,12 @@ const BODY = `NOE(); deg(0); p.hp = p.maxhp = 99; var sec = n => st(Math.round(n
   sec(2); hurt(3, p.x, p.z - 20); var ahead = r(hitFx()); drawHud();
   sec(2); hurt(1, p.x, p.z + 20); var behind = r(hitFx());
   sec(2); p.hitAt = -99; fall(1000); var fell = r(hitFx());
-  return { right, half, turned, gone, ahead, behind, fell, err: ERRORS };`;
+  sec(2); hurt(3, p.x + 20, p.z); p.inv = 0; fall(1000); var bitThenFell = r(hitFx());
+  sec(2); hurt(1, p.x + 20, p.z, false); var floor = r(hitFx());
+  return { right, half, turned, gone, ahead, behind, fell, bitThenFell, floor, err: ERRORS };`;
 const ok = v => !v.err.length && v.right.a === 0.36 && Math.abs(v.right.ang - Math.PI / 2) < 0.05 && v.half.a > 0.15 && v.half.a < 0.22
   && Math.abs(v.turned.ang) < 0.05 && v.gone === null && v.ahead.a > 0.65 && Math.abs(v.ahead.ang) < 0.05 && Math.abs(Math.abs(v.behind.ang) - Math.PI) < 0.05
-  && v.fell && v.fell.ang === null;
+  && v.fell && v.fell.ang === null && Math.abs(v.bitThenFell.ang - Math.PI / 2) < 0.05 && v.floor.ang === null;
 
 for (const [mode, q] of [['the Campaign', '?mode=campaign'], ['the Hunt', '?mode=hunt&noe'], ['the Deathmatch', '?mode=deathmatch&noe']])
   test('a hit in ' + mode + ': red at the edges (stronger for 3 hearts), fading in ' + 'HIT.t s, the arc toward it (right, ahead, behind; turning with him); a fall: red from no side',

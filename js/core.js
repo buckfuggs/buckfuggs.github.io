@@ -572,12 +572,13 @@ const HIT = { t: 0.5, k: [0.45, 0.2] };
 function flashHit(n, fx, fz) {
   const f = Math.max(0, 1 - (time - p.hitAt) / HIT.t), was = f <= 1 ? p.hitK * f : 0;
   p.hitAt = time; p.hitK = Math.max(was, Math.min(1, HIT.k[0] + HIT.k[1] * (n - 1)));
-  p.hitDir = fx != null && Math.hypot(fx - p.x, fz - p.z) > 0.3; p.hitX = fx; p.hitZ = fz;
+  if (fx == null) { if (!was) p.hitDir = false; return; }      // (from nowhere: the arc of a hit still showing stays)
+  p.hitDir = Math.hypot(fx - p.x, fz - p.z) > 0.3; p.hitX = fx; p.hitZ = fz;
 }
-// take d hearts off the player and knock them away from (fx, fz)
-function hurt(d, fx, fz) {
+// take d hearts off the player and knock them away from (fx, fz); side false: the red flash has no arc (a hot floor: (fx, fz) is only for the knock)
+function hurt(d, fx, fz, side) {
   if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
-  const n = S.diff === 'easy' ? 1 : d; flashHit(n, fx, fz);
+  const n = S.diff === 'easy' ? 1 : d; flashHit(n, side === false ? null : fx, fz);
   p.hp -= n; p.inv = GAME.inv != null ? GAME.inv : D.inv;      // (GAME.inv: a mode's own safe time after a hit, js/deathmatch.js)
   p.cling = null; p.hook = null; p.clingCd = 0.3; shake = 0.25;
   const dx = p.x - fx, dz = p.z - fz, l = Math.hypot(dx, dz) || 1;
