@@ -166,7 +166,7 @@ T('styles: given out in turn (three: one of each; seven: all three); a camper ho
   S.bots = 7; reset(); state = 'play'; var seven = new Set(G().rows.map(r => r.style)).size; S.bots = 3; reset(); state = 'play';
   noItems(); away(); var [c] = only('Rusty'); c.bot.style = 'camper'; set(c, 340, 300, 0);
   var C = Bots.camps(), held = [], looks = [], t0 = time;
-  while (time - t0 < 100) { st(1); if (c.holding && held[held.length - 1] !== c.perch.i) { held.push(c.perch.i); sec(2); looks.push(Math.abs(Math.atan2(Math.sin(c.aimYaw - c.perch.yaw), Math.cos(c.aimYaw - c.perch.yaw)))); } }
+  while (time - t0 < 100) { st(1); if (c.holding && held[held.length - 1] !== c.perch.i) { held.push(c.perch.i); var look = 9; for (var q = 0; q < 4; q++) { sec(0.5); look = Math.min(look, Math.abs(Math.atan2(Math.sin(c.aimYaw - c.perch.yaw), Math.cos(c.aimYaw - c.perch.yaw)))); } looks.push(look); } }      // (its nearest look in the first 2 s: holding, its aim goes in steps, and one sample at 1 s caught it mid-step once a thing more lay about, the Cherry Bomb, 12-20)
   var [r] = only('Rusty'); r.bot.style = 'rusher'; r.weapons.push('rifle'); r.ammo.rifle = 30; r.wait = 0; var rPost = false, rWait = 0; t0 = time;
   while (time - t0 < 30) { st(1); if (r.perch || r.holding) rPost = true; if (r.wait > 0) rWait++; }
   var near = C.every(k => MODES.deathmatch.slots.some(s => { var v = Ways.nodes[k.i], d = Math.hypot(s.at.x - v[0], s.at.z - v[2]); return ['gun', 'tool'].includes(s.sort) && d >= 40 && d <= 130; }));

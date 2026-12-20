@@ -7,6 +7,7 @@
 //   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
 //   Items: the arena's find places reached on foot (L.arena.finds where the level has them, else L.finds; foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
+//   The thrown things of `T.thrown` (the Cherry Bomb, js/cherry.js) after those: see deal().
 //   Taken, a thing comes back where it was after `T.again[sort]` seconds. Hearts only with the menu's Health pickups on (S.dmHearts,
 //   off at first; Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): then the level's heart places hold
 //   them, back the same way, and bugs killed drop them; off, none anywhere (`noHearts`: js/core.js, js/secrets.js).
@@ -63,8 +64,9 @@
     blame: 4,                                     // a death this soon after an exterminator's hit is its frag
     kit: ['hands', 'scatter'],                    // what he has at the start and when he comes back (and the gloves); the second comes to hand
     guns: ['blaster', 'saltrifle', 'spray', 'plasma', 'rifle', 'rocket'],      // the guns lying about, one place each
+    thrown: ['cherry'],                           // and the thrown things (js/cherry.js), each at the place left on foot farthest from every gun and tool (no draw: the guns' deal is as it was)
     tools: ['grapple', 'jet'],                    // and these, one place each
-    again: { gun: 20, tool: 30, ammo: 15, health: 20, poison: 90, rocket: 45, rifle: 35 },      // seconds before a thing taken is back, by its sort; a gun named here: its own (the two that kill quickest come back slower)
+    again: { gun: 20, tool: 30, thrown: 20, ammo: 15, health: 20, poison: 90, rocket: 45, rifle: 35 },      // seconds before a thing taken is back, by its sort; a gun named here: its own (the two that kill quickest come back slower)
     drop: 20,                                     // seconds the gun someone killed had in hand lies where they fell
     regain: { after: 5, rate: 1 },                // with Health pickups off: not hit for `after` s, life comes back at `rate` a second (of `hp`: a heart in 4 s), for him and the exterminators alike
     hold: 0.4,                                    // his guns are held this long as he comes back (the press that skipped the death beat is no shot); his first shot or punch ends `safe`
@@ -143,9 +145,19 @@
       const f = foot.splice(rnd(foot.length), 1)[0];
       out.push(Object.assign(slot(T.tools.includes(g) ? 'tool' : 'gun', f, () => K.found(g, f.x, f.y, f.z)), { kind: g }));
     }
+    // the thrown things (js/cherry.js): each at the place left on foot farthest from everything dealt so far. No draw, and its place
+    // just holds no pack (each other pack's turn is as it was), so the rest of the deal is what it was without them. It comes with
+    // its own, and no packs of it are laid.
+    const held = [];
+    for (const g of T.thrown) {
+      const free = foot.filter(f => !held.includes(f));
+      if (!free.length || !(WEAPONS[g] && K.usable(g))) continue;
+      const far = f => Math.min(...out.map(s => Math.hypot(s.at.x - f.x, s.at.y - f.y, s.at.z - f.z))), f = free.reduce((a, b) => far(b) > far(a) ? b : a);
+      held.push(f); out.push(slot('thrown', f, () => K.found(g, f.x, f.y, f.z)));      // (a sort of its own: the campers, js/bots.js, hold spots by guns and tools only)
+    }
     // ammo for the guns of the match, in turn, at the places left on foot and those high up
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
-    foot.concat(high).forEach((f, i) => { if (kinds.length) { const of = kinds[i % kinds.length]; out.push(slot('ammo', f, () => Ammo.pack(of, f.x, f.y, f.z))); } });
+    foot.concat(high).forEach((f, i) => { if (kinds.length && !held.includes(f)) { const of = kinds[i % kinds.length]; out.push(slot('ammo', f, () => Ammo.pack(of, f.x, f.y, f.z))); } });
     if (M.hearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
     return out;
   }
@@ -183,7 +195,7 @@
     if (window.Hands) { Hands.poison = 0; Hands.leg = null; }
     p.ammo = window.Ammo ? Ammo.start() : null;
     if (p.ammo) for (const k of p.weapons) { const a = ammoOf(k), g = Ammo.tune.guns[a]; if (g) p.ammo[a] = g.found; }
-    if (params.has('all')) { for (const g of T.guns) if (WEAPONS[g] && !p.weapons.includes(g)) p.weapons.push(g); p.grapple = p.jet = true; if (window.Ammo) p.ammo = Ammo.start(); }
+    if (params.has('all')) { for (const g of T.guns.concat(T.thrown)) if (WEAPONS[g] && !p.weapons.includes(g)) p.weapons.push(g); p.grapple = p.jet = true; if (window.Ammo) p.ammo = Ammo.start(); }
   }
   // back in, at the place farthest from the exterminators' sight (held till the death beat is over)
   function comeBack() {

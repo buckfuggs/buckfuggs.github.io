@@ -13,6 +13,7 @@
 //   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)   stick zap spark (js/traps.js)
 //   legs (something big: js/prowler.js)   rush (a huddle bursting out: js/huddles.js)
 //   step pant (his own footfalls, and out of breath after running: js/player.js)   breath (hiding) sting (the stalker has noticed: js/stealth.js)
+//   fizz crack (the Cherry Bomb's fuse and its blast: js/cherry.js)
 //   clink (a bottle cap landing: js/lure.js)   clank crinkle (clutter bumped into, with rattle: js/clutter-noise.js)
 //   and the night's own: creak drip clock heart hum, and the house's: furnace duct moan pipes shift
 // By itself it plays the footsteps of bugs moving near the player, the buzz of flyers and a squelch where a bug is killed; in the
@@ -325,6 +326,17 @@
     hit(amp(v, osc(v, 'sine', 70 * k, t, 0.9, 28 * k)), t, 1, 0.3, 0.003);
     line(amp(v, band(v, noise(v, t, 1.4), 'lowpass', 420 * k, 0.8, 120 * k, t, 1.2)), t, [[0, 0], [0.01, 1], [0.25, 0.5], [1.3, 0]]);
     for (let i = 0; i < 5; i++) { const u = t + 0.25 + 0.6 * rnd(), f = (1200 + 1600 * rnd()) * k; hit(amp(v, band(v, noise(v, u, 0.04), 'bandpass', f, 3)), u, 0.15, 0.012, 0.002); }
+  });
+  def('fizz', 0.22, (v, t, k) => {            // a lit fuse (js/cherry.js): a short spit of hiss with sparks crackling in it; asked for again and again, higher each time
+    const d = 0.26;
+    line(amp(v, band(v, noise(v, t, d), 'highpass', 4200 * k, 0.7)), t, [[0, 0], [0.02, 0.8], [d - 0.06, 0.6], [d, 0]]);
+    ticks(v, t, 7, 0.034, 6500 * k, 3, 0.004, 0.7);
+  }, 0.1);
+  def('crack', 0.8, (v, t, k) => {            // a cherry bomb going off: a hard bright crack, a short thump under it, and its slap coming back off the walls
+    hit(amp(v, band(v, noise(v, t, 0.1), 'highpass', 2600 * k, 0.6)), t, 1, 0.018, 0.001);
+    hit(amp(v, osc(v, 'sine', 150 * k, t, 0.3, 55 * k)), t, 0.9, 0.08, 0.002);
+    line(amp(v, band(v, noise(v, t, 0.6), 'lowpass', 900 * k, 0.8, 300 * k, t, 0.5)), t, [[0, 0], [0.005, 0.8], [0.12, 0.3], [0.5, 0]]);
+    hit(amp(v, band(v, noise(v, t + 0.09, 0.08), 'bandpass', 1800 * k, 1.2)), t + 0.09, 0.3, 0.03, 0.002);
   });
   hdef('vacuum', 0.12, (v, t, d, k) => {      // the Hand Vac (js/vacuum.js) running: a motor's whine over a rush of air, steady while the trigger is held
     const saw = osc(v, 'sawtooth', 620 * k, t, d), bp = band(v, saw, 'bandpass', 1300 * k, 2), sine = osc(v, 'sine', 1860 * k, t, d);

@@ -154,7 +154,7 @@
   // ================= stocking a game =================
   function stock() {
     S2.found = []; heard = new Set(); S2.ants = [];
-    const guns = window.Ammo ? Object.keys(Ammo.tune.guns).filter(k => WEAPONS[k]) : [];
+    const guns = window.Ammo ? Object.keys(Ammo.tune.guns).filter(k => WEAPONS[k] && Ammo.tune.weight[k] !== 0) : [];
     // a new deal each game: the loot's kinds go round the secrets afresh (as many hearts, packs and jars in all, in other places)
     const kinds = S2.list.flatMap(s => (s.loot || []).map(l => l.kind));
     for (let i = kinds.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0, t = kinds[i]; kinds[i] = kinds[j]; kinds[j] = t; }
