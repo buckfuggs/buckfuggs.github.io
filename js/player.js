@@ -66,6 +66,7 @@ function stomp(dy) {
 // Greg 12-15: "there should be the ability to run"; crouch, getting winded and the flashlight key came with the stalker's stealth.
 //   run     hold Z (the pad's L3): 1.5 times the walk, on the ground only. In the air he keeps the speed he left with (a running jump
 //           goes further), no more. It uses up stamina; at none he is winded: slower than a walk, panting, and loud.
+//           (Not in a mode with `freeRun`, the Deathmatch: running costs nothing there, for him and the exterminators.)
 //   crouch  C (d-pad down), a toggle: slow, nearly silent, his body and eyes lower (he fits under lower things). He stands up again
 //           only where there is headroom. Running stands him up.
 //   noise   p.noise 0..1, set every step from what he is doing (MOVE.noise): what js/stealth.js's stalker hears. A landing counts
@@ -118,7 +119,7 @@ function fall(d) {
   const h = FALL.hearts.find(a => d >= a[0]), n = h ? h[1] : 0;
   if (!n) return;
   const hard = S.diff === 'hard';
-  const was = p.hp; p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(1, p.hp - n);
+  const was = p.hp; p.hp = hard ? (d >= FALL.kill ? 0 : p.hp - n) : Math.max(Math.min(1, p.hp), p.hp - n);      // (min: under a heart, the Deathmatch's parts of one, a fall gives none back)
   p.inv = Math.max(p.inv, D.inv); shake = FALL.shake; if (p.hp < was) flashHit(was - p.hp, null);          // (the HUD's red flash, as for a bite: from no side)
   sfx(140, 0.25, 'sawtooth', 0.07, -90);
   if (Pad.rumble) Pad.rumble(1, 0.7, 260);
@@ -157,7 +158,7 @@ function updPlayer(dt) {
   if (J.torch) { p.torch = !p.torch; Snd.ui('click', 0.5, p.torch ? 1.7 : 1.3); }
   if (J.creep && !p.cling) { if (p.creep) stand(); else if (p.onGround) { p.creep = true; p.h = MV.low.h; } }
   p.run = !!K.run && p.onGround && !p.cling && wl > 0 && !p.hook && !(p.mantle > 0) && !(p.winded > 0) && (p.run || p.stam >= MV.least) && stand();
-  if (p.run) {
+  if (p.run && !GAME.freeRun) {      // (freeRun: running costs nothing in this mode, the Deathmatch; him and the exterminators)
     p.stam -= dt / MV.stamina; p.stamT = MV.pause;
     if (p.stam <= 0) { p.stam = 0; p.run = false; p.winded = MV.windedT; p.pantT = 0; }
   } else if ((p.stamT -= dt) <= 0) p.stam = Math.min(1, p.stam + dt * MV.regain / MV.stamina);
@@ -324,7 +325,7 @@ function updPlayer(dt) {
     if (!pickReach(dx, k.y, dz, dh, p.y + 3) && !pickReach(dx, k.y, dz, dh, p.y + EYE)) continue;      // (not through a wall or a shelf: from his chest or his eyes)
     if (k.take) { let r; try { r = k.take(k); } catch (err) { oops('pickup ' + k.kind, err); } if (r !== false) k.taken = true; else k.no = time; continue; }      // a pickup with its own take(k): return false to leave it lying
     if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; const had = p.hp; p.hp = Math.min(p.maxhp, p.hp + 3); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400);
-      if (window.Toast) Toast.add({ key: 'health', title: 'HEARTS', color: PICK_COLOR.health, n: p.hp - had, bar: [had / p.maxhp, p.hp / p.maxhp], sub: c => '+' + c.n + (c.n === 1 ? ' heart' : ' hearts') + '  (' + p.hp + ' of ' + p.maxhp + ')' });
+      if (window.Toast) Toast.add({ key: 'health', title: 'HEARTS', color: PICK_COLOR.health, n: Math.round((p.hp - had) * 10) / 10, bar: [had / p.maxhp, p.hp / p.maxhp], sub: c => '+' + Math.round(c.n * 10) / 10 + (c.n === 1 ? ' heart' : ' hearts') + '  (' + Math.round(p.hp * 10) / 10 + ' of ' + p.maxhp + ')' });      // (to a tenth: the Deathmatch's hearts come in parts)
       continue; }
     k.taken = true;
     if (k.kind === 'crumb') { p.crumbs++; puff(k.x, k.y, k.z, 10, PICK_COLOR.crumb, 18, 0.5); sfx(1000, 0.08, 'triangle', 0.05, 600);

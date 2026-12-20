@@ -16,9 +16,23 @@
 //   one off his own. After a hit he is safe for `T.inv` s only (the mode's `inv`, in place of D.inv's full second: steady fire
 //   would be wasted on him otherwise).
 //   A few roaches go about the room (`T.roaches`), topped up from the vents. No nests, no huddles, no big bug, no tracker.
+//   Fair for live players (Greg 12-20, "all of them sound good"; tools/test-dm-fair.js). Each is a rule of the mode, the same for
+//   him and the exterminators; the difficulty changes only their skill:
+//     one life   his hearts are an exterminator's life: `T.hp` / js/bots.js's `heart` = 8 on every difficulty (the mode's `php`),
+//                and a hit costs its real amount, parts of a heart too, on Easy as well (js/core.js hurt(), js/bots.js pay()).
+//     no knock   a hit does not throw him or break his climb or hook (the mode's `noKnock`), but a punch (js/bots.js sets
+//                Hit.knock) and a rocket's blast (its own shove, js/rocket.js) do; so does a hot floor.
+//     drops      someone killed drops the gun in hand where they fell (dropGun: a gun of `T.guns`, not the kit's), for `T.drop` s;
+//                the rocket launcher and the Pin Rifle come back slower than the other guns (`T.again.rocket`, `.rifle`).
+//     regain     with Health pickups off, anyone not hit for `T.regain.after` s gets life back at `T.regain.rate` a second.
+//     safe       back from a death he is safe `T.safe` s: hits then are not owed (the mode's `safe`, js/bots.js); his guns are
+//                held `T.hold` s, and his first shot or punch ends the safe time.
+//     running    costs no stamina, so nobody gets winded (the mode's `freeRun`, js/player.js; picked over keeping stamina and
+//                dropping only the winded crawl: one rule, nothing to explain on the HUD).
 // For other parts: MODES.deathmatch.game ({ rows, you, over, feed }), .tune, .credit(bot, row): who hit the exterminator last
 // (js/bots.js sets e.lastBy and Hit.by 'bot' before its dmgEnemy), .blame(row): an exterminator hit him (before its hurt()),
-// .spot(away): the farthest place from where those in `away` could see it, .slots: the item places.
+// .spot(away): the farthest place from where those in `away` could see it, .slots: the item places, .dropGun(kind, x, y, z),
+// .php, .noKnock, .freeRun, .safe (above).
 // The scoreboard: Tab held (the controller's Select, by the mode's `pad`) shows everyone's frags and deaths over the game.
 // Sweet shots (js/shots.js) name a great frag of his (HEADSHOT, LONG SHOT, ...) without points: the mode has no bonus().
 // Address: ?mode=deathmatch (the menu's arena; &level=kingdom or workshop picks one), with noe: no exterminators and no roaches.
@@ -37,7 +51,10 @@
     kit: ['hands', 'scatter'],                    // what he has at the start and when he comes back (and the gloves); the second comes to hand
     guns: ['blaster', 'saltrifle', 'spray', 'plasma', 'rifle', 'rocket'],      // the guns lying about, one place each
     tools: ['grapple', 'jet'],                    // and these, one place each
-    again: { gun: 20, tool: 30, ammo: 15, health: 20, poison: 90 },      // seconds before a thing taken is back
+    again: { gun: 20, tool: 30, ammo: 15, health: 20, poison: 90, rocket: 45, rifle: 35 },      // seconds before a thing taken is back, by its sort; a gun named here: its own (the two that kill quickest come back slower)
+    drop: 20,                                     // seconds the gun someone killed had in hand lies where they fell
+    regain: { after: 5, rate: 1 },                // with Health pickups off: not hit for `after` s, life comes back at `rate` a second (of `hp`: a heart in 4 s), for him and the exterminators alike
+    hold: 0.4,                                    // his guns are held this long as he comes back (the press that skipped the death beat is no shot); his first shot or punch ends `safe`
     poison: 30,                                   // the jar first comes out this far into the match
     roaches: [4, 5, 6], every: 8,                 // roaches going about (easy / normal / hard), and seconds between one coming out when short
     near: 30,                                     // an exterminator never comes back within this of another one, or of him
@@ -111,7 +128,7 @@
     for (const g of T.guns.concat(T.tools)) {
       if (!foot.length || !(T.tools.includes(g) || (WEAPONS[g] && K.usable(g)))) continue;
       const f = foot.splice(rnd(foot.length), 1)[0];
-      out.push(slot(T.tools.includes(g) ? 'tool' : 'gun', f, () => K.found(g, f.x, f.y, f.z)));
+      out.push(Object.assign(slot(T.tools.includes(g) ? 'tool' : 'gun', f, () => K.found(g, f.x, f.y, f.z)), { kind: g }));
     }
     // ammo for the guns of the match, in turn, at the places left on foot and those high up
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
@@ -122,20 +139,34 @@
   function stock(dt) {
     let again = false;
     for (const s of M.slots) {
-      if (s.k && s.k.taken) { s.k = null; s.wait = T.again[s.sort]; again = true; }
+      if (s.k && s.k.taken) { s.k = null; s.wait = T.again[s.kind] || T.again[s.sort]; again = true; }
       if (!s.k && (s.wait -= dt) <= 0) {
         s.k = s.make(); pickups.push(s.k); again = true;
         if (time > 1) { puff(s.at.x, s.at.y, s.at.z, 10, PICK_COLOR[s.k.kind] || [1, 1, 0.6], 16, 0.5); Snd.at('tick', s.at.x, s.at.y, s.at.z, 0.4, 1.6); }
       }
     }
+    for (const k of pickups) if (k.drop && (k.taken || time >= k.until)) { k.taken = true; again = true; }      // (a dropped gun: taken, or its time is up)
     if (again) pickups = pickups.filter(k => !k.taken);
   }
+  // The gun someone killed had in hand lies where they fell (on the floor under them) for `drop` s: a gun of the match only, not
+  // the kit's fists or Salt Shaker everyone has. Taken as any gun found (his: js/modes.js found(); theirs: js/bots.js take()).
+  function dropGun(kind, x, y, z) {
+    if (!T.guns.includes(kind) || !WEAPONS[kind] || !kit() || y < KILLY) return null;
+    const f = raycast(x, y + 1, z, 0, -1, 0, 500);
+    if (!f || f.ax !== 1 || (f.b && f.b.mat === 'H') || y + 1 - f.t < KILLY + 5) return null;
+    const k = Object.assign(kit().found(kind, x, y + 1 - f.t + 3, z), { drop: true, until: time + T.drop });
+    pickups.push(k);
+    return k;
+  }
+  // his hearts here: an exterminator's life (`hp`) at js/bots.js's bug damage a heart, whatever the difficulty
+  const hearts = () => T.hp / (window.Bots ? Bots.tune.heart : 4);
+  on('hit', e => { if (e.bot) e.hurtT = time; });      // (regain: when each was last hit, by anything)
 
   // ---- him ----
   // his kit at the start and when he comes back: the fists and the Salt Shaker with what it comes with, the gloves, nothing else
   function arm() {
     p.weapons = T.kit.filter(k => WEAPONS[k]); p.wi = Math.max(0, p.weapons.length - 1);
-    p.gloves = true; p.grapple = false; p.jet = false; p.glue = 0;
+    p.gloves = true; p.grapple = false; p.jet = false; p.glue = 0; p.maxhp = hearts(); p.hp = p.maxhp;
     if (window.Hands) { Hands.poison = 0; Hands.leg = null; }
     p.ammo = window.Ammo ? Ammo.start() : null;
     if (p.ammo) for (const k of p.weapons) { const a = ammoOf(k), g = Ammo.tune.guns[a]; if (g) p.ammo[a] = g.found; }
@@ -150,6 +181,7 @@
     const r = L.rooms && L.rooms[0], cx = r ? (r[0] + r[3]) / 2 : s.x, cz = r ? (r[2] + r[5]) / 2 : s.z - 1;
     p.yaw = Math.atan2(cx - s.x, -(cz - s.z)); p.pitch = 0;      // (facing into the room)
     arm(); M.you.down = false;
+    M.safe = true; p.fireCd = Math.max(p.fireCd, T.hold); M.cd = p.fireCd;
   }
 
   // ---- the exterminators ----
@@ -204,13 +236,18 @@
     beat: true,                                   // js/death.js
     pad: { controls: 'scores' },                  // js/pad.js: the controller's Select is the scoreboard here, not the controls page (H still opens that)
     inv: T.inv,                                   // js/core.js hurt()
+    get php() { return hearts(); },               // js/core.js: his hearts whatever the difficulty, and each hit its real cost on Easy too
+    noKnock: true,                                // js/core.js hurt(): only a punch (Hit.knock) and a rocket's own shove (js/rocket.js) throw him or break his climb or hook
+    freeRun: true,                                // js/player.js: running costs no stamina (the exterminators' too: the same code)
+    get safe() { return !!(M && M.safe && p.inv > 0); },      // safe after coming back: js/bots.js owes him nothing for a hit meanwhile
+    dropGun,
     get game() { return M; },
     get slots() { return M ? M.slots : []; },
     spot, table, limits,
     // an exterminator hit him: if that takes his last heart, the frag is its
     blame(r) { if (M) { M.by = r; M.byT = time; } },
     setup() {
-      M = { hearts: !!S.dmHearts, rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99 };
+      M = { hearts: !!S.dmHearts, rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99, safe: false, cd: 0 };
       arm();
       if (!kit()) return;
       M.slots = deal(); stock(0);
@@ -230,17 +267,29 @@
       stock(dt);
       for (const r of M.rows) if (!r.body && (r.wait -= dt) <= 0) rise(r);
       if (!noBugs) roaches(dt, false);
+      // safe after coming back till `safe` s are up, or his first shot or punch (his fire time went up, and not for a dry click)
+      if (M.safe && (p.inv <= 0 || M.you.down)) M.safe = false;
+      else if (M.safe && p.fireCd > M.cd + 1e-6 && p.dryT !== time) { M.safe = false; p.inv = 0; }
+      M.cd = p.fireCd;
+      // no hearts in the match: life comes back slowly to anyone not hit for a while
+      if (!M.hearts) {
+        const R = T.regain;
+        if (!M.you.down && time - p.hitAt > R.after && p.hp < p.maxhp) p.hp = Math.min(p.maxhp, p.hp + R.rate / (T.hp / p.maxhp) * dt);
+        for (const r of M.rows) { const e = r.body; if (e && !e.dead && time - (e.hurtT || -99) > R.after && e.hp < e.maxhp) e.hp = Math.min(e.maxhp, e.hp + R.rate * dt); }
+      }
     },
     onKill(e) {
       if (!e.bot || !M) return;
       const r = e.bot, by = Hit.src;
       r.body = null; r.wait = T.back;
+      if (!M.over) dropGun(e.weapon, e.x, e.y, e.z);
       // who did it: an exterminator (js/bots.js: Hit.by 'bot', e.lastBy), a trap or wire (nobody: one off its own), else him
       frag(by === 'bot' ? e.lastBy || null : /^(wire|lamp|glue|script)$/.test(by || '') ? null : M.you, r, e);
     },
     onDeath() {
       if (!M) return false;
       M.you.down = true;
+      if (!M.over) dropGun(p.weapons[p.wi], p.x, p.y, p.z);
       frag(M.by && time - M.byT < T.blame ? M.by : null, M.you);
       M.by = null; p.hp = p.maxhp;
       if (!M.over) comeBack();

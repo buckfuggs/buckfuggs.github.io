@@ -27,8 +27,10 @@
 //   roam      else a node somewhere, a moment's pause, and on again
 // Its guns are his guns: the same shots, speeds, spreads, damage and times between shots (WEAPONS, Rocket.tune, Rifle.tune,
 // SaltRifle.tune, Hands.tune), the same ammo (Ammo.tune: what a gun comes with, what a pack holds, the most). Its damage to him
-// is in hearts: `heart` bug damage a heart (32 hp to his 8 hearts on Normal: as hard to kill as each other), owed until his safe
-// time is over, so nothing is lost to it. Its shots in `shots`, rockets in Rocket.rockets and the splash carry `by` (js/main.js,
+// is in hearts: `heart` bug damage a heart (32 hp to his 8 hearts on every difficulty: as hard to kill as each other; all of
+// it counts, parts of a heart too), owed until his safe time after a hit is over, so nothing is lost to it; a hit while he is
+// safe after coming back is not owed (js/deathmatch.js `safe`), and what he was owed dies with him. Only its punch throws him
+// (Hit.knock; a rocket's blast shoves him itself). Its shots in `shots`, rockets in Rocket.rockets and the splash carry `by` (js/main.js,
 // js/rocket.js, js/core.js explode): they pass through their own body, may hit him, and their kills are its (Hit.by 'bot').
 // Bots.move(e, keys, dt): one step of e's body with these keys ({ yaw, w, a, s, d, run, grab, jump, tap: { jump, creep, grab } }).
 // For the model (js/models-buck.js) each step sets e.moving, e.ground, e.speed and e.ph (where in its stride, 0..1, by distance);
@@ -117,22 +119,26 @@
   // the hit is the exterminator by's (its frag if it kills): call before dmgEnemy
   function blame(e, by) { e.lastBy = by && by.bot; Hit.by = 'bot'; }
   // by hurt him with d bug damage: owed in hearts, paid once his safe time is over (so steady fire is not wasted on it)
-  const owe = { n: 0, by: null, x: 0, z: 0, t: -99 };
+  const owe = { n: 0, by: null, x: 0, z: 0, t: -99, knock: false };
+  // (all of it, parts of a heart too: his life is an exterminator's, hit for hit. Nothing is owed for a hit while he is safe
+  // after coming back, js/deathmatch.js's `safe`. A punch throws him: core.js hurt()'s Hit.knock)
+  let punchBy = null, punchT = -1;
   function hurtHim(by, d, fx, fz) {
-    if (!himUp() || !by || !by.bot) return;
+    if (!himUp() || !by || !by.bot || MODES.deathmatch.safe) return;
     owe.n += d / T.heart; owe.by = by; owe.x = fx; owe.z = fz; owe.t = time;
+    if (by === punchBy && time === punchT) owe.knock = true;
     pay();
   }
   function pay() {
-    if (owe.n < 1 || p.inv > 0 || !himUp()) return;
-    const n = Math.floor(owe.n); owe.n -= n;
-    MODES.deathmatch.blame(owe.by.bot); hurt(n, owe.x, owe.z);
+    if (owe.n <= 0 || p.inv > 0 || !himUp()) return;
+    const n = owe.n, knock = owe.knock; owe.n = 0; owe.knock = false;
+    MODES.deathmatch.blame(owe.by.bot); Hit.knock = knock; hurt(n, owe.x, owe.z);
   }
 
   // ---- ears ----
   const noises = []; let heard = 0;               // (each noise numbered: a bot hears those after the last it heard)
   on('noise', (x, y, z, loud) => { if (match()) { noises.push({ x, y, z, loud, t: time, n: ++heard }); if (noises.length > 24) noises.shift(); } });
-  on('reset', () => { noises.length = 0; owe.n = 0; owe.by = null; });
+  on('reset', () => { noises.length = 0; owe.n = 0; owe.by = null; owe.knock = false; });
   // who hurt it: him, or the exterminator whose hit it was (it turns on them)
   // (a trap's, a wire's or a lamp's hit is nobody's: as js/deathmatch.js's onKill counts it)
   on('hit', e => { if (e.bot && !e.dead && !/^(wire|lamp|glue|script)$/.test(Hit.src || '')) e.hurtBy = { who: Hit.src === 'bot' ? e.lastBy && e.lastBy.body : p, t: time }; });
@@ -272,6 +278,7 @@
   }
   function punch(e, ex, ey, ez, l) {
     const H = Hands.tune, w = raycast(ex, ey, ez, l[0], l[1], l[2], H.reach), max = w ? w.t : H.reach;
+    punchBy = e; punchT = time;      // (hurtHim: this hit throws him)
     const b = rayBug(ex, ey, ez, l, max, H.pad, e), u = rayHim(ex, ey, ez, l[0], l[1], l[2], max, H.pad);
     if (u >= 0 && (!b || u < b.t)) { hurtHim(e, H.dmg, ex, ez); Snd.at('punch', ex, ey, ez, 0.8); }
     else if (b) { blame(b.e, e); dmgEnemy(b.e, H.dmg); Snd.at('punch', ex, ey, ez, 0.8); }
@@ -592,7 +599,7 @@
     else if (time - e.anchor.t > T.unstick && !(himUp() && clear(e, p))) { e.fell = true; e.anchor = null; }
   }
 
-  on('update', () => { if (match()) { if (time - owe.t > 4) owe.n = 0; pay(); } });
+  on('update', () => { if (match()) { if (time - owe.t > 4 || !himUp() || MODES.deathmatch.safe) { owe.n = 0; owe.knock = false; } pay(); } });      // (what he was owed dies with him)
   BRAINS.exterminator = brain;
   window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf };
 })();
