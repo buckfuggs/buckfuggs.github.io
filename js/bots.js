@@ -341,8 +341,9 @@
     if (!e.go) { const li = e.route.length ? e.route.shift() : -1; e.go = li < 0 ? null : canFly(e, li) ? { fly: true, li, n: Ways.links[li][1], t0: time } : Ways.go(li); }
     if (!e.go) { e.route = null; e.there = true; return null; }
     const keys = e.go.fly ? fly(e, e.go) : Ways.drive(e.go, e);
-    // (along the floor with a full tank, now and then a burst: as he gets about with it)
-    if (!e.go.fly && keys.w && e.y < 3 && e.fuel >= e.maxFuel && Ways.links[e.go.li] && !Ways.links[e.go.li][2] && Math.random() < T.jet.roam / 60) burst(e, keys);
+    // (along the floor with a full tank, now and then a burst: as he gets about with it; not with a jump or a climb next, whose
+    // keys go by the frame)
+    if (!e.go.fly && keys.w && e.y < 3 && e.fuel >= e.maxFuel && Ways.links[e.go.li] && !Ways.links[e.go.li][2] && !(e.route.length && Ways.links[e.route[0]][2]) && Math.random() < T.jet.roam / 60) burst(e, keys);
     if (e.go.done) { e.go = null; e.miss = 0; if (!e.route.length) { e.route = null; e.there = true; } }
     else if (e.go.fail) { if (e.go.fly) e.noJet.add(e.go.li); e.go = null; e.route = null; e.miss = (e.miss + 1) % 6; }
     return keys;
