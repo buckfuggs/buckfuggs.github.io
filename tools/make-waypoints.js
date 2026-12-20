@@ -40,7 +40,7 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * 2, a[2] - b[2]);
 // the places that must have a node: the find places on foot, the hearts, the start (a surface with one is kept, however small)
 const g = boot('?mode=campaign&level=' + level + '&noe&god', {});
 if (g.errors.length) throw new Error(g.errors.join('; '));
-const must = g.run(`[[L.spawn.x, L.spawn.y, L.spawn.z]].concat((L.finds || []).filter(f => f.foot).map(f => [f.x, f.y, f.z]), (L.pickups || []).map(k => [k.x, k.y, k.z]))`);
+const must = g.run(`[[L.spawn.x, L.spawn.y, L.spawn.z]].concat(((L.arena && L.arena.finds) || L.finds || []).filter(f => f.foot).map(f => [f.x, f.y, f.z]), (L.pickups || []).filter(k => !L.arena || k.kind === "health").map(k => [k.x, k.y, k.z]))`);
 const all = [...surf.values()];
 const nearestSpot = q => { let b = -1, bd = 1e9; for (const s of all) for (const i of s) { const d = dist(S[i], q); if (d < bd) { bd = d; b = i; } } return bd < 30 ? b : -1; };
 // a place on a small top (a ledge in the hoodie heap) is fetched from the floor beside it when that is within reach: 10 across, 10 up

@@ -142,7 +142,7 @@ T('a sweet shot on a roach a moment before a frag is not joined to it: the frag 
   v => clean(v) && v.own.tags === '' && v.own.frag === v.name && v.joined === 'HEADSHOT/Test');
 
 // the arenas: every house with a bots' map; each plays the match with its own map (the den is the first, and kept when S.arena names none)
-const TESTED = ['den', 'kingdom', 'workshop'];      // every arena (a new one fails the first check until it is added here, in test-bots.js and test-ways.js)
+const TESTED = ['den', 'kingdom', 'workshop', 'kitchen'];      // every arena (a new one fails the first check until it is added here, in test-bots.js and test-ways.js)
 for (const lv of TESTED)
   T('the ' + lv + ' is an arena: ?mode=deathmatch&level=' + lv + ' plays it with its map, three exterminators on it, the guns and tools dealt, all where the map goes',
     DM + '&level=' + lv, `var guns = T.guns.concat(T.tools).every(g => pickups.filter(k => k.kind === g).length === 1), ammo = pickups.filter(k => /^ammo-/.test(k.kind)).length,

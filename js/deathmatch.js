@@ -1,10 +1,10 @@
 // Buck Fuggs — the Deathmatch (Greg 12-18: "hunting other people, other exterminators"; it took Waves' place as the sandbox's second mode).
-// You against the exterminators (1 to 7, the menu's S.bots, 3 at first) in an arena (the den, the Roach Kingdom, the workshop: js/core.js ARENAS, the menu's S.arena): first to `T.frags` frags, or the most when `T.time` runs out.
+// You against the exterminators (1 to 7, the menu's S.bots, 3 at first) in an arena (the den, the Roach Kingdom, the workshop, the kitchen: js/core.js ARENAS, the menu's S.arena): first to `T.frags` frags, or the most when `T.time` runs out.
 //   The exterminators are bugs in `enemies` (type 'exterminator', e.bot = their row of the table), so every weapon, rayBug, the
 //   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (js/bots.js: each one is a
 //   body moved by the player's own movement code), their model MODELS.exterminator (js/models-buck.js). Each has `T.hp`
 //   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
-//   Items: the arena's find places reached on foot (L.finds, foot: true) each hold one thing for the whole match, dealt at the
+//   Items: the arena's find places reached on foot (L.arena.finds where the level has them, else L.finds; foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
 //   Taken, a thing comes back where it was after `T.again[sort]` seconds. The level's heart places hold hearts, back the same way.
 //   He starts and comes back with `T.kit` (the fists and the Salt Shaker, and the gloves).
@@ -58,10 +58,12 @@
   // ---- places ----
   // where a thing lies (its y is 3 over what it stands on) and where feet stand there
   const feet = f => ({ x: f.x, y: f.y - 3, z: f.z });
+  // the arena's find places: its own list where it has one (the kitchen: L.arena.finds, kept apart from L.finds so its test Hunt is as it was)
+  const finds = () => (L.arena && L.arena.finds) || L.finds || [];
   // (only those on the bots' map: a place on foot it leaves off, a one-way hollow, holds nothing and is no place to come back,
   // or he could camp where no exterminator goes: the Roach Kingdom's hoodie heap)
   const onMap = s => { if (!Ways.on) return true; const v = Ways.nodes[Ways.near(s.x, s.y, s.z)]; return Math.hypot(v[0] - s.x, v[2] - s.z) < 15 && Math.abs(v[1] - s.y) < 10; };
-  const places = () => (L.finds || []).filter(f => f.foot).map(feet).filter(onMap).concat(L.spawn ? [{ x: L.spawn.x, y: L.spawn.y, z: L.spawn.z }] : []);
+  const places = () => finds().filter(f => f.foot).map(feet).filter(onMap).concat(L.spawn ? [{ x: L.spawn.x, y: L.spawn.y, z: L.spawn.z }] : []);
   // could an eye at (ex, ey, ez) see a body standing at s
   const sees = (ex, ey, ez, s) => { const dx = s.x - ex, dy = s.y + 5 - ey, dz = s.z - ez, d = Math.hypot(dx, dy, dz); return d < 1 || !raycast(ex, ey, ez, dx / d, dy / d, dz / d, d - 1); };
   // The place farthest from where the others could see it: away is a list of bodies ({ x, y, z } feet, eyes 5 over). One none of
@@ -88,7 +90,7 @@
   // A slot: one place and what it holds for the match. make() lays a fresh one; once it is taken, it is back after `again`.
   function slot(sort, at, make) { return { sort, at, make, k: null, wait: 0 }; }
   function deal() {
-    const K = kit(), out = [], walk = f => f.foot && onMap(feet(f)), foot = (L.finds || []).filter(walk), high = (L.finds || []).filter(f => !walk(f));      // (a place on foot off the bots' map counts as high: ammo only)
+    const K = kit(), out = [], walk = f => f.foot && onMap(feet(f)), foot = finds().filter(walk), high = finds().filter(f => !walk(f));      // (a place on foot off the bots' map counts as high: ammo only)
     for (let i = foot.length - 1; i > 0; i--) { const j = rnd(i + 1), s = foot[i]; foot[i] = foot[j]; foot[j] = s; }
     // the farthest place on foot from where he comes in holds the jar, then the guns and tools at random
     const s0 = L.spawn || p; foot.sort((a, b) => Math.hypot(b.x - s0.x, b.z - s0.z) - Math.hypot(a.x - s0.x, a.z - s0.z));
