@@ -2,7 +2,7 @@
 // Each is a bug in `enemies` (js/deathmatch.js spawns them: type 'exterminator', e.bot its row) whose body is a player's body
 // (js/core.js body()): Bots.move(e, keys, dt) runs js/player.js's own updPlayer on it, so it walks, runs, jumps, crouches and
 // climbs with the gloves exactly as he does, as fast and as high. It goes about the level's map (js/ways.js): a route to a node,
-// one link at a time, Ways.drive giving the keys. No hook, jetpack or cutter.
+// one link at a time, Ways.drive giving the keys. No hook or cutter; the jetpack once it has picked one up (below).
 // The mind, every frame, in this order:
 //   eyes      every `look` s a ray to each other body (him, the other two) within `sight`, in front of it (skill fov) or close by
 //   ears      the 'noise' hook (shots, blasts, landings) and the others' footsteps (body.noise, js/player.js) within `hear` x loud
@@ -13,24 +13,33 @@
 //             hearts in the match (the menu's Health pickups off: GAME.noHearts) only once a life, for `flee[1]` s, then it fights on
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
 //   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
-//   sniper    one with the Pin Rifle (pins or not) holds a perch (a node that sees much of the room, worked out once a level) for `perch.hold`
-//             s, looking out over it, then goes to another. At range (the rifle's `at`) it fires the rifle only standing still:
+//   sniper    one with the Pin Rifle (pins or not), or till it has it another gun that reaches far (`perch.reach`), holds a perch
+//             (a node that sees much of the room, worked out once a level) for `perch.hold` s, looking out over it, then goes to
+//             another. At range (the rifle's `at`) it fires the rifle only standing still:
 //             after `scope` s standing on someone it looks through the scope (dead on, and a glint shows at its face); never on
 //             the move. Closer in it takes another gun, or fires from the hip with his spread (twice it, moving). After
 //             `perch.shots` scoped shots from one spot it moves on (Greg 12-19:
 //             "nailed with the sniper rifle from the hip a few too many times", "I would also like to see ... camping and sniping")
 //             It fights from its perch (stands on it, the rifle before the rocket at range; that move is a pause there), off it
-//             only when hurt, then back; out of pins it keeps its perch, but leaves it to fetch pins
-//             (Greg 12-20: "the bots are back to middle-of-the-room melee and are not camping or sniping much")
+//             only when hurt, then back; out of pins it keeps its perch, but leaves it to fetch pins or the rifle
+//             (Greg 12-20: "the bots are back to middle-of-the-room melee and are not camping or sniping much"). Seeing
+//             someone from off its post (not right on it), it goes to its post first and fights from there (`perch.close`, `far`)
 //   styles    each has one (its row's `style`, js/deathmatch.js deals them out; Greg 12-19: "add the campers and the style
-//             mix"): a rusher roams without pausing and goes after what it heard twice as long; a sniper holds perches (above)
-//             once it has the rifle, and goes for the rifle before other guns; a camper holds a spot near a gun, a tool or a
-//             heart lying about (`camp`), looking at it, and fights from it (back to it rather than after anyone out of
-//             reach; hurt, it moves), then moves to another
+//             mix"): a rusher roams without pausing (strafes all through a fight) and goes after what it heard twice as long; a
+//             sniper holds perches (above) and goes for the rifle before other guns; a camper holds a spot near a gun, a tool or
+//             a heart lying about (`camp`: the one the room sees least), looking at it, and fights from it (back to it rather
+//             than after anyone not right on it; hurt, it moves), then moves to another
 //   cherry    the Cherry Bomb (js/cherry.js) is no gun in hand: it takes them as things lying about (the fewer it has the more it
 //             wants one), and throws one now and then at the one it fights (standing about, or hurt; up on a perch it sees
 //             too), each throw tried dry first so that it ends by them and not by itself; and it runs
 //             from a lit one near it, its own too, after its skill's `react` s
+//   jetpack   the one lying about (js/deathmatch.js, a tool) it fetches as a thing it needs (a sniper or a camper more), and
+//             then uses as he does (jump, let go, hold): up a climb on its way it flies instead when the way up and over is
+//             clear (its routes count those climbs as cheap), and in a fight it jets up now and then (Greg 12-20: "I don't see
+//             the bots use the jetpack at all")
+//   cover     in a fight, off its post, hit (a rusher: only when hurt badly), or its slow gun just fired: it goes to a node near by
+//             that the other cannot see, holds it a moment, then comes out (most often after where it last saw them)
+//             (Greg 12-20: "they're not really trying to hide")
 //   roam      else a node somewhere, a moment's pause, and on again
 // Its guns are his guns: the same shots, speeds, spreads, damage and times between shots (WEAPONS, Rocket.tune, Rifle.tune,
 // SaltRifle.tune, Hands.tune), the same ammo (Ammo.tune: what a gun comes with, what a pack holds, the most). Its damage to him
@@ -50,17 +59,21 @@
     hear: 320, keep: 5,                           // cm a noise of loudness 1 carries to it; seconds it goes after someone it lost
     heart: 4,                                     // bug damage that costs him a heart
     low: 0.4, calm: 0.75, flee: [8, 5],           // backs off under this share of its life, till over `calm` or flee[0] s have gone (no hearts: once, flee[1] s)
-    item: 700, itemNode: [35, 10],                // cm across the map the farthest thing it goes for; a thing must be this near a node (across, up)
+    item: 700, itemNode: [35, 10], stay: 1.3,     // cm across the map the farthest thing it goes for; a thing must be this near a node (across, up); the one it is after counts this many times over
     heal: 12,                                     // a heart pickup: this much life (his: 3 of 8 hearts)
     unstick: 12,                                  // seconds with no headway (not fighting, not holding a perch) before one is put back on the map, out of his sight
     scope: 0.6, hipMove: 2,                       // the Pin Rifle: seconds standing still on someone before it is through the scope; the hip spread's times over on the move
     settle: 0.5,                                  // the most its wandering aim error settles while it tracks someone (of its skill's `aim`; through the scope: all of it)
     // snipers' perches: how many a level, how far apart (cm), the distances a node it sees counts at, the fewest it must see;
-    // seconds it holds one; rifle shots from one spot before it moves (and how long it moves for); seconds before it perches again
-    perch: { n: 6, apart: 120, sees: [150, 900], least: 6, hold: [25, 45], shots: 2, shift: 2.5, again: 6, back: 60 },
-    // campers' spots: a standing node this far across from a gun, tool or heart's place (cm), with a clear look at it, the
-    // farthest such; spots this far apart; seconds it holds one, and before it takes up another
-    camp: { near: [40, 130], apart: 60, hold: [30, 60], again: 4 },
+    // seconds it holds one; rifle shots from one spot before it moves (and how long it moves for); seconds before it perches again;
+    // cm it fights at back to it; closer than `close` cm the other is fought where it stands (a camper's too), further it goes back
+    // to its post first, fighting on the way, the rifle quiet (Greg 12-20: in the open workshop they fought wherever they first
+    // saw someone), if its post is within `far` cm (further: it fights where it is); cm a gun reaches for a sniper to perch with it (no Pin Rifle yet: the Salt Rifle, the Hot Sauce, the Zapper, the rockets)
+    perch: { n: 6, apart: 120, sees: [150, 900], least: 6, hold: [25, 45], shots: 2, shift: 2.5, again: 6, back: 60, close: 80, far: 400, reach: 250 },
+    // campers' spots: a standing node this far across from a gun, tool or heart's place (cm), with a clear look at it, the one
+    // the least of the room sees (Greg 12-20: "they're not really trying to hide"), `far` of a point for the farthest; spots this
+    // far apart; seconds it holds one, and before it takes up another; how much of the room sees a spot: every `sample`th node
+    camp: { near: [40, 130], apart: 60, hold: [30, 60], again: 4, far: 0.3, sample: 4 },
     reach: 60,      // (seconds a sniper or camper has to get to its post (the workshop's climbs take most of a minute); not there by then, it leaves that one be)
     // the Cherry Bomb (js/cherry.js; not a gun in hand: thrown with the other hand, now and then). at: how far off it throws one, cm;
     // every: seconds between throws; tries: seconds before it thinks again when a throw would not do. It throws at someone standing
@@ -71,6 +84,15 @@
     // It runs from a lit one within `flee` cm that nothing solid hides, once it has been that near for its skill's `react` s.
     // want: how much it wants one with none (as a gun's `want` over the one in its hand).
     cherry: { want: 2.5, at: [60, 220], every: [4, 9], tries: 0.5, still: 20, weak: 20, chance: 0.6, up: [0, 1, 0.08], near: 14, safe: 45, flee: 45 },
+    // the jetpack (js/player.js's, his: 2.5 s of fuel, back at 0.6 a second on the ground): how much it wants one lying about (a
+    // sniper or a camper: `post` more, but off its post for it only `near` cm or nearer, on its level); in a fight a burst now and
+    // then (`hop` a second; going along the floor with a full tank, `roam` a second; `burst` s each, with `fuel` s or more left);
+    // a climb on its way `up` cm or more flown instead, with enough fuel, given up after `fly` s (that climb walked after)
+    jet: { want: 3, post: 1.5, near: 150, hop: 1, roam: 0.2, burst: [0.5, 1.1], fuel: 1.2, up: 12, fly: 4 },
+    // cover in a fight off its post: hit (a rusher: only under `rush` of its life), or its gun `slow` s or more to come back just
+    // fired: a node within `near` cm on its own level that the other cannot see, reached in `links` links or fewer; held
+    // `hold` s; not again for `again` s
+    cover: { near: 90, links: 3, hold: [1, 2.2], again: [3, 6], slow: 0.8, rush: 0.6 },
     styles: ['rusher', 'sniper', 'camper'],       // (js/deathmatch.js gives them out in turn: three bots, one of each)
     // by difficulty (S.diff): seconds from first sight to the first shot; aim error (radians); turn rate (radians a second);
     // cos of the widest angle off its look it sees at (Greg 12-19 "nerf bot view": 90, 110 and 130 degrees across, was 113, 139 and 163; his own is about 107 on a wide screen); how well it hears; how much it leads a moving target; how often it strafes
@@ -314,13 +336,69 @@
     if (!e.go && !e.route) {
       const order = Ways.nodes.map((v, i) => [Math.hypot(v[0] - e.x, (v[1] - e.y) * 3, v[2] - e.z), i]).sort((a, b) => a[0] - b[0]);
       const a = order[Math.min(e.miss, order.length - 1)][1];
-      e.route = Ways.route(a, e.dest) || []; e.go = Ways.reach(a);
+      e.route = Ways.route(a, e.dest, e.jet ? li => (canFly(e, li, true) ? flyCost(li) : Ways.cost(li)) : undefined) || []; e.go = Ways.reach(a);
     }
-    if (!e.go) e.go = e.route.length ? Ways.go(e.route.shift()) : null;
+    if (!e.go) { const li = e.route.length ? e.route.shift() : -1; e.go = li < 0 ? null : canFly(e, li) ? { fly: true, li, n: Ways.links[li][1], t0: time } : Ways.go(li); }
     if (!e.go) { e.route = null; e.there = true; return null; }
-    const keys = Ways.drive(e.go, e);
+    const keys = e.go.fly ? fly(e, e.go) : Ways.drive(e.go, e);
+    // (along the floor with a full tank, now and then a burst: as he gets about with it)
+    if (!e.go.fly && keys.w && e.y < 3 && e.fuel >= e.maxFuel && Ways.links[e.go.li] && !Ways.links[e.go.li][2] && Math.random() < T.jet.roam / 60) burst(e, keys);
     if (e.go.done) { e.go = null; e.miss = 0; if (!e.route.length) { e.route = null; e.there = true; } }
-    else if (e.go.fail) { e.go = null; e.route = null; e.miss = (e.miss + 1) % 6; }
+    else if (e.go.fail) { if (e.go.fly) e.noJet.add(e.go.li); e.go = null; e.route = null; e.miss = (e.miss + 1) % 6; }
+    return keys;
+  }
+
+  // ---- the jetpack ----
+  // a climb up (a link of the map's climbing kinds, `jet.up` or more) it can fly: the jetpack, fuel for it (planning a route: a
+  // full tank), and clear straight up from the link's first node and across over the top to its last
+  const CLIMBS = [4, 5, 6];
+  const ends = li => { const k = Ways.links[li]; return [Ways.nodes[k[0]], Ways.nodes[k[1]]]; };
+  const flyFuel = li => { const [a, b] = ends(li); return (b[1] - a[1] + 6) / 55 + Math.hypot(b[0] - a[0], b[2] - a[2]) / 110 + 0.3; };      // (up at about 55 cm/s; across mostly falling onto the top)
+  const flyCost = li => { const [a, b] = ends(li); return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) + 10; };
+  let FLY = [], FLY_OF = null;      // (each link's clear way up and over: worked out once a level)
+  function canFly(e, li, plan) {
+    const k = Ways.links[li], [a, b] = ends(li);
+    if (!e.jet || !CLIMBS.includes(k[2]) || b[1] - a[1] < T.jet.up || e.noJet.has(li) || flyFuel(li) > (plan ? e.maxFuel : e.fuel)) return false;
+    if (FLY_OF !== Ways.nodes) { FLY = []; FLY_OF = Ways.nodes; }
+    if (FLY[li] === undefined) {
+      const top = b[1] + 7, dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz) || 1;
+      FLY[li] = !raycast(a[0], a[1] + 6, a[2], 0, 1, 0, top - a[1] - 6) && !raycast(a[0], top, a[2], dx / d, 0, dz / d, d);
+    }
+    return FLY[li];
+  }
+  // a burst of the jetpack, if it has one with `jet.fuel` s in it, standing: a jump now; jetKeys holds it
+  function burst(e, keys) {
+    if (e.burst || !e.jet || !e.onGround || e.fuel < T.jet.fuel) return;
+    e.burst = { t0: time, until: time + rnd(T.jet.burst[0], T.jet.burst[1]) }; keys.jump = true; keys.tap.jump = true;
+  }
+  // a burst's keys, whatever else it does: off the ground, the jump let go a moment (so the next press fires the jetpack, as his),
+  // then held till its time or its fuel is up; over once it lands
+  function jetKeys(e, keys) {
+    const b = e.burst; if (!b) return;
+    if (!e.onGround && !b.air) { b.air = true; keys.jump = false; }
+    else if (b.air) { keys.jump = time < b.until && e.fuel > 0; if (e.onGround || time > b.until + 2) e.burst = null; }
+    else if (time - b.t0 > 0.3) e.burst = null;      // (the jump never came)
+  }
+  // flying a climb: a jump, the jet held (after a moment let go, as he must) till its feet are over the top, then across to the
+  // node, braking near it, the jet again only if it sinks to the top's height still in the air; done standing by it; failed
+  // when it lands below or has taken `jet.fly` s
+  function fly(e, go) {
+    const b = Ways.nodes[go.n], dx = b[0] - e.x, dz = b[2] - e.z, dh = Math.hypot(dx, dz);
+    const keys = { yaw: Math.atan2(dx, -dz), tap: {} };
+    if (time - go.t0 > T.jet.fly) { go.fail = 'fly'; return keys; }
+    if (e.onGround) {
+      if (Math.abs(e.y - b[1]) < 3 && dh < 6) { go.done = true; return keys; }
+      if (go.air && e.y < b[1] - 3) { go.fail = 'fly'; return keys; }
+      if (go.air) { keys.w = true; return keys; }      // (on the top short of the node: the last steps)
+      keys.jump = true; keys.tap.jump = true; return keys;
+    }
+    if (!go.air) { go.air = true; return keys; }      // (the jump let go a moment in the air: the next press fires the jetpack)
+    if (e.y > b[1] + 6) go.over = true;
+    keys.jump = go.over ? e.y < b[1] + 1 : true;
+    if (e.y > b[1] + 2) {
+      const v = (e.vx * dx + e.vz * dz) / (dh || 1), want = Math.min(SPEED, dh * 3);
+      if (v < want - 3) keys.w = true; else if (v > want + 6) keys.s = true;
+    }
     return keys;
   }
 
@@ -336,6 +414,7 @@
   function worth(e, k) {
     if (k.taken || (e.skip.get(k) || 0) > time) return 0;
     if (k.kind === 'health') return e.hp < e.maxhp * T.calm ? 3 * (1 - e.hp / e.maxhp) + 1 : 0;
+    if (k.kind === 'jet') return e.jet ? 0 : T.jet.want + (e.bot && e.bot.style !== 'rusher' ? T.jet.post : 0);
     if (k.kind === 'cherry') {      // (cherry bombs: wanted the fewer it has)
       const g = window.Cherry && window.Ammo && Ammo.tune.guns.cherry, n = e.ammo.cherry || 0;
       return g && n < g.max ? T.cherry.want * (1 - n / g.max) : 0;
@@ -358,7 +437,7 @@
     for (const k of pickups) {
       const w = worth(e, k); if (!w || reachable(k) < 0) continue;
       const d = Math.hypot(k.x - e.x, k.y - e.y, k.z - e.z); if (d > T.item) continue;
-      const v = w / (1 + d / 200);
+      const v = w / (1 + d / 200) * (k === e.item ? T.stay : 1);      // (the one it is after already: a little more, so it does not turn back and forth between two)
       if (v > bv) { bv = v; best = k; }
     }
     return best;
@@ -368,6 +447,7 @@
     for (const k of pickups) {
       if (k.taken || Math.hypot(k.x - e.x, k.z - e.z) > PICK.r || k.y < e.y - PICK.below || k.y > e.y + e.h + PICK.above || !worth(e, k)) continue;
       if (k.kind === 'health') e.hp = Math.min(e.maxhp, e.hp + T.heal);
+      else if (k.kind === 'jet') { e.jet = true; e.fuel = e.maxFuel; }
       else if (k.kind === 'cherry') { const g = Ammo.tune.guns.cherry; e.ammo.cherry = Math.min(g.max, (e.ammo.cherry || 0) + g.found); }
       else if (GUN[k.kind]) {
         e.weapons.push(k.kind);
@@ -391,6 +471,7 @@
     e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.fled = false; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
     e.still = 0; e.scoped = false; e.spot = null; e.shiftT = 0; e.perch = null; e.holdT = 0; e.perchAgain = 0; e.turnT = -99;
     e.bombT = 0; e.bombRoll = 1; e.dodgeT = 0;
+    e.noJet = new Set(); e.burst = null; e.cover = null; e.coverAgain = 0;
   }
   // turn the look toward (yaw, pitch) at the skill's rate; how far off it still is
   function turn(e, y, pt, rate, dt) {
@@ -421,7 +502,12 @@
     const hurt = e.hurtBy && time - e.hurtBy.t < 1, Pp = T.perch;
     if (e.spot && Math.hypot(e.x - e.spot.x, e.z - e.spot.z) > 20) e.spot = null;
     if (e.spot && e.spot.n >= Pp.shots) { e.shiftT = time + Pp.shift; e.spot = null; }
-    const sniping = k === 'rifle' && d >= g.at[0] && d <= g.at[1] * 0.85 && !hurt && !(time < e.shiftT);      // (further: it walks in)
+    // a camper or a sniper off its post (not hurt a moment ago, the post within `perch.far`) goes back to it before it fights,
+    // unless the other is within its gun's reach and `perch.close` (a sniper near its post: back to it all the same)
+    const sn = e.bot.style === 'sniper', v = (sn || e.bot.style === 'camper') && e.perch && Ways.nodes[e.perch.i];
+    const vd = v ? Math.hypot(v[0] - e.x, v[2] - e.z) : 0, on = !!v && onPost(e, e.perch);
+    const back = !!v && !hurt && !on && vd < Pp.far && (d > Math.min(g.at[1] * 0.85, Pp.close) || (sn && vd < Pp.back));
+    const sniping = k === 'rifle' && d >= g.at[0] && d <= g.at[1] * 0.85 && !hurt && !back && !(time < e.shiftT);      // (further: it walks in)
     e.still = sniping && e.speed < 1 ? e.still + dt : 0;
     e.scoped = e.still >= T.scope;
     if (sniping && !e.spot) e.spot = { x: e.x, z: e.z, n: 0 };
@@ -437,13 +523,18 @@
     const keys = { yaw: e.aimYaw, tap: {} };
     if (sniping) return keys;      // (standing: the scope)
     // a camper or a sniper fights from its post: on it, it stands (a sniper's `perch.shift` there: a pause off the scope, not a
-    // walk: a step off a high perch is a fall); off it, with the other out of its gun's reach (a sniper: or its perch close by),
-    // it goes back to it, not
-    // after them (hurt a moment ago, it moves as any other)
-    const sn = e.bot.style === 'sniper', v = (sn || e.bot.style === 'camper') && e.perch && Ways.nodes[e.perch.i];
-    if (v && !hurt) {
-      if (onPost(e, e.perch)) return keys;
-      if (d > g.at[1] * 0.85 || (sn && Math.hypot(v[0] - e.x, v[2] - e.z) < T.perch.back)) {
+    // walk: a step off a high perch is a fall); off it, it goes back to it (`back`, above), not after them (from cover, once
+    // that is over); hurt a moment ago, it moves as any other
+    if (on && !hurt) return keys;
+    // cover: hit (a rusher, only hurt badly), or its slow gun just fired (not one on its post: it holds it)
+    const C = T.cover, rusher = e.bot.style === 'rusher';
+    if (!e.cover && time > e.coverAgain && !e.flee && !on && ((hurt && time - e.hurtBy.t < 0.1 && (!rusher || e.hp < e.maxhp * C.rush)) || (!rusher && e.shotT === time && cdOf(k) >= C.slow))) {
+      const n = coverFrom(e, t);
+      if (n >= 0) e.cover = { n, t0: time, until: 0, yaw: Math.atan2(t.x - e.x, -(t.z - e.z)) }; else e.coverAgain = time + 1;
+    }
+    if (e.cover) { const h = hide(e, t); if (h) return h; }
+    if (back) {
+      {
         // (a level's own perch: the last steps from its node, as in brain(), 3 s at most; else, there but off it: a fresh route)
         const q = e.perch.at, step = q && Math.abs(q.y - e.y) < 3 && Math.hypot(q.x - e.x, q.z - e.z) < 30;
         if (e.dest === e.perch.i && e.there && !step) e.dest = null;
@@ -455,14 +546,17 @@
         e.perch = null; e.holdT = 0; e.perchAgain = time + (sn ? T.perch : T.camp).again;      // (its way back failed: off its post, it fights as any other)
       }
     }
+    // the jetpack: a burst now and then (held by jetKeys)
+    if (Math.random() < T.jet.hop * dt) burst(e, keys);
     if (d > g.at[1] * 0.85) { keys.w = true; keys.run = d > 150; }
     else if (d < g.at[0]) keys.s = true;
-    if ((e.strafeT -= dt) <= 0) { e.strafeT = rnd(0.6, 1.8); e.strafe = Math.random() < sk.strafe ? (Math.random() < 0.5 ? -1 : 1) : 0; }
+    if ((e.strafeT -= dt) <= 0) { e.strafeT = rnd(0.6, 1.8); e.strafe = Math.random() < sk.strafe || e.bot.style === 'rusher' ? (Math.random() < 0.5 ? -1 : 1) : 0; }      // (a rusher never stands about in a fight)
     if (e.strafe < 0) keys.a = true; else if (e.strafe > 0) keys.d = true;
     if ((keys.a || keys.d || keys.w) && e.speed < 3 && e.onGround) { e.stuck = (e.stuck || 0) + dt; if (e.stuck > 0.4) { e.strafe = -e.strafe || 1; e.stuck = 0; if (Math.random() < 0.5) keys.tap.jump = true; } }
     else e.stuck = 0;
     if (e.strafe && Math.random() < sk.jump * dt) keys.tap.jump = true;
     e.dest = null; e.go = null; e.route = null;      // (when the fight is over it sets out afresh from wherever it is)
+    if (keys.tap.jump) burst(e, keys);      // (a jump in a fight, with the jetpack: a burst too)
     return keys;
   }
 
@@ -513,6 +607,36 @@
     return time - e.dodgeT >= sk.react ? best : null;
   }
 
+  // the things it leaves its post for: hearts, the jetpack lying `jet.near` or nearer on its own level; a sniper, the rifle and pins
+  const leaves = (e, k) => !!k && (k.kind === 'health' || (k.kind === 'jet' && Math.hypot(k.x - e.x, k.z - e.z) < T.jet.near && Math.abs(k.y - e.y) < 20) || (e.bot.style === 'sniper' && (k.kind === 'rifle' || k.kind === 'ammo-' + ammoOf('rifle'))));
+
+  // ---- cover ----
+  // a node near e that t cannot see (from its eyes to the node's chest height), on e's level, standing, a short way there
+  function coverFrom(e, t) {
+    const N = Ways.nodes, C = T.cover, ty = t.y + (t === p ? EYE : t.eye || MOVE.tall.eye);
+    const near = [];
+    N.forEach((v, i) => { const d = Math.hypot(v[0] - e.x, v[2] - e.z); if (d > 8 && d < C.near && Math.abs(v[1] - e.y) < 10) near.push([d, i]); });
+    near.sort((a, b) => a[0] - b[0]);
+    const from = Ways.near(e.x, e.y, e.z); let tries = 0;
+    for (const [, i] of near) {
+      const v = N[i], dx = v[0] - t.x, dy = v[1] + 4 - ty, dz = v[2] - t.z, d = Math.hypot(dx, dy, dz);
+      if (d < 40 || !raycast(t.x, ty, t.z, dx / d, dy / d, dz / d, d - 0.5) || !raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5)) continue;
+      if (++tries > 3) break;
+      const r = Ways.route(from, i);
+      if (r && r.length <= C.links) return i;
+    }
+    return -1;
+  }
+  // going to its cover and holding it (the look on t while it fights): the keys, or null once its time there is up
+  function hide(e, t) {
+    const c = e.cover;
+    if (c.until && time > c.until || time - c.t0 > 6) { e.cover = null; e.coverAgain = time + rnd(T.cover.again[0], T.cover.again[1]); e.dest = null; return null; }
+    head(e, c.n);
+    const k = walk(e);
+    if (e.there && !c.until) c.until = time + rnd(T.cover.hold[0], T.cover.hold[1]);
+    return k || { yaw: t ? e.aimYaw : c.yaw, tap: {} };
+  }
+
   // a node well away from the one hurting it (of a few at random, the farthest)
   function away(e) {
     const h = e.hurtBy && alive(e.hurtBy.who) ? e.hurtBy.who : e.target || e;
@@ -558,7 +682,7 @@
   }
   // ---- campers' spots ----
   // by each gun, tool and heart's place of the match (js/deathmatch.js slots): the standing node `camp.near` across from it that
-  // sees it, the farthest such, looking at it; `camp.apart` from each other. Worked out again when the match is laid afresh.
+  // sees it, the one least seen (then the farthest), looking at it; `camp.apart` from each other. Worked out again when the match is laid afresh.
   let CAMPS = null, CAMPS_OF = null;
   function camps() {
     const slots = (MODES.deathmatch && MODES.deathmatch.slots) || [];
@@ -566,12 +690,13 @@
     const N = Ways.nodes, C = T.camp, out = [];
     for (const s of slots) {
       if (!['gun', 'tool', 'health'].includes(s.sort)) continue;
-      const a = s.at; let best = null, bd = 0;
+      const a = s.at; let best = null, bs = -1;
       N.forEach((v, i) => {
         const dx = a.x - v[0], dy = a.y - (v[1] + 5.2), dz = a.z - v[2], dh = Math.hypot(dx, dz), d = Math.hypot(dx, dy, dz);
-        if (dh < C.near[0] || dh > C.near[1] || Math.abs(a.y - 3 - v[1]) > 25 || dh <= bd) return;
+        if (dh < C.near[0] || dh > C.near[1] || Math.abs(a.y - 3 - v[1]) > 25) return;
         if (!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5) || raycast(v[0], v[1] + 5.2, v[2], dx / d, dy / d, dz / d, d - 1)) return;
-        best = { i, yaw: Math.atan2(dx, -dz) }; bd = dh;
+        const sc = (1 - seenBy(v)) + C.far * dh / C.near[1];      // (the least seen, then the farthest)
+        if (sc > bs) { best = { i, yaw: Math.atan2(dx, -dz) }; bs = sc; }
       });
       if (best && out.every(o => o.i !== best.i && Math.hypot(...[0, 1, 2].map(k => N[o.i][k] - N[best.i][k])) >= C.apart)) out.push(best);
     }
@@ -579,6 +704,18 @@
     return (CAMPS = out);
   }
 
+  // a gun a sniper perches with: the Pin Rifle (pins or not), or one that reaches `perch.reach` cm with something to fire
+  const longGun = e => e.weapons.some(k => k === 'rifle' || (GUN[k] && GUN[k].at[1] >= T.perch.reach && has(e, k)));
+  // how much of the room sees a node's chest: the share of every `camp.sample`th node, `perch.sees` off, with a clear line to it
+  function seenBy(v) {
+    const N = Ways.nodes, P = T.perch; let n = 0, m = 0;
+    for (let j = 0; j < N.length; j += T.camp.sample) {
+      const u = N[j], dx = v[0] - u[0], dy = v[1] - u[1], dz = v[2] - u[2], d = Math.hypot(dx, dy, dz);
+      if (d < P.sees[0] || d > P.sees[1]) continue;
+      m++; if (!raycast(u[0], u[1] + 5.2, u[2], dx / d, dy / d, dz / d, d - 0.5)) n++;
+    }
+    return m ? n / m : 0;
+  }
   // on its post: within 4 cm of a level's own perch's spot, else 15 cm of the node
   function onPost(e, q) { const a = q.at, v = Ways.nodes[q.i]; return a ? Math.hypot(a.x - e.x, a.y - e.y, a.z - e.z) < 4 : Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15; }
   // its post: the perch a sniper (one with the Pin Rifle, pins or not) or the spot a camper holds now: kept for `hold` s once there;
@@ -586,7 +723,7 @@
   // with no rifle, or between posts)
   function perchOf(e) {
     const style = e.bot && e.bot.style, P = style === 'camper' ? T.camp : T.perch;
-    const all = style === 'sniper' && e.weapons.includes('rifle') ? perches() : style === 'camper' ? camps() : null;
+    const all = style === 'sniper' && longGun(e) ? perches() : style === 'camper' ? camps() : null;
     if (!all) { e.perch = null; e.holdT = 0; return null; }
     if (e.perch && !all.includes(e.perch)) { e.perch = null; e.holdT = 0; }
     if (e.perch && (e.holdT ? time > e.holdT : time - e.postT > T.reach)) { e.last = e.perch; e.perch = null; e.holdT = 0; e.perchAgain = time + P.again; }
@@ -637,10 +774,11 @@
       let goal = null, post = false;      // (post: keys of its post set below)
       // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s; hits, once a second)
       if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > (e.hurtBy && time - e.hurtBy.t < 0.8 ? 1 : 3)) e.turnT = time;      // (a hit: once a second)
-      if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
+      if (e.cover && !e.flee && (keys = hide(e, null))) post = true;      // (in cover: held till its time is up, the other out of sight or not)
+      else if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
       else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
-      else if (perch && !(e.item && (e.item.kind === 'health' || (e.bot.style === 'sniper' && e.item.kind === 'ammo-' + ammoOf('rifle'))))) {      // (off its post for hearts; a sniper, for pins)
+      else if (perch && !leaves(e, e.item)) {      // (off its post for hearts, the jetpack near by; a sniper, for the rifle or pins)
         // a sniper or a camper: to its post, then holding it, looking out over the room (a camper: at the thing it waits by) and a little to each side
         // (there only standing on it: a fight may have taken it off it since it got there)
         // (a level's own perch: on it within 4 cm of its spot, walked to straight from its node)
@@ -685,6 +823,7 @@
       keys = { yaw, w: c > 0.38, s: c < -0.38, d: sn > 0.38, a: sn < -0.38, run: true, tap: (keys && keys.tap) || {} };
       e.still = 0; e.scoped = false; e.dest = null; e.go = null; e.route = null;
     }
+    jetKeys(e, keys);
     move(e, keys, dt);
     e.pitch = e.aimPitch;
     // stuck where the map does not reach (walking into something, its routes failing over and over): after `unstick` s with no
@@ -696,5 +835,5 @@
 
   on('update', () => { if (match()) { if (time - owe.t > 4 || !himUp() || MODES.deathmatch.safe) { owe.n = 0; owe.knock = false; } pay(); } });      // (what he was owed dies with him)
   BRAINS.exterminator = brain;
-  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf };
+  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf, canFly, coverFrom };
 })();

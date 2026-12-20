@@ -32,18 +32,18 @@ const T = (name, q, body, ok, opts) => test(name, q, PRE + '(() => {' + body + '
 for (const lv of ['den', 'kingdom', 'workshop', 'kitchen'])
 T('a minute of play in the ' + lv + ': each exterminator is a body with the player\'s movement fields, walks the bots\' map with updPlayer (gets about, never stuck for long: they fight too), no errors',
   DM + '&level=' + lv, `
-  var last = new Map(), went = new Map(), still = new Map(), most = 0;
+  var last = new Map(), went = new Map(), still = new Map(), most = 0, who = '';
   for (var f = 0; f < 3600; f++) {
     st(1);
     for (var e of bots()) {
       var l = last.get(e) || [e.x, e.z], d = Math.hypot(e.x - l[0], e.z - l[1]);
       went.set(e.bot.name, (went.get(e.bot.name) || 0) + Math.min(d, 5)); last.set(e, [e.x, e.z]);     // (by name: one that dies comes back a new body)
-      var s = d < 0.05 && !e.cling && !e.holding && !(e.still > 0) && !(e.bot.style === 'camper' && e.target) ? (still.get(e) || 0) + 1 : 0; still.set(e, s); most = Math.max(most, s);      // (one on a wall climbs straight up; a sniper or camper holding its post, one standing to shoot the rifle, or a camper fighting from its spot stands still on purpose)
+      var s = d < 0.05 && !e.cling && !e.holding && !(e.still > 0) && !(e.bot.style === 'camper' && e.target) && !(e.bot.style === 'sniper' && e.target && e.perch) ? (still.get(e) || 0) + 1 : 0; still.set(e, s); if (s > most) { most = s; who = e.bot.style + (e.target ? ' fighting' : '') + (e.perch ? ' posted' : '') + (e.cover ? ' in cover' : ''); }      // (one on a wall climbs straight up; a sniper or camper holding its post, one standing to shoot the rifle, or a camper or a sniper fighting from its post stands still on purpose)
     }
   }
   var bs = bots();
   return { n: went.size, body: bs.every(e => e.body && e.r === 1.5 && e.h === 6 && 'cling' in e && 'mantle' in e && e.gloves), went: [...went.values()].map(Math.round),
-    still: (most / 60).toFixed(1), err: ERRORS };`,
+    still: (most / 60).toFixed(1), who, err: ERRORS };`,
   v => clean(v) && v.n === 3 && v.body && Math.max(...v.went) > 600 && v.went.every(d => d > 150) && v.still < 8);
 
 T('one that falls out of the world comes back at a place on the map, standing',
@@ -228,5 +228,58 @@ T('badly hurt, with no hearts (Health pickups off: Greg 12-20), it backs off fro
   t0 = time; while (e.weapons.length < 3 && time - t0 < 60) st(1);
   return { fled, d0: +d0.toFixed(0), d1: +d1.toFixed(0), over, again, fought, guns: e.weapons.join(), err: ERRORS };`,
   v => clean(v) && v.fled && v.d1 > v.d0 + 20 && v.over && !v.again && v.fought && v.guns.split(',').length >= 3);
+
+T('the jetpack (Greg 12-20: "I don\'t see the bots use the jetpack at all"): it fetches one lying near; flies a climb on its way (up, over, onto the node); in a fight it fires it now and then, and lands',
+  DMN, `noItems(); away(); var [e] = only('Rusty'); set(e, 150, 250, 0);
+  var n0 = Ways.nodes[Ways.near(e.x, e.y, e.z)], j = MODES.hunt.kit.found('jet', n0[0] + 20, n0[1] + 3, n0[2]); pickups.push(j);
+  var t0 = time; while (!e.jet && time - t0 < 15) st(1); var took = e.jet && j.taken;
+  // a climb it can fly: from where it stands, sent along it alone
+  var li = Ways.links.findIndex((k, i) => Ways.nodes[k[1]][1] - Ways.nodes[k[0]][1] > 25 && Bots.canFly(e, i, true)), k = Ways.links[li], a = Ways.nodes[k[0]], b = Ways.nodes[k[1]];
+  set(e, a[0], a[2], 0); e.y = a[1]; e.jet = true; e.fuel = e.maxFuel; e.dest = k[1]; e.route = [li]; e.go = null; e.there = false;
+  var flew = false, jets = 0; t0 = time;
+  while (time - t0 < 6 && !(e.there && e.dest === k[1])) { st(1); if (e.go && e.go.fly) flew = true; if (e.jetting) jets++; }
+  var up = { there: e.there, dy: +(e.y - b[1]).toFixed(1), d: +Math.hypot(e.x - b[0], e.z - b[2]).toFixed(1), flew, jets, noJet: e.noJet.size };
+  // a fight: him in sight on the floor 100 to 160 cm off, it facing him, with the jetpack
+  var N = Ways.nodes, pair = null;
+  for (var i = 0; i < N.length && !pair; i += 3) { var v = N[i]; if (v[1] > 2) continue;
+    for (var j = 0; j < N.length && !pair; j += 7) { var u = N[j], d = Math.hypot(u[0] - v[0], u[2] - v[2]); if (u[1] > 2 || d < 100 || d > 160) continue;
+      if (!raycast(u[0], u[1] + EYE, u[2], (v[0] - u[0]) / d, (v[1] + 4 - u[1] - EYE) / d, (v[2] - u[2]) / d, d)) pair = [v, u]; } }
+  var [v, u] = pair; set(e, v[0], v[2], Math.atan2(u[0] - v[0], -(u[2] - v[2]))); e.jet = true; e.fuel = e.maxFuel; G().you.down = false;
+  var fj = 0, bursts = 0, was = false, fought = 0; t0 = time;
+  while (time - t0 < 10) { p.x = u[0]; p.y = u[1]; p.z = u[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; st(1); if (e.target === p) fought++; if (e.jetting) { fj++; if (!was) bursts++; } was = e.jetting; }
+  G().you.down = true; away(); sec(3);
+  return { took, li, up, fought, fj, bursts, landed: e.onGround, err: ERRORS };`,
+  v => clean(v) && v.took && v.li >= 0 && v.up.there && Math.abs(v.up.dy) < 3 && v.up.flew && v.up.jets > 10 && !v.up.noJet && v.fought > 300 && v.bursts >= 3 && v.landed);
+
+T('cover (Greg 12-20: "they\'re not really trying to hide"): hit in a fight off its post, it goes to a node near by he cannot see, holds it a moment, then comes out',
+  DMN, `noItems(); away(); var [e] = only('Rusty'); e.bot.style = 'sniper';      // (a sniper with no gun to perch with: no post)
+  var N = Ways.nodes, got = null;
+  for (var i = 0; i < N.length && !got; i += 3) { var v = N[i]; if (v[1] > 2) continue;
+    for (var j = 0; j < N.length && !got; j += 7) { var u = N[j], d = Math.hypot(u[0] - v[0], u[2] - v[2]); if (u[1] > 2 || d < 100 || d > 160) continue;
+      if (raycast(u[0], u[1] + EYE, u[2], (v[0] - u[0]) / d, (v[1] + 4 - u[1] - EYE) / d, (v[2] - u[2]) / d, d)) continue;
+      set(e, v[0], v[2], 0); him(u[0], u[2]); if (Bots.coverFrom(e, p) >= 0) got = [v, u]; } }
+  if (!got) return { got: false, err: ERRORS };
+  var [v, u] = got; set(e, v[0], v[2], Math.atan2(u[0] - v[0], -(u[2] - v[2]))); G().you.down = false; him(u[0], u[2]);
+  var hold = () => { p.x = u[0]; p.y = u[1]; p.z = u[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; };
+  var t0 = time; while (e.target !== p && time - t0 < 3) { hold(); st(1); }
+  var saw = e.target === p; e.hurtBy = { who: p, t: time }; hold(); st(1);
+  var went = !!e.cover, hid = 0, out = false; t0 = time;
+  while (time - t0 < 9) { hold(); st(1); var dx = e.x - p.x, dy = e.y + 4 - p.y - EYE, dz = e.z - p.z, l = Math.hypot(dx, dy, dz); if (e.cover && raycast(p.x, p.y + EYE, p.z, dx / l, dy / l, dz / l, l - 0.5)) hid++; if (went && !e.cover) out = true; }
+  G().you.down = true; away();
+  return { got: true, saw, went, hid, out, err: ERRORS };`,
+  v => clean(v) && v.got && v.saw && v.went && v.hid > 20 && v.out);
+
+T('a sniper that sees him from off its post goes to its post first and fights from there (Greg 12-20: in the open workshop they fought wherever they first saw someone)',
+  DMN + '&level=workshop', `noItems(); away(); var [e] = only('Rusty'); e.bot.style = 'sniper'; set(e, 340, 300, 0); e.weapons.push('rifle'); e.ammo.rifle = 30;
+  Bots.brain(e, 1 / 60); var q = e.perch, v = q && Ways.nodes[q.i];
+  var onP = () => e.perch === q && Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 15;
+  // him on the floor where it sees him, 200 cm or more off, from where it stands now
+  var spot = null; for (var n of Ways.nodes) { if (n[1] > 2) continue; var dx = n[0] - e.x, dz = n[2] - e.z, l = Math.hypot(dx, dz), dy = n[1] + 3 - e.y - 5.2; if (l > 200 && l < 400 && !raycast(e.x, e.y + 5.2, e.z, dx / l, dy / l, dz / l, l - 1)) { spot = n; break; } }
+  G().you.down = false; var fought = 0, t0 = time, first = null;
+  while (time - t0 < 60 && !onP()) { p.x = spot[0]; p.y = spot[1]; p.z = spot[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; st(1); if (e.target === p) fought++; }
+  var got = onP(), secs = +(time - t0).toFixed(1);
+  G().you.down = true; away();
+  return { perch: !!q, spot: !!spot, fought, got, secs, err: ERRORS };`,
+  v => clean(v) && v.perch && v.spot && v.got);
 
 done();
