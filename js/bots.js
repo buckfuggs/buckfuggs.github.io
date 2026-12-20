@@ -54,12 +54,12 @@
     reach: 60,      // (seconds a sniper or camper has to get to its post (the workshop's climbs take most of a minute); not there by then, it leaves that one be)
     styles: ['rusher', 'sniper', 'camper'],       // (js/deathmatch.js gives them out in turn: three bots, one of each)
     // by difficulty (S.diff): seconds from first sight to the first shot; aim error (radians); turn rate (radians a second);
-    // cos of the widest angle off its look it sees at; how well it hears; how much it leads a moving target; how often it strafes
+    // cos of the widest angle off its look it sees at (Greg 12-19 "nerf bot view": 90, 110 and 130 degrees across, was 113, 139 and 163; his own is about 107 on a wide screen); how well it hears; how much it leads a moving target; how often it strafes
     // in a fight, and jumps while it does (a second)
     skill: {
-      easy: { react: 0.8, aim: 0.13, turn: 3.5, fov: 0.55, hear: 0.6, lead: 0, strafe: 0.45, jump: 0 },
-      normal: { react: 0.45, aim: 0.06, turn: 6, fov: 0.35, hear: 1, lead: 0.6, strafe: 0.8, jump: 0.15 },
-      hard: { react: 0.25, aim: 0.03, turn: 10, fov: 0.15, hear: 1.4, lead: 1, strafe: 1, jump: 0.35 }
+      easy: { react: 0.8, aim: 0.13, turn: 3.5, fov: 0.71, hear: 0.6, lead: 0, strafe: 0.45, jump: 0 },
+      normal: { react: 0.45, aim: 0.06, turn: 6, fov: 0.57, hear: 1, lead: 0.6, strafe: 0.8, jump: 0.15 },
+      hard: { react: 0.25, aim: 0.03, turn: 10, fov: 0.42, hear: 1.4, lead: 1, strafe: 1, jump: 0.35 }
     }
   };
   // its guns: how much it wants each (the best it has for the distance is in hand), and the range it fights at, cm [closest, farthest]
