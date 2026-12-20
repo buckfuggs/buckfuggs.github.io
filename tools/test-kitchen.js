@@ -40,6 +40,11 @@ T('the arena\'s find places: in the room, each over something to stand on, none 
 const HINTS = `var seen = []; for (const h of L.hints) { p.x = (h.x0 + h.x1) / 2; p.y = h.y0 + 1; p.z = (h.z0 + h.z1) / 2; p.vx = p.vz = p.vy = 0; p.cling = null; st(2); seen.push(hint); } [seen, msg && msg.title]`;
 T('the level\'s how-to lines: each shows in the Campaign where it stands', C, HINTS, v => v[0].length === 7 && v[0].every(t => t));
 T('  and none of them in Deathmatch, nor anything said but the match\'s own', '?mode=deathmatch&level=kitchen&god', HINTS, v => v[0].length === 7 && v[0].every(t => t == null) && (v[1] == null || v[1] === 'DEATHMATCH'));
+// nor the first pickup's how-to (Toast.first): the grapple, the jetpack, a gun, the bug poison, each picked up in Deathmatch; the cards only
+T('  nor the first pickup\'s how-to: a tool, a gun and the poison picked up in Deathmatch show their cards and say nothing', '?mode=deathmatch&level=kitchen&god',
+  `st(2); msg = null; var said = [];
+   var Kt = MODES.hunt.kit; for (const k of [Kt.found('grapple', p.x, p.y, p.z), Kt.found('rifle', p.x, p.y, p.z), Kt.jar(p.x, p.y, p.z)]) { k.take(k); said.push(msg && msg.title); msg = null; }
+   [said, Toast.cards.map(c => c.key)]`, v => v[0].every(t => t == null) && v[1].length === 3);
 // the snipers' perches (Greg 12-19: "put more sniper perches up high in the kitchen"): the level's own, at the edges of high things;
 // a sniper with the Pin Rifle, set down at the start, gets onto each (within 4 cm of its spot, still standing) and holds it
 T('snipers: the kitchen\'s own perches, all but one up high; a sniper with the rifle gets from the start onto each and holds it, on its spot', '?mode=deathmatch&level=kitchen&god',
