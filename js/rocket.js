@@ -7,7 +7,7 @@
 //   * throws the bodies away from it (bug.blastAt: js/kills.js throws from there), and those already lying near;
 //   * shoves the player away from it: one at his feet throws him up (a rocket jump), and close in costs a heart;
 //   * is a loud noise (every bug near hears it) and shakes the view.
-// Rocket.rockets: the ones in flight; Rocket.tune: the numbers; Rocket.launch(ctx), Rocket.blast(x, y, z) (for tests).
+// Rocket.rockets: the ones in flight; Rocket.tune: the numbers; Rocket.launch(ctx), Rocket.blast(x, y, z, by, hit) (for tests).
 // Sounds: Snd 'launch', 'bang'.
 (function () {
   'use strict';
@@ -31,9 +31,10 @@
   }
 
   // by: the exterminator whose rocket it was (js/bots.js): the hits are its, and it hurts him as it does them
-  function blast(x, y, z, by) {
+  // hit: what the rocket itself met, a bug or exterminator, or 'him' (an exterminator's on him): where the mode has `direct`, that one takes it
+  function blast(x, y, z, by, hit) {
     // (a mode's own, js/deathmatch.js `arms`: the reach, and `self`, the share of the blast its own maker takes, he or an exterminator)
-    const R0 = tuned('rocket', 'radius', P.radius), self = tuned('rocket', 'self', 0);
+    const R0 = tuned('rocket', 'radius', P.radius), self = tuned('rocket', 'self', 0), direct = tuned('rocket', 'direct', 0);
     puff(x, y, z, 60, [1, 0.55, 0.15], 140, 0.42, 0, 1.5); puff(x, y, z, 28, [1, 0.92, 0.45], 80, 0.3, 0, 1.2); puff(x, y, z, 30, [0.34, 0.32, 0.31], 40, 1.8, -12, 2);
     Snd.at('bang', x, y, z, 1, 0.95 + Math.random() * 0.1);
     fire('noise', x, y, z, P.noise);
@@ -49,7 +50,8 @@
       const k = 1 - d / R0;
       e.blastAt = [x, y, z]; e.blow = 1 + P.fling * k;
       if (by) Bots.blame(e, by); else Hit.by = 'rocket';
-      const dd = P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k;
+      let dd = P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k;
+      if (direct && e === hit) dd = Math.max(dd, direct);
       dmgEnemy(e, self && by && e === by ? dd * self : dd);
       if (e.hp > 0) e.blastAt = undefined;
     }
@@ -64,7 +66,7 @@
     // and the player is shoved: up and away, the harder the nearer
     if (pd < R0 && !(by && !Bots.himUp()) && !hidden(p.x, p.y + 3, p.z, 2)) {      // (a bot's: not while he is down, or the match is over)
       const k = 1 - pd / R0, l = pd || 1, ux = (p.x - x) / l, uy = (p.y + 3 - y) / l, uz = (p.z - z) / l;
-      if (by) Bots.hurtHim(by, P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k, x, z);
+      if (by) Bots.hurtHim(by, direct && hit === 'him' ? direct : P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k, x, z);
       else if (self) { const n = Math.floor((P.dmg[1] + (P.dmg[0] - P.dmg[1]) * k) * self / ((window.Bots && Bots.tune.heart) || 4)); if (n >= 1) hurt(n, x, z); }      // (whole hearts, rounded down: at his feet 2, a rocket jump; from about 19 cm out none)
       else if (pd < R0 * P.hurt) hurt(1, x, z);
       p.vx += ux * P.push * k; p.vz += uz * P.push * k; p.vy = Math.max(p.vy, 0) + Math.max(0.6, uy) * P.push * k;
@@ -83,12 +85,12 @@
       r.dx += Math.sin(r.t * 23 + r.seed) * w; r.dy += Math.cos(r.t * 19 + r.seed * 2) * w * 0.6 - P.g * dt / Math.max(r.v, 1); r.dz += Math.sin(r.t * 17 + r.seed * 3) * w;
       const n = len(r.dx, r.dy, r.dz); r.dx /= n; r.dy /= n; r.dz /= n;
       const s = r.v * dt, h = raycast(r.x, r.y, r.z, r.dx, r.dy, r.dz, s + 0.4), b = rayBug(r.x, r.y, r.z, [r.dx, r.dy, r.dz], s + 0.4, 0.6, r.by);
-      let t = b && (!h || b.t < h.t) ? b.t : h ? h.t : -1;
-      if (r.by) { const u = Bots.rayHim(r.x, r.y, r.z, r.dx, r.dy, r.dz, s + 0.4, 0.6); if (u >= 0 && (t < 0 || u < t)) t = u; }      // (an exterminator's: js/bots.js)
+      let t = b && (!h || b.t < h.t) ? b.t : h ? h.t : -1, hit = t >= 0 && b && t === b.t ? b.e : null;
+      if (r.by) { const u = Bots.rayHim(r.x, r.y, r.z, r.dx, r.dy, r.dz, s + 0.4, 0.6); if (u >= 0 && (t < 0 || u < t)) { t = u; hit = 'him'; } }      // (an exterminator's: js/bots.js)
       if (t >= 0 || r.t > P.life || r.y < KILLY) {
         const k = Math.max(0, t - 0.4);
         rockets.splice(i, 1);
-        blast(r.x + r.dx * k, r.y + r.dy * k, r.z + r.dz * k, r.by);
+        blast(r.x + r.dx * k, r.y + r.dy * k, r.z + r.dz * k, r.by, hit);
         continue;
       }
       r.x += r.dx * s; r.y += r.dy * s; r.z += r.dz * s;

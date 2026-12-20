@@ -1,5 +1,5 @@
 // Tests for the Deathmatch's own gun numbers (js/deathmatch.js `tune.arms`, read by js/core.js tuned()): the Zapper, the Bug Spray,
-// the Salt Rifle, the Hot Sauce, the rocket's blast and its maker's share of it, the poison's time; and that the Campaign and the
+// the Salt Rifle, the Hot Sauce, the rocket's blast, its maker's share of it and its kill on a body it lands on, the poison's time; and that the Campaign and the
 // Hunt keep the numbers they had.
 // Run:  node tools/test-arms.js
 'use strict';
@@ -49,5 +49,24 @@ test('an exterminator takes half of its own rocket\'s blast, another all of it; 
   var of = k => { shots.length = 0; a.weapon = k; a.weapons = [k]; a.ammo = { plasma: 5, scatter: 5, spray: 5 }; Bots.shoot(a, [0, 0, -1], 100); var q = shots.find(q => q.kind === k); return q ? shotDmg(q) : -1; };
   return { own, other, bolt: s ? Math.round(Math.hypot(s.vx, s.vy, s.vz)) : 0, dmg: s ? shotDmg(s) : 0, sauce: of('plasma'), grain: of('saltrifle'), spray: of('spray'), salt: of('scatter'), err: ERRORS };
 })()`, v => clean(v) && v.other > 20 && Math.abs(v.own * 2 - v.other) < 0.01 && v.bolt === 500 && v.dmg === 2 && v.sauce === 10 && v.grain === 1.5 && v.spray === 0.75 && v.salt === 1);
+
+// a rocket that lands on a body (js/rocket.js: flown into it, not Rocket.blast() called beside it)
+const FLY = `
+var fly = (x, y, z, by) => { Rocket.rockets.length = 0; Rocket.rockets.push({ x: x + 8, y: y, z: z, dx: -1, dy: 0, dz: 0, v: 200, t: 0, sm: 9, seed: 0, by: by }); for (var i = 0; i < 12 && Rocket.rockets.length; i++) st(1); };
+`;
+test('the Deathmatch: his rocket that lands on an exterminator kills it at full life, and one that goes off beside it does not; an exterminator\'s that lands on him kills him at full hearts, and its blast beside him does not',
+  '?mode=deathmatch', FLY + `(() => {
+  var bs = enemies.filter(e => e.type === 'exterminator' && !e.dead), a = bs[0], b = bs[1], G = MODES.deathmatch.game, R = {};
+  for (var e of bs) if (e !== a && e !== b) { e.x += 900; }      // (the others out of the way)
+  var m = mid(b); b.hp = b.maxhp; Rocket.blast(m[0] + b.r + 4, m[1], m[2]); R.beside = b.hp > 0 && !b.dead; R.full = b.maxhp;
+  b.hp = b.maxhp; m = mid(b); fly(m[0] + b.r, m[1], m[2]); R.botDead = !!b.dead || b.hp <= 0;
+  p.inv = 0; p.hp = p.maxhp; a.x = p.x + 300; var d0 = G.you.deaths;
+  Rocket.blast(p.x + 6, p.y + 3, p.z, a); R.himBeside = G.you.deaths === d0 && p.hp > 0;
+  st(30); p.inv = 0; p.hp = p.maxhp; fly(p.x, p.y + 3, p.z, a); st(2); R.himDead = G.you.deaths === d0 + 1; R.frag = a.bot.frags;
+  R.err = ERRORS; return R; })()`, v => clean(v) && v.full === 32 && v.beside && v.botDead && v.himBeside && v.himDead && v.frag === 1);
+
+test('the Campaign: a rocket that lands on a bug does the blast\'s 26 at most, as ever',
+  CAMP, PRE + FLY + `(() => { var e = sac(), m = at(e), h = e.hp; fly(m[0] + e.r, m[1], m[2]); return { lost: h - e.hp, err: ERRORS }; })()`,
+  v => clean(v) && v.lost > 20 && v.lost <= 26);
 
 done();
