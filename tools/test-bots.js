@@ -29,7 +29,7 @@ var noItems = () => { for (var k of pickups) k.taken = true; G().slots.forEach(s
 
 const T = (name, q, body, ok, opts) => test(name, q, PRE + '(() => {' + body + '})()', ok, opts);
 
-for (const lv of ['den', 'kingdom', 'workshop', 'kitchen'])
+for (const lv of ['den', 'kingdom', 'workshop', 'kitchen', 'worksite'])
 T('a minute of play in the ' + lv + ': each exterminator is a body with the player\'s movement fields, walks the bots\' map with updPlayer (gets about, never stuck for long: they fight too), no errors',
   DM + '&level=' + lv, `
   var last = new Map(), went = new Map(), still = new Map(), most = 0, who = '';

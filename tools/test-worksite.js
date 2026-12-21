@@ -88,7 +88,7 @@ test('elsewhere there is no Brad Nailer', '?play&mode=deathmatch&level=den', `({
 test('the Brad Nailer: brads hurt and pin an exterminator (it walks slower for a moment), and one that misses stays standing in the wall', DM, run(`
   var e = enemies.find(o => o.bot); for (const o of enemies) { o.x = 500; o.y = 0; o.z = 100; } e.x = 100; e.y = 0; e.z = 300; e.vx = e.vz = 0;
   put(100, 0, 360); deg(0); p.weapons.push('nailer'); p.wi = p.weapons.indexOf('nailer'); p.ammo.nailer = 30; var hp0 = e.hp;
-  K.fire = true; st(20); K.fire = false; var hit = { hp: e.hp, pinned: e.pinT > time, k: e.pinK, ammo: p.ammo.nailer };
+  K.fire = true; for (let i = 0; i < 20; i++) { e.x = 100; e.y = 0; e.z = 300; e.vx = e.vz = 0; st(1); } K.fire = false; var hit = { hp: e.hp, pinned: e.pinT > time, k: e.pinK, ammo: p.ammo.nailer };
   for (const o of enemies) { o.x = 500; o.z = 100; } deg(90, 0); K.fire = true; st(4); K.fire = false; st(60);
   return { hp0, hit, stuck: Nailer.stuck.length, flying: Nailer.brads.length, err: ERRORS };`),
   v => clean(v) && v.hit.hp < v.hp0 && v.hit.pinned && v.hit.k === 0.3 && v.hit.ammo < 30 && v.stuck >= 1 && v.flying === 0);

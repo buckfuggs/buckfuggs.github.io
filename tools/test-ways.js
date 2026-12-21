@@ -16,6 +16,8 @@ const ARENAS = {
   kingdom: { n: [150, 300], box: [[-120, 520], [-210, 320], [-20, 500]], air: ['86,8,420', '192,51,46', '370,79,385', '200,239,260'] },
   // the kitchen's one: the heart on the glass cabinet's top (the hook or the jetpack, as in the Campaign; the bots do without it)
   kitchen: { n: [80, 160], box: [[-5, 560], [0, 240], [-5, 305]], air: ['140,203,10'] },
+  // the worksite's one: the prize room in the north wall (he hops up the shaft's ledges, too small to hold nodes; the bots do without the jar)
+  worksite: { n: [150, 320], box: [[-15, 575], [0, 600], [-15, 435]], air: ['140,399,-5'] },
 };
 const clean = v => v.err && !v.err.length;
 

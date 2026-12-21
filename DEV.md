@@ -406,7 +406,9 @@ obvious from there:
   `bridge`, `bundle`, `ladder: { up, down }`, `jet`, `blade`, `pedal`, `nailer`, `breaker`, `vacSwitch`). A fresh sheet is `fresh: true,
   cut: 1` (Carve mends them at a new match); taped drywall has no `cut`. A find place with `want: 'rocket'` (or `'poison'`, a gun, a
   tool) always holds that thing in a Deathmatch (js/deathmatch.js `deal`): the three prizes, on the stepladder's cap, in the prize
-  room at the top of the north wall's climb, and on a ceiling joist over the stairwell. Other parts' answers to the Use key go on
+  room at the top of the north wall's climb, and on a ceiling joist over the stairwell. A prize place holds its prize even off the
+  bots' map: the shafts' ledges are too small to hold nodes, so the prize room is his alone (the exterminators leave what they
+  cannot reach; `air` in tools/test-ways.js). The map takes about 2.5 hours of stuck-check on one core. Other parts' answers to the Use key go on
   `Secrets.uses` (`fn(hit, dir)`; true: it took the press). `R.dim` (1; the breaker: 0.06) scales the room's light and `R.lightAt`.
   `Ways.shut` (`{ link number: true }`, or null) keeps `Ways.route` off links a moved thing blocks. After changing its boxes: bake,
   `node tools/make-waypoints.js worksite`, `node tools/test-worksite.js`.

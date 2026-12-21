@@ -48,7 +48,7 @@ T('a thing taken comes back where it was: a gun after 20 s (taken, it comes to h
   return { took, early, back: !!back && back.x === at.x && back.z === at.z, err: ERRORS };`,
   v => clean(v) && v.took.has && v.took.inHand === 'blaster' && v.took.pins > 0 && v.took.gone && !v.early && v.back);
 
-for (const lv of ['den', 'kingdom', 'workshop', 'kitchen'])
+for (const lv of ['den', 'kingdom', 'workshop', 'kitchen', 'worksite'])
   T('no hearts in the ' + lv + ' with Health pickups off (Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): none at the start, none after a minute, none from roaches killed',
     DM + '&god&level=' + lv, `var h = () => pickups.filter(k => k.kind === 'health' && !k.taken).length, start = h(); sec(60);
     var later = h(), n = 0; for (var i = 0; i < 30; i++) { var e = enemies.find(e => e.type === 'roach' && !e.dead); if (!e) { sec(2); continue; } Hit.by = 'scatter'; dmgEnemy(e, 999); st(1); n++; }
@@ -158,7 +158,7 @@ T('a sweet shot on a roach a moment before a frag is not joined to it: the frag 
   v => clean(v) && v.own.tags === '' && v.own.frag === v.name && v.joined === 'HEADSHOT/Test');
 
 // the arenas: every house with a bots' map; each plays the match with its own map (the den is the first, and kept when S.arena names none)
-const TESTED = ['den', 'kingdom', 'workshop', 'kitchen'];      // every arena (a new one fails the first check until it is added here, in test-bots.js and test-ways.js)
+const TESTED = ['den', 'kingdom', 'workshop', 'kitchen', 'worksite'];      // every arena (a new one fails the first check until it is added here, in test-bots.js and test-ways.js)
 for (const lv of TESTED)
   T('the ' + lv + ' is an arena: ?mode=deathmatch&level=' + lv + ' plays it with its map, three exterminators on it, the guns and tools dealt, all where the map goes',
     DM + '&level=' + lv, `var guns = T.guns.concat(T.tools).every(g => pickups.filter(k => k.kind === g).length === 1), ammo = pickups.filter(k => /^ammo-/.test(k.kind)).length,

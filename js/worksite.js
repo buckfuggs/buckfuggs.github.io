@@ -237,7 +237,7 @@
   function relink() {
     if (!window.Ways || !Ways.on) return;
     const zones = things.filter(t => t.zone && t.state !== 0).map(t => t.zone).concat(lad.down ? [lad.zone] : []);
-    for (const e of enemies) if (e.bot) e.route = null;      // (the exterminators plan afresh once the link they are on is done: js/bots.js)
+    for (const e of enemies) if (e.bot) { e.dest = null; e.go = null; e.route = null; }      // (the exterminators plan afresh once the link they are on is done: js/bots.js)
     if (!zones.length) { Ways.shut = null; return; }
     const shut = {}; let any = false;
     Ways.links.forEach((k, i) => {

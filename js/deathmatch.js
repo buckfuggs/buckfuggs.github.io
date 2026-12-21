@@ -182,7 +182,7 @@
     s.at = f;
   }
   function deal() {
-    const K = kit(), out = [], walk = f => f.foot && onMap(feet(f)), foot = finds().filter(walk), high = finds().filter(f => !walk(f));      // (a place on foot off the bots' map counts as high: ammo only)
+    const K = kit(), out = [], walk = f => f.foot && (!!f.want || onMap(feet(f))), foot = finds().filter(walk), high = finds().filter(f => !walk(f));      // (a place on foot off the bots' map counts as high: ammo only; a prize place (`want`) holds its prize even off it: the exterminators leave what they cannot reach)
     for (let i = foot.length - 1; i > 0; i--) { const j = rnd(i + 1), s = foot[i]; foot[i] = foot[j]; foot[j] = s; }
     // the farthest place on foot from where he comes in holds the jar, then the guns and tools at random
     const s0 = L.spawn || p; foot.sort((a, b) => Math.hypot(b.x - s0.x, b.z - s0.z) - Math.hypot(a.x - s0.x, a.z - s0.z));
