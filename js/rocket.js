@@ -26,7 +26,7 @@
     let dx = c.ex + l[0] * ft - mx, dy = c.ey + l[1] * ft - my, dz = c.ez + l[2] * ft - mz; const n = len(dx, dy, dz); dx /= n; dy /= n; dz /= n;
     let sx = mx, sy = my, sz = mz;
     // (a mode's `straight`: where the tube's way there is shut and his eye's is not, the top of a low thing he looks over, it leaves along his look)
-    if (tuned('rocket', 'straight', 0) && raycast(mx, my, mz, dx, dy, dz, n - 1)) { sx = c.ex + l[0] * 2; sy = c.ey + l[1] * 2; sz = c.ez + l[2] * 2; dx = l[0]; dy = l[1]; dz = l[2]; }
+    if (tuned('rocket', 'straight', 0) && raycast(mx, my, mz, dx, dy, dz, n - 1) && !raycast(c.ex, c.ey, c.ez, l[0], l[1], l[2], 2.5)) { sx = c.ex + l[0] * 2; sy = c.ey + l[1] * 2; sz = c.ez + l[2] * 2; dx = l[0]; dy = l[1]; dz = l[2]; }
     rockets.push({ x: sx, y: sy, z: sz, dx, dy, dz, v: P.v0, t: 0, sm: 0, seed: Math.random() * 6.283 });
     Snd.ui('launch', 1, 0.95 + Math.random() * 0.1);
     fire('noise', c.ex, c.ey, c.ez, 0.5);

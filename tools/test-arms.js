@@ -1,5 +1,5 @@
 // Tests for the Deathmatch's own gun numbers (js/deathmatch.js `tune.arms`, read by js/core.js tuned()): the Zapper, the Bug Spray,
-// the Salt Rifle, the Hot Sauce, the rocket's blast, its maker's share of it and its kill on a body it lands on, the poison's time; and that the Campaign and the
+// the Salt Rifle, the Hot Sauce, the rocket's blast, its maker's share of it, its kill on a body it lands on and its straight flight, the poison's time; and that the Campaign and the
 // Hunt keep the numbers they had.
 // Run:  node tools/test-arms.js
 'use strict';
