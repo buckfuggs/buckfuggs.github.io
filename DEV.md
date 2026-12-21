@@ -410,7 +410,11 @@ obvious from there:
   bots' map: the shafts' ledges are too small to hold nodes, so the prize room is his alone (the exterminators leave what they
   cannot reach; `air` in tools/test-ways.js). The map takes about 2.5 hours of stuck-check on one core. Other parts' answers to the Use key go on
   `Secrets.uses` (`fn(hit, dir)`; true: it took the press). `R.dim` (1; the breaker: 0.06) scales the room's light and `R.lightAt`.
-  `Ways.shut` (`{ link number: true }`, or null) keeps `Ways.route` off links a moved thing blocks. After changing its boxes: bake,
+  `Ways.shut` (`{ link number: true }`, or null) keeps `Ways.route` off links a moved thing blocks. The exterminators work the
+  things too (Greg 12-21: "make the bots use the Use key too"): `jobs()` in js/worksite.js lists each thing's spots and when a bot
+  wants it (`Worksite.jobs`; numbers in `Worksite.tune.bots`), and sets `e.errand` (`{ x, y, z, until }`), which js/bots.js walks to
+  before anything else. `act(name, at, by)` takes who worked it, so a trap's frag is its worker's. Their flashlights are switched for
+  what they gain (`lamp()` in js/bots.js, `Bots.tune.torch`; the room's light there counts `R.dim`). After changing its boxes: bake,
   `node tools/make-waypoints.js worksite`, `node tools/test-worksite.js`.
 * **The kitchen as an arena** (Greg 12-19: "I want it to be a deathmatch arena, too"; after the giant-kitchen deathmatch maps, its own layout): the
   Campaign's first level is also a Deathmatch arena. Added to it (`levels/kitchen.js`, after the table): a second chair on the table's north side

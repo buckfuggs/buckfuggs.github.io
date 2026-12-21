@@ -312,15 +312,30 @@ T('the dark, the other way: one of them with its flashlight on is made out from 
 
 test('the Hunt: no exterminators\' lamps', '?mode=hunt&god', `(() => { st(5); return { n: R.lamps.n, err: ERRORS }; })()`, v => !v.err.length && v.n === 0);
 
-T('its own flashlight: a rusher keeps it on (but in cover); a sniper or camper holding its post puts it out, and lights it again off it',
+T('its own flashlight: a rusher keeps it on (but in cover or backing off); a sniper or camper holding its post puts it out',
   DMN, `noItems(); away(); var [e, c] = only('Rusty', 'Mags'); c.bot.style = 'camper';
   var q = null; for (var k = 0; k < 600 && !q; k++) { st(1); q = c.perch; }
   if (!q) return { q: false, err: ERRORS };
   var on = 0, offOn = 0, offOff = 0, rusher = 0, t0 = time;
   while (time - t0 < 60) { st(1); var cq = c.perch, v = cq && Ways.nodes[cq.i], at = cq && (cq.at || { x: v[0], y: v[1], z: v[2] });
     var d = !!cq && Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) < (cq.at ? 4 : 15);
-    if (d) { on++; if (!c.torch) offOn++; } else if (!c.torch && !c.cover) offOff++; if (e.torch || e.cover) rusher++; }
+    if (d) { on++; if (!c.torch) offOn++; } else if (!c.torch && !c.cover) offOff++; if (e.torch || e.cover || e.flee || time - e.torchT < Bots.tune.torch.flick + 0.1) rusher++; }      // (out backing off hurt, and a moment after cover: the flick time)
   return { q: true, on, offOn, offOff, rusher, frames: Math.round((time - t0) * 60), err: ERRORS };`,
-  v => clean(v) && v.q && v.on > 60 && v.offOn === v.on && v.offOff === 0 && v.rusher >= v.frames - 1);
+  v => clean(v) && v.q && v.on > 60 && v.offOn === v.on && v.rusher >= v.frames - 1);
+
+T('its flashlight for what it gains (Greg 12-21): a sniper or camper lights it only in a dim place, to hold someone dark and near lit or to sweep for one it lost; out backing off; not switched twice within the flick time',
+  DMN, `noItems(); away(); var [e, o] = only('Rusty', 'Mags'); e.bot.style = 'camper'; set(e, 100, 100); e.brain = 'still'; o.brain = 'still';
+  var Q = Bots.tune.torch, lamp = f => { AI.dark = f.dark; set(o, 100 + (f.d || 0), 100); o.brain = 'still'; o.body = true; o.torch = !!f.lit; e.x = 100; e.y = 0; e.z = 100;
+    e.perch = null; e.cover = null; e.flee = f.flee ? Math.max(time, 0.01) : 0; e.target = f.t ? o : null; e.chase = null; e.clue = f.clue ? { x: 200, y: 0, z: 100, t: time } : null;
+    e.bot.style = f.rusher ? 'rusher' : 'camper'; e.torch = !!f.was; e.torchT = -9; Bots.lamp(e); return e.torch; };
+  var r = { bright: lamp({ dark: false, was: true }), roam: lamp({ dark: true, was: true }), sweep: lamp({ dark: true, clue: true }),
+    hold: lamp({ dark: true, t: true, d: 100 }), far: lamp({ dark: true, t: true, d: Q.reach + 60, was: true }), theirs: lamp({ dark: true, t: true, d: 100, lit: true, was: true }),
+    lit: lamp({ dark: false, t: true, d: 100, was: true }), flee: lamp({ dark: true, t: true, d: 100, flee: true, was: true }),
+    rusher: lamp({ dark: false, rusher: true }), rusherFlee: lamp({ dark: true, rusher: true, flee: true, was: true }) };
+  // the flick: just switched, it stays as it is
+  AI.dark = true; e.bot.style = 'camper'; e.flee = 0; e.target = null; e.clue = { x: 200, y: 0, z: 100, t: time }; e.torch = false; e.torchT = time - Q.flick / 2; Bots.lamp(e); r.flick = e.torch;
+  e.torchT = time - Q.flick - 0.1; Bots.lamp(e); r.after = e.torch; AI.dark = null;
+  return { r, err: ERRORS };`,
+  v => clean(v) && JSON.stringify(v.r) === JSON.stringify({ bright: false, roam: false, sweep: true, hold: true, far: false, theirs: false, lit: false, flee: false, rusher: true, rusherFlee: false, flick: false, after: true }));
 
 done();

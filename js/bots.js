@@ -11,7 +11,13 @@
 //             room is dark, his or one of theirs, as js/render.js lights it), over `dark.full`, times how it moves (`dark.move`:
 //             still, walking, running) and crouched (`dark.crouch`): from `dark.sight` cm (dark and still) to `sight`. The same
 //             rule for him and for them. Each carries a flashlight (e.torch, drawn as a lamp on its hard hat with its beam lit
-//             as his is: R.lamps): on, but a sniper or camper puts it out holding its post, and anyone hiding in cover
+//             as his is: R.lamps), switched for what it gains (Greg 12-21: "turn their flashlights on/off for strategy";
+//             `torch`): out holding its post, hiding in cover and backing off hurt. A rusher else keeps it on. A sniper or a
+//             camper lights it only in a dim place, and there only to hold someone dark and within its beam lit (one with a
+//             light of its own is plain enough: it stays dark and shoots) or to sweep for one it lost or heard; roaming, it
+//             goes dark. Not more often than every `torch.flick` s. The room's light is the worksite's breaker's too (R.dim)
+//   errands   e.errand ({ x, y, z, until }: a part's, js/worksite.js's things for the Use key): it goes there before anything
+//             else, a fight too unless the other is right on it, and takes the last steps straight to the spot
 //   ears      the 'noise' hook (shots, blasts, landings) and the others' footsteps (body.noise, js/player.js) within `hear` x loud
 //   target    of those it sees, the nearest, the one that hurt it last, the one it is already on (bots fight each other too)
 //   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks, to half at most: `settle`), fires once it has had
@@ -66,6 +72,7 @@
     // in the dark (above): cm it sees one dark and still from; the light that counts as full; a flashlight on adds this to the
     // light on its holder; how much more one shows still, walking, running; crouched, this much of that
     dark: { sight: 200, full: 0.6, torch: 0.5, move: [0.5, 1, 1.4], crouch: 0.6 },
+    torch: { dim: 0.5, reach: 170, flick: 0.5 },  // its own flashlight: a place under this light is dim (a beam shows there); cm its beam holds someone lit; seconds between switches
     hear: 320, keep: 5,                           // cm a noise of loudness 1 carries to it; seconds it goes after someone it lost
     heart: 4,                                     // bug damage that costs him a heart
     low: 0.4, calm: 0.75, flee: [8, 5],           // backs off under this share of its life, till over `calm` or flee[0] s have gone (no hearts: once, flee[1] s)
@@ -205,6 +212,8 @@
 
   // ---- the dark: how far a body can be made out (the header's "the dark") ----
   const torchOn = t => t === p ? p.torch !== false : !!t.torch;
+  // the room's light at a body (the baked light, turned down with the room's: R.dim, the worksite's breaker, only where there is one)
+  const lumAt = t => clamp(Nav.lum(t.x, t.y + 3, t.z), 0, 1) * (L.site && typeof R !== 'undefined' && R.dim != null ? R.dim : 1);
   // the flashlights on this frame: [x, y, z, fx, fy, fz] each (his at his eye, where he looks; theirs at the hard hat, where it looks)
   let litF = -1, lit = [];
   function lights() {
@@ -225,7 +234,7 @@
   // how plain a body is, 0 to 1 (worked out once a frame each: `time` moves on each frame)
   function plain(t) {
     if (t.plainF === time) return t.plainV;
-    const D = T.dark, lum = clamp(Nav.lum(t.x, t.y + 3, t.z), 0, 1), k = clamp((lum - 0.12) / 0.38, 0, 1), dim = 1 - k * k * (3 - 2 * k);
+    const D = T.dark, lum = lumAt(t), k = clamp((lum - 0.12) / 0.38, 0, 1), dim = 1 - k * k * (3 - 2 * k);
     let l = lum + (torchOn(t) ? D.torch : 0);
     for (const b of lights()) if (b[6] !== t) l += beam(b, t.x, t.y + 4, t.z) * dim;
     const sp = Math.hypot(t.vx || 0, t.vz || 0), mv = t.run ? D.move[2] : sp < 5 ? D.move[0] : D.move[0] + (D.move[1] - D.move[0]) * Math.min(1, sp / (SPEED * 0.45));
@@ -233,8 +242,19 @@
     return (t.plainV = clamp(clamp(l / D.full, 0, 1) * mv * (t.creep ? D.crouch : 1), 0, 1));
   }
   const reach = t => T.dark.sight + (T.sight - T.dark.sight) * plain(t);
-  // its own flashlight: on, but off holding its post (a sniper or a camper) and hiding in cover
-  function lamp(e) { e.torch = !((e.bot.style !== 'rusher' && e.perch && onPost(e, e.perch)) || (e.cover && e.cover.until)); }
+  // its own flashlight, switched for what it gains (the header's "the dark")
+  function lamp(e) {
+    const Q = T.torch, rusher = e.bot.style === 'rusher', t = e.target;
+    let on, now = false;
+    if ((!rusher && e.perch && onPost(e, e.perch)) || (e.cover && e.cover.until)) { on = false; now = true; }      // (at once: that is what it hides for)
+    else if (e.flee) on = false;
+    else if (rusher) on = true;
+    else if (lumAt(e) >= Q.dim) on = false;
+    else if (t) on = !torchOn(t) && lumAt(t) < Q.dim && Math.hypot(t.x - e.x, t.y - e.y, t.z - e.z) < Q.reach;
+    else on = !!((e.chase && time - e.chase.t < T.keep) || (e.clue && time - e.clue.t < T.keep));
+    if (on === e.torch || (!now && time - (e.torchT || -9) < Q.flick)) return;
+    e.torch = on; e.torchT = time;
+  }
   // the nearest R.lamps.max of theirs to his eye, for js/render.js to light the room by
   function toRender() {
     const L = typeof R !== 'undefined' && R.lamps; if (!L) return;
@@ -819,7 +839,8 @@
     const t = e.target, close = t && Math.hypot(t.x - e.x, t.z - e.z) < 40;
     let keys = null;
     if (e.ammo.cherry > 0 && time >= e.bombT && window.Cherry) bomb(e, sk);
-    if (t && (!e.flee || close)) keys = fight(e, t, dt, sk);
+    const er = e.errand && time < e.errand.until ? e.errand : (e.errand = null);      // (the header's "errands")
+    if (t && (!e.flee || close) && (!er || Math.hypot(t.x - e.x, t.y - e.y, t.z - e.z) < 20)) keys = fight(e, t, dt, sk);      // (an errand before a fight, but with the other right on it)
     else {
       e.still = 0; e.scoped = false; e.holding = false;
       const perch = e.flee ? null : perchOf(e);
@@ -830,7 +851,8 @@
       let goal = null, post = false;      // (post: keys of its post set below)
       // a fresh sound or a hit from out of sight: first it stops and turns to it (sounds on and on, a fight near by: once in 3 s; hits, once a second)
       if (lost && !e.flee && time - lost.t < 0.8 && time - e.turnT > (e.hurtBy && time - e.hurtBy.t < 0.8 ? 1 : 3)) e.turnT = time;      // (a hit: once a second)
-      if (e.cover && !e.flee && (keys = hide(e, null))) post = true;      // (in cover: held till its time is up, the other out of sight or not)
+      if (er) goal = er;
+      else if (e.cover && !e.flee && (keys = hide(e, null))) post = true;      // (in cover: held till its time is up, the other out of sight or not)
       else if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
       else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
@@ -853,11 +875,11 @@
       if (goal) {
         head(e, goal === e.item ? reachable(goal) : Ways.near(goal.x, goal.y, goal.z));
         if (e.there) {
-          if (goal === e.item) {
+          if (goal === e.item || goal === er) {
             // at its node: the last few steps straight to it
             const dx = goal.x - e.x, dz = goal.z - e.z;
             keys = { yaw: Math.atan2(dx, -dz), w: Math.hypot(dx, dz) > 1, tap: {} };
-            if ((e.stepT = (e.stepT || 0) + dt) > 2.5) { e.skip.set(goal, time + 12); e.item = null; e.stepT = 0; e.dest = null; }
+            if ((e.stepT = (e.stepT || 0) + dt) > 2.5) { if (goal === er) e.errand = null; else { e.skip.set(goal, time + 12); e.item = null; } e.stepT = 0; e.dest = null; }
           } else { e.chase = null; e.clue = null; e.dest = null; }
         } else e.stepT = 0;
       } else if (!post && !e.flee && (e.dest == null || e.there)) {      // (not when it holds its post or takes its last steps onto a level's own perch: those keys stand)
@@ -893,5 +915,5 @@
   on('update', () => { if (typeof R !== 'undefined' && R.lamps && !match()) R.lamps.n = 0; });
   on('update', () => { if (match()) { toRender(); if (time - owe.t > 4 || !himUp() || MODES.deathmatch.safe) { owe.n = 0; owe.knock = false; } pay(); } });      // (what he was owed dies with him)
   BRAINS.exterminator = brain;
-  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf, canFly, coverFrom, plain, reach };
+  window.Bots = { himUp, tune: T, GUN, move, brain, lamp, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf, canFly, coverFrom, plain, reach };
 })();

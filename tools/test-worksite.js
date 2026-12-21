@@ -106,4 +106,76 @@ test('a shut door shuts the bots\' links through the doorway, and opens them aga
   return { n0, shut, open, nodes: Ways.nodes.length, err: ERRORS };`),
   v => clean(v) && v.nodes > 50 && v.n0 === 0 && v.shut > 0 && v.open === 0);
 
+// ---- the exterminators at the things (Greg 12-21: "make the bots use the Use key too") ----
+const BOT = `
+BRAINS.still = () => {};
+var G = () => MODES.deathmatch.game, bots = () => enemies.filter(e => e.bot && !e.dead);
+var keep = (n, style) => { st(5); var bs = bots().slice(0, n); enemies = enemies.filter(o => !o.bot || bs.includes(o)); for (const e of bs) e.bot.style = style || 'rusher'; return bs; };
+var setB = (e, s) => { e.x = s[0]; e.y = s[1]; e.z = s[2]; e.vx = e.vy = e.vz = 0; e.hp = e.maxhp; e.target = null; e.errand = null; e.siteCd = 0; e.dest = null; e.go = null; e.route = null; e.flee = 0; e.cover = null; };
+var node = s => Ways.nodes[Ways.near(s[0], s[1], s[2])], job = n => W.jobs.find(j => j.name === n);
+var himAt = (x, y, z) => { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.onGround = true; p.inv = 0; p.hp = p.maxhp = 8; MODES.deathmatch.safe = 0; };
+var gone = () => { himAt(30, 0, 30); G().you.down = true; };
+for (const k of pickups) k.taken = true; G().slots.forEach(s => { s.wait = 1e9; });
+`;
+const brun = body => PRE + BOT + '(() => {' + body + '})()';
+
+test('the exterminators\' jobs: each thing has a spot on their map to be worked from', DM, brun(`
+  keep(1); st(30); return { names: W.jobs.map(j => j.name + ':' + j.spots.length).join(' '), err: ERRORS };`),
+  v => clean(v) && ['nailer', 'saw', 'vac', 'bridge', 'bundle', 'ply', 'ladder', 'breaker', 'door'].every(n => new RegExp(n + ':[1-9]').test(v.names)));
+
+for (const [name, at, worked] of [
+  ['nailer', [300, 0, 410], 'p.hp < 8'], ['saw', [60, 90, 230], 'W.saw'], ['vac', [280, 0, 127], 'W.vac'], ['bridge', [300, 272, 220], 'W.state("bridge") > 0'],
+  ['bundle', [132, 0, 350], 'W.state("bundle") > 0'], ['ply', [360, 268, 173], 'W.state("ply") > 0'], ['ladder', [200, 190, 300], 'W.state("ladder") === 2']])
+  test('an exterminator near the ' + name + ', seeing him where it would get him, goes to it and works it', DM, brun(`
+  var [e] = keep(1), j = job('${name}'); if (!j) return { job: false, err: ERRORS };
+  // (it starts at the nearest place on its map it knows of him from, a few steps from the spot)
+  himAt(${at.join(', ')}); var s = j.spots[0], from = null; W.tune.bots.hear = ${name === 'bundle' || name === 'ladder' ? 400 : 130};      // (the bundle, the ladder: he is under the edge or up on its top, out of its sight from the spot; in play it knows of him by fighting him)
+  for (const v of Ways.nodes.slice().sort((a, b) => Math.hypot(a[0] - s[0], a[1] - s[1], a[2] - s[2]) - Math.hypot(b[0] - s[0], b[1] - s[1], b[2] - s[2]))) { if (Math.abs(v[1] - s[1]) > 30 || Math.hypot(v[0] - s[0], v[2] - s[2]) > 150) continue; setB(e, v); if (j.want(e, j.spots) >= 0) { from = v; break; } }
+  if (!from) return { job: true, from: false, err: ERRORS };
+  var worked = false, f = 0, went = false;
+  for (; f < 720 && !worked; f++) { himAt(${at.join(', ')}); e.hp = e.maxhp; st(1); went = went || !!e.errand; worked = !!(${worked}); }
+  return { job: true, from: from.map(Math.round).join(), worked, went, secs: +(f / 60).toFixed(1), d: Math.round(Math.hypot(e.x - s[0], e.z - s[2])), err: ERRORS };`),
+  v => clean(v) && v.job && v.worked);
+
+test('an exterminator sees nobody there: it leaves the things alone', DM, brun(`
+  var [e] = keep(1), j = job('saw'); setB(e, node(j.spots[0])); gone();
+  for (var f = 0; f < 600; f++) st(1);
+  return { saw: W.saw, vac: W.vac, states: ['bridge', 'bundle', 'ply', 'ladder', 'door'].map(n => W.state(n)).join(), err: ERRORS };`),
+  v => clean(v) && !v.saw && !v.vac && v.states === '0,0,0,0,0');
+
+test('its trap\'s frag is its own: one steps on the saw\'s pedal with another on the table', DM, brun(`
+  var [a, b] = keep(2), j = job('saw'); setB(a, node(j.spots[0])); gone(); a.bot.frags = 0;
+  b.brain = 'still'; var f = 0, r = b.bot;
+  for (; f < 900 && r.body === b; f++) { b.x = 60; b.y = 90; b.z = 230; b.vx = b.vy = b.vz = 0; if (b.hp > 6) b.hp = 6; a.hp = a.maxhp; st(1); }
+  return { dead: r.body !== b, frags: a.bot.frags, deaths: r.deaths, you: G().you.frags, secs: +(f / 60).toFixed(1), err: ERRORS };`),
+  v => clean(v) && v.dead && v.frags === 1 && v.you === 0);
+
+test('a sniper or a camper throws the breaker when it thinks of it; a rusher never', DM, brun(`
+  var [e] = keep(1, 'camper'), j = job('breaker'); gone(); setB(e, node(j.spots[0])); e.perch = null; e.perchAgain = time + 99; e.siteDark = time;
+  var f = 0; for (; f < 600 && !W.dark; f++) { e.perchAgain = time + 99; st(1); } var camper = W.dark, msg = document.getElementById ? 1 : 0;
+  return { camper, secs: +(f / 60).toFixed(1), err: ERRORS };`),
+  v => clean(v) && v.camper);
+test('a rusher leaves the breaker be', DM, brun(`
+  var [e] = keep(1, 'rusher'), j = job('breaker'); gone(); var any = false;
+  for (var f = 0; f < 600; f++) { if (f % 60 === 0) setB(e, node(j.spots[0])); e.siteDark = time; st(1); any = any || W.dark; }
+  return { any, err: ERRORS };`),
+  v => clean(v) && !v.any);
+
+test('backing off hurt, it shuts the pocket door between itself and him; one standing about by the shut door opens it', DM, brun(`
+  var [e] = keep(1), j = job('door'), s = j.spots;
+  var south = s.find(q => q[2] > 165), f = 0; setB(e, south);
+  for (; f < 300 && W.state('door') === 0; f++) { himAt(372, 0, 110); e.hp = 4; e.flee = time; e.hurtBy = { who: p, t: time }; e.x = south[0]; e.z = south[2]; e.vx = e.vz = 0; st(1); }
+  var shut = W.state('door'); for (var k = 0; k < 60; k++) { e.x = south[0]; e.z = south[2]; e.siteCd = time + 9; st(1); } shut = W.state('door');
+  gone(); f = 0; for (; f < 600 && W.state('door') !== 0; f++) { if (f % 120 === 0) { setB(e, node(south)); } e.hp = e.maxhp; e.flee = 0; e.fled = false; st(1); }
+  return { shut, open: W.state('door'), secs: +(f / 60).toFixed(1), err: ERRORS };`),
+  v => clean(v) && v.shut === 2 && v.open === 0);
+
+test('after someone behind fresh drywall right in front of it, it knocks the sheet through', DM, brun(`
+  var [e] = keep(1); gone(); e.brain = 'still';
+  var fresh = () => { var h = raycast(e.x, e.y + 3, e.z, 0, 0, -1, 12); return !!(h && h.b && (h.b.src || h.b).fresh); };
+  setB(e, [100, 268, 7]); st(2); var before = fresh(); e.chase = { x: 100, y: 268, z: -60, t: time };
+  for (var f = 0; f < 120; f++) { e.chase.t = time; st(1); }
+  return { before, after: fresh(), err: ERRORS };`),
+  v => clean(v) && v.before && !v.after);
+
 done();
