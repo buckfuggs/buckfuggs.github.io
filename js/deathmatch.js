@@ -55,7 +55,7 @@
       spray: { dmg: 0.75 },                       // the Bug Spray: 0.5 (2.8 s, now 1.9 s: better than the Salt Shaker only right up close)
       saltrifle: { dmg: 1.5 },                    // a grain of the Salt Rifle: 1 (six shots, now four)
       plasma: { direct: 10, radius: 24 },         // the Hot Sauce: a shot that lands on a body does this besides the splash's 6 (six hits, now two); the splash reaches 24 cm, not 16
-      rocket: { radius: 30, self: 0.5 },          // the rocket's blast: 30 cm, not 42 (seven of his heights); its maker takes half of it, he in whole hearts rounded down (elsewhere his own costs him one heart at most, an exterminator's all of it)
+      rocket: { radius: 30, self: 0.5, direct: 999, straight: 1 },      // a rocket that lands on a body kills it, him or an exterminator (Greg 12-20: "a one-hit kill if you get hit with it directly"; elsewhere the blast's 26 at most). `straight`: it goes where it was aimed, his and theirs: no droop, the wobble about its line, and his leaves along his look where the tube's way is shut and his eye's is not (Greg 12-20: "dead-on shots ... it doesn't seem to have an effect": elsewhere it sinks and strays some 7 cm in 140, so dead on a body across the room it met the floor short of it). The rocket's blast: 30 cm, not 42 (seven of his heights); its maker takes half of it, he in whole hearts rounded down (elsewhere his own costs him one heart at most, an exterminator's all of it)
       hands: { poison: 18 }                       // seconds a jar of bug poison lasts: 30 elsewhere
     },
     inv: 0.25,                                    // his safe time after a hit
