@@ -4,7 +4,9 @@
 // that glow in the dark and a respirator over the face, a sprayer tank on the back, rubbered gauntlets; the weapon in hand is the
 // player's own model (window.Gear), the fists bare.
 // It reads off the bug (js/bots.js sets them): yaw, pitch (where it looks), moving, ground, cling, creep, speed, ph (its stride),
-// weapon (a WEAPONS key; none or 'hands': fists up), flash (just hit), corpse (dead: it falls over backwards and lies there).
+// weapon (a WEAPONS key; none or 'hands': fists up), flash (just hit), corpse (dead: it falls over backwards and lies there),
+// torch (its flashlight on: a lamp at the front of the hard hat, brighter the straighter it points at the eye that sees it; its
+// beam on the room is js/render.js's R.lamps).
 // The head is its own part from the neck up (above DEFS.exterminator.head): what the Pin Rifle kills outright (js/rifle.js).
 (function () {
   'use strict';
@@ -76,7 +78,7 @@
   const EYE = [0.16, 0.42, -0.52, 0.07], GLOW = [0.45, 1, 0.85];
   const COLORS = { Rusty: [0.78, 0.36, 0.16], Mags: [0.16, 0.56, 0.56], Nails: [0.5, 0.36, 0.62], Grub: [0.66, 0.54, 0.14], Dusty: [0.44, 0.5, 0.6], Moss: [0.3, 0.52, 0.22], Flint: [0.66, 0.18, 0.24] }, PLAIN = [0.6, 0.55, 0.45];
   const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  const CLOTH = [0, 0, 0], HAT = [0, 0, 0], PLAIN_T = [1, 1, 1], GLINT = [1, 0.97, 0.85], at = Rig.at;
+  const CLOTH = [0, 0, 0], HAT = [0, 0, 0], PLAIN_T = [1, 1, 1], GLINT = [1, 0.97, 0.85], LAMP = [1, 0.9, 0.62], LAMP_AT = [0, 0.66, -0.6], at = Rig.at;
 
   // a leg's height from hip to sole with the thigh swung forward by th and the knee bent back by kn
   const legY = (th, kn) => THIGH_L * cos(th) + (SHIN_L + SOLE) * cos(th - kn);
@@ -142,6 +144,17 @@
       if (f > 0.7) {
         O.tex = 4; O.tint = GLINT; O.glow = true; O.alpha = min(1, (f - 0.7) / 0.25) * (0.75 + 0.25 * sin(T * 25));
         R.mesh(Rig.SPARK, at(R.mat(), HM, EYE[0], EYE[1], EYE[2] - 0.12, 0, 0, 0, max(0.3, dl * 0.006)), O);      // (the size grows with the distance: a few pixels across from anywhere)
+      }
+    }
+    // its flashlight on (js/bots.js e.torch): the lamp on the hat's front, a dim warm dot from the side, a blaze straight on, seen
+    // from across the room as the glint is (Greg 12-20: their flashlights, so he can see them coming)
+    if (b.torch && !dead) {
+      const E = R.cam.E, cp = cos(b.aimPitch || 0), fx = sin(b.aimYaw || 0) * cp, fy = sin(b.aimPitch || 0), fz = -cos(b.aimYaw || 0) * cp;
+      const dx = E[0] - b.x, dy = E[1] - (b.y + 6), dz = E[2] - b.z, dl = Math.hypot(dx, dy, dz) || 1, f = (fx * dx + fy * dy + fz * dz) / dl;
+      if (f > -0.2) {
+        const k = step(-0.2, 0.9, f);
+        O.tex = 4; O.tint = LAMP; O.glow = true; O.alpha = 0.35 + 0.65 * k;
+        R.mesh(Rig.SPARK, at(R.mat(), HM, LAMP_AT[0], LAMP_AT[1], LAMP_AT[2], 0, 0, 0, max(0.22, dl * (0.002 + 0.006 * k))), O);
       }
     }
     // the weapon: the player's own model, held at the chest, pointing where it looks

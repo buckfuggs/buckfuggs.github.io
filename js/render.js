@@ -24,13 +24,21 @@ function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole i
   return pr;
 }
 
+// ---- the exterminators' flashlights (the Deathmatch: js/bots.js fills R.lamps each frame, the NLAMP nearest the eye): each lights
+// what it points at as his own does (the same cone, reach and fall-off: 170 cm), where the room is dark. Shared by every program
+// below; uLN 0 (every other mode) leaves the loop at once. (4: 8 more uniform vectors; WebGL promises only 16 to a fragment shader)
+const NLAMP = 4;
+const LAMP_GLSL = `uniform vec3 uLP[${NLAMP}],uLD[${NLAMP}];uniform float uLN;
+vec3 lamps(vec3 P,vec3 n){vec3 s=vec3(0.0);for(int i=0;i<${NLAMP};i++){if(float(i)>=uLN)break;vec3 d=P-uLP[i];float r=max(length(d),0.01);d/=r;
+ s+=smoothstep(0.80,0.96,dot(d,uLD[i]))*clamp(1.0-r/170.0,0.0,1.0)*max(dot(n,-d),0.3)*vec3(1.0,0.96,0.85);}return s;}
+`;
 // ---- program 1: the room and the per-frame boxes ----
 // aPat says how a vertex is lit: 4 glows by itself, 10 and up takes its light from aLm (r,g,b), anything else reads the lightmap at aLm.xy
 const VS = `attribute vec3 aPos,aNor,aCol,aLm;attribute float aPat;attribute vec2 aUv;uniform mat4 uVP;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 void main(){vPos=aPos;vNor=aNor;vCol=aCol;vPat=aPat;vUv=aUv;vLm=aLm;gl_Position=uVP*vec4(aPos,1.0);}`;
 const FS = `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorch;uniform vec3 uEye,uLook;
-float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
+` + LAMP_GLSL + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
 void main(){
  if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0)),1.0);return;}
  vec3 n=normalize(vNor),c=vCol*texture2D(uTex,vUv).rgb,l;
@@ -41,20 +49,20 @@ void main(){
    c*=mix(vec3(1.0),vec3(0.6,0.54,0.46),clamp(1.0-h/26.0+(texture2D(uDet,vUv*uDetScale*0.31).g-0.5)*0.7,0.0,1.0)*0.5);}
   l=uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(n,normalize(vec3(0.35,0.85,0.4))),0.0));}
  if(uFlat<0.5){vec3 d=vPos-uEye;float dist=length(d);d/=dist;
-  float spot=uTorch*smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0);
-  l+=vec3(1.0,0.96,0.85)*spot*(1.0-smoothstep(0.12,0.5,dot(l,vec3(0.333))))*max(dot(n,-d),0.3);}
+  float spot=uTorch*smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0),dk=1.0-smoothstep(0.12,0.5,dot(l,vec3(0.333)));
+  l+=vec3(1.0,0.96,0.85)*spot*dk*max(dot(n,-d),0.3)+lamps(vPos,n)*dk;}
  gl_FragColor=vec4(c*l,1.0);}`;
 const prog = program(VS, FS, ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']);
 gl.useProgram(prog);
 const loc = {};
-for (const u of ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch']) loc[u] = gl.getUniformLocation(prog, 'u' + u);
+for (const u of ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'LP', 'LD', 'LN']) loc[u] = gl.getUniformLocation(prog, 'u' + u);
 gl.uniform1i(loc.Tex, 0); gl.uniform1i(loc.LM, 1); gl.uniform1i(loc.Det, 2);
 
 // ---- program 2: meshes. Same flashlight, plus a shine for wet-looking shells (gloss) ----
 const MVS = `attribute vec3 aPos,aNor;attribute vec2 aUv;uniform mat4 uVP,uM;varying vec3 vPos,vNor;varying vec2 vUv;
 void main(){vec4 w=uM*vec4(aPos,1.0);vPos=w.xyz;vNor=(uM*vec4(aNor,0.0)).xyz;vUv=aUv;gl_Position=uVP*w;}`;
 // (MFS_MAIN is shared with program 3 below, which draws the same meshes many at a time: one shading for both)
-const MFS_MAIN = `void main(){
+const MFS_MAIN = LAMP_GLSL + `void main(){
  float gs=uGloss*0.65;
  vec3 c=texture2D(uTex,vUv).rgb*uTint;
  if(uGlow>0.5){gl_FragColor=vec4(c,uAlpha);return;}
@@ -62,8 +70,8 @@ const MFS_MAIN = `void main(){
  vec3 l=uLit*(0.5+0.65*max(dot(n,sun),0.0));
  vec3 sp=uLit*pow(max(dot(n,normalize(sun-d)),0.0),28.0)*gs;
  float spot=uTorch*smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0);
- float fl=uFl*spot*(1.0-smoothstep(0.12,0.5,dot(uLit,vec3(0.333))));
- l+=vec3(1.0,0.96,0.85)*fl*max(dot(n,-d),0.3);
+ float dk=uFl*(1.0-smoothstep(0.12,0.5,dot(uLit,vec3(0.333)))),fl=spot*dk;
+ l+=vec3(1.0,0.96,0.85)*fl*max(dot(n,-d),0.3)+lamps(vPos,n)*dk;
  sp+=vec3(1.0,0.96,0.85)*fl*pow(max(dot(n,-d),0.0),28.0)*gs;
  gl_FragColor=vec4(c*l+sp,uAlpha);}`;
 const MFS = `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
@@ -71,7 +79,7 @@ uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,u
 ` + MFS_MAIN;
 const mprog = program(MVS, MFS, ['aPos', 'aNor', 'aUv']);
 const mloc = {};
-for (const u of ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch']) mloc[u] = gl.getUniformLocation(mprog, 'u' + u);
+for (const u of ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN']) mloc[u] = gl.getUniformLocation(mprog, 'u' + u);
 gl.useProgram(mprog); gl.uniform1i(mloc.Tex, 0); gl.useProgram(prog);
 
 // ---- textures, painted by the code at start-up. The first ten are the level's pattern numbers. ----
@@ -779,7 +787,7 @@ const INST = (() => {
   const pr = program(IVS, IFS, ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']);      // (aM takes 3 to 6)
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
   const loc = {};
-  for (const u of ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch']) loc[u] = gl.getUniformLocation(pr, 'u' + u);
+  for (const u of ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN']) loc[u] = gl.getUniformLocation(pr, 'u' + u);
   gl.useProgram(pr); gl.uniform1i(loc.Tex, 0); gl.useProgram(prog);
   // a: the copies, group after group (the queue's own layout); keys: the solid ones' sort keys; gs, gn: each group's first copy and how many
   return { x, pr, loc, buf: gl.createBuffer(), a: new Float32Array(QMAX * QS), keys: new Float64Array(QMAX), gs: new Int32Array(QMAX), gn: new Int32Array(QMAX), groups: 0, solid: 0 };
@@ -822,7 +830,7 @@ function flushInst(q, vp, eye, look, fl) {
   for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
   gl.bindBuffer(gl.ARRAY_BUFFER, I.buf); gl.bufferData(gl.ARRAY_BUFFER, ia.subarray(0, n * QS), gl.STREAM_DRAW);
   for (let j = 0; j < IATTR.length; j++) { const l = IATTR[j][0]; gl.enableVertexAttribArray(l); x.vertexAttribDivisorANGLE(l, 1); }
-  gl.uniformMatrix4fv(I.loc.VP, false, vp); gl.uniform3fv(I.loc.Eye, eye); gl.uniform3fv(I.loc.Look, look); gl.uniform1f(I.loc.Fl, fl); gl.uniform1f(I.loc.Torch, torchK);
+  gl.uniformMatrix4fv(I.loc.VP, false, vp); gl.uniform3fv(I.loc.Eye, eye); gl.uniform3fv(I.loc.Look, look); gl.uniform1f(I.loc.Fl, fl); gl.uniform1f(I.loc.Torch, torchK); setLamps(I.loc);
   gl.activeTexture(gl.TEXTURE0);
   let cur = -1;
   for (let g = 0; g < I.groups; g++) {
@@ -849,7 +857,7 @@ function flushOne(q, vp, eye, look, fl) {
   if (meshDirty) { gl.bufferData(gl.ARRAY_BUFFER, meshData.subarray(0, meshLen), gl.STATIC_DRAW); meshDirty = false; }
   for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
   for (let l = 3; l <= 5; l++) gl.disableVertexAttribArray(l);
-  gl.uniformMatrix4fv(mloc.VP, false, vp); gl.uniform3fv(mloc.Eye, eye); gl.uniform3fv(mloc.Look, look); gl.uniform1f(mloc.Fl, fl); gl.uniform1f(mloc.Torch, torchK);
+  gl.uniformMatrix4fv(mloc.VP, false, vp); gl.uniform3fv(mloc.Eye, eye); gl.uniform3fv(mloc.Look, look); gl.uniform1f(mloc.Fl, fl); gl.uniform1f(mloc.Torch, torchK); setLamps(mloc);
   gl.activeTexture(gl.TEXTURE0);
   const a = q.a; let cur = -1;
   for (let pass = 0; pass < 2; pass++) {          // solid ones first, then the see-through ones on top
@@ -970,6 +978,9 @@ function drawBug(e) {
 const VIEW_EYE = [0, 0, 0], VIEW_LOOK = [0, 0, -1];
 // the flashlight's beam: 1 on, 0 off (p.torch, the X key: js/player.js). Off, only the faint glow close round him is left to see by.
 let torchK = 1;
+// the exterminators' flashlights this frame (js/bots.js fills it; see LAMP_GLSL): n of them, each a place and a way it points
+const lamps = R.lamps = { max: NLAMP, n: 0, at: new Float32Array(NLAMP * 3), dir: new Float32Array(NLAMP * 3) };
+function setLamps(l) { gl.uniform3fv(l.LP, lamps.at); gl.uniform3fv(l.LD, lamps.dir); gl.uniform1f(l.LN, lamps.n); }
 // The hand and what it holds are drawn at their own field of view (degrees, up and down), whatever the player has set: a wide
 // view would otherwise stretch them toward the edges and pull the sleeves into sight. (R.cam.handTan: tan of half of it.)
 const HAND_FOV = 70;
@@ -1008,7 +1019,7 @@ function draw() {
   gl.useProgram(prog);
   gl.uniformMatrix4fv(loc.VP, false, vp);
   gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0);
-  torchK = p.torch === false ? 0 : 1; gl.uniform1f(loc.Torch, torchK);
+  torchK = p.torch === false ? 0 : 1; gl.uniform1f(loc.Torch, torchK); setLamps(loc);
   gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
   world.stat.seen = cullChunks(vp);
   const ru = worldRuns(wruns);

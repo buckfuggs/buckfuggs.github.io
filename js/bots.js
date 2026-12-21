@@ -4,7 +4,14 @@
 // climbs with the gloves exactly as he does, as fast and as high. It goes about the level's map (js/ways.js): a route to a node,
 // one link at a time, Ways.drive giving the keys. No hook or cutter; the jetpack once it has picked one up (below).
 // The mind, every frame, in this order:
-//   eyes      every `look` s a ray to each other body (him, the other two) within `sight`, in front of it (skill fov) or close by
+//   eyes      every `look` s a ray to each other body (him, the other two) within how far it can make that one out (below), in
+//             front of it (skill fov) or close by
+//   the dark  (Greg 12-20: "can they see me better if my flashlight is on?") how far a body is seen goes by how plain it is: the
+//             light on it (the room's, js/nav.js lum; its own flashlight on, `dark.torch`; any flashlight's beam on it where the
+//             room is dark, his or one of theirs, as js/render.js lights it), over `dark.full`, times how it moves (`dark.move`:
+//             still, walking, running) and crouched (`dark.crouch`): from `dark.sight` cm (dark and still) to `sight`. The same
+//             rule for him and for them. Each carries a flashlight (e.torch, drawn as a lamp on its hard hat with its beam lit
+//             as his is: R.lamps): on, but a sniper or camper puts it out holding its post, and anyone hiding in cover
 //   ears      the 'noise' hook (shots, blasts, landings) and the others' footsteps (body.noise, js/player.js) within `hear` x loud
 //   target    of those it sees, the nearest, the one that hurt it last, the one it is already on (bots fight each other too)
 //   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks, to half at most: `settle`), fires once it has had
@@ -56,6 +63,9 @@
   const T = {
     stride: 7, wait: [0.5, 2],                    // cm a whole stride (two steps); seconds it may stand about at a node before going on
     sight: 900, near: 30, look: 0.1,              // cm it sees at most; this close it knows someone is there, looking or not; seconds between looks
+    // in the dark (above): cm it sees one dark and still from; the light that counts as full; a flashlight on adds this to the
+    // light on its holder; how much more one shows still, walking, running; crouched, this much of that
+    dark: { sight: 200, full: 0.6, torch: 0.5, move: [0.5, 1, 1.4], crouch: 0.6 },
     hear: 320, keep: 5,                           // cm a noise of loudness 1 carries to it; seconds it goes after someone it lost
     heart: 4,                                     // bug damage that costs him a heart
     low: 0.4, calm: 0.75, flee: [8, 5],           // backs off under this share of its life, till over `calm` or flee[0] s have gone (no hearts: once, flee[1] s)
@@ -192,6 +202,46 @@
     return out;
   }
   const alive = t => t === p ? himUp() : !!t && !t.dead && enemies.includes(t);
+
+  // ---- the dark: how far a body can be made out (the header's "the dark") ----
+  const torchOn = t => t === p ? p.torch !== false : !!t.torch;
+  // the flashlights on this frame: [x, y, z, fx, fy, fz] each (his at his eye, where he looks; theirs at the hard hat, where it looks)
+  let litF = -1, lit = [];
+  function lights() {
+    if (litF === time) return lit;
+    litF = time; lit = [];
+    if (himUp() && torchOn(p)) { const cp = Math.cos(p.pitch); lit.push([p.x, p.y + EYE, p.z, Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp, p]); }
+    for (const o of enemies) if (o.bot && o.body && !o.dead && o.torch) {
+      const cp = Math.cos(o.aimPitch || 0); lit.push([o.x, eyeY(o) + 1, o.z, Math.sin(o.aimYaw) * cp, Math.sin(o.aimPitch || 0), -Math.cos(o.aimYaw) * cp, o]);
+    }
+    return lit;
+  }
+  // a beam's light at a place: js/render.js's own (its cone, its 170 cm), before the room's light drowns it
+  function beam(l, x, y, z) {
+    const dx = x - l[0], dy = y - l[1], dz = z - l[2], d = Math.hypot(dx, dy, dz) || 1, c = (dx * l[3] + dy * l[4] + dz * l[5]) / d;
+    const k = clamp((c - 0.80) / 0.16, 0, 1);
+    return k * k * (3 - 2 * k) * clamp(1 - d / 170, 0, 1);
+  }
+  // how plain a body is, 0 to 1 (worked out once a frame each: `time` moves on each frame)
+  function plain(t) {
+    if (t.plainF === time) return t.plainV;
+    const D = T.dark, lum = clamp(Nav.lum(t.x, t.y + 3, t.z), 0, 1), k = clamp((lum - 0.12) / 0.38, 0, 1), dim = 1 - k * k * (3 - 2 * k);
+    let l = lum + (torchOn(t) ? D.torch : 0);
+    for (const b of lights()) if (b[6] !== t) l += beam(b, t.x, t.y + 4, t.z) * dim;
+    const sp = Math.hypot(t.vx || 0, t.vz || 0), mv = t.run ? D.move[2] : sp < 5 ? D.move[0] : D.move[0] + (D.move[1] - D.move[0]) * Math.min(1, sp / (SPEED * 0.45));
+    t.plainF = time;
+    return (t.plainV = clamp(clamp(l / D.full, 0, 1) * mv * (t.creep ? D.crouch : 1), 0, 1));
+  }
+  const reach = t => T.dark.sight + (T.sight - T.dark.sight) * plain(t);
+  // its own flashlight: on, but off holding its post (a sniper or a camper) and hiding in cover
+  function lamp(e) { e.torch = !((e.bot.style !== 'rusher' && e.perch && onPost(e, e.perch)) || (e.cover && e.cover.until)); }
+  // the nearest R.lamps.max of theirs to his eye, for js/render.js to light the room by
+  function toRender() {
+    const L = typeof R !== 'undefined' && R.lamps; if (!L) return;
+    const ls = lights().filter(l => l[6] !== p).sort((a, b) => Math.hypot(a[0] - p.x, a[2] - p.z) - Math.hypot(b[0] - p.x, b[2] - p.z));
+    L.n = Math.min(L.max, ls.length);
+    for (let i = 0; i < L.n; i++) for (let j = 0; j < 3; j++) { L.at[i * 3 + j] = ls[i][j]; L.dir[i * 3 + j] = ls[i][3 + j]; }
+  }
   function clear(e, t) {
     const ex = e.x, ey = eyeY(e), ez = e.z;
     for (const h of [4.5, 2.5]) {
@@ -206,7 +256,7 @@
       const dx = t.x - ex, dz = t.z - ez, dh = Math.hypot(dx, dz), d = Math.hypot(dh, t.y + 4 - ey);
       const front = dh < 1 || (dx * fx + dz * fz) / dh >= sk.fov;
       let s = e.seen.get(t);
-      if (d < T.sight && (d < T.near || front) && clear(e, t)) {
+      if (d < reach(t) && (d < T.near || front) && clear(e, t)) {
         if (!s || time - s.last > T.look * 3) { s = { first: time }; e.seen.set(t, s); }
         s.last = time; s.x = t.x; s.y = t.y; s.z = t.z;
       }
@@ -468,6 +518,7 @@
     e.weapons = ['hands', 'scatter']; e.weapon = 'scatter'; e.ammo = {};
     if (window.Ammo) e.ammo.scatter = Ammo.tune.guns.scatter.found;
     e.aimYaw = e.yaw; e.aimPitch = 0; e.err = [0, 0]; e.errT = 0; e.track = 0; e.gunCd = 0.5;
+    e.torch = true;
     e.seen = new Map(); e.lookT = Math.random() * T.look; e.heardN = heard; e.skip = new Map();
     e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.fled = false; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
     e.still = 0; e.scoped = false; e.spot = null; e.shiftT = 0; e.perch = null; e.holdT = 0; e.perchAgain = 0; e.turnT = -99;
@@ -826,6 +877,7 @@
     }
     jetKeys(e, keys);
     move(e, keys, dt);
+    lamp(e);
     e.pitch = e.aimPitch;
     // stuck where the map does not reach (walking into something, its routes failing over and over): after `unstick` s with no
     // headway, and him not looking, it is put back on a node as one that fell out of the world is
@@ -834,7 +886,8 @@
     else if (time - e.anchor.t > T.unstick && !(himUp() && clear(e, p))) { e.fell = true; e.anchor = null; }
   }
 
-  on('update', () => { if (match()) { if (time - owe.t > 4 || !himUp() || MODES.deathmatch.safe) { owe.n = 0; owe.knock = false; } pay(); } });      // (what he was owed dies with him)
+  on('update', () => { if (typeof R !== 'undefined' && R.lamps && !match()) R.lamps.n = 0; });
+  on('update', () => { if (match()) { toRender(); if (time - owe.t > 4 || !himUp() || MODES.deathmatch.safe) { owe.n = 0; owe.knock = false; } pay(); } });      // (what he was owed dies with him)
   BRAINS.exterminator = brain;
-  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf, canFly, coverFrom };
+  window.Bots = { himUp, tune: T, GUN, move, brain, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf, canFly, coverFrom, plain, reach };
 })();

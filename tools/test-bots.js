@@ -282,4 +282,45 @@ T('a sniper that sees him from off its post goes to its post first and fights fr
   return { perch: !!q, spot: !!spot, fought, got, secs, err: ERRORS };`,
   v => clean(v) && v.perch && v.spot && v.got);
 
+// the dark (Greg 12-20: "can they see me better if my flashlight is on?"): a floor pair 410 to 515 cm apart in sight of each other
+const PAIR = `var N = Ways.nodes, pr = null;
+  for (var i = 0; i < N.length && !pr; i++) { var a = N[i]; if (a[1] > 0.5 || [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].some(o => pointSolid(a[0] + o[0], a[1] + 2, a[2] + o[1]))) continue;
+    for (var j = 0; j < N.length; j++) { var b = N[j], d = Math.hypot(b[0] - a[0], b[2] - a[2]); if (b[1] > 0.5 || d < 410 || d > 515) continue;
+      var ok = [2.5, 4.5].every(h => { var dy = b[1] + h - a[1] - EYE, l = Math.hypot(d, dy); return !raycast(a[0], a[1] + EYE, a[2], (b[0] - a[0]) / l, dy / l, (b[2] - a[2]) / l, l - 0.5); });
+      if (ok) { pr = [a, b, d]; break; } } }`;
+T('the dark: 410 to 515 cm off in the dark it does not make him out standing still with his flashlight off; with it on it does, crouched not; in the light it does without it',
+  DMN + '&level=workshop', `noItems(); var [e] = only('Rusty');` + PAIR + `
+  var [a, b] = pr, yaw = Math.atan2(b[0] - a[0], -(b[2] - a[2]));
+  var sees = (dark, torch, creep) => { AI.dark = dark; set(e, a[0], a[2], yaw); e.aimYaw = yaw; e.seen.clear(); e.lookT = 0;
+    him(b[0], b[2]); p.y = b[1]; p.torch = torch; p.creep = creep; for (var k = 0; k < 20; k++) { time += 1 / 60; p.x = b[0]; p.z = b[2]; p.vx = p.vz = 0; Bots.brain(e, 1 / 60); }
+    var r = { seen: e.seen.has(p), reach: Math.round(Bots.reach(p)) }; p.creep = false; return r; };
+  var out = { off: sees(true, false, false), on: sees(true, true, false), crouched: sees(true, true, true), lit: sees(false, false, false) };
+  AI.dark = null;
+  return { d: Math.round(pr[2]), out, err: ERRORS };`,
+  v => clean(v) && !v.out.off.seen && v.out.on.seen && !v.out.crouched.seen && v.out.lit.seen);
+
+T('the dark, the other way: one of them with its flashlight on is made out from 410 to 515 cm off in the dark by another, with it off not; each one\'s lamp is in R.lamps for the renderer (none in the Hunt)',
+  DMN + '&level=workshop', `noItems(); away(); var [e, o] = only('Rusty', 'Mags');` + PAIR + `
+  var [a, b] = pr, yaw = Math.atan2(b[0] - a[0], -(b[2] - a[2]));
+  var sees = torch => { AI.dark = true; set(e, a[0], a[2], yaw); e.aimYaw = yaw; e.seen.clear(); e.lookT = 0;
+    o.brain = 'still'; Object.assign(o, body(b[0], b[1], b[2], 0)); o.body = true; o.torch = torch;
+    for (var k = 0; k < 20; k++) { time += 1 / 60; Bots.brain(e, 1 / 60); } return e.seen.has(o); };
+  var out = { on: sees(true), off: sees(false) }; AI.dark = null;
+  o.torch = true; e.torch = true; st(2); var n = R.lamps.n;
+  return { out, n, err: ERRORS };`,
+  v => clean(v) && v.out.on && !v.out.off && v.n === 2);
+
+test('the Hunt: no exterminators\' lamps', '?mode=hunt&god', `(() => { st(5); return { n: R.lamps.n, err: ERRORS }; })()`, v => !v.err.length && v.n === 0);
+
+T('its own flashlight: a rusher keeps it on; a sniper or camper holding its post puts it out, and lights it again off it',
+  DMN, `noItems(); away(); var [e, c] = only('Rusty', 'Mags'); c.bot.style = 'camper';
+  var q = null; for (var k = 0; k < 600 && !q; k++) { st(1); q = c.perch; }
+  if (!q) return { q: false, err: ERRORS };
+  var on = 0, offOn = 0, offOff = 0, rusher = 0, t0 = time;
+  while (time - t0 < 60) { st(1); var cq = c.perch, v = cq && Ways.nodes[cq.i], at = cq && (cq.at || { x: v[0], y: v[1], z: v[2] });
+    var d = !!cq && Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) < (cq.at ? 4 : 15);
+    if (d) { on++; if (!c.torch) offOn++; } else if (!c.torch && !c.cover) offOff++; if (e.torch) rusher++; }
+  return { q: true, on, offOn, offOff, rusher, frames: Math.round((time - t0) * 60), err: ERRORS };`,
+  v => clean(v) && v.q && v.on > 60 && v.offOn === v.on && v.offOff === 0 && v.rusher >= v.frames - 1);
+
 done();
