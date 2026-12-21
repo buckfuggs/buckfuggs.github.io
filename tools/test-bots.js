@@ -137,7 +137,7 @@ T('it hears: a shot behind it, it turns and finds him; his running steps coming 
   v => clean(v) && !v.before && v.shot !== null && v.shot < 3 && v.steps !== null);
 
 T('the exterminators fight each other: with him out of it, two face to face, one kills the other, and it is its frag',
-  DMN, `noItems(); away(); var [a, b] = only('Rusty', 'Mags'); set(a, 150, 250, 0); set(b, 150, 190, Math.PI); var t0 = time;
+  DMN, `noItems(); away(); var [a, b] = only('Rusty', 'Mags'); set(a, 150, 250, 0); set(b, 150, 190, Math.PI); a.ammo.scatter = b.ammo.scatter = 99; var t0 = time;      // (not dry: with fists only, both hurt, cover and life back can keep it going past the time)
   while (!a.dead && !b.dead && time - t0 < 90) st(1);
   var won = a.dead ? 'Mags' : b.dead ? 'Rusty' : null;
   return { won, frags: won && row(won).frags, feed: G().feed.map(f => f.text).join('|'), sweet: Shots.last, secs: +(time - t0).toFixed(1), err: ERRORS };`,
@@ -312,14 +312,14 @@ T('the dark, the other way: one of them with its flashlight on is made out from 
 
 test('the Hunt: no exterminators\' lamps', '?mode=hunt&god', `(() => { st(5); return { n: R.lamps.n, err: ERRORS }; })()`, v => !v.err.length && v.n === 0);
 
-T('its own flashlight: a rusher keeps it on; a sniper or camper holding its post puts it out, and lights it again off it',
+T('its own flashlight: a rusher keeps it on (but in cover); a sniper or camper holding its post puts it out, and lights it again off it',
   DMN, `noItems(); away(); var [e, c] = only('Rusty', 'Mags'); c.bot.style = 'camper';
   var q = null; for (var k = 0; k < 600 && !q; k++) { st(1); q = c.perch; }
   if (!q) return { q: false, err: ERRORS };
   var on = 0, offOn = 0, offOff = 0, rusher = 0, t0 = time;
   while (time - t0 < 60) { st(1); var cq = c.perch, v = cq && Ways.nodes[cq.i], at = cq && (cq.at || { x: v[0], y: v[1], z: v[2] });
     var d = !!cq && Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) < (cq.at ? 4 : 15);
-    if (d) { on++; if (!c.torch) offOn++; } else if (!c.torch && !c.cover) offOff++; if (e.torch) rusher++; }
+    if (d) { on++; if (!c.torch) offOn++; } else if (!c.torch && !c.cover) offOff++; if (e.torch || e.cover) rusher++; }
   return { q: true, on, offOn, offOff, rusher, frames: Math.round((time - t0) * 60), err: ERRORS };`,
   v => clean(v) && v.q && v.on > 60 && v.offOn === v.on && v.offOff === 0 && v.rusher >= v.frames - 1);
 

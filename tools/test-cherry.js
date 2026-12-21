@@ -87,9 +87,9 @@ T('a bomb an exterminator threw (by): its kill of him is that one\'s frag, its h
   v => clean(v) && v.own > 10 && v.bDead && v.fa === 1 && v.fa2 === 2 && v.you === 0 && v.deaths === 1);
 
 for (const arena of ['den', 'kingdom', 'workshop', 'kitchen'])
-  T('in the ' + arena + ': one lies at a place on foot; walked over it is in hand with 2, on key 8; a pack gives 1 and 4 is the most; back 20 s after it is taken',
+  T('in the ' + arena + ': one lies at a place on foot (or a node of the bots\' map); walked over it is in hand with 2, on key 8; a pack gives 1 and 4 is the most; back 20 s after it is taken',
     '?mode=deathmatch&level=' + arena + '&noe&god', `
-    var ks = pickups.filter(k => k.kind === 'cherry'), k = ks[0], foot = ((L.arena && L.arena.finds) || L.finds).filter(f => f.foot), on = !!k && foot.some(f => f.x === k.x && f.z === k.z);
+    var ks = pickups.filter(k => k.kind === 'cherry'), k = ks[0], foot = ((L.arena && L.arena.finds) || L.finds).filter(f => f.foot), on = !!k && (foot.some(f => f.x === k.x && f.z === k.z) || Ways.nodes.some(v => v[0] === k.x && v[2] === k.z && v[1] + 3 === k.y));      // (a place on foot, or where those are few, a node of the bots' map)
     if (!k) return { n: 0, err: ERRORS };
     p.x = k.x; p.y = k.y - 3; p.z = k.z; p.vx = p.vy = p.vz = 0; st(3);
     var held = p.weapons[p.wi], n = p.ammo.cherry, gone = !pickups.includes(k) || k.taken;
@@ -166,5 +166,23 @@ T('drawn without a fault: in the hand, lying about, in the air, blinking, and go
   var k = pickups.find(q => q.kind === 'cherry'), a = Ammo.pack('cherry', 100, 503, 140); pickups.push(a); p.y = 520; stDraw(3);
   return { models: !!(VIEWMODELS.cherry && PICKMODELS.cherry && PICKMODELS['ammo-cherry']), left: Cherry.bombs.length, snd: !Snd.names || (Snd.names.includes('fizz') && Snd.names.includes('crack')), err: ERRORS };`,
   v => clean(v) && v.models && v.left === 0 && v.snd);
+
+for (const arena of ['den', 'kingdom', 'workshop', 'kitchen'])
+  T('in the ' + arena + ' it does not always lie in the same place (Greg 12-20): a match deals it at one of several places, never by where he starts; taken, it comes back somewhere else, trading places with an ammo pack',
+    '?mode=deathmatch&level=' + arena + '&noe&god', `
+    var at = () => { var k = pickups.find(q => q.kind === 'cherry' && !q.taken); return k ? Math.round(k.x) + ',' + Math.round(k.z) : null; };
+    var deals = [], nearStart = 0;
+    for (var m = 0; m < 8; m++) { if (m) { reset(); state = 'play'; st(3); } var k = pickups.find(q => q.kind === 'cherry'); if (!k) continue;
+      deals.push(at()); if (Math.hypot(k.x - L.spawn.x, k.z - L.spawn.z) < T.toss.start) nearStart++; }
+    var backs = [at()], moved = 0, packsBefore = pickups.filter(q => q.kind && q.kind.startsWith('ammo')).length;
+    for (var r = 0; r < 5; r++) {
+      var k = pickups.find(q => q.kind === 'cherry' && !q.taken); p.x = k.x; p.y = k.y - 3; p.z = k.z; p.vx = p.vy = p.vz = 0; st(3);
+      p.x = L.spawn.x; p.y = L.spawn.y; p.z = L.spawn.z; sec(T.again.thrown - 1.5);
+      for (var q of pickups) if (q.kind && q.kind.startsWith('ammo')) q.taken = true;      // (packs gone: places for it to go to)
+      sec(2); backs.push(at()); if (backs[r + 1] && backs[r + 1] !== backs[r]) moved++;
+    }
+    sec(T.again.ammo + 1);
+    return { deals: new Set(deals).size, n: deals.length, nearStart, backs, moved, packs: [packsBefore, pickups.filter(q => q.kind && q.kind.startsWith('ammo')).length], err: ERRORS };`,
+    v => clean(v) && v.n === 8 && v.deals >= 2 && v.nearStart === 0 && v.moved >= 4 && v.packs[0] === v.packs[1]);
 
 done();

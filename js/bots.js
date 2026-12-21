@@ -660,7 +660,10 @@
   }
 
   // the things it leaves its post for: hearts, the jetpack lying `jet.near` or nearer on its own level; a sniper, the rifle and pins
-  const leaves = (e, k) => !!k && (k.kind === 'health' || (k.kind === 'jet' && Math.hypot(k.x - e.x, k.z - e.z) < T.jet.near && Math.abs(k.y - e.y) < 20) || (e.bot.style === 'sniper' && (k.kind === 'rifle' || k.kind === 'ammo-' + ammoOf('rifle'))));
+  // (the jetpack near its post, measured from the post: from where it stands, a way there that swung off first took it out of
+  // `near` and back to its post, and back again, for good)
+  const leaves = (e, k) => { if (!k) return false; const v = (e.perch && Ways.nodes[e.perch.i]) || [e.x, e.y, e.z];
+    return k.kind === 'health' || (k.kind === 'jet' && Math.hypot(k.x - v[0], k.z - v[2]) < T.jet.near && Math.abs(k.y - v[1]) < 20) || (e.bot.style === 'sniper' && (k.kind === 'rifle' || k.kind === 'ammo-' + ammoOf('rifle'))); };
 
   // ---- cover ----
   // a node near e that t cannot see (from its eyes to the node's chest height), on e's level, standing, a short way there
