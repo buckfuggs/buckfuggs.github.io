@@ -7,7 +7,8 @@
 //   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
 //   Items: the arena's find places reached on foot (L.arena.finds where the level has them, else L.finds; foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
-//   The thrown things of `T.thrown` (the Cherry Bomb, js/cherry.js) after those: see deal().
+//   The thrown things of `T.thrown` (the Cherry Bomb, js/cherry.js) after those, and each time one comes back, somewhere else
+//   (Greg 12-20: "The cherry bombs always show up in the same place"): see deal() and moveThrown().
 //   Taken, a thing comes back where it was after `T.again[sort]` seconds. Hearts only with the menu's Health pickups on (S.dmHearts,
 //   off at first; Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): then the level's heart places hold
 //   them, back the same way, and bugs killed drop them; off, none anywhere (`noHearts`: js/core.js, js/secrets.js).
@@ -64,7 +65,11 @@
     blame: 4,                                     // a death this soon after an exterminator's hit is its frag
     kit: ['hands', 'scatter'],                    // what he has at the start and when he comes back (and the gloves); the second comes to hand
     guns: ['blaster', 'saltrifle', 'spray', 'plasma', 'rifle', 'rocket'],      // the guns lying about, one place each
-    thrown: ['cherry'],                           // and the thrown things (js/cherry.js), each at the place left on foot farthest from every gun and tool (no draw: the guns' deal is as it was)
+    thrown: ['cherry'],                           // and the thrown things (js/cherry.js), each at a place left on foot, a different one each match and each time it comes back (`toss`)
+    // where a thrown thing lies: at least `start` cm from where he starts; one at random of the `share` of such places farthest
+    // from the guns, tools and the jar, not one of the last `past` it lay at. With fewer than `min` places on foot left over (the
+    // Roach Kingdom: one), standing nodes of the bots' map are places too, `apart` cm from everything dealt and from each other
+    toss: { start: 120, share: 0.6, past: 2, min: 4, apart: 60 },
     tools: ['grapple', 'jet'],                    // and these, one place each
     again: { gun: 20, tool: 30, thrown: 20, ammo: 15, health: 20, poison: 90, rocket: 45, rifle: 35 },      // seconds before a thing taken is back, by its sort; a gun named here: its own (the two that kill quickest come back slower)
     drop: 20,                                     // seconds the gun someone killed had in hand lies where they fell
@@ -132,7 +137,47 @@
 
   // ---- the things lying about ----
   // A slot: one place and what it holds for the match. make() lays a fresh one; once it is taken, it is back after `again`.
+  // (make(at) gets the slot's place: a thrown thing's moves, js/cherry.js's Cherry Bomb, trading places with an ammo pack's)
   function slot(sort, at, make) { return { sort, at, make, k: null, wait: 0 }; }
+  // The thrown things' own dice (where they lie): never the game's own random numbers, so the rest of a match (the deal, the
+  // exterminators) goes as it would; seeded by the browser's crypto, a fixed number where there is none (the tests: tools/harness.js)
+  let tossSeed = typeof crypto !== 'undefined' && crypto.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] : 20261220;
+  const trnd = n => { tossSeed = (Math.imul(tossSeed, 1664525) + 1013904223) >>> 0; return Math.floor(tossSeed / 4294967296 * n); };
+  // a place for a thrown thing, of `free` (find places): away from where he starts, and at random among those farthest from the
+  // guns, tools and jar (`dealt`, slots); null if none
+  function tossAt(free, dealt, past = []) {
+    const s0 = L.spawn || p, ok = free.filter(f => Math.hypot(f.x - s0.x, f.z - s0.z) >= T.toss.start && !past.includes(f)), pool = ok.length ? ok : free;
+    if (!pool.length) return null;
+    const far = f => dealt.length ? Math.min(...dealt.map(s => Math.hypot(s.at.x - f.x, s.at.y - f.y, s.at.z - f.z))) : 0;
+    const best = pool.map(f => [far(f), f]).sort((a, b) => b[0] - a[0]).slice(0, Math.max(1, Math.round(pool.length * T.toss.share)));
+    return best[trnd(best.length)][1];
+  }
+  // more places for thrown things where few on foot are left over (`toss.min`): standing nodes of the bots' map (a floor under
+  // them), `toss.apart` from every place dealt, every find place and each other, in a random order; a thing's place is 3 over its feet
+  function tossNodes(dealt, left) {
+    if (left >= T.toss.min || !Ways.on) return [];
+    const N = Ways.nodes.map(v => [v, trnd(1e6)]).sort((a, b) => a[1] - b[1]).map(a => a[0]), out = [], A = T.toss.apart;
+    for (const v of N) {
+      if (!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5)) continue;
+      const f = { x: v[0], y: v[1] + 3, z: v[2] }, near = a => Math.hypot(a.x - f.x, a.y - f.y, a.z - f.z) < A;
+      if (dealt.some(s => near(s.at)) || finds().some(near) || out.some(near)) continue;
+      out.push(f);
+    }
+    return out;
+  }
+  // a thrown thing coming back: somewhere else (not one of its last `toss.past` places): a place on foot whose ammo pack is not
+  // lying there now (the two trade places, the pack to come back where the thrown thing was), or one of the match's extra nodes;
+  // where it was if there is none
+  function moveThrown(s) {
+    const packs = M.slots.filter(o => o.sort === 'ammo' && o.foot && !o.k), extra = (M.toss || []).filter(f => f !== s.at);
+    const past = s.past = (s.past || []).concat([s.at]).slice(-T.toss.past);
+    const f = tossAt(packs.map(o => o.at).concat(extra), M.slots.filter(o => o.sort === 'gun' || o.sort === 'tool' || o.sort === 'poison'), past);
+    if (!f || f === s.at) return;
+    const o = packs.find(q => q.at === f);
+    if (o) o.at = s.at;
+    else M.toss.splice(M.toss.indexOf(f), 1, s.at);      // (an extra node taken: its old place joins the extra places)
+    s.at = f;
+  }
   function deal() {
     const K = kit(), out = [], walk = f => f.foot && onMap(feet(f)), foot = finds().filter(walk), high = finds().filter(f => !walk(f));      // (a place on foot off the bots' map counts as high: ammo only)
     for (let i = foot.length - 1; i > 0; i--) { const j = rnd(i + 1), s = foot[i]; foot[i] = foot[j]; foot[j] = s; }
@@ -145,19 +190,20 @@
       const f = foot.splice(rnd(foot.length), 1)[0];
       out.push(Object.assign(slot(T.tools.includes(g) ? 'tool' : 'gun', f, () => K.found(g, f.x, f.y, f.z)), { kind: g }));
     }
-    // the thrown things (js/cherry.js): each at the place left on foot farthest from everything dealt so far. No draw, and its place
-    // just holds no pack (each other pack's turn is as it was), so the rest of the deal is what it was without them. It comes with
-    // its own, and no packs of it are laid.
+    // the thrown things (js/cherry.js): each at a place left on foot (tossAt: away from where he starts, at random among those
+    // farthest from what was dealt); its place just holds no pack (each other pack's turn is as it was). It comes with its own, and
+    // no packs of it are laid. Coming back, it moves (moveThrown).
     const held = [];
+    M.toss = tossNodes(out, foot.length);
     for (const g of T.thrown) {
-      const free = foot.filter(f => !held.includes(f));
-      if (!free.length || !(WEAPONS[g] && K.usable(g))) continue;
-      const far = f => Math.min(...out.map(s => Math.hypot(s.at.x - f.x, s.at.y - f.y, s.at.z - f.z))), f = free.reduce((a, b) => far(b) > far(a) ? b : a);
-      held.push(f); out.push(slot('thrown', f, () => K.found(g, f.x, f.y, f.z)));      // (a sort of its own: the campers, js/bots.js, hold spots by guns and tools only)
+      if (!(WEAPONS[g] && K.usable(g))) continue;
+      const f = tossAt(foot.filter(f => !held.includes(f)).concat(M.toss), out); if (!f) continue;
+      const i = M.toss.indexOf(f); if (i >= 0) M.toss.splice(i, 1); else held.push(f);
+      out.push(slot('thrown', f, a => K.found(g, a.x, a.y, a.z)));      // (a sort of its own: the campers, js/bots.js, hold spots by guns and tools only)
     }
     // ammo for the guns of the match, in turn, at the places left on foot and those high up
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
-    foot.concat(high).forEach((f, i) => { if (kinds.length && !held.includes(f)) { const of = kinds[i % kinds.length]; out.push(slot('ammo', f, () => Ammo.pack(of, f.x, f.y, f.z))); } });
+    foot.concat(high).forEach((f, i) => { if (kinds.length && !held.includes(f)) { const of = kinds[i % kinds.length]; out.push(Object.assign(slot('ammo', f, a => Ammo.pack(of, a.x, a.y, a.z)), { foot: i < foot.length })); } });
     if (M.hearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
     return out;
   }
@@ -166,7 +212,8 @@
     for (const s of M.slots) {
       if (s.k && s.k.taken) { s.k = null; s.wait = T.again[s.kind] || T.again[s.sort]; again = true; }
       if (!s.k && (s.wait -= dt) <= 0) {
-        s.k = s.make(); pickups.push(s.k); again = true;
+        if (s.sort === 'thrown' && time > 1) moveThrown(s);
+        s.k = s.make(s.at); pickups.push(s.k); again = true;
         if (time > 1) { puff(s.at.x, s.at.y, s.at.z, 10, PICK_COLOR[s.k.kind] || [1, 1, 0.6], 16, 0.5); Snd.at('tick', s.at.x, s.at.y, s.at.z, 0.4, 1.6); }
       }
     }
