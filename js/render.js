@@ -38,7 +38,7 @@ vec3 lamps(vec3 P,vec3 n){vec3 s=vec3(0.0);for(int i=0;i<${NLAMP};i++){if(float(
 const VS = `attribute vec3 aPos,aNor,aCol,aLm;attribute float aPat;attribute vec2 aUv;uniform mat4 uVP;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 void main(){vPos=aPos;vNor=aNor;vCol=aCol;vPat=aPat;vUv=aUv;vLm=aLm;gl_Position=uVP*vec4(aPos,1.0);}`;
 const FS = `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
-uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorch;uniform vec3 uEye,uLook;
+uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorch,uDim;uniform vec3 uEye,uLook;
 ` + LAMP_GLSL + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
 void main(){
  if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0)),1.0);return;}
@@ -49,6 +49,7 @@ void main(){
    if(k>0.0)c=vec3(0.86,0.84,0.78)*k*(0.95+0.1*dn);
    c*=mix(vec3(1.0),vec3(0.6,0.54,0.46),clamp(1.0-h/26.0+(texture2D(uDet,vUv*uDetScale*0.31).g-0.5)*0.7,0.0,1.0)*0.5);}
   l=uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(n,normalize(vec3(0.35,0.85,0.4))),0.0));}
+ l*=uDim;
  if(uFlat<0.5){vec3 d=vPos-uEye;float dist=length(d);d/=dist;
   float spot=uTorch*smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0),dk=1.0-smoothstep(0.12,0.5,dot(l,vec3(0.333)));
   l+=vec3(1.0,0.96,0.85)*spot*dk*max(dot(n,-d),0.3)+lamps(vPos,n)*dk;}
@@ -56,7 +57,7 @@ void main(){
 const prog = program(VS, FS, ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']);
 gl.useProgram(prog);
 const loc = {};
-for (const u of ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'LP', 'LD', 'LN']) loc[u] = gl.getUniformLocation(prog, 'u' + u);
+for (const u of ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN']) loc[u] = gl.getUniformLocation(prog, 'u' + u);
 gl.uniform1i(loc.Tex, 0); gl.uniform1i(loc.LM, 1); gl.uniform1i(loc.Det, 2);
 
 // ---- program 2: meshes. Same flashlight, plus a shine for wet-looking shells (gloss) ----
@@ -325,7 +326,8 @@ function lightAt(x, y, z, out) {
     if (j >= 0 && PLOK) { planeLight(s, j, x, top, z, o); on = true; }
   }
   if (!on) faceLight(s, 2, x, s.y1, z, o);
-  o[0] = Math.max(0.12, o[0]); o[1] = Math.max(0.12, o[1]); o[2] = Math.max(0.12, o[2]);
+  const dm = R.dim;      // (the room's light turned down: js/worksite.js's breaker)
+  o[0] = Math.max(0.12, o[0] * dm); o[1] = Math.max(0.12, o[1] * dm); o[2] = Math.max(0.12, o[2] * dm);
   return o;
 }
 // the light on a freshly cut face: taken from the original faces of the box it was cut from that the point lies on,
@@ -928,6 +930,8 @@ const WL = [0, 0, 0], RGB0 = [0, 0, 0], SPIT = [0.6, 0.85, 0.2], RING = [1, 1, 0
 
 // what the rest of the game draws with
 const R = {
+  // dim: the room's baked light times this (1 as baked; js/worksite.js's breaker turns it down). The flashlights are not dimmed
+  dim: 1,
   // box(cx,cy,cz, hx,hy,hz, ax,az, color, pat, lit): a box this frame. Centre, half sizes, its "right" turned to (ax,0,az). pat 4 glows.
   box(cx, cy, cz, hx, hy, hz, ax, az, col, pat, lit) { emitBox(dyn, cx, cy, cz, hx, hy, hz, ax, az, col, pat, lit); },
   // blob(...): the same, as a smooth lump
@@ -1019,7 +1023,7 @@ function draw() {
   matN = 0;
   gl.useProgram(prog);
   gl.uniformMatrix4fv(loc.VP, false, vp);
-  gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0);
+  gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0); gl.uniform1f(loc.Dim, R.dim);
   torchK = p.torch === false ? 0 : 1; gl.uniform1f(loc.Torch, torchK); setLamps(loc);
   gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
   world.stat.seen = cullChunks(vp);

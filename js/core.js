@@ -32,7 +32,7 @@ let D = DIFF[S.diff] || DIFF.normal;
 const CAMPAIGN = ['kitchen', 'garage'].filter(k => LEVELS[k]), HOUSES = ['house', 'farmhouse', 'den', 'kingdom', 'workshop'].filter(k => LEVELS[k]);
 const HOUSE = HOUSES.includes(S.house) ? S.house : 'house';
 // The Deathmatch's arenas: the houses with a bots' map (L.ways, levels/<name>-ways.js: js/ways.js); the menu picks one (S.arena).
-const ARENAS = ['den', 'kingdom', 'workshop', 'kitchen'].filter(k => LEVELS[k] && LEVELS[k].ways), ARENA = ARENAS.includes(S.arena) ? S.arena : 'den';
+const ARENAS = ['den', 'kingdom', 'workshop', 'kitchen', 'worksite'].filter(k => LEVELS[k] && LEVELS[k].ways), ARENA = ARENAS.includes(S.arena) ? S.arena : 'den';
 const MODE_LEVEL = { campaign: CAMPAIGN.includes(S.campaign) ? S.campaign : 'kitchen', hunt: HOUSE, deathmatch: ARENA };
 const MODE = MODE_LEVEL[params.get('mode')] ? params.get('mode') : MODE_LEVEL[S.mode] ? S.mode : 'campaign';
 const LEVELNAME = LEVELS[params.get('level')] ? params.get('level') : LEVELS[MODE_LEVEL[MODE]] ? MODE_LEVEL[MODE] : 'kitchen';

@@ -346,7 +346,8 @@
     } else if (k === 'rocket') {
       Rocket.rockets.push({ x: mx, y: my, z: mz, dx: ax, dy: ay, dz: az, v: Rocket.tune.v0, t: 0, sm: 0, seed: Math.random() * 6.283, by: e });
       Snd.at('launch', mx, my, mz, 1);
-    } else if (k === 'rifle') pin(e, ex, ey, ez, dir);
+    } else if (k === 'nailer') { if (window.Nailer) Nailer.shoot(e, mx, my, mz, ax, ay, az); }      // (js/nailer.js: its own brads)
+    else if (k === 'rifle') pin(e, ex, ey, ez, dir);
     else if (k === 'hands') punch(e, ex, ey, ez, dir);
     fire('noise', ex, ey, ez, k === 'hands' ? 0.2 : k === 'spray' ? 0.25 : 0.6);
     return true;

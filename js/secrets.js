@@ -21,7 +21,9 @@
     ant: 5.5                                      // a trail ant's walk, cm/s
   };
   KEYMAP.KeyG = 'use';
-  const S2 = { tune: P, list: [], found: [], get total() { return S2.list.length; }, use, knock, mover: n => movers.find(m => m.name === n), ants: [] };
+  // uses: other parts' own answers to the use key (js/worksite.js): each is asked fn(hit, dir) with what the key's ray found, and one that
+  // gives back something true has taken the press (no mover moves, no knock)
+  const S2 = { tune: P, list: [], found: [], get total() { return S2.list.length; }, use, knock, mover: n => movers.find(m => m.name === n), ants: [], uses: [] };
   window.Secrets = S2;
   let movers = [], heard = new Set();
   const of = new WeakMap();                       // a box of a mover -> the mover
@@ -146,6 +148,7 @@
     const cy = Math.cos(p.pitch), d = [Math.sin(p.yaw) * cy, Math.sin(p.pitch), -Math.cos(p.yaw) * cy], ey = p.y + EYE;
     const f = raycast(p.x, ey, p.z, d[0], d[1], d[2], P.reach);
     if (!f) { Snd.ui('swish', 0.4, 0.8); return null; }
+    for (const fn of S2.uses) { let r = null; try { r = fn(f, d); } catch (e) { oops('use', e); } if (r) return r; }
     const m = f.b && of.get(f.b);
     if (m && !m.state) { open(m); return m.name; }
     return knock(p.x + d[0] * f.t, ey + d[1] * f.t, p.z + d[2] * f.t);

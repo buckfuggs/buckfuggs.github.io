@@ -27,6 +27,7 @@
     Ways.nodes = w ? w.nodes : []; Ways.links = w ? w.links : [];
     Ways.out = Ways.nodes.map(() => []);
     Ways.links.forEach((k, i) => Ways.out[k[0]].push(i));
+    Ways.shut = null;
   }
   // the nearest node: across first, a height difference counting three times
   Ways.near = (x, y, z) => {
@@ -40,12 +41,13 @@
   Ways.route = (a, b, cost = Ways.cost) => {
     const n = Ways.nodes.length, d = new Float64Array(n).fill(Infinity), via = new Int32Array(n).fill(-1), done = new Uint8Array(n);
     if (!(a >= 0 && b >= 0 && a < n && b < n)) return null;
+    const shut = Ways.shut;      // links that are no way just now (js/worksite.js: a door shut, a plank kicked off): { link: true }, or null
     d[a] = 0;
     for (;;) {
       let u = -1; for (let i = 0; i < n; i++) if (!done[i] && d[i] < Infinity && (u < 0 || d[i] < d[u])) u = i;
       if (u < 0 || u === b) break;
       done[u] = 1;
-      for (const li of Ways.out[u]) { const v = Ways.links[li][1], c = d[u] + cost(li); if (c < d[v]) { d[v] = c; via[v] = li; } }
+      for (const li of Ways.out[u]) { if (shut && shut[li]) continue; const v = Ways.links[li][1], c = d[u] + cost(li); if (c < d[v]) { d[v] = c; via[v] = li; } }
     }
     if (d[b] === Infinity) return null;
     const path = []; for (let v = b; v !== a; v = Ways.links[via[v]][0]) path.unshift(via[v]);

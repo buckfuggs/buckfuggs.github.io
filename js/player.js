@@ -170,7 +170,7 @@ function updPlayer(dt) {
   }
   EYE = approach(EYE, p.creep ? MV.low.eye : MV.tall.eye, MV.duck * dt);
   p.fovK = approach(p.fovK, p.run ? MV.fov : 0, 30 * dt);
-  const top = SPEED * (p.run ? MV.run : p.creep ? MV.creep : p.winded > 0 ? MV.winded : 1);      // how fast he goes on the ground now
+  const top = SPEED * (p.run ? MV.run : p.creep ? MV.creep : p.winded > 0 ? MV.winded : 1) * (p.pinT > time ? p.pinK : 1);      // (pinned by a brad, js/nailer.js: slower for a moment)      // how fast he goes on the ground now
   const look = lookDir(), ex = p.x, ey = p.y + EYE, ez = p.z;
   if (me) aimHit = raycast(ex, ey, ez, look[0], look[1], look[2], RANGE);
 

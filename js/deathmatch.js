@@ -186,11 +186,14 @@
     for (let i = foot.length - 1; i > 0; i--) { const j = rnd(i + 1), s = foot[i]; foot[i] = foot[j]; foot[j] = s; }
     // the farthest place on foot from where he comes in holds the jar, then the guns and tools at random
     const s0 = L.spawn || p; foot.sort((a, b) => Math.hypot(b.x - s0.x, b.z - s0.z) - Math.hypot(a.x - s0.x, a.z - s0.z));
-    const far = foot.shift();
+    // a place that says `want` (the worksite's three prizes) always holds that thing, and nothing else is dealt to it
+    const pin = k => { const i = foot.findIndex(f => f.want === k); return i >= 0 ? foot.splice(i, 1)[0] : null; };
+    const free = () => { const c = foot.filter(f => !f.want), f = c[rnd(c.length)]; foot.splice(foot.indexOf(f), 1); return f; };
+    const fi = foot.findIndex(f => !f.want), far = pin('poison') || (fi >= 0 ? foot.splice(fi, 1)[0] : foot.length ? null : undefined);
     if (far && window.Hands) out.push(Object.assign(slot('poison', far, () => K.jar(far.x, far.y, far.z)), { wait: T.poison }));
     for (const g of T.guns.concat(T.tools)) {
-      if (!foot.length || !(T.tools.includes(g) || (WEAPONS[g] && K.usable(g)))) continue;
-      const f = foot.splice(rnd(foot.length), 1)[0];
+      if (!foot.some(f => !f.want || f.want === g) || !(T.tools.includes(g) || (WEAPONS[g] && K.usable(g)))) continue;
+      const f = pin(g) || free();
       out.push(Object.assign(slot(T.tools.includes(g) ? 'tool' : 'gun', f, () => K.found(g, f.x, f.y, f.z)), { kind: g }));
     }
     // the thrown things (js/cherry.js): each at a place left on foot (tossAt: away from where he starts, at random among those

@@ -17,7 +17,7 @@
   const P = {
     on: true,
     right: 1.5, wrong: 0.5,
-    classes: { blaster: 'shock', scatter: 'salt', saltrifle: 'salt', spray: 'chem', bomb: 'chem', rifle: 'pin', rocket: 'blast', swatter: 'swat', hands: 'crush', stomp: 'crush', leg: 'crush' },
+    classes: { blaster: 'shock', scatter: 'salt', saltrifle: 'salt', spray: 'chem', bomb: 'chem', rifle: 'pin', nailer: 'pin', rocket: 'blast', swatter: 'swat', hands: 'crush', stomp: 'crush', leg: 'crush' },
     bugs: {
       ant: { soft: 'chem', tough: 'blast' }, larva: { soft: 'chem', tough: 'blast' }, silverfish: { soft: 'chem', tough: 'blast' },
       roach: { soft: 'salt', tough: 'shock' },
