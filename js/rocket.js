@@ -24,7 +24,10 @@
     // aimed at what the crosshair is on, as the other guns are
     const far = raycast(c.ex, c.ey, c.ez, l[0], l[1], l[2], 600), ft = far ? Math.max(far.t, 12) : 600;
     let dx = c.ex + l[0] * ft - mx, dy = c.ey + l[1] * ft - my, dz = c.ez + l[2] * ft - mz; const n = len(dx, dy, dz); dx /= n; dy /= n; dz /= n;
-    rockets.push({ x: mx, y: my, z: mz, dx, dy, dz, v: P.v0, t: 0, sm: 0, seed: Math.random() * 6.283 });
+    let sx = mx, sy = my, sz = mz;
+    // (a mode's `straight`: where the tube's way there is shut and his eye's is not, the top of a low thing he looks over, it leaves along his look)
+    if (tuned('rocket', 'straight', 0) && raycast(mx, my, mz, dx, dy, dz, n - 1)) { sx = c.ex + l[0] * 2; sy = c.ey + l[1] * 2; sz = c.ez + l[2] * 2; dx = l[0]; dy = l[1]; dz = l[2]; }
+    rockets.push({ x: sx, y: sy, z: sz, dx, dy, dz, v: P.v0, t: 0, sm: 0, seed: Math.random() * 6.283 });
     Snd.ui('launch', 1, 0.95 + Math.random() * 0.1);
     fire('noise', c.ex, c.ey, c.ez, 0.5);
     puff(mx, my, mz, 6, [0.7, 0.68, 0.65], 12, 0.5, -6, 0.6);
@@ -77,12 +80,18 @@
 
   on('update', dt => {
     if (state !== 'play') return;
+    const straight = tuned('rocket', 'straight', 0);      // (a mode's own, js/deathmatch.js `arms`: it goes where it was aimed)
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i];
       r.t += dt; r.v = Math.min(P.v1, r.v + P.accel * dt);
       // a little wobble across its way, and a little droop under its own weight (less the faster it goes)
       const w = P.wob * dt;
-      r.dx += Math.sin(r.t * 23 + r.seed) * w; r.dy += Math.cos(r.t * 19 + r.seed * 2) * w * 0.6 - P.g * dt / Math.max(r.v, 1); r.dz += Math.sin(r.t * 17 + r.seed * 3) * w;
+      if (straight) {      // no droop, and the wobble is about the line it was sent along (as below it drifts off it: some cm at a room's length, a body's width)
+        const b = r.aim || (r.aim = [r.dx, r.dy, r.dz]), a = P.wob / 23;
+        r.dx = b[0] + Math.sin(r.t * 23 + r.seed) * a; r.dy = b[1] + Math.sin(r.t * 19 + r.seed * 2) * a * 0.6; r.dz = b[2] + Math.sin(r.t * 17 + r.seed * 3) * a;
+      } else {
+        r.dx += Math.sin(r.t * 23 + r.seed) * w; r.dy += Math.cos(r.t * 19 + r.seed * 2) * w * 0.6 - P.g * dt / Math.max(r.v, 1); r.dz += Math.sin(r.t * 17 + r.seed * 3) * w;
+      }
       const n = len(r.dx, r.dy, r.dz); r.dx /= n; r.dy /= n; r.dz /= n;
       const s = r.v * dt, h = raycast(r.x, r.y, r.z, r.dx, r.dy, r.dz, s + 0.4), b = rayBug(r.x, r.y, r.z, [r.dx, r.dy, r.dz], s + 0.4, 0.6, r.by);
       let t = b && (!h || b.t < h.t) ? b.t : h ? h.t : -1, hit = t >= 0 && b && t === b.t ? b.e : null;
