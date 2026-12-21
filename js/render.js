@@ -26,8 +26,9 @@ function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole i
 
 // ---- the exterminators' flashlights (the Deathmatch: js/bots.js fills R.lamps each frame, the NLAMP nearest the eye): each lights
 // what it points at as his own does (the same cone, reach and fall-off: 170 cm), where the room is dark. Shared by every program
-// below; uLN 0 (every other mode) leaves the loop at once. (4: 8 more uniform vectors; WebGL promises only 16 to a fragment shader)
-const NLAMP = 4;
+// below; uLN 0 (every other mode) leaves the loop at once. (3: 6 more uniform vectors. WebGL promises only 16 to a fragment
+// shader, and the meshes' already use about 6: at 4 a phone at that floor could fail to link it, and every mesh with it)
+const NLAMP = 3;
 const LAMP_GLSL = `uniform vec3 uLP[${NLAMP}],uLD[${NLAMP}];uniform float uLN;
 vec3 lamps(vec3 P,vec3 n){vec3 s=vec3(0.0);for(int i=0;i<${NLAMP};i++){if(float(i)>=uLN)break;vec3 d=P-uLP[i];float r=max(length(d),0.01);d/=r;
  s+=smoothstep(0.80,0.96,dot(d,uLD[i]))*clamp(1.0-r/170.0,0.0,1.0)*max(dot(n,-d),0.3)*vec3(1.0,0.96,0.85);}return s;}

@@ -36,7 +36,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
-| `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight (his, and the exterminators': `R.lamps`, the 4 nearest, lit by every program's `lamps()`; js/bots.js fills it, empty outside the Deathmatch), per-frame boxes, meshes (drawn instanced) | `R`, `M4` |
+| `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight (his, and the exterminators': `R.lamps`, the 3 nearest (a fragment shader's uniform budget), lit by every program's `lamps()`; js/bots.js fills it, empty outside the Deathmatch), per-frame boxes, meshes (drawn instanced) | `R`, `M4` |
 | `js/rig.js` | legs that step, body frames, for the models | `Rig` |
 | `js/bugs.js` | the original bug thinking (campaign: a bug notices the player before it comes, a few come at a time, they give up; `LEGACY` holds the numbers) and the original box look (fallback) | `BRAINS.pose`, `LEGACY` |
 | `js/models-insects.js` `js/models-crawlers.js` | how the bugs look | `MODELS` |
