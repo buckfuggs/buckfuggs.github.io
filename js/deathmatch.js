@@ -68,8 +68,9 @@
     thrown: ['cherry'],                           // and the thrown things (js/cherry.js), each at a place left on foot, a different one each match and each time it comes back (`toss`)
     // where a thrown thing lies: at least `start` cm from where he starts; one at random of the `share` of such places farthest
     // from the guns, tools and the jar, not one of the last `past` it lay at. With fewer than `min` places on foot left over (the
-    // Roach Kingdom: one), standing nodes of the bots' map are places too, `apart` cm from everything dealt and from each other
-    toss: { start: 120, share: 0.6, past: 2, min: 4, apart: 60 },
+    // Roach Kingdom: one), standing nodes of the bots' map within `high` cm of the floor he starts on are places too, `apart` cm
+    // from everything dealt and from each other
+    toss: { start: 120, share: 0.6, past: 2, min: 4, apart: 60, high: 25 },
     tools: ['grapple', 'jet'],                    // and these, one place each
     again: { gun: 20, tool: 30, thrown: 20, ammo: 15, health: 20, poison: 90, rocket: 45, rifle: 35 },      // seconds before a thing taken is back, by its sort; a gun named here: its own (the two that kill quickest come back slower)
     drop: 20,                                     // seconds the gun someone killed had in hand lies where they fell
@@ -143,13 +144,15 @@
   // exterminators) goes as it would; seeded by the browser's crypto, a fixed number where there is none (the tests: tools/harness.js)
   let tossSeed = typeof crypto !== 'undefined' && crypto.getRandomValues ? crypto.getRandomValues(new Uint32Array(1))[0] : 20261220;
   const trnd = n => { tossSeed = (Math.imul(tossSeed, 1664525) + 1013904223) >>> 0; return Math.floor(tossSeed / 4294967296 * n); };
-  // a place for a thrown thing, of `free` (find places): away from where he starts, and at random among those farthest from the
-  // guns, tools and jar (`dealt`, slots); null if none
+  // a place for a thrown thing, of `free` (find places): away from where he starts, not one of `past`, and at random among those
+  // farthest from the guns, tools and jar (`dealt`, slots; of a few, any). With none so far from where he starts, the farthest
+  // from it (past or not); null if `free` is empty
   function tossAt(free, dealt, past = []) {
-    const s0 = L.spawn || p, ok = free.filter(f => Math.hypot(f.x - s0.x, f.z - s0.z) >= T.toss.start && !past.includes(f)), pool = ok.length ? ok : free;
-    if (!pool.length) return null;
+    const s0 = L.spawn || p, from = f => Math.hypot(f.x - s0.x, f.y - 3 - s0.y, f.z - s0.z), away = free.filter(f => from(f) >= T.toss.start);
+    if (!away.length) return free.length ? free.reduce((a, b) => from(b) > from(a) ? b : a) : null;
+    const fresh = away.filter(f => !past.includes(f)), pool = fresh.length ? fresh : away;
     const far = f => dealt.length ? Math.min(...dealt.map(s => Math.hypot(s.at.x - f.x, s.at.y - f.y, s.at.z - f.z))) : 0;
-    const best = pool.map(f => [far(f), f]).sort((a, b) => b[0] - a[0]).slice(0, Math.max(1, Math.round(pool.length * T.toss.share)));
+    const best = pool.map(f => [far(f), f]).sort((a, b) => b[0] - a[0]).slice(0, Math.max(Math.min(3, pool.length), Math.round(pool.length * T.toss.share)));
     return best[trnd(best.length)][1];
   }
   // more places for thrown things where few on foot are left over (`toss.min`): standing nodes of the bots' map (a floor under
@@ -158,7 +161,7 @@
     if (left >= T.toss.min || !Ways.on) return [];
     const N = Ways.nodes.map(v => [v, trnd(1e6)]).sort((a, b) => a[1] - b[1]).map(a => a[0]), out = [], A = T.toss.apart;
     for (const v of N) {
-      if (!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5)) continue;
+      if (!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5) || Math.abs(v[1] - (L.spawn || p).y) > T.toss.high) continue;      // (on the floor he starts on, near enough: not up on the furniture)
       const f = { x: v[0], y: v[1] + 3, z: v[2] }, near = a => Math.hypot(a.x - f.x, a.y - f.y, a.z - f.z) < A;
       if (dealt.some(s => near(s.at)) || finds().some(near) || out.some(near)) continue;
       out.push(f);
@@ -212,7 +215,8 @@
     for (const s of M.slots) {
       if (s.k && s.k.taken) { s.k = null; s.wait = T.again[s.kind] || T.again[s.sort]; again = true; }
       if (!s.k && (s.wait -= dt) <= 0) {
-        if (s.sort === 'thrown' && time > 1) moveThrown(s);
+        if (s.sort === 'thrown' && s.placed) moveThrown(s);
+        s.placed = true;
         s.k = s.make(s.at); pickups.push(s.k); again = true;
         if (time > 1) { puff(s.at.x, s.at.y, s.at.z, 10, PICK_COLOR[s.k.kind] || [1, 1, 0.6], 16, 0.5); Snd.at('tick', s.at.x, s.at.y, s.at.z, 0.4, 1.6); }
       }
