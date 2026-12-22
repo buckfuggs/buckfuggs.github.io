@@ -212,8 +212,8 @@
 
   // ---- the dark: how far a body can be made out (the header's "the dark") ----
   const torchOn = t => t === p ? p.torch !== false : !!t.torch;
-  // the room's light at a body (the baked light, turned down with the room's: R.dim, the worksite's breaker, only where there is one)
-  const lumAt = t => clamp(Nav.lum(t.x, t.y + 3, t.z), 0, 1) * (L.site && typeof R !== 'undefined' && R.dim != null ? R.dim : 1);
+  // the room's light at a body (the baked light, turned down with the room's: R.dim, an arena's light switch: js/usables.js)
+  const lumAt = t => clamp(Nav.lum(t.x, t.y + 3, t.z), 0, 1) * (typeof R !== 'undefined' && R.dim != null ? R.dim : 1);
   // the flashlights on this frame: [x, y, z, fx, fy, fz] each (his at his eye, where he looks; theirs at the hard hat, where it looks)
   let litF = -1, lit = [];
   function lights() {

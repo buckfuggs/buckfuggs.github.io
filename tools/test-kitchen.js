@@ -52,7 +52,7 @@ T('snipers: the kitchen\'s own perches, all but one up high; a sniper with the r
    const e = enemies.find(q => q.bot); e.body = false; Bots.brain(e, 1 / 60); e.bot.style = 'sniper'; e.weapons.push('rifle'); e.ammo.rifle = 30;
    const P = Bots.perches(), r = P.map(q => {
      e.x = L.spawn.x; e.y = L.spawn.y; e.z = L.spawn.z; e.vx = e.vy = e.vz = 0; e.hp = e.maxhp; e.dest = null; e.there = false; e.target = null; e.item = null;
-     e.perch = q; e.postT = time; e.holdT = 0; e.perchAgain = 0; var held = false;
+     e.perch = q; e.postT = time; e.holdT = 0; e.perchAgain = 0; e.siteDark = Infinity; var held = false;      // (siteDark: it does not think of the light switch now, js/usables.js)
      for (let f = 0; f < 60 * 30 && !held; f++) { GAME.game.you.down = true; p.x = -500; p.z = -500; e.perch = q; st(1); held = e.holding; }
      if (!held) return false;
      for (let f = 0; f < 180; f++) { GAME.game.you.down = true; p.x = -500; p.z = -500; st(1); }      // (and it stays there, on its surface, 3 s on)
