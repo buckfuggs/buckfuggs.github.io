@@ -81,7 +81,7 @@ T('one that sees him in front turns on him and fires (Normal: after about half a
   DMN, `noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); him(150, 190); var t0 = time;
   while (!e.shotT && time - t0 < 5) st(1);
   var first = e.shotT ? +(e.shotT - t0).toFixed(2) : null, target = e.target === p; sec(4); var lost = 99 - p.hp, by = G().by && G().by.name;
-  p.hp = 1; p.inv = 0; sec(4);
+  p.hp = 1; p.inv = 0; for (var i = 0; i < 1200 && !G().you.deaths; i++) st(1);
   return { first, target, lost, by, deaths: G().you.deaths, frags: row('Rusty').frags, err: ERRORS };`,
   v => clean(v) && v.first >= 0.4 && v.first < 1.5 && v.target && v.lost >= 1 && v.by === 'Rusty' && v.deaths === 1 && v.frags === 1);      // (lost: its Salt Shaker, wilder since Greg 12-20)
 

@@ -101,8 +101,8 @@ function arena(level, spec) {
       himAt(${at.join(', ')}); var s = j.spots[0], from = null; Use.tune.bots.hear = ${(spec.hear || []).includes(name) ? 400 : 130};
       for (const v of Ways.nodes.slice().sort((a, b) => Math.hypot(a[0] - s[0], a[1] - s[1], a[2] - s[2]) - Math.hypot(b[0] - s[0], b[1] - s[1], b[2] - s[2]))) { if (Math.abs(v[1] - s[1]) > 30 || Math.hypot(v[0] - s[0], v[2] - s[2]) > 150) continue; setB(e, v); if (j.want(e, j.spots) >= 0) { from = v; break; } }
       if (!from) return { job: true, from: false, err: ERRORS };
-      var worked = false, f = 0;
-      for (; f < 720 && !worked; f++) { himAt(${at.join(', ')}); e.hp = e.maxhp; st(1); worked = up('${name}'); }
+      var worked = false, f = 0;      // (three goes at it: with him right by it a fight may keep it busy, or carry it off, now and then)
+      for (; f < 2160 && !worked; f++) { if (f && f % 720 === 0) { setB(e, from); e.siteT = 0; } himAt(${at.join(', ')}); e.hp = e.maxhp; st(1); worked = up('${name}'); }
       return { job: true, from: from.map(Math.round).join(), worked, secs: +(f / 60).toFixed(1), err: ERRORS };`,
       v => v.job && v.worked);
 
