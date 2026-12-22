@@ -6,7 +6,7 @@
 //   at every bounce, and for the last `warn` seconds it blinks white.
 //   The blast (blast()): every bug and exterminator within `radius` that nothing solid shields takes `dmg[0]` at the middle down
 //   to `dmg[1]` at the edge, and so does whoever threw it; it shoves him a little, shakes the view and is a loud noise.
-//   Of the Deathmatch's 32 life it takes 20 at most: it finishes somebody hurt, or moves him, and never kills from full alone.
+//   Of the Deathmatch's 24 life it takes 20 at most: it finishes somebody hurt, or moves him, and never kills from full alone.
 // Deathmatch only: its key is in js/deathmatch.js's T.thrown (one lies about each arena, 2 with it, 4 at most, back 20 s after it
 // is taken); the Hunt does not deal it, and lays none of its packs (js/ammo.js, its weight 0). Key 8, with the rockets (SLOT).
 // The exterminators take it, throw it and run from a lit one (js/bots.js, its `cherry` numbers): a bomb of theirs carries `by`

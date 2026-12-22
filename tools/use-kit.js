@@ -19,7 +19,7 @@ BRAINS.still = () => {};
 var keep = (n, style) => { st(5); var bs = bots().slice(0, n); enemies = enemies.filter(o => !o.bot || bs.includes(o)); for (const e of bs) e.bot.style = style || 'rusher'; return bs; };
 var setB = (e, s) => { e.x = s[0]; e.y = s[1]; e.z = s[2]; e.vx = e.vy = e.vz = 0; e.hp = e.maxhp; e.target = null; e.errand = null; e.siteCd = 0; e.siteSkip = null; e.siteLast = null; e.dest = null; e.go = null; e.route = null; e.flee = 0; e.cover = null; };
 var node = s => Ways.nodes[Ways.near(s[0], s[1], s[2])], job = n => Use.jobs.find(j => j.name === n);
-var himAt = (x, y, z) => { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.onGround = true; p.inv = 0; p.hp = p.maxhp = 8; MODES.deathmatch.safe = 0; };
+var himAt = (x, y, z) => { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.onGround = true; p.inv = 0; p.hp = p.maxhp = 6; MODES.deathmatch.safe = 0; };
 var gone = () => { G().you.down = true; p.hp = 0; };
 var quiet = () => { for (const k of pickups) k.taken = true; if (G()) G().slots.forEach(s => { s.wait = 1e9; }); };
 var again = () => { reset(); state = 'play'; st(2); enemies = enemies.filter(o => !o.bot); quiet(); MODES.deathmatch.safe = 0; };

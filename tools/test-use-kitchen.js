@@ -26,7 +26,7 @@ t('the light switch: the room goes dim, the lit panels are covered, and the ligh
 t('the burners burn whoever is among them, not the one on the front rim by the knobs, and stop', `
   again(); put(330, 88, 22); Use.act('stove'); sec(0.3); var fuse = p.hp; sec(0.8); var in1 = p.hp;
   again(); put(330, 88, 57); Use.act('stove'); sec(4); var rim = p.hp; put(330, 88, 22); sec(1);
-  return { fuse, in1, rim, after: p.hp, err: ERRORS };`, v => v.fuse === 8 && v.in1 < 7 && v.in1 > 0 && v.rim === 8 && v.after === 8);
+  return { fuse, in1, rim, after: p.hp, err: ERRORS };`, v => v.fuse === 6 && v.in1 < 5 && v.in1 > 0 && v.rim === 6 && v.after === 6);
 
 t('an exterminator among the burners dies of them, and the frag is his who turned them up', `
   var e = one([330, 88, 22]), r = e.bot; himAt(330, 88, 57); G().you.frags = 0; e.hp = e.maxhp; Use.act('stove');
@@ -37,7 +37,7 @@ t('the tap washes him down the drain from the basin and from its edges, and out 
   var out = {};
   for (const [k, at] of Object.entries({ corner: [172, 68, 16], far: [206, 68, 44], front: [189, 90, 51], side: [164.5, 90, 30], right: [213.5, 90, 30] })) { again(); put(...at); Use.act('tap'); sec(3.5); out[k] = Object.assign(me(), { roam: roam() }); }
   again(); put(202, 90, 5); Use.act('tap'); sec(6.5); var a = me(); again(); put(176, 90, 5); Use.act('tap'); sec(6.5); return { out, a, b: me(), err: ERRORS };`,
-  v => Object.values(v.out).every(q => q.free && q.y < 1 && q.z > 90 && q.z < 180 && Math.abs(q.x - 189) < 8 && q.roam > 40 && q.hp === 8) && v.a.x === 202 && v.a.y === 90 && v.b.x === 176 && v.b.y === 90);
+  v => Object.values(v.out).every(q => q.free && q.y < 1 && q.z > 90 && q.z < 180 && Math.abs(q.x - 189) < 8 && q.roam > 40 && q.hp === 6) && v.a.x === 202 && v.a.y === 90 && v.b.x === 176 && v.b.y === 90);
 
 t('the tap washes an exterminator down too (it steers in the air: back under the counter as like as not), and it goes on its way', `
   var [e] = keep(1); quiet(); setB(e, [172, 68, 16]); gone(); Use.act('tap'); var out = 0, w = null;
@@ -50,12 +50,12 @@ t('the plank kicked off: who is on it comes down with it hurt, who is under it i
   var cross = () => { put(268, 90, 57); p.yaw = Math.PI; p.pitch = 0; walk(130); return me(); }, gone_ = cross();
   put(100, 0, 200); sec(Use.thing('plank').back + 1); var back = Use.state('plank'), over = cross();
   return { on, under, gone_, back, over, err: ERRORS };`,
-  v => v.on.hp < 7 && v.on.hp > 0 && v.on.y < 3 && v.on.free && v.on.roam > 40 && v.under.hp < 8 && v.under.hp > 0 && v.under.free && v.under.roam > 40 && v.gone_.y < 60 && v.back === 0 && v.over.y > 70 && v.over.z > 150);
+  v => v.on.hp < 5 && v.on.hp > 0 && v.on.y < 3 && v.on.free && v.on.roam > 40 && v.under.hp < 6 && v.under.hp > 0 && v.under.free && v.under.roam > 40 && v.gone_.y < 60 && v.back === 0 && v.over.y > 70 && v.over.z > 150);
 
 t('the pot lands on who is between the rack and the table: hurt, put out of its way, free; an exterminator with one blow left is his frag', `
   again(); put(246, 0, 258); Use.act('pot'); sec(1.5); var him = Object.assign(me(), { roam: roam() }), b = Use.thing('pot').boxes[0], at = [b.x0, b.y0, b.z0, b.x1, b.y1, b.z1].map(Math.round).join();
   var clash = L.boxes.filter(q => q !== b && q.mat !== 'D' && q.x1 > b.x0 + 0.05 && q.x0 < b.x1 - 0.05 && q.y1 > b.y0 + 0.05 && q.y0 < b.y1 - 0.05 && q.z1 > b.z0 + 0.05 && q.z0 < b.z1 - 0.05).length;
-  return { him, at, clash, err: ERRORS };`, v => v.him.hp === 4 && v.him.free && v.him.roam > 40 && v.at === '236,0,250,256,14,266' && v.clash === 0);
+  return { him, at, clash, err: ERRORS };`, v => v.him.hp === 2 && v.him.free && v.him.roam > 40 && v.at === '236,0,250,256,14,266' && v.clash === 0);
 t('the frag by the pot is his', `
   var e = one([246, 0, 258]), r = e.bot; himAt(262, 116, 288); G().you.frags = 0; e.hp = 10; Use.act('pot'); for (var f = 0; f < 80; f++) { e.hp = Math.min(e.hp, 10); if (!e.dead) { e.x = 246; e.z = 258; } st(1); }
   return { dead: e.dead || r.body !== e, frags: G().you.frags, err: ERRORS };`, v => v.dead && v.frags === 1);
@@ -66,13 +66,13 @@ t('the board tipped over the gap: who is under it is hurt and stands on it, he w
   put(295, 0, 10); var gap = Object.assign(me(), { roam: roam() });
   again(); put(282, 90, 8); p.yaw = Math.PI / 2; walk(60); var without = me();
   return { hit, over, gap, without, err: ERRORS };`,
-  v => v.hit.hp < 8 && v.hit.y >= 93 && v.hit.free && v.over.x > 298 && v.over.y > 85 && v.gap.free && v.gap.roam > 40 && v.without.x < 290);
+  v => v.hit.hp < 6 && v.hit.y >= 93 && v.hit.free && v.over.x > 298 && v.over.y > 85 && v.gap.free && v.gap.roam > 40 && v.without.x < 290);
 
 t('the pantry door dropped: on one in the gap under it, hurt and put out of it; then nobody walks under it, and after it is heaved up he does', `
   again(); put(407, 0, 230); Use.act('door'); sec(0.6); var hit = Object.assign(me(), { roam: roam() });
   again(); put(392, 0, 230); Use.act('door'); sec(0.5); var go = () => { put(392, 0, 230); p.yaw = Math.PI / 2; p.pitch = 0; walk(80); return me(); }, shut = go(); put(392, 0, 230); Use.act('door'); sec(0.5); var open = go();
   return { hit, shut, open, err: ERRORS };`,
-  v => v.hit.hp < 8 && v.hit.hp > 0 && v.hit.free && v.hit.roam > 40 && v.shut.x < 404 && v.open.x > 425);
+  v => v.hit.hp < 6 && v.hit.hp > 0 && v.hit.free && v.hit.roam > 40 && v.shut.x < 404 && v.open.x > 425);
 
 t('with the door down the mouse hole still leads into the pantry and out of it, on the exterminators\' map and on his feet', `
   again(); put(100, 0, 200); Use.act('door'); sec(0.5); var n = (x, y, z) => Ways.near(x, y, z), a = n(379, 0, 216), b = n(431, 0, 241), into = Ways.route(a, b), out = Ways.route(b, a);

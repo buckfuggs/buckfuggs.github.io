@@ -11,7 +11,8 @@
 //   MID-AIR           a crawler killed in the air (leaping, falling)
 //   PINNED            the pin carried the body SH.carry cm or more onto a wall or ceiling (js/rifle.js: bug.carried)
 //   DEATH FROM ABOVE  a stomp after a fall of SH.drop cm or more (js/player.js: p.stomping, his speed down)
-//   HEADSHOT          a Pin Rifle shot in an exterminator's head (js/rifle.js: bug.headshot; the Deathmatch)
+//   HEADSHOT          a kill by a shot in an exterminator's head (the Pin Rifle, the Zapper, the salt guns: bug.headshot, set by
+//                     js/rifle.js and js/core.js headDmg(); the Deathmatch). One in the head that does not kill: js/kills.js's mark only
 //   DOUBLE KILL ...   two or more killed by one shot, swat, stomp or blast (worth the lot, times one less than how many,
 //                     up to SH.multi)
 // and these then multiply it: JUMP SHOT (he was off the ground: a jump, a fall, the jetpack, the hook) and NO-SCOPE (a long

@@ -6,7 +6,7 @@
 const { test, done } = require('./harness');
 const DM = '?mode=deathmatch&level=den', NOE = DM + '&noe';
 // A stage of its own, high over the room, so nothing of the den is in the way: a floor 200 square at y 500, him in the middle
-// facing -z. dummy(): an exterminator's body standing still (32 life). wall(z): a wall across the stage there.
+// facing -z. dummy(): an exterminator's body standing still (24 life). wall(z): a wall across the stage there.
 const PRE = `
 var G = () => GAME.game, T = MODES.deathmatch.tune, C = Cherry, sec = n => st(Math.round(n * 60));
 var stage = () => { addBox({ x0: 0, y0: 496, z0: 0, x1: 200, y1: 500, z1: 200, mat: 'S', color: [0.5, 0.5, 0.5], pat: 0 });
@@ -58,14 +58,14 @@ T('walls shield: an exterminator and he himself behind a wall take nothing from 
   return { e1, h1, e2, h2, err: ERRORS };`,
   v => clean(v) && v.e1 === 0 && v.h1 === 0 && v.e2 > 4 && v.h2 >= 1);
 
-T('it hurts whoever threw it: at his feet 5 of his 8 hearts (20 of 32 life) and a shove away, less further off, nothing past its reach; never his last heart from full',
+T('it hurts whoever threw it: at his feet 5 of his 6 hearts (20 of 24 life) and a shove away, less further off, nothing past its reach; never his last heart from full',
   NOE, `stage(); C.blast(100, 500.9, 150); var at0 = p.maxhp - p.hp, up = p.vy > 0;
   stage(); p.hp = p.maxhp; p.inv = 0; C.blast(100, 500.9, 150 - 16.5); var at15 = p.maxhp - p.hp, shoved = p.vz > 5;
   stage(); p.hp = p.maxhp; p.inv = 0; C.blast(100, 500.9, 150 - 40); var far = p.maxhp - p.hp;
   // and thrown at a wall right in front of him, it is back at him when it goes off
   stage(); p.hp = p.maxhp; p.inv = 0; wall(140); gun(1); deg(0, -20); throwIt(); sec(1.7);
   return { at0, up, at15, shoved, far, own: p.maxhp - p.hp, max: p.maxhp, err: ERRORS };`,
-  v => clean(v) && v.max === 8 && v.at0 === 5 && v.at15 === 3 && v.at15 < v.at0 && v.shoved && v.far === 0 && v.own >= 1 && v.own < 8);
+  v => clean(v) && v.max === 6 && v.at0 === 5 && v.at15 === 3 && v.at15 < v.at0 && v.shoved && v.far === 0 && v.own >= 1 && v.own < 6);
 
 T('the frag is the thrower\'s: an exterminator already hurt, killed by his cherry bomb, is his frag (and tagged cherry); one at full life is left alive by one and killed by the second; his own bomb taking his last heart is one off his own',
   DM, `stage(); var bs = enemies.filter(e => e.type === 'exterminator'), a = bs[0], b = bs[1];

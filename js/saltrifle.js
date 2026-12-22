@@ -36,7 +36,7 @@
     p.fireCd = P.cd;
     const l = c.look, mx = c.ex + l[0] * 2 + c.Rx * 0.8, my = c.ey + l[1] * 2 - 0.6, mz = c.ez + l[2] * 2 + c.Rz * 0.8;
     // aimed at what the crosshair is on, as the other guns are (from the muzzle, low and to the right of the eye)
-    const far = raycast(c.ex, c.ey, c.ez, l[0], l[1], l[2], 600), ft = far ? Math.max(far.t, 12) : 600;
+    const ft = aimFar('saltrifle', c.ex, c.ey, c.ez, l);
     let ax = c.ex + l[0] * ft - mx, ay = c.ey + l[1] * ft - my, az = c.ez + l[2] * ft - mz; const al = Math.hypot(ax, ay, az); ax /= al; ay /= al; az /= al;
     // two ways square to the aim, to spread the grains round it
     let ux = -az, uz = ax; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
@@ -60,7 +60,8 @@
       const wall = raycast(g.x, g.y, g.z, d[0], d[1], d[2], s), hit = rayBug(g.x, g.y, g.z, d, wall ? wall.t : s, P.pad);
       if (hit) {
         const t = hit.t, x = g.x + d[0] * t, y = g.y + d[1] * t, z = g.z + d[2] * t;
-        Hit.by = 'saltrifle'; dmgEnemy(hit.e, tuned('saltrifle', 'dmg', P.dmg));
+        const n = headDmg(hit.e, 'saltrifle', tuned('saltrifle', 'dmg', P.dmg), x, y, z, d[0], d[1], d[2]);      // (more in an exterminator's head: js/core.js)
+        Hit.by = 'saltrifle'; dmgEnemy(hit.e, n);
         puff(x, y, z, 3, SALT, 14, 0.25, 40, 0.3);
         grains.splice(i, 1); continue;
       }

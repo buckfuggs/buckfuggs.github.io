@@ -7,7 +7,7 @@
 // vol 0..1 (1 if left out), pitch 0.5..2 (1 if left out). A name it does not know does nothing. The names:
 //   skitter scratch hiss screech chitter thump burst spit squelch cut cutdone ping wave clear drop win lose
 //   swish punch poison (bare hands and the bug poison: js/hands.js)
-//   tick crunch (a hit, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
+//   tick head crunch (a hit, one in an exterminator's head, and a shell breaking: js/kills.js)   pin bolt (the Pin Rifle: js/rifle.js)   throb (a nest: js/signs.js)
 //   eaten (the death beat: js/death.js; Snd.muffle(on) dulls the whole world meanwhile)
 //   click ammo (out of ammo, a pack taken: js/ammo.js)   launch bang (the Bottle Rocket Launcher: js/rocket.js)
 //   knock hollow rattle scrape grind prise secret (the use key, and the secrets: js/secrets.js)   stick zap spark (js/traps.js)
@@ -225,6 +225,10 @@
     hit(amp(v, band(v, noise(v, t, 0.04), 'bandpass', 3300 * k, 2.5)), t, 1, 0.009, 0.001);
     hit(amp(v, osc(v, 'sine', 520 * k, t, 0.06, 300 * k)), t, 0.5, 0.018, 0.001);
   }, 0.05);
+  def('head', 0.2, (v, t, k) => {             // his shot in an exterminator's head (js/kills.js): a hard bright knock, like a knuckle on the hat, ringing on
+    hit(amp(v, osc(v, 'triangle', 1760 * k, t, 0.13, 1500 * k)), t, 1, 0.045, 0.001);
+    hit(amp(v, osc(v, 'sine', 2640 * k, t, 0.1)), t, 0.4, 0.03, 0.001);
+  }, 0.09);
   def('sweet', 0.12, (v, t, k) => {           // a sweet shot (js/shots.js): a quick bright rise of three, a shimmer over the last (k: higher for a bigger one)
     [1047, 1319, 1568].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f * k, t + i * 0.06, i < 2 ? 0.2 : 0.7)), t + i * 0.06, 1, i < 2 ? 0.05 : 0.22, 0.004));
     hit(amp(v, osc(v, 'sine', 3136 * k, t + 0.12, 0.5)), t + 0.12, 0.3, 0.16, 0.004);

@@ -52,13 +52,13 @@ T('one that falls out of the world comes back at a place on the map, standing',
   return { y: Math.round(e.y), near: Math.round(Math.hypot(at[0] - e.x, at[2] - e.z)), fell: !!e.fell, err: ERRORS };`,
   v => clean(v) && v.y > -20 && v.near < 30 && !v.fell);
 
-T('the Pin Rifle in the head kills at once (HEADSHOT over the crosshair, no points: the Deathmatch keeps none; his frag); in the body it takes 12 of 32; nothing else kills with one hit',
+T('the Pin Rifle in the head kills at once (HEADSHOT over the crosshair, no points: the Deathmatch keeps none; his frag); in the body it takes 12 of 24; a rocket\'s blast beside one does not kill it (a poisoned punch does)',
   DM, `var e = bots()[0]; face(e, 150, 250); rifle();
   aimAt(e, 3.4); shot(); var body = { hp: e.hp, dead: !!e.dead };
   aimAt(e, 5.5); shot(); var head = { dead: !!e.dead, tags: Shots.last ? Shots.last.tags.join(' + ') : '', pts: Shots.last && Shots.last.pts, frag: Shots.last && String(Shots.last.frag), name: e.bot.name, frags: GAME.game.you.frags };
-  return { body, head, rocket: Rocket.tune.dmg[0], punch: Hands.tune.poison.dmg, hp: MODES.deathmatch.tune.hp, err: ERRORS };`,
-  v => clean(v) && v.body.hp === 20 && !v.body.dead && v.head.dead && /HEADSHOT/.test(v.head.tags) && v.head.pts === false && v.head.frag === v.head.name && v.head.frags === 1
-    && v.rocket < v.hp && v.punch < v.hp);
+  return { body, head, rocket: tuned('rocket', 'dmg', 99), punch: Hands.tune.poison.dmg, hp: MODES.deathmatch.tune.hp, err: ERRORS };`,
+  v => clean(v) && v.body.hp === 12 && !v.body.dead && v.head.dead && /HEADSHOT/.test(v.head.tags) && v.head.pts === false && v.head.frag === v.head.name && v.head.frags === 1
+    && v.hp === 24 && v.rocket < v.hp && v.punch >= v.hp);
 
 T('a dead exterminator leaves no ichor splat or shell chips, and is not pinned to the wall',
   DM, `var e = bots()[0]; face(e, 150, 250); rifle(); var s0 = Kills.splats.length, c0 = Kills.chips.length;
@@ -97,17 +97,27 @@ T('its aim settles to half its error at best however long it tracks him (Greg: n
 T('the salt guns (Greg 12-20, "pelted far too accurately with salt-based weapons"): on Normal, against him strafing close in, its grains land well under what a dead-on shot lands',
   DMN, `var out = {};
   var run = (gun, d, dead) => {
-    reset(); state = 'play'; var sk = Bots.tune.skill.normal, keep = [sk.aim, sk.lead, Bots.tune.settle, Bots.GUN[gun].wild]; if (dead) { sk.aim = 0; sk.lead = 1; Bots.tune.settle = 0; }
+    reset(); state = 'play'; var sk = Bots.tune.skill.normal, keep = [sk.aim, sk.lead, Bots.tune.settle, Bots.GUN[gun].off]; if (dead) { sk.aim = 0; Bots.GUN[gun].off = 0; sk.lead = 1; Bots.tune.settle = 0; }
     var [e] = only('Rusty'); set(e, 150, 300, 0); e.weapons = ['hands', gun]; e.weapon = gun; e.ammo[ammoOf(gun)] = 999;
     var hits = 0, shots = 0, last = e.shotT, real = Bots.hurtHim, t0 = time; Bots.hurtHim = by => { if (by === e) hits++; };
     while (time - t0 < 20) { var ph = (time - t0) % 1.2; p.x = 125 + (ph < 0.6 ? ph : 1.2 - ph) * 82; p.y = 0; p.z = 300 - d; p.vx = ph < 0.6 ? 82 : -82; p.vy = p.vz = 0; p.hp = p.maxhp; G().you.down = false;
       e.x = 150; e.z = 300; e.vx = e.vz = 0; st(1); if (e.shotT !== last) { shots++; last = e.shotT; } }
-    Bots.hurtHim = real; [sk.aim, sk.lead, Bots.tune.settle] = keep;
+    Bots.hurtHim = real; [sk.aim, sk.lead, Bots.tune.settle, Bots.GUN[gun].off] = keep;
     return shots ? +(hits / (shots * (gun === 'scatter' ? 8 : SaltRifle.tune.grains))).toFixed(2) : null;
   };
   out.rifle = [run('saltrifle', 50), run('saltrifle', 50, true)]; out.shaker = [run('scatter', 25), run('scatter', 25, true)];
   return { out, wild: [Bots.GUN.scatter.wild, Bots.GUN.saltrifle.wild, Bots.GUN.rifle.wild], err: ERRORS };`,
   v => clean(v) && v.out.rifle[0] < 0.4 && v.out.rifle[1] > 0.8 && v.out.shaker[0] < 0.75 * v.out.shaker[1] && !v.wild[2]);
+
+T('its feet up close (Greg 12-22: "running around in circles trying to shoot them with salt"): with the Salt Shaker, him 45 cm off, it stands for a moment about nearly every shot and goes about between them, longer on Easy than on Normal than on Hard; with the Salt Rifle, or him further off than its gun\'s own ground, it does not',
+  DMN, `var run = (d, gun, off) => {
+    setDifficulty(d); reset(); state = 'play'; noItems(); var [e] = only('Rusty'); set(e, 150, 250, 0); e.weapons = ['hands', gun]; e.weapon = gun; var still = 0, n = 0, at = 0, shots = 0, last = e.shotT, t0 = time;
+    while (time - t0 < 25) { p.x = e.x; p.z = e.z - off; p.y = 0; if (p.z < 20) { e.z += 60; p.z += 60; } p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; e.hp = e.maxhp; e.ammo.scatter = 99; e.y = Math.min(e.y, 8);
+      st(1); if (e.target !== p) continue; n++; if (e.speed < 3) still++; if (e.shotT !== last) { last = e.shotT; shots++; if (e.speed < 3) at++; } }
+    return { still: +(still / n).toFixed(2), at: +(at / Math.max(1, shots)).toFixed(2), shots };
+  }, out = { easy: run('easy', 'scatter', 45), normal: run('normal', 'scatter', 45), hard: run('hard', 'scatter', 45), far: run('normal', 'scatter', 64), rifle: run('normal', 'saltrifle', 45) };
+  setDifficulty('normal'); out.plant = ['easy', 'normal', 'hard'].map(d => Bots.tune.skill[d].plant); out.err = ERRORS; return out;`,
+  v => clean(v) && v.normal.shots > 20 && v.normal.at > 0.8 && v.normal.still < 0.75 && v.easy.still > v.normal.still && v.normal.still > v.hard.still && v.far.at < 0.4 && v.rifle.at < 0.4 && v.plant[0] > v.plant[1] && v.plant[1] > v.plant[2]);
 
 T('the difficulty: Easy is slower to fire and less true than Normal, Hard quicker and truer',
   DMN, `var out = {};

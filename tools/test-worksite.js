@@ -26,16 +26,16 @@ test('it builds: fresh sheets that can be cut, the ladder standing (its lying bo
 test('the stair is climbed a riser a hop without gloves, and the plank beside it is walked up', SITE, run(`
   put(278, 0, 406); deg(0); for (let i = 0; i < 30; i++) hop(); var a = pos();
   put(303, 0, 410); deg(0); walk(700); return { a, b: pos(), err: ERRORS };`),
-  v => clean(v) && near(v.a.y, 268, 3) && v.a.hp === 8 && near(v.b.y, 268, 4));
+  v => clean(v) && near(v.a.y, 268, 3) && v.a.hp === 6 && near(v.b.y, 268, 4));
 
 test('the long plank is walked from the upstairs strip to the ceiling joists; the air jet throws him upstairs onto the scrap sheet', SITE, run(`
   put(60, 268, 418); deg(0); K.w = true; for (let i = 0; i < 800 && p.y < 520; i++) st(1); K.w = false; var a = pos();
   put(236, 6, 260); st(300); return { a, b: pos(), err: ERRORS };`),
-  v => clean(v) && v.a.y > 500 && near(v.b.y, 268, 3) && v.b.x < 190 && v.b.hp === 8);
+  v => clean(v) && v.a.y > 500 && near(v.b.y, 268, 3) && v.b.x < 190 && v.b.hp === 6);
 
 test('the plumber\'s chase is a way down from the bath that costs no hearts', SITE, run(`
   put(520, 268, 7); deg(90); walk(90); var a = pos(); deg(180); walk(90); var b = pos(); deg(0); walk(90); return { a, b, c: pos(), err: ERRORS };`),
-  v => clean(v) && v.c.y < v.a.y - 100 && v.c.hp === 8);
+  v => clean(v) && v.c.y < v.a.y - 100 && v.c.hp === 6);
 
 // ---- the Use key ----
 test('the pocket door: the Use key at its edge shuts it, he cannot walk through, Use again opens it', SITE, run(`
@@ -52,7 +52,7 @@ test('the stepladder pushed over takes whoever is on it down, lies there, and is
 test('the plank across the stairwell kicked off falls with him on it and is laid again; the bundle of 2x4s shoved off hurts whoever is under it', SITE, run(`
   put(285, 272, 220); var y0 = pos().y; W.act('bridge'); st(120); var a = pos(), s = W.state('bridge'); put(100, 0, 100); sec(W.tune.back.bridge + 3); var s2 = W.state('bridge'), by = SI.bridge.y0;
   put(132, 0, 350); W.act('bundle'); st(90); return { y0, a, s, s2, by, hp: p.hp, bundle: W.state('bundle'), y: SI.bundle[0].y0, err: ERRORS };`),
-  v => clean(v) && v.y0 > 268 && v.a.y < 200 && v.s === 2 && v.s2 === 0 && v.by === 270 && v.hp < 8 && v.bundle === 2 && v.y < 10);
+  v => clean(v) && v.y0 > 268 && v.a.y < 200 && v.s === 2 && v.s2 === 0 && v.by === 270 && v.hp < 6 && v.bundle === 2 && v.y < 10);
 
 test('a fresh sheet cracks at the first knock and breaks at the second: low, a way through he walks; high, a slot. A new game mends them', SITE, run(`
   var n0 = L.boxes.length, r = [W.strike(100, 20, 1, false), W.strike(100, 20, 1, false)];
@@ -69,11 +69,11 @@ test('the nail gun on the floor fires along the foot of the stair; the saw cuts 
   put(285, 0, 410); W.act('nailer'); st(2); var nail = p.hp;
   put(60, 90, 223); W.act('saw'); st(30); var saw = p.hp;
   put(100, 0, 100); var b = W.act('breaker'); st(2); var dim = R.dim, dark = W.dark; sec(W.tune.dark.secs + 1); return { nail, saw, b, dim, dark, lit: R.dim, err: ERRORS };`),
-  v => clean(v) && v.nail < 8 && v.saw < 8 && v.b && v.dim < 0.2 && v.dark && v.lit === 1);
+  v => clean(v) && v.nail < 6 && v.saw < 6 && v.b && v.dim < 0.2 && v.dark && v.lit === 1);
 
 test('the shop vac pulls him in at the nozzle in the hall and throws him out in the utility room', SITE, run(`
   put(280, 0, 127); W.act('vac'); st(90); var a = pos(); st(120); return { a, b: pos(), err: ERRORS };`),
-  v => clean(v) && v.b.x > 320 && v.b.hp >= 7);
+  v => clean(v) && v.b.x > 320 && v.b.hp >= 5);
 
 // ---- the match ----
 test('the deal: the three prizes at their places every match, the Brad Nailer one of the guns lying about', DM, run(`
@@ -113,7 +113,7 @@ var G = () => MODES.deathmatch.game, bots = () => enemies.filter(e => e.bot && !
 var keep = (n, style) => { st(5); var bs = bots().slice(0, n); enemies = enemies.filter(o => !o.bot || bs.includes(o)); for (const e of bs) e.bot.style = style || 'rusher'; return bs; };
 var setB = (e, s) => { e.x = s[0]; e.y = s[1]; e.z = s[2]; e.vx = e.vy = e.vz = 0; e.hp = e.maxhp; e.target = null; e.errand = null; e.siteCd = 0; e.dest = null; e.go = null; e.route = null; e.flee = 0; e.cover = null; };
 var node = s => Ways.nodes[Ways.near(s[0], s[1], s[2])], job = n => W.jobs.find(j => j.name === n);
-var himAt = (x, y, z) => { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.onGround = true; p.inv = 0; p.hp = p.maxhp = 8; MODES.deathmatch.safe = 0; };
+var himAt = (x, y, z) => { p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.onGround = true; p.inv = 0; p.hp = p.maxhp = 6; MODES.deathmatch.safe = 0; };
 var gone = () => { himAt(30, 0, 30); G().you.down = true; };
 for (const k of pickups) k.taken = true; G().slots.forEach(s => { s.wait = 1e9; });
 `;
@@ -124,7 +124,7 @@ test('the exterminators\' jobs: each thing has a spot on their map to be worked 
   v => clean(v) && ['nailer', 'saw', 'vac', 'bridge', 'bundle', 'ply', 'ladder', 'breaker', 'door'].every(n => new RegExp(n + ':[1-9]').test(v.names)));
 
 for (const [name, at, worked] of [
-  ['nailer', [300, 0, 410], 'p.hp < 8'], ['saw', [60, 90, 230], 'W.saw'], ['vac', [280, 0, 127], 'W.vac'], ['bridge', [300, 272, 220], 'W.state("bridge") > 0'],
+  ['nailer', [300, 0, 410], 'p.hp < 6'], ['saw', [60, 90, 230], 'W.saw'], ['vac', [280, 0, 127], 'W.vac'], ['bridge', [300, 272, 220], 'W.state("bridge") > 0'],
   ['bundle', [132, 0, 350], 'W.state("bundle") > 0'], ['ply', [360, 268, 173], 'W.state("ply") > 0'], ['ladder', [200, 190, 300], 'W.state("ladder") === 2']])
   test('an exterminator near the ' + name + ', seeing him where it would get him, goes to it and works it', DM, brun(`
   var [e] = keep(1), j = job('${name}'); if (!j) return { job: false, err: ERRORS };

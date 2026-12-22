@@ -16,7 +16,7 @@ const MORE = `
     for (var x = h[0] + 2; x < h[3]; x += step) for (var z = h[2] + 2; z < h[5]; z += step) for (const y of ys) {
       if (!free(x, y, z)) continue; if (state !== 'play') again();
       put(x, y, z); st(20); if (!p.onGround || !Use.inBox(p, t.zones[0])) continue;
-      var a = here(), top = p.y; r.n++; t.cdT = 0; p.hp = 8; p.inv = 0; Use.act(name);
+      var a = here(), top = p.y; r.n++; t.cdT = 0; p.hp = p.maxhp; p.inv = 0; Use.act(name);
       for (var f = 0; f < 60; f++) { st(1); top = Math.max(top, p.y); }
       var ok = rest(), b = here(); r.top = Math.max(r.top, Math.round(top)); r.hp = Math.min(r.hp, p.hp); r.least = Math.min(r.least, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2])));
       if (!ok || !free(p.x, p.y, p.z) || !room()) r.bad.push(a + ' > ' + b);
@@ -37,13 +37,13 @@ test('the power strip: the room goes dark, the screens are covered, and it is al
 test('the bass: from all round the subwoofer he is thrown clear of it, onto his feet, stuck nowhere; its worker on the desk is left standing', `
   again(); var r = toss('bass', [30, 0, 0, 110, 40, 90], [0, 36], 16);
   put(104, 76, 46); Use.thing('bass').cdT = 0; Use.act('bass'); st(30); return { r, worker: here(), err: ERRORS };`,
-  v => v.r.n > 15 && !v.r.bad.length && v.r.top > 45 && v.r.hp === 8 && v.worker.join() === '104,76,46');
+  v => v.r.n > 15 && !v.r.bad.length && v.r.top > 45 && v.r.hp === 6 && v.worker.join() === '104,76,46');
 
 test('the gas lift: from the seat, the arms and the back he goes up and over, most of them onto the desk, stuck nowhere, for two hearts at the most', `
   again(); var r = toss('gaslift', [118, 0, 96, 182, 0, 162], [56, 74, 150], 12);
   var t = Use.thing('gaslift'); t.cdT = 0; put(160, 0, 118); Use.act('gaslift'); st(30); var floor = here();
   t.cdT = 0; put(150, 56, 131); Use.act('gaslift'); rest(); return { r, floor, mid: here(), err: ERRORS };`,
-  v => v.r.n > 25 && !v.r.bad.length && v.r.desk > v.r.n * 0.7 && v.r.hp >= 6 && v.floor.join() === '160,0,118' && v.mid[1] > 75 && v.mid[2] < 75);
+  v => v.r.n > 25 && !v.r.bad.length && v.r.desk > v.r.n * 0.7 && v.r.hp >= 4 && v.floor.join() === '160,0,118' && v.mid[1] > 75 && v.mid[2] < 75);
 
 test('it throws an exterminator up off the chair too (in the air it steers where it was going, as he can), and it comes down on its feet, stuck nowhere', `
   var [e] = keep(1); quiet(); gone(); setB(e, [150, 56, 131]); e.onGround = true; st(2); var from = Math.round(e.y); Use.act('gaslift'); var top = 0, f = 0;      // (its own brain: a still one is not moved at all)
@@ -54,7 +54,7 @@ test('the can: its jet gets the first one on its line along the desk, him or an 
   again(); put(140, 78.5, 41); Use.act('can'); st(2); var on = p.hp; again(); put(90, 76, 41); Use.act('can'); st(2); var far = p.hp;
   again(); put(140, 76, 60); Use.act('can'); st(2); var beside = p.hp; again(); put(248, 76, 38); Use.act('can'); st(2); var worker = p.hp;
   reset(); state = 'play'; var e = dummy(140, 78.5, 41), h0 = e.hp; himAt(248, 76, 38); Use.act('can'); st(2); return { on, far, beside, worker, bot: h0 - e.hp, err: ERRORS };`,
-  v => v.on === 5 && v.far === 5 && v.beside === 8 && v.worker === 8 && v.bot === 12);
+  v => v.on === 3 && v.far === 3 && v.beside === 6 && v.worker === 6 && v.bot === 12);
 
 test('the pizza boxes: whoever is in front of the tower is hurt and put out of their way, whoever is on top comes down, and no one is left in them', `
   var ends = [], bad = [];
@@ -62,10 +62,10 @@ test('the pizza boxes: whoever is in front of the tower is hurt and put out of t
     again(); put(q[0], q[1], q[2]); Use.act('pizza'); sec(1.2); var ok = rest(); ends.push(here().join() + ' hp ' + p.hp); if (!ok || !free(p.x, p.y, p.z)) bad.push(q.join()); }
   again(); put(115, 0, 328); var y = Use.thing('pizza').boxes.map(b => b.y0).join(); Use.act('pizza'); sec(1); var hp = p.hp, y2 = Use.thing('pizza').boxes.map(b => b.y0).join();
   again(); put(126, 0, 395); Use.act('pizza'); sec(1); return { ends, bad, hp, worker: p.hp, y, y2, err: ERRORS };`,
-  v => !v.bad.length && v.hp < 8 && v.worker === 8 && v.y === '12,16,20,24' && v.y2 === '0,4,8,12');
+  v => !v.bad.length && v.hp < 6 && v.worker === 6 && v.y === '12,16,20,24' && v.y2 === '0,4,8,12');
 
 test('someone stood where the pizza boxes go back: they wait, and go back once he has gone', `
-  again(); gone(); Use.act('pizza'); sec(1); p.hp = 8; G().you.down = false; put(115, 12, 370); sec(Use.thing('pizza').back + 2); var wait = Use.state('pizza'), at = here();
+  again(); gone(); Use.act('pizza'); sec(1); p.hp = p.maxhp; G().you.down = false; put(115, 12, 370); sec(Use.thing('pizza').back + 2); var wait = Use.state('pizza'), at = here();
   put(200, 0, 300); sec(5); return { wait, at, after: Use.state('pizza'), err: ERRORS };`, v => v.wait === 2 && v.at[1] === 12 && v.after === 0);
 
 test('the blanket: walked up onto the bed; pulled down it is no way up, whoever was on it stands on the heap and walks off it; then it is a way again', `
@@ -73,7 +73,7 @@ test('the blanket: walked up onto the bed; pulled down it is no way up, whoever 
   put(262, 36, 210); var on = here(); Use.act('ramp'); var ok = rest(), b = here(), clear2 = free(p.x, p.y, p.z), hp = p.hp;
   deg(-90); walk(100); var off = here(); var c = up2(); put(200, 0, 300); sec(Use.thing('ramp').back + 1); var st2 = Use.state('ramp'), d = up2();
   return { a, on, ok, b, clear2, hp, off, c, st2, d, err: ERRORS };`,
-  v => v.a[1] >= 52 && v.on[1] > 30 && v.ok && v.b[1] <= 5 && v.clear2 && v.hp === 8 && v.off[0] < 220 && v.c[1] < 10 && v.st2 === 0 && v.d[1] >= 52);
+  v => v.a[1] >= 52 && v.on[1] > 30 && v.ok && v.b[1] <= 5 && v.clear2 && v.hp === 6 && v.off[0] < 220 && v.c[1] < 10 && v.st2 === 0 && v.d[1] >= 52);
 
 test('someone on the heap or under it when the blanket goes back up: it waits for them', `
   again(); Use.act('ramp'); put(250, 4, 210); sec(Use.thing('ramp').back + 2); var a = Use.state('ramp'), at = here(); put(200, 0, 300); sec(5); return { a, at, b: Use.state('ramp'), err: ERRORS };`,
@@ -93,7 +93,7 @@ test('the kicked computer: a moment to get clear, then the cables on its left bu
   again(); put(197, 1.2, 36); Use.act('cables'); st(20); var fuse = p.hp; sec(1.2); var on = p.hp; again();
   var far = []; for (const q of Use.thing('cables').bots.spots) { put(q[0], q[1], q[2]); Use.thing('cables').cdT = 0; Use.act('cables'); sec(5); far.push(p.hp); again(); }
   reset(); state = 'play'; var e = dummy(205, 0, 40), h0 = e.hp; himAt(250, 0, 34); Use.act('cables'); sec(2); return { fuse, on, far, bot: h0 - e.hp, err: ERRORS };`,
-  v => v.fuse === 8 && v.on < 8 && v.on > 0 && v.far.every(h => h === 8) && v.bot >= 12);
+  v => v.fuse === 6 && v.on < 6 && v.on > 0 && v.far.every(h => h === 6) && v.bot >= 12);
 
 // (whose frag it is: him working it, one hit from its end)
 for (const [name, at, him] of [['can', [140, 78.5, 41], [248, 76, 38]], ['pizza', [115, 0, 328], [126, 0, 395]], ['cables', [205, 0, 40], [250, 0, 34]]])

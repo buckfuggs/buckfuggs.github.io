@@ -21,7 +21,8 @@
 //   ears      the 'noise' hook (shots, blasts, landings) and the others' footsteps (body.noise, js/player.js) within `hear` x loud
 //   target    of those it sees, the nearest, the one that hurt it last, the one it is already on (bots fight each other too)
 //   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks, to half at most: `settle`), fires once it has had
-//             its target in sight `react` s, with the best gun it has for the distance; keeps to that gun's range and strafes
+//             its target in sight `react` s, with the best gun it has for the distance; keeps to that gun's range and strafes, but up
+//             close with a short gun plants its feet about each shot (`plant`)
 //   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way; with no
 //             hearts in the match (the menu's Health pickups off: GAME.noHearts) only once a life, for `flee[1]` s, then it fights on
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
@@ -56,7 +57,7 @@
 //   roam      else a node somewhere, a moment's pause, and on again
 // Its guns are his guns: the same shots, speeds, spreads, damage and times between shots (WEAPONS, Rocket.tune, Rifle.tune,
 // SaltRifle.tune, Hands.tune), the same ammo (Ammo.tune: what a gun comes with, what a pack holds, the most). Its damage to him
-// is in hearts: `heart` bug damage a heart (32 hp to his 8 hearts on every difficulty: as hard to kill as each other; all of
+// is in hearts: `heart` bug damage a heart (24 hp to his 6 hearts on every difficulty: as hard to kill as each other; all of
 // it counts, parts of a heart too), owed until his safe time after a hit is over, so nothing is lost to it; a hit while he is
 // safe after coming back is not owed (js/deathmatch.js `safe`), and what he was owed dies with him. Only its punch throws him
 // (Hit.knock; a rocket's blast shoves him itself). Its shots in `shots`, rockets in Rocket.rockets and the splash carry `by` (js/main.js,
@@ -77,7 +78,7 @@
     heart: 4,                                     // bug damage that costs him a heart
     low: 0.4, calm: 0.75, flee: [8, 5],           // backs off under this share of its life, till over `calm` or flee[0] s have gone (no hearts: once, flee[1] s)
     item: 700, itemNode: [35, 10], stay: 1.3,     // cm across the map the farthest thing it goes for; a thing must be this near a node (across, up); the one it is after counts this many times over
-    heal: 12,                                     // a heart pickup: this much life (his: 3 of 8 hearts)
+    heal: 12,                                     // a heart pickup: this much life (his: 3 of 6 hearts)
     unstick: 12,                                  // seconds with no headway (not fighting, not holding a perch) before one is put back on the map, out of his sight
     scope: 0.6, hipMove: 2,                       // the Pin Rifle: seconds standing still on someone before it is through the scope; the hip spread's times over on the move
     settle: 0.5,                                  // the most its wandering aim error settles while it tracks someone (of its skill's `aim`; through the scope: all of it)
@@ -100,7 +101,7 @@
     // the one ending nearest, thrown only if that is within `near` of the place, in the open to it, and `safe` from itself.
     // It runs from a lit one within `flee` cm that nothing solid hides, once it has been that near for its skill's `react` s.
     // want: how much it wants one with none (as a gun's `want` over the one in its hand).
-    cherry: { want: 2.5, at: [60, 220], every: [4, 9], tries: 0.5, still: 20, weak: 20, chance: 0.6, up: [0, 1, 0.08], near: 14, safe: 45, flee: 45 },
+    cherry: { want: 2.5, at: [60, 220], every: [4, 9], tries: 0.5, still: 20, weak: 15, chance: 0.6, up: [0, 1, 0.08], near: 14, safe: 45, flee: 45 },
     // the jetpack (js/player.js's, his: 2.5 s of fuel, back at 0.6 a second on the ground): how much it wants one lying about (a
     // sniper or a camper: `post` more, but off its post for it only `near` cm or nearer, on its level); in a fight a burst now and
     // then (`hop` a second; going along the floor with a full tank, `roam` a second; `burst` s each, with `fuel` s or more left);
@@ -110,26 +111,32 @@
     // fired: a node within `near` cm on its own level that the other cannot see, reached in `links` links or fewer; held
     // `hold` s; not again for `again` s
     cover: { near: 90, links: 3, hold: [1, 2.2], again: [3, 6], slow: 0.8, rush: 0.6 },
+    // in a fight up close with a short gun (one that reaches `near` cm or less, the other well within its reach), it plants its feet
+    // for its skill's `plant` s about each shot, and has `gap` s at least on the move between (Greg 12-22: "running around in
+    // circles trying to shoot them with salt")
+    plant: { near: 70, gap: 0.15 },
     styles: ['rusher', 'sniper', 'camper'],       // (js/deathmatch.js gives them out in turn: three bots, one of each)
     // by difficulty (S.diff): seconds from first sight to the first shot; aim error (radians); turn rate (radians a second);
     // cos of the widest angle off its look it sees at (Greg 12-19 "nerf bot view": 90, 110 and 130 degrees across, was 113, 139 and 163; his own is about 107 on a wide screen); how well it hears; how much it leads a moving target; how often it strafes
-    // in a fight, and jumps while it does (a second)
+    // in a fight, and jumps while it does (a second); how long it plants its feet about a shot up close (seconds, `plant` above)
     skill: {
-      easy: { react: 0.8, aim: 0.13, turn: 3.5, fov: 0.71, hear: 0.6, lead: 0, strafe: 0.45, jump: 0 },
-      normal: { react: 0.45, aim: 0.06, turn: 6, fov: 0.57, hear: 1, lead: 0.6, strafe: 0.8, jump: 0.15 },
-      hard: { react: 0.25, aim: 0.03, turn: 10, fov: 0.42, hear: 1.4, lead: 1, strafe: 1, jump: 0.35 }
+      easy: { react: 0.8, aim: 0.13, turn: 3.5, fov: 0.71, hear: 0.6, lead: 0, strafe: 0.45, jump: 0, plant: 0.4 },
+      normal: { react: 0.45, aim: 0.06, turn: 6, fov: 0.57, hear: 1, lead: 0.6, strafe: 0.8, jump: 0.15, plant: 0.25 },
+      hard: { react: 0.25, aim: 0.03, turn: 10, fov: 0.42, hear: 1.4, lead: 1, strafe: 1, jump: 0.35, plant: 0.12 }
     }
   };
   // its guns: how much it wants each (the best it has for the distance is in hand), and the range it fights at, cm [closest, farthest];
   // `wild`: its aim error with that gun is this many times its skill's, never settling, and drawn afresh each shot (the salt guns:
-  // their spread hid the error, so the exterminators fired them as well as a dead-on shot; Greg 12-20, "pelted far too accurately")
+  // their spread hid the error, so the exterminators fired them as well as a dead-on shot; Greg 12-20, "pelted far too accurately");
+  // `off`: radians more aim error with that gun, on every difficulty (settling as the rest of it does). Greg 12-22: with the faster shots and his
+  // 24 life, enough that the Zapper and the salt guns take them no less time to kill him strafing than before
   const W = { scatter: 2, saltrifle: 1.2 };      // (the salt guns' `wild`, below)
   const GUN = {
     hands: { want: 0, at: [0, 7] },
-    scatter: { want: 2, at: [0, 70], speed: 270, wild: W.scatter },
+    scatter: { want: 2, at: [0, 70], speed: 270, wild: W.scatter, off: 0.096 },
     spray: { want: 3, at: [0, 40], speed: 120 },
-    blaster: { want: 3, at: [20, 350], speed: 320 },
-    saltrifle: { want: 4, at: [25, 250], speed: 800, wild: W.saltrifle },
+    blaster: { want: 3, at: [20, 350], speed: 320, off: 0.084 },
+    saltrifle: { want: 4, at: [25, 250], speed: 800, wild: W.saltrifle, off: 0.036 },
     plasma: { want: 4, at: [50, 260], speed: 150, drop: 60 },
     rifle: { want: 5, at: [150, 1200], speed: 0 },      // (closer in: another gun, or from the hip)
     rocket: { want: 6, at: [55, 450], speed: 200 }
@@ -350,7 +357,7 @@
     const ax = fx / fl, ay = fy / fl, az = fz / fl, j = s => (Math.random() - 0.5) * s;
     if (k === 'blaster') { const v = tuned(k, 'speed', 320); shots.push({ x: mx, y: my, z: mz, vx: ax * v, vy: ay * v, vz: az * v, life: 384 / v, dmg: 1, kind: k, g: 0, by: e }); Snd.at('zap', mx, my, mz, 0.7); }
     else if (k === 'scatter') {
-      for (let i = 0; i < 8; i++) { const s = 240 + Math.random() * 60; shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.26)) * s, vy: (ay + j(0.26)) * s, vz: (az + j(0.26)) * s, life: 0.3, dmg: 1, kind: k, g: 0, by: e }); }
+      saltShot(mx, my, mz, ax, ay, az, e);      // (js/core.js: his shot)
       Snd.at('saltgun', mx, my, mz, 0.8, 0.75);
     } else if (k === 'spray') {
       shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.3)) * 120, vy: (ay + j(0.3)) * 120, vz: (az + j(0.3)) * 120, life: 0.38, dmg: 0.5, kind: k, g: 0, by: e });
@@ -390,11 +397,11 @@
     Snd.at('pin', ex, ey, ez, 0.8);
   }
   function punch(e, ex, ey, ez, l) {
-    const H = Hands.tune, w = raycast(ex, ey, ez, l[0], l[1], l[2], H.reach), max = w ? w.t : H.reach;
+    const H = Hands.tune, dmg = tuned('hands', 'dmg', H.dmg), w = raycast(ex, ey, ez, l[0], l[1], l[2], H.reach), max = w ? w.t : H.reach;
     punchBy = e; punchT = time;      // (hurtHim: this hit throws him)
     const b = rayBug(ex, ey, ez, l, max, H.pad, e), u = rayHim(ex, ey, ez, l[0], l[1], l[2], max, H.pad);
-    if (u >= 0 && (!b || u < b.t)) { hurtHim(e, H.dmg, ex, ez); Snd.at('punch', ex, ey, ez, 0.8); }
-    else if (b) { blame(b.e, e); dmgEnemy(b.e, H.dmg); Snd.at('punch', ex, ey, ez, 0.8); }
+    if (u >= 0 && (!b || u < b.t)) { hurtHim(e, dmg, ex, ez); Snd.at('punch', ex, ey, ez, 0.8); }
+    else if (b) { blame(b.e, e); dmgEnemy(b.e, dmg); Snd.at('punch', ex, ey, ez, 0.8); }
     else Snd.at('swish', ex, ey, ez, 0.5);
   }
 
@@ -543,7 +550,7 @@
     e.seen = new Map(); e.lookT = Math.random() * T.look; e.heardN = heard; e.skip = new Map();
     e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.fled = false; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
     e.still = 0; e.scoped = false; e.spot = null; e.shiftT = 0; e.perch = null; e.holdT = 0; e.perchAgain = 0; e.turnT = -99;
-    e.bombT = 0; e.bombRoll = 1; e.dodgeT = 0;
+    e.bombT = 0; e.bombRoll = 1; e.dodgeT = 0; e.plantT = -9;
     e.noJet = new Set(); e.burst = null; e.cover = null; e.coverAgain = 0;
   }
   // turn the look toward (yaw, pitch) at the skill's rate; how far off it still is
@@ -564,7 +571,7 @@
     const ax = t.x + (t.vx || 0) * lead, az = t.z + (t.vz || 0) * lead;
     let ay = t.y + 3 + (t.onGround ? 0 : (t.vy || 0) * lead);
     if (g.drop) ay += 0.5 * g.drop * fly * fly - 12 * fly;
-    if ((e.errT -= dt) <= 0) { e.errT = rnd(0.35, 0.8); const a = sk.aim * (g.wild || 1) * (1 + Math.min(1, Math.hypot(t.vx || 0, t.vz || 0) / 60)); e.err = [rnd(-a, a), rnd(-a, a) * 0.6]; }
+    if ((e.errT -= dt) <= 0) { e.errT = rnd(0.35, 0.8); const a = (sk.aim * (g.wild || 1) + (g.off || 0)) * (1 + Math.min(1, Math.hypot(t.vx || 0, t.vz || 0) / 60)); e.err = [rnd(-a, a), rnd(-a, a) * 0.6]; }
     e.track += dt;
     const settle = g.wild ? 1 : Math.max(e.scoped ? 0 : T.settle, 1 / (1 + e.track * 1.2));      // (never better than `settle` of it, but through the scope: Greg 12-19, nailed by the Salt Rifle)
     const dx = ax - e.x, dz = az - e.z, dh = Math.hypot(dx, dz);
@@ -619,6 +626,11 @@
         e.perch = null; e.holdT = 0; e.perchAgain = time + (sn ? T.perch : T.camp).again;      // (its way back failed: off its post, it fights as any other)
       }
     }
+    e.dest = null; e.go = null; e.route = null;      // (when the fight is over it sets out afresh from wherever it is)
+    // up close with a short gun: its feet planted about its shot (begun half of `plant` before the gun is ready), then on the move again
+    const Q = T.plant;
+    if (time >= e.plantT + Q.gap && g.at[1] <= Q.near && d <= g.at[1] * 0.85 && e.gunCd <= sk.plant / 2 && s && time - s.first >= sk.react) e.plantT = time + sk.plant;
+    if (time < e.plantT) { e.stuck = 0; return keys; }
     // the jetpack: a burst now and then (held by jetKeys)
     if (Math.random() < T.jet.hop * dt) burst(e, keys);
     if (d > g.at[1] * 0.85) { keys.w = true; keys.run = d > 150; }
@@ -628,7 +640,6 @@
     if ((keys.a || keys.d || keys.w) && e.speed < 3 && e.onGround) { e.stuck = (e.stuck || 0) + dt; if (e.stuck > 0.4) { e.strafe = -e.strafe || 1; e.stuck = 0; if (Math.random() < 0.5) keys.tap.jump = true; } }
     else e.stuck = 0;
     if (e.strafe && Math.random() < sk.jump * dt) keys.tap.jump = true;
-    e.dest = null; e.go = null; e.route = null;      // (when the fight is over it sets out afresh from wherever it is)
     if (keys.tap.jump) burst(e, keys);      // (a jump in a fight, with the jetpack: a burst too)
     return keys;
   }

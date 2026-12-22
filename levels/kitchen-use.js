@@ -12,7 +12,7 @@
 //            there the climb up it to the wall cabinet is gone
 //   door     the pantry door dropped off its hinge pins: it comes down on whoever is in the gap under it and shuts the gap. The mouse
 //            hole and the passage in the wall still lead round it; the key heaves it up again
-// Every number is a guess for Greg to tune (dmg and crush: an exterminator's life is 32, his 8 hearts count 4 each). tools/test-use-kitchen.js
+// Every number is a guess for Greg to tune (dmg and crush: an exterminator's life is 24, his 6 hearts count 4 each). tools/test-use-kitchen.js
 (function () {
   'use strict';
   const L = window.LEVELS && window.LEVELS.kitchen; if (!L) return;

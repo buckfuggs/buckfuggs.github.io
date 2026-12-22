@@ -14,7 +14,7 @@
 (function () {
   'use strict';
   const P = {
-    dmg: 3, cd: 0.16,                             // an exterminator has 32: eleven brads, about 1.8 s of every one landing
+    dmg: 3, cd: 0.16,                             // an exterminator has 24: eight brads, about 1.3 s of every one landing
     speed: 900, range: 420,                       // cm a second; cm it reaches
     spread: 0.012,                                // radians off the aim at most
     pin: 0.4, slow: 0.3, again: 1.5,              // a hit body walks at `slow` of its speed for `pin` s; not pinned again for `again` s

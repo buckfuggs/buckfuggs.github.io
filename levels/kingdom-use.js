@@ -55,7 +55,7 @@
       marks: [[213.6, 0, 351, 218, 0.6, 352.6, STEEL], [213.6, 0, 359.4, 218, 0.6, 361, STEEL]],      // (two hooks on the floor's edge that hold its top end)
       zone: [[6, -206, 346, 214, 3, 366], [32, -206, 380, 36, -198, 384]],
       bots: { spots: [[217, 0, 356], [226, -206, 345]], want: boardJob } },
-    { name: 'rat', kind: 'burn', text: 'kick the dead rat', spot: [235, -1, 224, 259, 9, 232], at: [246, 3, 228], secs: 5, cd: 20, dmg: 3, every: 0.5, zones: CLOUD, fx: 'gas', spare: true, sound: 'burst',
+    { name: 'rat', kind: 'burn', text: 'kick the dead rat', spot: [235, -1, 224, 259, 9, 232], at: [246, 3, 228], secs: 5, cd: 20, dmg: 2, every: 0.5, zones: CLOUD, fx: 'gas', spare: true, sound: 'burst',
       bots: { spots: [[246, 0, 238]], want: want('rat', within(CLOUD)) } },
     { name: 'alarm', kind: 'lure', text: 'set off the alarm clock', spot: [171, 76, 49, 191, 87, 59], button: { at: [181, 86.2, 54], n: [0, 1, 0], r: 1.8, c: [1, 0.3, 0.1] }, at: [181, 82, 54], secs: 5, every: 0.5, cd: 20, loud: 0.9, pitch: 1.6,
       bots: { spots: [[168, 76, 57]] } },

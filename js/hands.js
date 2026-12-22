@@ -54,7 +54,7 @@
     }
     if (!hit) { Snd.ui('swish', 0.7, g ? 0.7 : pz ? 0.8 : 1); return swung(); }
     const e = hit.e, m = mid(e), x = ex + d[0] * hit.t, y = ey + d[1] * hit.t, z = ez + d[2] * hit.t;
-    Hit.by = g ? 'leg' : 'hands'; dmgEnemy(e, g ? Math.max(g.dmg, pz ? Q.dmg : 0) : pz ? Q.dmg : P.dmg);
+    Hit.by = g ? 'leg' : 'hands'; dmgEnemy(e, g ? Math.max(g.dmg, pz ? Q.dmg : tuned('hands', 'dmg', 0)) : pz ? Q.dmg : tuned('hands', 'dmg', P.dmg));      // (a mode's own punch, the Deathmatch's: a leg swung does no less)
     if (!e.dead) shove(e, m[0] - p.x, m[2] - p.z, (pz ? Q.shove : 1) * (g ? P.leg.shove : 1));
     puff(x, y, z, pz ? 14 : 6, pz ? GREEN : [0.6, 0.8, 0.2], pz ? 30 : 18, 0.35, 90, pz ? 0.5 : 0.35);
     shake = Math.max(shake, pz ? 0.14 : g ? 0.09 : 0.06);

@@ -302,13 +302,13 @@ function updPlayer(dt) {
     p.fireCd = WEAPONS[wk].cd;
     const mx = ex + look[0] * 2 + Rx * 0.8, my = ey + look[1] * 2 - 0.6, mz = ez + look[2] * 2 + Rz * 0.8;
     // aim the shot at what the crosshair is on
-    const far = raycast(ex, ey, ez, look[0], look[1], look[2], 600), ft = far ? Math.max(far.t, 12) : 600;
+    const ft = aimFar(wk, ex, ey, ez, look);
     let ax = ex + look[0] * ft - mx, ay = ey + look[1] * ft - my, az = ez + look[2] * ft - mz; const al = Math.hypot(ax, ay, az); ax /= al; ay /= al; az /= al;
     const j = s => (Math.random() - 0.5) * s;
     if (wk === 'blaster') { const v = tuned(wk, 'speed', 320); shots.push({ x: mx, y: my, z: mz, vx: ax * v, vy: ay * v, vz: az * v, life: 384 / v, dmg: 1, kind: wk, g: 0 });      // (384 cm: its reach, whatever its speed)
       sfx(900, 0.06, 'square', 0.025, -500); }
     else if (wk === 'scatter') {
-      for (let i = 0; i < 8; i++) { const s = 240 + Math.random() * 60; shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.26)) * s, vy: (ay + j(0.26)) * s, vz: (az + j(0.26)) * s, life: 0.3, dmg: 1, kind: wk, g: 0 }); }
+      saltShot(mx, my, mz, ax, ay, az);
       sfx(200, 0.12, 'sawtooth', 0.05, -120);
     } else if (wk === 'spray') {
       shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.3)) * 120, vy: (ay + j(0.3)) * 120, vz: (az + j(0.3)) * 120, life: 0.38, dmg: 0.5, kind: wk, g: 0 });

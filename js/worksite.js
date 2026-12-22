@@ -34,7 +34,7 @@
   'use strict';
   const T = {
     sheet: { hits: 2, door: 40, high: 32, slot: [18, 12], blast: [0.8, 22] },      // knocks to break a bay; a hit under `door` cm makes the way through, `high` tall; else a slot this wide and high; a noise this loud breaks sheets within this many cm
-    crush: { bridge: 14, bundle: 20, ladder: 8, ply: 6 },                           // what a falling thing does to whoever is under it (an exterminator's life is 32)
+    crush: { bridge: 14, bundle: 20, ladder: 8, ply: 6 },                           // what a falling thing does to whoever is under it (an exterminator's life is 24)
     back: { ply: 40, bridge: 40, ladder: 45 },                                      // seconds before it is put back as it was
     nail: { dmg: 18, cd: 0.9, from: [117, 3, 410], dir: [1, 0, 0], stay: 15 },
     saw: { secs: 4, dmg: 10, every: 0.2, zone: [42, 88, 212, 78, 100, 234] },

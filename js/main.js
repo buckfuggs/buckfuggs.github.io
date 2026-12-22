@@ -21,6 +21,31 @@ function sweep(a, keep) {
   return a;
 }
 const ALIVE = e => !e.dead, LYING = c => c.corpse < c.corpseT, LIVE = s => s.life > 0;
+// ---- a shot of `shots` meets something (e: a body, p: him, null: a wall) at (s.x, s.y, s.z), or its time is up ----
+function shotMeets(s, e) {
+  const d = e ? shotDmg(s) : 0;
+  if (e && e !== p) e.struck = [s.x, s.y, s.z, time];
+  if (!d) return;
+  if (e === p) Bots.hurtHim(s.by, d, s.x, s.z);
+  else if (s.by) { Bots.blame(e, s.by); dmgEnemy(e, d); }
+  else { const n = headDmg(e, s.kind, d, s.x, s.y, s.z, s.vx, s.vy, s.vz); Hit.by = s.kind; dmgEnemy(e, n); }
+}
+function shotEnds(s, hit) {
+  if (s.kind === 'plasma') explode(s.x, s.y, s.z, s.by); else if (hit && s.kind !== 'spray') puff(s.x, s.y, s.z, 4, (WEAPONS[s.kind] || WEAPONS.blaster).color, 15, 0.25, 0, 0.35);
+  s.life = 0;
+}
+// A fast shot (over SWEEP cm in a third of a step: the Deathmatch's Zapper and Salt Shaker, the exterminators' Salt Rifle) is tested along
+// the whole of its way this step, or it would skip through a 3 cm body or a thin wall. The slower ones go on as they were, a point three times a step.
+const SWEEP = 2, WAY = [0, 0, 0];
+function sweepShot(s, v, dt) {
+  const t = Math.min(dt, s.life), l = v * t; WAY[0] = s.vx / v; WAY[1] = s.vy / v; WAY[2] = s.vz / v;
+  const w = raycast(s.x, s.y, s.z, WAY[0], WAY[1], WAY[2], l), b = rayBug(s.x, s.y, s.z, WAY, w ? w.t : l, 0.8, s.by, shotPad(s, true));
+  let k = b ? b.t : w ? w.t : l, e = b ? b.e : null;
+  if (s.by) { const u = Bots.rayHim(s.x, s.y, s.z, WAY[0], WAY[1], WAY[2], k, 0.5); if (u >= 0) { k = u; e = p; } }
+  s.x += WAY[0] * k; s.y += WAY[1] * k; s.z += WAY[2] * k; s.vy -= s.g * t; s.life -= dt;
+  if (e) shotMeets(s, e);
+  if (e || w || s.life <= 0) shotEnds(s, !!(e || w));
+}
 function update(dt) {
   if (state === 'play') { time += dt; updPlayer(dt); }
   if (state !== 'title') {
@@ -47,13 +72,15 @@ function update(dt) {
     }
     if (corpses.length) corpses = sweep(corpses, LYING);
     for (const s of shots) {
+      const v = Math.hypot(s.vx, s.vy, s.vz);
+      if (v * dt / 3 > SWEEP) { sweepShot(s, v, dt); continue; }
       for (let i = 0; i < 3 && s.life > 0; i++) {
         const h = dt / 3; s.vy -= s.g * h; s.x += s.vx * h; s.y += s.vy * h; s.z += s.vz * h; s.life -= h;
         let hit = !!pointSolid(s.x, s.y, s.z);
         // (s.by: an exterminator's shot, js/bots.js: it passes through its own body, and may hit him)
-        if (!hit) for (const e of enemies) { if (e !== s.by && inBug(e, s.x, s.y, s.z, 0.8)) { hit = true; e.struck = [s.x, s.y, s.z, time]; const sd = shotDmg(s); if (sd) { if (s.by) Bots.blame(e, s.by); else Hit.by = s.kind; dmgEnemy(e, sd); } break; } }
-        if (!hit && s.by && Bots.onHim(s.x, s.y, s.z, 0.5)) { hit = true; const sd = shotDmg(s); if (sd) Bots.hurtHim(s.by, sd, s.x, s.z); }
-        if (hit || s.life <= 0) { if (s.kind === 'plasma') explode(s.x, s.y, s.z, s.by); else if (hit && s.kind !== 'spray') puff(s.x, s.y, s.z, 4, (WEAPONS[s.kind] || WEAPONS.blaster).color, 15, 0.25, 0, 0.35); s.life = 0; }
+        if (!hit) for (const e of enemies) { if (e !== s.by && inBug(e, s.x, s.y, s.z, shotPad(s, e.bot))) { hit = true; shotMeets(s, e); break; } }
+        if (!hit && s.by && Bots.onHim(s.x, s.y, s.z, 0.5)) { hit = true; shotMeets(s, p); }
+        if (hit || s.life <= 0) shotEnds(s, hit);
       }
     }
     shots = sweep(shots, LIVE);

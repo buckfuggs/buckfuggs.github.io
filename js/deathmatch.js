@@ -4,7 +4,8 @@
 //   The exterminators are bugs in `enemies` (type 'exterminator', e.bot = their row of the table), so every weapon, rayBug, the
 //   kill marks and the sweet shots work on them as they are. Their brain is BRAINS.exterminator (js/bots.js: each one is a
 //   body moved by the player's own movement code), their model MODELS.exterminator (js/models-buck.js). Each has `T.hp`
-//   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head) kills one at once.
+//   whatever the difficulty; only a Pin Rifle shot in the head (DEFS.exterminator.head), a rocket landing on it or a poisoned
+//   punch kills one at once.
 //   Items: the arena's find places reached on foot (L.arena.finds where the level has them, else L.finds; foot: true) each hold one thing for the whole match, dealt at the
 //   start: the guns of `T.guns`, the hook and the jetpack, a jar of bug poison, the rest ammo packs; the places high up hold ammo.
 //   The thrown things of `T.thrown` (the Cherry Bomb, js/cherry.js) after those, and each time one comes back, somewhere else
@@ -17,12 +18,12 @@
 //   A death within `T.blame` s of an exterminator's hit is that one's frag; any other death (a fall, his own rocket, a bug) is
 //   one off his own. After a hit he is safe for `T.inv` s only (the mode's `inv`, in place of D.inv's full second: steady fire
 //   would be wasted on him otherwise).
-//   The guns' numbers are the mode's own where `T.arms` names one (js/core.js tuned(): the Zapper, the Bug Spray, the Salt Rifle, the Hot Sauce,
-//   the rocket's blast and its maker's share of it, the poison's time), for him and the exterminators alike; the Hunt and the Campaign keep theirs.
+//   The guns' numbers are the mode's own where `T.arms` names one (js/core.js tuned(): the Zapper, the Salt Shaker, the Bug Spray, the Salt Rifle, the Hot Sauce,
+//   the rocket's blast and its maker's share of it, the punch, the poison's time), for him and the exterminators alike but for a gun's `head` and `pad` (his only); the Hunt and the Campaign keep theirs.
 //   A few roaches go about the room (`T.roaches`), topped up from the vents. No nests, no huddles, no big bug, no tracker.
 //   Fair for live players (Greg 12-20, "all of them sound good"; tools/test-dm-fair.js). Each is a rule of the mode, the same for
 //   him and the exterminators; the difficulty changes only their skill:
-//     one life   his hearts are an exterminator's life: `T.hp` / js/bots.js's `heart` = 8 on every difficulty (the mode's `php`),
+//     one life   his hearts are an exterminator's life: `T.hp` / js/bots.js's `heart` = 6 on every difficulty (the mode's `php`),
 //                and a hit costs its real amount, parts of a heart too, on Easy as well (js/core.js hurt(), js/bots.js pay()).
 //     no knock   a hit does not throw him or break his climb or hook (the mode's `noKnock`), but a punch (js/bots.js sets
 //                Hit.knock) and a rocket's blast (its own shove, js/rocket.js) do; so does a hot floor.
@@ -47,17 +48,20 @@
     frags: 10, mins: 5,                           // the match, till he picks his own (the menu's S.frags and S.mins; 0: none): first to this many frags, or the most after this many minutes
     names: ['Rusty', 'Mags', 'Nails', 'Grub', 'Dusty', 'Moss', 'Flint'],      // the exterminators, the first S.bots of them (js/models-buck.js COLORS: one colour each)
     bots: [1, 7, 3],                              // how many: the fewest and most the menu offers, and the first pick (7: about 1.5 ms a frame of bots)
-    hp: 32,                                       // an exterminator's life, the same on every difficulty (that is its skill: js/bots.js), in bug damage: the Pin Rifle
-                                                  // does 12, a rocket at most 26, a poisoned punch 30: only a Pin Rifle shot in the head (DEFS head) kills at once
+    hp: 24,                                       // an exterminator's life, the same on every difficulty (that is its skill: js/bots.js), and his, in bug damage (32 till Greg 12-22:
+                                                  // "it's just too hard to frag anyone with smaller weapons"). Only a Pin Rifle shot in the head (DEFS head), a rocket that lands
+                                                  // on a body and a poisoned punch (30) kill at once: everything else stays under it (the Pin Rifle 12, a rocket's blast 20, the Cherry Bomb 20)
     // The guns' numbers in this mode only (Greg 12-20, after the audit: four guns took 4 s or more to kill with every shot landing; the aim, about 1.5 to 3 s
-    // each at its own range). js/core.js tuned() reads it, for his shots and the exterminators' alike; a gun or number not here is as everywhere else.
+    // each at its own range; Greg 12-22, faster shots: with the crosshair dead on one sidestepping 50 cm off, 5% of the Salt Shaker's grains landed). `head`: the
+    // times over HIS shots do in an exterminator's head (none of theirs in his; the Pin Rifle's kills). js/core.js tuned() reads it, for his shots and the exterminators' alike; a gun or number not here is as everywhere else.
     arms: {
-      blaster: { dmg: 2, speed: 500 },            // the Zapper: 1 and 320 cm/s elsewhere (32 life: 4.7 s, now 2.3 s; a bolt a walking man cannot sidestep at mid range)
+      blaster: { dmg: 2, speed: 900, head: 2 },   // the Zapper: 1 and 320 cm/s elsewhere (a bolt a walking man cannot sidestep at mid range)
+      scatter: { dmg: 1.5, speed: 900, head: 1.5, pad: 1.6 },      // the Salt Shaker, each of 8 grains: 1 and 270 cm/s elsewhere, the reach the same; `pad`: how much bigger than an exterminator HIS grains count it (0.8)
       spray: { dmg: 0.75 },                       // the Bug Spray: 0.5 (2.8 s, now 1.9 s: better than the Salt Shaker only right up close)
-      saltrifle: { dmg: 1.5 },                    // a grain of the Salt Rifle: 1 (six shots, now four)
-      plasma: { direct: 10, radius: 24 },         // the Hot Sauce: a shot that lands on a body does this besides the splash's 6 (six hits, now two); the splash reaches 24 cm, not 16
-      rocket: { radius: 30, self: 0.5, direct: 999, straight: 1 },      // a rocket that lands on a body kills it, him or an exterminator (Greg 12-20: "a one-hit kill if you get hit with it directly"; elsewhere the blast's 26 at most). `straight`: it goes where it was aimed, his and theirs: no droop, the wobble about its line, and his leaves along his look where the tube's way is shut and his eye's is not (Greg 12-20: "dead-on shots ... it doesn't seem to have an effect": elsewhere it sinks and strays some 7 cm in 140, so dead on a body across the room it met the floor short of it). The rocket's blast: 30 cm, not 42 (seven of his heights); its maker takes half of it, he in whole hearts rounded down (elsewhere his own costs him one heart at most, an exterminator's all of it)
-      hands: { poison: 18 }                       // seconds a jar of bug poison lasts: 30 elsewhere
+      saltrifle: { dmg: 1.5, head: 1.5 },         // a grain of the Salt Rifle: 1
+      plasma: { direct: 10, radius: 24 },         // the Hot Sauce: a shot that lands on a body does this besides the splash's 6 (two hits kill); the splash reaches 24 cm, not 16
+      rocket: { dmg: 20, radius: 30, self: 0.5, direct: 999, straight: 1 },      // a rocket that lands on a body kills it, him or an exterminator (Greg 12-20: "a one-hit kill if you get hit with it directly"; elsewhere the blast's 26 at most). `dmg`: the blast at its middle, 26 elsewhere: beside a body it never kills from full life. `straight`: it goes where it was aimed, his and theirs: no droop, the wobble about its line, and his leaves along his look where the tube's way is shut and his eye's is not (Greg 12-20: "dead-on shots ... it doesn't seem to have an effect": elsewhere it sinks and strays some 7 cm in 140, so dead on a body across the room it met the floor short of it). The rocket's blast: 30 cm, not 42 (seven of his heights); its maker takes half of it, he in whole hearts rounded down (elsewhere his own costs him one heart at most, an exterminator's all of it)
+      hands: { dmg: 6, poison: 18 }               // a punch: 2 elsewhere; seconds a jar of bug poison lasts: 30 elsewhere
     },
     inv: 0.25,                                    // his safe time after a hit
     safe: 2,                                      // and after he comes back
@@ -88,7 +92,7 @@
   let M = null;                                   // the match in play: { rows, you, over, feed, slots, roachT }
   const kit = () => MODES.hunt && MODES.hunt.kit;
 
-  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 }; BUGNAME.exterminator = 'Exterminator';      // head: from this height up it is the head (js/rifle.js)
+  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 }; BUGNAME.exterminator = 'Exterminator';      // head: from this height up it is the head (js/core.js inHead())
   if (!BRAINS.exterminator) BRAINS.exterminator = () => {};      // (a stand-in: js/bots.js puts the real one here)
   KEYMAP.Tab = 'scores'; ACTION_TEXT.scores = 'held, in the Deathmatch: the scoreboard (Select there too, in place of the controls page)';
 

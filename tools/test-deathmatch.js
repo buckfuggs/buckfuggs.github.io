@@ -100,10 +100,10 @@ T('his death with nobody to blame (a fall, a bug, his own rocket) is one off his
   v => clean(v) && v.fall === -1 && v.late === -2 && v.mags === 0 && v.deaths === 2);
 
 T('after a hit he is safe for a quarter second only (in the Hunt still D.inv)',
-  DM, `st(10); p.hp = 8; p.inv = 0;
+  DM, `st(10); p.hp = 6; p.inv = 0;
   hurt(1, p.x + 1, p.z); var inv = +p.inv.toFixed(2); sec(0.3); hurt(1, p.x + 1, p.z);
   return { inv, hp: p.hp, err: ERRORS };`,
-  v => clean(v) && v.inv === 0.25 && v.hp === 6);
+  v => clean(v) && v.inv === 0.25 && v.hp === 4);
 test('  (the Hunt)', '?mode=hunt&noe', `st(3); p.inv = 0; hurt(1, p.x + 1, p.z); ({ inv: p.inv, d: D.inv })`, v => v.inv === v.d && v.d >= 1);
 
 T('the end: his 10th frag wins it; the 10th of an exterminator loses it; time up, the most frags (alone) wins',

@@ -17,7 +17,7 @@ function oops(where, e) {
 const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, dmHearts: false, gfx: 'auto', fps: false, deathScene: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
-// php: your hearts (a mode may have its own, GAME.php: the Deathmatch's 8 whatever the difficulty, and no 'one heart a hit' on Easy there). ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
+// php: your hearts (a mode may have its own, GAME.php: the Deathmatch's 6 whatever the difficulty, and no 'one heart a hit' on Easy there). ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
 const DIFF = {
   easy: { php: 12, ehp: 0.7, espd: 0.8, aggro: 0.75, spit: 1.5, drop: 0.45, inv: 1.6, note: 'More hearts, slower and weaker bugs, every hit costs one heart, more hearts dropped.' },
   normal: { php: 8, ehp: 1, espd: 1, aggro: 1, spit: 1, drop: 0.25, inv: 1, note: 'The way it was built.' },
@@ -270,6 +270,32 @@ const ammoOf = k => (WEAPONS[k] && WEAPONS[k].ammo) || k;
 const tuned = (k, f, v) => { const a = GAME.arms && GAME.arms[k]; return a && a[f] != null ? a[f] : v; };
 // what a shot of `shots` does to the body it meets: its own dmg, or the mode's; the Hot Sauce's (0 of its own: the splash does it) the mode's `direct`
 const shotDmg = s => s.kind === 'plasma' ? tuned('plasma', 'direct', 0) : tuned(s.kind, 'dmg', s.dmg);
+// how much bigger than a body a shot of `shots` counts as hitting it: 0.8; his at an exterminator, the mode's `pad` for the gun where it has one
+const shotPad = (s, bot) => bot && !s.by ? tuned(s.kind, 'pad', 0.8) : 0.8;
+// is height y in e's head (DEFS[type].head: the Deathmatch's exterminators have one; crouched it is as much lower)
+const inHead = (e, y) => { const d = DEFS[e.type]; return !!d && d.head !== undefined && y >= e.y + e.h - (d.h - d.head); };
+// how far off the point is that his shot (gun k) is aimed at, along the look l from his eye: what the crosshair is on, 12 cm at the least. The
+// muzzle is low and to the right of the eye, so where heads count (the mode's `head` for the gun) it is the exterminator under the crosshair,
+// not the wall behind it, or a shot aimed at the head would come in under it
+function aimFar(k, x, y, z, l) {
+  const far = raycast(x, y, z, l[0], l[1], l[2], 600), b = tuned(k, 'head', 0) && rayBug(x, y, z, l, far ? far.t : 600, 0);
+  return b && b.e.bot ? Math.max(b.t + b.e.r, 5) : far ? Math.max(far.t, 12) : 600;
+}
+// the damage of a shot of HIS (gun k, d) that meets e at (x, y, z) going along (dx, dy, dz): in the head (by its height where it passes
+// nearest the body's middle, not where it comes in, or one from above aimed at the chest would count) times the mode's `head` for the gun, where it has one
+// (Greg 12-22). Such a hit is marked (e.headshot = time): js/kills.js shows and sounds it, js/shots.js calls out a kill by it
+function headDmg(e, k, d, x, y, z, dx, dy, dz) {
+  const n = tuned(k, 'head', 0); if (!n) return d;
+  const q = dx * dx + dz * dz, u = q > 1e-6 * dy * dy ? Math.max(0, ((e.x - x) * dx + (e.z - z) * dz) / q) : 0;
+  const h = inHead(e, y + dy * u); e.headshot = h ? time : 0;
+  return h ? d * n : d;
+}
+// one shot of the Salt Shaker, his or an exterminator's (by): 8 grains from (mx, my, mz) along (ax, ay, az), about 81 cm of reach whatever
+// their speed (270 cm/s on the average, or the mode's)
+function saltShot(mx, my, mz, ax, ay, az, by) {
+  const k = tuned('scatter', 'speed', 270) / 270, w = tuned('scatter', 'spread', 0.26), j = () => (Math.random() - 0.5) * w;
+  for (let i = 0; i < 8; i++) { const s = (240 + Math.random() * 60) * k; shots.push({ x: mx, y: my, z: mz, vx: (ax + j()) * s, vy: (ay + j()) * s, vz: (az + j()) * s, life: 0.3 / k, dmg: 1, kind: 'scatter', g: 0, by }); }
+}
 // The number keys in the sandbox (12-17, with more weapons than keys): each key holds a group, and pressing it again goes to the
 // next of the group the player has. The Campaign keeps keys 1-9 as the weapons in the order they came.
 const SLOT = { hands: 1, swatter: 1, blaster: 2, scatter: 3, saltrifle: 3, plasma: 4, spray: 5, air: 5, vacuum: 5,
@@ -337,8 +363,8 @@ function spend(k, n) {
 }
 // A long bug (js/prowler.js) also carries segs: [[x, y, z], ...], the middles of the lengths of its body, each a box segR every way;
 // rayBug, the shots and blasts hit those too. A bug hit by a ray, a shot or a blast gets struck = [x, y, z, time]: where it was hit.
-// skip: a bug the ray passes through (the Deathmatch's exterminator firing it: js/bots.js)
-function rayBug(ox, oy, oz, d, max, pad, skip) {
+// skip: a bug the ray passes through (the Deathmatch's exterminator firing it: js/bots.js); botPad: pad for an exterminator, where it is another
+function rayBug(ox, oy, oz, d, max, pad, skip, botPad) {
   let best = null, bt = max;
   const o = [ox, oy, oz], lo = [0, 0, 0], hi = [0, 0, 0];
   const cut = () => {
@@ -352,7 +378,7 @@ function rayBug(ox, oy, oz, d, max, pad, skip) {
   };
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]; if (e.dead || e === skip) continue;
-    const m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + pad, h = (e.up ? w - pad : e.h / 2) + pad;
+    const q = e.bot && botPad !== undefined ? botPad : pad, m = mid(e), w = (e.up ? Math.max(e.r, e.h / 2) : e.r) + q, h = (e.up ? w - q : e.h / 2) + q;
     lo[0] = m[0] - w; lo[1] = m[1] - h; lo[2] = m[2] - w; hi[0] = m[0] + w; hi[1] = m[1] + h; hi[2] = m[2] + w;
     let t = cut();
     if (e.segs) for (const q of e.segs) {

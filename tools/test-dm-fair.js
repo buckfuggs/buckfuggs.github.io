@@ -1,5 +1,5 @@
 // Tests for the Deathmatch's fair rules (js/deathmatch.js, Greg 12-20: what live players would complain about):
-// one life scale (his 8 hearts are an exterminator's 32, a hit its real cost on every difficulty), no knockback but from a
+// one life scale (his 6 hearts are an exterminator's 24, a hit its real cost on every difficulty), no knockback but from a
 // punch or a rocket, the gun in hand dropped where one fell, the rocket and the Pin Rifle back slower, life coming back with
 // Health pickups off, the safe time after coming back ending on his first shot, running without getting winded.
 // And that the Hunt and the Campaign are as they were.
@@ -22,20 +22,20 @@ const T = (name, q, body, ok, opts) => test(name, q, PRE + '(() => {' + body + '
 const clean = v => v.err && !v.err.length;
 const near = (a, b, e) => Math.abs(a - b) <= (e || 0.05);
 
-T('one life scale: on Easy, Normal and Hard he has 8 hearts and an exterminator 32 life; 6 damage from one costs him a heart and a half on each, 32 kills him and is its frag; a difficulty picked mid-match leaves his hearts',
+T('one life scale: on Easy, Normal and Hard he has 6 hearts and an exterminator 24 life; 6 damage from one costs him a heart and a half on each, 24 kills him and is its frag; a difficulty picked mid-match leaves his hearts',
   DM, `var out = {};
   for (var d of ['easy', 'normal', 'hard']) {
     setDifficulty(d); reset(); state = 'play'; var [e] = still(); him(150, 250);
     var o = { max: p.maxhp, hp: p.hp, bot: e.maxhp };
     Bots.hurtHim(e, 6, e.x, e.z); o.six = o.hp - p.hp; sec(0.5);
     Bots.hurtHim(e, 2, e.x, e.z); o.two = o.hp - o.six - p.hp; sec(0.5);      // (a small one: nothing is rounded away)
-    Bots.hurtHim(e, 23.9, e.x, e.z); o.alive = G().you.deaths === 0 && p.hp > 0; sec(0.5);
+    Bots.hurtHim(e, 15.9, e.x, e.z); o.alive = G().you.deaths === 0 && p.hp > 0; sec(0.5);
     Bots.hurtHim(e, 0.1, e.x, e.z); sec(0.1); o.deaths = G().you.deaths; o.frag = e.bot.frags;
     out[d] = o;
   }
   setDifficulty('easy'); var mid = p.maxhp; setDifficulty('normal');
   return { out, mid, err: ERRORS };`,
-  v => clean(v) && v.mid === 8 && ['easy', 'normal', 'hard'].every(d => { const o = v.out[d]; return o.max === 8 && o.hp === 8 && o.bot === 32 && near(o.six, 1.5) && near(o.two, 0.5) && o.alive && o.deaths === 1 && o.frag === 1; }));
+  v => clean(v) && v.mid === 6 && ['easy', 'normal', 'hard'].every(d => { const o = v.out[d]; return o.max === 6 && o.hp === 6 && o.bot === 24 && near(o.six, 1.5) && near(o.two, 0.5) && o.alive && o.deaths === 1 && o.frag === 1; }));
 
 for (const mode of ['hunt', 'campaign'])
   test('the ' + mode + ' is as it was: Easy 12 hearts and any hit one heart, Normal 8, Hard 6; a hit throws him', '?mode=' + mode, `(() => { var out = {};
@@ -54,13 +54,13 @@ T('knockback: a shot and a roach\'s bite cost him life but do not move him or br
   p.inv = 0; p.hook = hook; e.x = p.x; e.z = p.z + 4; e.y = p.y; e.weapon = 'hands'; e.aimYaw = 0; h0 = p.hp;
   Bots.shoot(e, [0, -0.2, -1], 4); var punch = { lost: h0 - p.hp, vy: p.vy, vz: p.vz, hook: p.hook };
   // a rocket of its bursting at his feet
-  him(150, 250); p.hook = hook; e.x = 60; e.z = 60; p.inv = 0; p.hp = h0 = 8; Rocket.blast(p.x + 25, p.y + 3, p.z, e);
+  him(150, 250); p.hook = hook; e.x = 60; e.z = 60; p.inv = 0; p.hp = h0 = 6; Rocket.blast(p.x + 25, p.y + 3, p.z, e);
   var rocket = { lost: h0 - p.hp, up: p.vy > 0, away: p.vx < 0, hook: p.hook };
   him(150, 250); p.inv = 0; p.hook = hook; hurt(1, p.x + 1, p.z, false); var hot = { vy: p.vy, hook: p.hook };
   p.hook = null;
   return { shot, bite, punch, rocket, hot, err: ERRORS };`,
   v => clean(v) && v.shot.lost === 1 && v.shot.v === '0,0,0' && v.shot.hook && v.shot.ground && v.bite.lost === 1 && v.bite.v === '0,0,0' && v.bite.hook
-    && v.punch.lost > 0 && v.punch.vy === 35 && v.punch.vz < 0 && v.punch.hook === null && v.rocket.lost > 1 && v.rocket.lost < 8 && v.rocket.up && v.rocket.away && v.rocket.hook === null
+    && v.punch.lost > 0 && v.punch.vy === 35 && v.punch.vz < 0 && v.punch.hook === null && v.rocket.lost > 1 && v.rocket.lost < 6 && v.rocket.up && v.rocket.away && v.rocket.hook === null
     && v.hot.vy === 35 && v.hot.hook === null);
 
 T('a death drops the gun in hand where he fell, for 20 s: his rocket launcher lies there when he is back with his kit, and he can take it again; then it goes; the Salt Shaker or the fists in hand: nothing',
@@ -100,14 +100,14 @@ T('the rocket launcher is back 45 s after it is taken and the Pin Rifle 35 s, th
 
 T('Health pickups off: not hit for 5 s, his life and an exterminator\'s come back at the same slow rate (one life a second: a heart in 4 s), up to full; a hit stops it for another 5 s',
   DM, `var [e] = still(); noItems(); him(300, 300); st(5);
-  p.hp = 4; p.hitAt = time; e.hp = 16; Hit.by = 'scatter'; dmgEnemy(e, 1);
+  p.hp = 2; p.hitAt = time; e.hp = 8; Hit.by = 'scatter'; dmgEnemy(e, 1);
   sec(4.9); var wait = { him: p.hp, bot: e.hp };
   sec(4.1); var four = { him: p.hp, bot: e.hp };
   p.inv = 0; hurt(1, p.x + 1, p.z); Hit.by = 'scatter'; dmgEnemy(e, 1); var h1 = p.hp, b1 = e.hp; sec(4.5); var hit = { him: p.hp - h1, bot: e.hp - b1 };
-  p.hp = 7.9; e.hp = 31.5; sec(8); var full = { him: p.hp, bot: e.hp };
+  p.hp = 5.9; e.hp = 23.5; sec(8); var full = { him: p.hp, bot: e.hp };
   return { wait, four, hit, full, err: ERRORS };`,
-  v => clean(v) && v.wait.him === 4 && v.wait.bot === 15 && near(v.four.him, 5, 0.06) && near(v.four.bot, 19, 0.2) && near((v.four.him - 4) * 4, v.four.bot - 15, 0.01)
-    && v.hit.him === 0 && v.hit.bot === 0 && v.full.him === 8 && v.full.bot === 32);
+  v => clean(v) && v.wait.him === 2 && v.wait.bot === 7 && near(v.four.him, 3, 0.06) && near(v.four.bot, 11, 0.2) && near((v.four.him - 2) * 4, v.four.bot - 7, 0.01)
+    && v.hit.him === 0 && v.hit.bot === 0 && v.full.him === 6 && v.full.bot === 24);
 
 T('Health pickups on: no life comes back by itself, his or an exterminator\'s',
   DM, `S.dmHearts = true; reset(); state = 'play'; var [e] = still(); noItems(); him(300, 300); st(5);
@@ -129,7 +129,7 @@ T('safe after coming back: for 2 s an exterminator\'s hits cost nothing, then or
   // a dry click is no shot
   sec(1); kill(e); st(2); p.ammo.scatter = 0; p.fireCd = 0; K.fire = true; st(3); K.fire = false; var dry = { safe: MODES.deathmatch.safe, wi: p.weapons[p.wi] };
   return { back, waited, after, fired, dry, deaths: G().you.deaths, err: ERRORS };`,
-  v => clean(v) && v.back.inv > 1.9 && v.back.safe && v.back.hp === 8 && v.back.cd > 0.3 && v.waited.hp === 8 && !v.waited.safe && v.after === 7
+  v => clean(v) && v.back.inv > 1.9 && v.back.safe && v.back.hp === 6 && v.back.cd > 0.3 && v.waited.hp === 6 && !v.waited.safe && v.after === 5
     && v.fired.first >= 0.35 && v.fired.first < 0.6 && !v.fired.safe && v.fired.inv && v.fired.lost === 1 && v.dry.safe && v.deaths === 3);
 
 T('running costs nothing in the Deathmatch: 8 s at a run and he is not winded, his stamina full; an exterminator\'s body the same (the same code)',
@@ -165,7 +165,7 @@ T('falls are the same on every difficulty (Normal\'s: 160 cm costs 2 hearts, 230
   for (var d of ['easy', 'normal', 'hard']) { setDifficulty(d); reset(); state = 'play'; him(150, 250); st(5); p.inv = 0; fall(160); var a = p.hp, inv = p.inv; p.inv = 0; fall(230); var b = p.hp; p.hp = 2; fall(230); out[d] = { a, b, c: p.hp, inv, deaths: G().you.deaths }; }
   setDifficulty('normal');
   return { out, err: ERRORS };`,
-  v => clean(v) && ['easy', 'normal', 'hard'].every(d => { const o = v.out[d]; return o.a === 6 && o.b === 3 && o.c === 1 && o.inv === 0.25 && o.deaths === 0; }));
+  v => clean(v) && ['easy', 'normal', 'hard'].every(d => { const o = v.out[d]; return o.a === 4 && o.b === 1 && o.c === 1 && o.inv === 0.25 && o.deaths === 0; }));
 test('the Hunt\'s falls are as they were: none on Easy, never his last heart on Normal, a long one kills on Hard', '?mode=hunt', `(() => { var out = {};
   for (var d of ['easy', 'normal', 'hard']) { setDifficulty(d); reset(); state = 'play'; st(2); p.inv = 0; var h = p.hp; fall(160); var lost = h - p.hp, inv = p.inv; p.hp = 2; p.inv = 0; fall(160); out[d] = { lost, inv, low: p.hp }; }
   setDifficulty('normal');

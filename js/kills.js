@@ -1,4 +1,5 @@
-// Tiny Bug Hunter — what a hit and a kill feel like. A hit: a mark on the crosshair and a knock on the shell. A kill: a bigger
+// Tiny Bug Hunter — what a hit and a kill feel like. A hit: a mark on the crosshair and a knock on the shell (his in an exterminator's
+// head, js/core.js headDmg(): a longer amber mark and a bright knock of its own). A kill: a bigger
 // red mark, a crunch, the body thrown by the blow (the harder the blow and the smaller the bug, the further), a splat of ichor
 // where it died and chips of shell flying, which stay where they land. The body is left lying (on its back, legs curled: the
 // models do that) for KILL.stay seconds; past KILL.most bodies the oldest shrivel away.
@@ -17,7 +18,7 @@
                                                   // by the cube of 3 / its half width, square-rooted: a roach 0.46, a brute 0.19); and upwards: [at least, this much of that]
     slide: 5,                                     // how fast it slows, sliding on a floor (per second)
     splats: 80, chips: 200,                       // at most this many lying about (the oldest go first)
-    mark: [0.09, 0.3],                            // seconds the crosshair shows a hit, and a kill
+    mark: [0.09, 0.3, 0.2],                       // seconds the crosshair shows a hit, a kill, and a hit in the head
     squash: [1.6, 0.4, 1.3]                       // a stomped bug: its splat this many times as wide; its body drawn this much of its height; its crunch this much louder
   };
   const ICHOR = [[0.42, 0.5, 0.1], [0.5, 0.55, 0.12], [0.33, 0.4, 0.08], [0.55, 0.48, 0.12]];
@@ -26,7 +27,7 @@
     spider: [0.3, 0.24, 0.18], queen: [0.32, 0.18, 0.08], centipede: [0.55, 0.42, 0.25], widow: [0.06, 0.05, 0.06], silverfish: [0.6, 0.62, 0.64], moth: [0.5, 0.44, 0.34], nest: [0.85, 0.8, 0.6] };
   const K = { splats: [], chips: [], tune: KILL, shell: SHELL, squish };
   window.Kills = K;
-  let hitAt = -9, killAt = -9;
+  let hitAt = -9, killAt = -9, headAt = -9;
 
   // Splats and chips are drawn as squashed balls: wet and glossy, or bits of shell. A blob of a splat is { c: centre, h: half sizes
   // along x, y, z (thin along the surface's normal), M: its matrix, made once, col, lit }; a chip { x, y, z, v*, s: size, a: its turn, rest }.
@@ -74,6 +75,7 @@
 
   on('hit', (e, d) => {
     const m = mid(e);
+    if (e.headshot === time && Hit.src !== 'bot') { headAt = time; Snd.ui('head', 1); }
     if (e.hp > 0) { hitAt = time; Snd.at('tick', m[0], m[1], m[2], clamp(0.35 + d * 0.15, 0.35, 1), clamp(1.5 - e.r * 0.08, 0.7, 1.4)); }      // (the sound keeps its own gap: the spray's many small hits do not all knock)
     else { killAt = time; e.blow = d; }
   });
@@ -145,16 +147,16 @@
       R.mesh(SHARD, M4.yaw(R.mat(), q.x, q.y, q.z, q.rest ? q.a : q.a + time * 9, q.s), O);
     }
   });
-  // the crosshair: four short white ticks on a hit, bigger red ones on a kill
+  // the crosshair: four short white ticks on a hit, longer amber ones on one in the head, bigger red ones on a kill
   on('hud', (c, w, h) => {
     if (state !== 'play') return;
-    const kt = time - killAt, ht = time - hitAt, kill = kt < KILL.mark[1], hit = ht < KILL.mark[0];
-    if (!kill && !hit) return;
-    const cx = w / 2, cy = h / 2, f = kill ? kt / KILL.mark[1] : ht / KILL.mark[0], a = kill ? 6 + 3 * f : 5, b = kill ? 14 + 5 * f : 10;
-    c.strokeStyle = kill ? 'rgba(255,70,50,' + (1 - f * f).toFixed(2) + ')' : 'rgba(255,255,255,' + (0.9 * (1 - f)).toFixed(2) + ')'; c.lineWidth = kill ? 3 : 2;
+    const kt = time - killAt, ht = time - hitAt, gt = time - headAt, kill = kt < KILL.mark[1], head = gt < KILL.mark[2], hit = ht < KILL.mark[0];
+    if (!kill && !hit && !head) return;
+    const cx = w / 2, cy = h / 2, f = kill ? kt / KILL.mark[1] : head ? gt / KILL.mark[2] : ht / KILL.mark[0], a = kill ? 6 + 3 * f : 5, b = kill ? 14 + 5 * f : head ? 14 : 10;
+    c.strokeStyle = kill ? 'rgba(255,70,50,' + (1 - f * f).toFixed(2) + ')' : head ? 'rgba(255,190,60,' + (1 - f * f).toFixed(2) + ')' : 'rgba(255,255,255,' + (0.9 * (1 - f)).toFixed(2) + ')'; c.lineWidth = kill || head ? 3 : 2;
     c.beginPath();
     for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { c.moveTo(cx + sx * a, cy + sy * a); c.lineTo(cx + sx * b, cy + sy * b); }
     c.stroke();
   });
-  on('reset', () => { K.splats = []; K.chips = []; hitAt = killAt = -9; });
+  on('reset', () => { K.splats = []; K.chips = []; hitAt = killAt = headAt = -9; });
 })();
