@@ -75,7 +75,8 @@ test('bungalow: a small box is drawn lit by its vertices (flag 10), each corner 
   return { n, right: right + '/' + all, m, onMap: onMap + '/' + mall };`),
   v => v.n > 200 && v.right.split('/')[0] === v.right.split('/')[1] && +v.right.split('/')[1] === 36 * v.n && v.m === 500 && v.onMap.split('/')[0] === v.onMap.split('/')[1]);
 
-test('bungalow: the light under a small box\'s corners is kept: re-making the room again asks lightAt nothing, a new lightmap (LGEN) asks again, eight times a box (lightAt calls: the lightmap in, the room again, LGEN again; boxes with no charts that do not glow)', Q, run(`
+// (?noprops: the small boxes a model stands in for ask for no light)
+test('bungalow: the light under a small box\'s corners is kept: re-making the room again asks lightAt nothing, a new lightmap (LGEN) asks again, eight times a box (lightAt calls: the lightmap in, the room again, LGEN again; boxes with no charts that do not glow)', Q + '&noprops', run(`
   let n = 0; const la = lightAt; lightAt = function () { n++; return la.apply(null, arguments); };
   const count = fn => { n = 0; fn(); return n; };
   const first = count(() => { fake(); R.rebuildWorld(true); }), again = count(() => R.rebuildWorld(true)), gen = count(() => { LGEN++; R.rebuildWorld(true); });

@@ -19,6 +19,8 @@
   const west = h => [h[0] - ROLL, h[1], h[2], h[3] - ROLL, h[4], h[5]];
   // the lines the cart's legs roll along, on the floor: as it goes, and as it comes back
   const LEGS = [[414, 0, 225, 514, 6, 230], [414, 0, 283, 514, 6, 288]], BACK = [[506, 0, 225, 606, 6, 230], [506, 0, 283, 606, 6, 288]];
+  // the fallboard's two knobs, round, big enough to see from the keys and a little bright (the piano stands in the dark): up, and down
+  const KNOBS = [[116.9, 78.7, 120.3, 81.9], [124, 73.6, 127, 76.2]].map(([x0, y0, x1, y1]) => [262, 318].map(z => [x0, y0, z - 0.9, x1, y1, z + 2.4, [0.86, 0.62, 0.18], true, true]));
   let blown = -9;                                                               // when the treadles last blew
   const chord = t => { if (Snd.note) for (const [z, hz] of [[232, 32.7], [240, 41.2], [249, 49], [262, 65.4], [275, 77.8]]) Snd.note(122, 70, z, hz, 1); };
 
@@ -29,13 +31,13 @@
         did: 'switched off the power strip', sub: 'The lamp, the printer and the screens are off for # seconds.', soon: 'The strip has tripped. Give it a moment.',
         hide: [[527, 131, 177, 543, 132, 195], [636, 84, 255, 637, 88, 270], [636, 124, 240, 637, 127, 272], [346, 80, 23, 379, 101, 24], [524, 130, 96, 547, 145, 96.5]],
         // (and a dark cover a little bigger over each: at a distance the lit edges glint through the thin ones)
-        cover: [[526.3, 131, 176.3, 543.7, 132, 195.7], [636, 83.5, 254.5, 637, 88.5, 270.5], [636, 123.5, 239.5, 637, 127.5, 272.5], [345.5, 79.5, 23.5, 379.5, 101.5, 24.5], [523.5, 129.5, 96, 547.5, 145.5, 97]],
-        marks: [[326, 3.5, 4.4, 330, 4.3, 7.6, [0.95, 0.16, 0.1], true]],
+        cover: [[526.3, 131, 176.3, 543.7, 132, 195.7], [636, 83.5, 254.5, 637, 88.5, 270.5], [636, 123.5, 239.5, 637, 127.5, 272.5], [345.5, 79.5, 23.5, 379.5, 101.5, 24.5], [523.5, 129.5, 96, 547.5, 145.5, 97], [56.4, 90.6, 590.2, 57, 93.2, 596.8]],      // (the last: the console organ's pilot lamp)
+        button: { at: [329.5, 3.5, 6], n: [0, 1, 0], r: 1.5, c: [1, 0.22, 0.08] },
         bots: { spots: [[316, 0, 15]] } },
       // the shop vac: the switch on its south side, the hose's mouth to the east
       { name: 'vac', kind: 'pull', text: 'switch on the shop vac', spot: [195, 5, 265, 205, 17, 267], at: [200, 11, 266], secs: 8, cd: 12, pull: 42, speed: 36, take: 5, mouth: [252, 3, 250],
         out: [200, 56, 250], throw: [-70, 100, 25],
-        marks: [[196.5, 7, 266, 203.5, 14, 266.5, [0.12, 0.12, 0.13]], [198.5, 8.5, 266.5, 201.5, 12.5, 267.1, [0.95, 0.16, 0.1], true]],
+        button: { at: [200, 11.4, 266.3], n: [0, 0, 1], r: 2.8, c: [0.25, 1, 0.35] },
         bots: { spots: [[200, 0, 272]] } },
       // the service cart, rolled west and back
       { name: 'cart', kind: 'move', text: ['kick the cart', 'kick the cart back'], boxes: [[514, 0, 225, 606, 96, 288]], steps: [[-ROLL, 0, 0, 1]], toggle: true, carry: true, crush: 8, sound: 'rattle',
@@ -50,12 +52,12 @@
         bots: { spots: [[123, 197, 14]], pad: 3 } },
       // the piano's fallboard, with its two brass knobs
       { name: 'lid', kind: 'swap', text: 'slam the lid on the keys', up: [[115, 78, 225, 118, 82, 357]], down: [[115, 72, 225, 129, 74, 357]], back: 12, crush: 14, sound: 'thump', zone: [114, 64, 224, 131, 90, 359],
-        get marks() { return this.state ? [[124.5, 74, 262, 126, 74.9, 263.5, [0.79, 0.64, 0.29]], [124.5, 74, 318, 126, 74.9, 319.5, [0.79, 0.64, 0.29]]] : [[118, 79.3, 262, 118.9, 80.8, 263.5, [0.79, 0.64, 0.29]], [118, 79.3, 318, 118.9, 80.8, 319.5, [0.79, 0.64, 0.29]]]; },
+        get marks() { return KNOBS[this.state ? 1 : 0]; },
         // (a loud low chord; whoever was on the keys is knocked off them, to the floor)
         onTip(t) { chord(t); for (const b of Use.bodies()) if (Use.inBox(b, [115, 73, 225, 129, 80, 357])) { b.vx = 45; b.vy = 45; b.onGround = false; b.launchT = 0.5; } },
         bots: { spots: [[122, 80, 360.5]], prey: [115, 66, 225, 129, 76, 357] } },
       // the reed organ's treadles, behind the piano
-      { name: 'organ', kind: 'toss', text: 'pump the treadles', spot: [46.5, 8, 250, 53.5, 24, 333], at: [53, 6, 292], zones: GAP, cd: 4, sound: 'launch', pitch: 0.7, loud: 0.6,
+      { name: 'organ', kind: 'toss', near: true, text: 'pump the treadles', spot: [46.5, 8, 250, 53.5, 24, 333], at: [53, 6, 292], zones: GAP, cd: 4, sound: 'launch', pitch: 0.7, loud: 0.6,
         get v() { blown = time; return [0, 255, 0]; } }      // (no spots for the exterminators: their map does not go in behind the piano)
     ],
     update() {

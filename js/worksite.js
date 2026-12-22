@@ -116,16 +116,16 @@
       // the stepladder: whoever is on it comes down with it (its lying set is in the world as the level is built and baked)
       { name: 'ladder', kind: 'swap', text: 'push the ladder over', up: site.ladder && site.ladder.up, down: site.ladder && site.ladder.down, get back() { return T.back.ladder; }, get crush() { return T.crush.ladder; }, zone: ladder,
         bots: { spots: [[178, 0, 300], [222, 0, 300], [200, 0, 278], [200, 0, 322]], prey: b => (Use.inBox(b, ladder) && b.y > 20) || Use.inBox(b, lying) } },
-      { name: 'nailer', kind: 'fire', text: 'fire the nail gun', spot: site.nailer && [90, 0, 403, 118, 18, 417], from: T.nail.from, dir: T.nail.dir, get dmg() { return T.nail.dmg; }, get cd() { return T.nail.cd; }, stick: true, get stay() { return T.nail.stay; },
+      { name: 'nailer', kind: 'fire', text: 'fire the nail gun', spot: site.nailer && [90, 0, 403, 118, 18, 417], from: T.nail.from, dir: T.nail.dir, get dmg() { return T.nail.dmg; }, get cd() { return T.nail.cd; }, stick: true, get stay() { return T.nail.stay; }, button: { at: [92.3, 4.2, 410], n: [-1, 0, 0], r: 1.9, c: [1, 0.22, 0.08] },
         struck(f, x, y, z) { if (f.b && (f.b.src || f.b).fresh) strike(f.b, x, y, z, false); },
         bots: { spots: [[86, 0, 410]] } },
-      { name: 'saw', kind: 'burn', text: 'step on the saw\'s pedal', spot: zoneOf(site.pedal), at: [109, 2, 256], get secs() { return T.saw.secs; }, get dmg() { return T.saw.dmg; }, get every() { return T.saw.every; }, zones: T.saw.zone, hum: [0.7, 2.4],
+      { name: 'saw', kind: 'burn', text: 'step on the saw\'s pedal', spot: zoneOf(site.pedal), at: [109, 2, 256], get secs() { return T.saw.secs; }, get dmg() { return T.saw.dmg; }, get every() { return T.saw.every; }, zones: T.saw.zone, hum: [0.7, 2.4], button: { at: [109, 2.8, 256], n: [0, 1, 0], r: 2.4, c: [1, 0.22, 0.08] },
         puffs() { puff(60, 97, 223, 3, [1, 0.85, 0.5], 40, 0.2, 120, 0.25); },
         bots: { spots: [[120, 0, 264]] } },
       { name: 'breaker', kind: 'dark', text: 'throw the breaker', spot: zoneOf(site.breaker), at: [518, 12, 85], get secs() { return T.dark.secs; }, get cd() { return T.dark.cd; }, get dim() { return T.dark.dim; },
         did: 'threw the breaker', sub: 'The work lights are off for # seconds.', soon: 'The breaker is still warm. Give it a moment.',
-        bots: { spots: [[510, 0, 85]] } },
-      { name: 'vac', kind: 'pull', text: 'switch on the shop vac', spot: zoneOf(site.vacSwitch), at: [356, 14, 109], get secs() { return T.vac.secs; }, get pull() { return T.vac.pull; }, get speed() { return T.vac.speed; }, mouth: T.vac.mouth, get take() { return T.vac.take; }, out: T.vac.out, throw: T.vac.throw,
+        button: { at: [517.4, 11.6, 85], n: [-1, 0, 0], r: 2.5, c: [1, 0.22, 0.08] }, bots: { spots: [[510, 0, 85]] } },
+      { name: 'vac', kind: 'pull', text: 'switch on the shop vac', spot: zoneOf(site.vacSwitch), at: [356, 14, 109], get secs() { return T.vac.secs; }, get pull() { return T.vac.pull; }, get speed() { return T.vac.speed; }, mouth: T.vac.mouth, get take() { return T.vac.take; }, out: T.vac.out, throw: T.vac.throw, button: { at: [356, 12.8, 107.5], n: [0, 0, -1], r: 2.8, c: [0.25, 1, 0.35] },
         bots: { spots: [[356, 0, 98]] } }
     ],
     // the key at fresh drywall: a knock
@@ -135,6 +135,4 @@
     reset() { hits = new Map(); }
   });
   const lying = site.ladder && site.ladder.down.reduce((h, b) => [Math.min(h[0], b.x0), Math.min(h[1], b.y0), Math.min(h[2], b.z0), Math.max(h[3], b.x1), Math.max(h[4], b.y1), Math.max(h[5], b.z1)], [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]);
-  // the saw's blade
-  on('draw', () => { if (running('saw')) R.box(60, 93.5, 223, 12, 4.5 + 0.6 * Math.sin(time * 90), 1.3, 1, 0, [0.8, 0.82, 0.85], 4); });
 })();

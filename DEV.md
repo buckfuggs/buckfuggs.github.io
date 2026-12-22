@@ -55,6 +55,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/usables.js` | the engine for things worked with the Use key (G, pad Y) in the Deathmatch's arenas, through `Secrets.uses` (Greg 12-21): kinds `move`, `swap`, `fire`, `burn`, `toss`, `pull`, `dark`, `lure`; who they hurt and whose frag it is, the prompt, the bots' links shut while a way is gone (`Ways.shut`), and the exterminators working them. Its header says how a table is written. `Use.act(name)`, `.state(name)`, `.on(name)`, `.jobs`, `.tune.bots`; `?use=name,name` works things as the match starts | tools/use-kit.js, tools/test-use-<arena>.js |
 | `levels/<arena>-use.js` (den, kingdom, workshop, kitchen) | that arena's table of things, `L.use`, read only in the Deathmatch. It finds the level's own boxes by region, so the level as built, its lightmap and its bots' map do not change | `L.use` |
 | `js/worksite.js` | the worksite's table for js/usables.js, and its fresh drywall: drywall that cracks then breaks (`Carve.cut`; a low hit makes a way through, a high one a slot; a punch or a blast does it too), the pocket door, the loft's hatch cover and the prize room's cover (slide, and back), the plywood by the loft's doorway, the plank across the stairwell, the bundle of 2x4s and the stepladder (fall, crush who is under, and all but the bundle are put back after a while), the nail gun on the floor, the table saw, the shop vac that throws whoever is at its nozzle into the utility room, and the breaker that puts the lights out (`R.dim`). `Worksite.tune` (every number a guess), `Worksite.act(name)`, `.state(name)`, `.strike(x, y, z, hard)` | tools/test-worksite.js |
+| `js/props.js` | models of the rooms' things (Greg 12-21: "some items that lose their identity when made into blocks"), drawn in the place of the boxes they are built from; the kit their files are written with (`K`); a round thing made of a plus of boxes or of slabs side by side becomes a cylinder by itself. Looks only. `?noprops` shows the boxes (and leaves out what only the models draw: the stove's flames, the saw's blade) | `Props` |
+| `levels/<name>-models.js` | a level's models: `LEVELS.<name>.models = K => { K.skin({ hide: [region], parts }) ... }` (the kitchen, the bungalow (`house-models`), farmhouse, den, kingdom, workshop, worksite) | |
 | `js/nailer.js` | the Brad Nailer (12-21), the worksite's own gun (`here()`: only where `L.site` is; there it adds itself to the Deathmatch's `tune.guns`): a brad every 0.16 s, dead straight; a body it hits is pinned (`p.pinT`, `p.pinK`: js/player.js walks it slower for a moment, him and the exterminators alike); a brad that misses stays standing in the wall. Its own ammo (`Ammo.tune.guns.nailer`), key 7 with the Pin Rifle, `Bots.GUN.nailer`, its model. `Nailer.tune`, `Nailer.shoot(by, ...)` | tools/test-worksite.js |
 | `js/glass.js` | the Magnifying Glass: **not loaded** (no `<script>` in index.html) and not dealt or on a key, Greg's cut 12-17; kept on disk. The Bouncy Ball and the Tape Measure were deleted the same day | `WEAPONS.glass` (when loaded) |
 | `js/models-kit-a.js` `js/models-kit-b.js` `js/models-kit-c.js` `js/models-kit-d.js` | those weapons' models (kit-c: the Bug Bomb's, and the unloaded glass's; kit-d: the Cherry Bomb's), built with `window.Gear` | `VIEWMODELS`, `PICKMODELS` |
@@ -298,6 +300,12 @@ A bug is a plain object in `enemies`:
   that draws it, a chunk's bounding box tested against them; `world.stat.seen` how many were drawn). Next step, not done yet: portals
   through the doorways, so that the rooms behind the walls in view are skipped too (now a view along the house draws nearly all of it).
   `tools/test-chunks.js` tests it.
+* Models in the place of boxes (render.js "skins", js/props.js; 12-21): `R.skin(boxes, parts, near)` leaves the boxes as they are for walking,
+  shots, the baker, the bugs and the bots' map, so no bake and no make-waypoints is needed after changing a model, and draws the parts instead.
+  A model is written into the chunk of its first box and lit from its boxes' baked light. A cut in one of its boxes shows the boxes again till
+  they are mended; a thing on the move draws its models with `R.skinsMoving`. Keep a model to its boxes' shape: he walks on the boxes. A moved
+  or changed box is found by region: one that finds nothing warns in the console and fails `tools/test-props.js`. Lit parts are `K.GLOW`;
+  what turns or swings is a `K.live`, what is only there with the Use things a `K.using`.
 * The flashlight: a cone along the view, strongest where the baked light is dim. X switches it (`p.torch`, the shaders' `uTorch`): off,
   only a faint glow 20 cm round him is left, `AI.beam()` gives nothing, and it wakes no huddle.
 * The look (after the old Half-Life engine, Greg's ask): each surface has its own painted texture (`PAINT` in render.js, the level's
@@ -426,6 +434,9 @@ obvious from there:
   burners, tap, plank, pot, cutting board, pantry door. Only a Deathmatch has them. To add one: a row in the table, then the count
   (and `prey`) in tools/test-use-<arena>.js. A slope is `swap`ped, not `move`d under the floor. Look at it with
   `?play&mode=deathmatch&level=den&use=ramp&t=2` (without `t` a picture is taken before it has run).
+  A press must be easy to see and to reach (Greg 12-21: "a button should be round and perhaps glow"): `button` in a row draws a round glowing
+  one, and the key and its words then answer from close by, roughly facing it, not only with the crosshair on it (`near: true` gives that alone;
+  `Use.tune.near`, `face`). A mark's ninth entry makes it a ball. Its real shape goes in `levels/<arena>-models.js`.
 * **The kitchen as an arena** (Greg 12-19: "I want it to be a deathmatch arena, too"; after the giant-kitchen deathmatch maps, its own layout): the
   Campaign's first level is also a Deathmatch arena. Added to it (`levels/kitchen.js`, after the table): a second chair on the table's north side
   with two cookbooks stacked on its seat (steps up to the table), a third knocked over on its back by the left wall (cover), a loose plank laid from

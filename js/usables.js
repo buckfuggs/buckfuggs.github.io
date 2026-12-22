@@ -13,7 +13,12 @@
 //   text    the words under the crosshair (a move or a swap that the key puts back: [as built, out of place])
 //   cd      seconds before it can be worked again (soon: the words to him meanwhile)
 //   zone    a move's or a swap's: the links of the bots' map through this space (or these) are shut while it is out of place
-//   marks   [[x0, y0, z0, x1, y1, z1, [r, g, b], glows?], ...]: drawn, not solid
+//   marks   [[x0, y0, z0, x1, y1, z1, [r, g, b], glows?, round?], ...]: drawn, not solid (round: a ball that fills it)
+//   button  { at: [x, y, z], n: [x, y, z] (the way it faces), r: cm, c: [r, g, b] } or a list of them: a round button, drawn, not solid. It glows
+//           and beats while the key would do something, goes in and dim when pushed, while the thing runs and till it may be worked again (Greg
+//           12-21: "a button should be round and perhaps glow"). A thing with one answers the key, and shows its words, when he is close to its
+//           spot and roughly faces it too (T.near, T.face), not only with the crosshair on it. near: true gives that to a thing without a button
+//           off: true in one: drawn dark, though it still works
 //   bots    { spots: [[x, y, z], ...], want }: where the exterminators work it from (a spot off their map is dropped) and when:
 //           'prey' (the default: they know of someone it would get), 'block' (backing off, from the side away from the one after them,
 //           or as prey), 'dark' (backing off, or a sniper or camper now and then), 'lure' (backing off), or fn(e, spots) -> the spot's
@@ -42,6 +47,7 @@
   'use strict';
   const T = {
     reach: 12,
+    near: 15, face: 0.55,      // a thing with a button: cm from his eye to its spot, and how nearly he must face it (1 straight at it, 0 side on)
     // the exterminators at the things: cm from a thing's spot it works it from; cm to the spot it will go for it; seconds it tries (the lights: longer, they are gone for from further off);
     // seconds before it works anything again; cm it knows of someone from, in plain sight, and this close unseen, and seconds it still knows of them after; a spot further up or down than this is another storey's (not gone for); seconds it leaves a thing be that it set out for and could not work; a sniper or camper thinks of the dark
     // every so many seconds, within this many cm of it; cm from a shut door one standing about opens it
@@ -375,6 +381,22 @@
     for (const s of things) if (s.spot && ready(s) && list(s.spot).some(h => inZone(x, y, z, h, 0.5))) return { name: s.name, text: words(s) };
     return D0.target ? D0.target(f, x, y, z) : null;
   }
+  // the thing with a button he is close to and roughly faces, in plain sight, when his ray meets nothing to work: { name, text } or null
+  function nearby(d) {
+    const x = p.x, y = p.y + EYE, z = p.z, fl = Math.hypot(d[0], d[2]) || 1; let best = null, bs = 1e9;
+    for (const t of things) {
+      if (!(t.button || t.near) || !ready(t)) continue;
+      for (const h of list(t.spot)) {
+        const v = [clamp(x, h[0], h[3]) - x, clamp(y, h[1], h[4]) - y, clamp(z, h[2], h[5]) - z], l = Math.hypot(v[0], v[1], v[2]), g = Math.hypot(v[0], v[2]);
+        if (l > T.near) continue;
+        const face = g < 3 ? 1 : (v[0] * d[0] + v[2] * d[2]) / g / fl; if (face < T.face || l * (2 - face) >= bs) continue;
+        const f = l > 0.5 && raycast(x, y, z, v[0] / l, v[1] / l, v[2] / l, l - 0.3);
+        if (f && !inZone(x + v[0] / l * f.t, y + v[1] / l * f.t, z + v[2] / l * f.t, h, 0.6)) continue;      // (something stands between)
+        bs = l * (2 - face); best = { name: t.name, text: words(t), x: x + v[0], y: y + v[1], z: z + v[2] };
+      }
+    }
+    return best;
+  }
   // by: who works it (nothing: him, his key; an exterminator: no words to him for what it could not do)
   function act(name, at, by) {
     by = by || p;
@@ -383,11 +405,12 @@
     if (cooling(t)) { if (!bot && t.cd > 1 && t.cdT > 0.6) say('', t.soon || 'Not yet. Give it a moment.', 2); return false; }
     const did = KINDS[t.kind].act(t, by, bot);
     if (did && t.cd) t.cdT = t.cd;
+    if (did) t.pushed = time;
     return did;
   }
   function onUse(f, d) {
     if (state !== 'play' || !D0) return null;
-    const x = p.x + d[0] * f.t, y = p.y + EYE + d[1] * f.t, z = p.z + d[2] * f.t, g = target(f, x, y, z);
+    const u = f ? f.t : 0, x = p.x + d[0] * u, y = p.y + EYE + d[1] * u, z = p.z + d[2] * u, g = (f && target(f, x, y, z)) || nearby(d);
     if (!g) return null;
     act(g.name, Object.assign({ x, y, z }, g));
     return g.name;
@@ -519,7 +542,8 @@
     if (--promptF <= 0) {
       promptF = 6; prompt = '';
       const cy = Math.cos(p.pitch), d = [Math.sin(p.yaw) * cy, Math.sin(p.pitch), -Math.cos(p.yaw) * cy], ey = p.y + EYE, f = raycast(p.x, ey, p.z, d[0], d[1], d[2], T.reach);
-      if (f) { const g = target(f, p.x + d[0] * f.t, ey + d[1] * f.t, p.z + d[2] * f.t); if (g) { const t = byName[g.name], c = t ? cooling(t) : 0; prompt = g.text + (c > 0.6 ? ' (' + Math.ceil(c) + ' s)' : ''); } }
+      const g = (f && target(f, p.x + d[0] * f.t, ey + d[1] * f.t, p.z + d[2] * f.t)) || nearby(d);
+      if (g) { const t = byName[g.name], c = t ? cooling(t) : 0; prompt = g.text + (c > 0.6 ? ' (' + Math.ceil(c) + ' s)' : ''); }
     }
   });
   on('hud', (ctx, w, h) => {
@@ -534,14 +558,34 @@
   const CUBE = R.addMesh(MeshKit.box(2, 2, 2)), O = { tex: 0, tint: null, lit: null, gloss: 0.1, glow: false, alpha: 1 };
   const WOODEN = new Set([2, 12, 16, 19, 20]), STEEL = [0.8, 0.82, 0.85], HOT = [1, 0.9, 0.6], OFF = [0.03, 0.03, 0.035], LOW = [0.5, 0.5, 0.5];
   const slab = (c, col, lit, glow) => R.box((c[0] + c[3]) / 2, (c[1] + c[4]) / 2, (c[2] + c[5]) / 2, (c[3] - c[0]) / 2, (c[4] - c[1]) / 2, (c[5] - c[2]) / 2, 1, 0, col, glow ? 4 : 0, lit);
+  const BALL = R.addMesh(MeshKit.ellipsoid(1, 1, 1, { around: 14, along: 8 })), BALLO = { tex: 0, tint: null, lit: null, gloss: 0.8, glow: false, alpha: 1 };
+  const ball = (h, c, lit, glow) => { BALLO.tint = c; BALLO.lit = lit || undefined; BALLO.glow = !!glow; R.mesh(BALL, M4.basis(R.mat(), (h[0] + h[3]) / 2, (h[1] + h[4]) / 2, (h[2] + h[5]) / 2, [(h[3] - h[0]) / 2, 0, 0], [0, (h[4] - h[1]) / 2, 0], [0, 0, (h[5] - h[2]) / 2]), BALLO); };
+  // a button: a dark collar, the dome in it, and a halo that beats round it (one unit across its radius, facing up)
+  const COLLAR = R.addMesh(MeshKit.lathe([[1.5, 0], [1.5, 0.3], [1.35, 0.5], [1.12, 0.5], [1.12, 0.12]], { sides: 20, cap: false })), DOME = R.addMesh(MeshKit.lathe([[1.08, 0], [1.08, 0.4], [0.95, 0.68], [0.6, 0.88], [0, 0.95]], { sides: 20 })),
+    HALO = [1.7, 2.2, 2.9].map(r => R.addMesh(MeshKit.lathe([[1.2, 0.1], [r, 0.05]], { sides: 20, cap: false, flip: true }))), RIM = [0.13, 0.13, 0.14], BC = [0, 0, 0], BO = { tex: 0, tint: BC, lit: null, gloss: 0, glow: true, alpha: 1 }, CO = { tex: 0, tint: RIM, lit: null, gloss: 0.6, glow: false, alpha: 1 };
+  const list2 = v => Array.isArray(v) ? v : [v];
+  function button(t, b) {
+    const a = b.at, n = b.n, r = b.r; if (!R.visible(a[0], a[1], a[2], r * 3, 500)) return;
+    const live = ready(t) && !cooling(t) && !b.off, since = time - (t.pushed === undefined ? -9 : t.pushed), beat = 0.5 + 0.5 * Math.sin(time * 4);
+    const X = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [n[2], 0, -n[0]], xl = Math.hypot(X[0], X[1], X[2]); X[0] /= xl; X[1] /= xl; X[2] /= xl;
+    const Z = [X[1] * n[2] - X[2] * n[1], X[2] * n[0] - X[0] * n[2], X[0] * n[1] - X[1] * n[0]];
+    const put = (id, o, d) => R.mesh(id, M4.basis(R.mat(), a[0] + n[0] * d, a[1] + n[1] * d, a[2] + n[2] * d, X, n, Z, r), o);
+    CO.lit = R.lightAt(a[0] + n[0] * 2, a[1] + n[1] * 2, a[2] + n[2] * 2); put(COLLAR, CO, 0);
+    const k = live ? 0.8 + 0.35 * beat : 0.3; for (let i = 0; i < 3; i++) BC[i] = b.c[i] * k + (live ? 0.12 * beat : 0);
+    BO.alpha = 1; put(DOME, BO, live ? (since < 0.25 ? -0.6 * r * (1 - since / 0.25) : 0) : -0.45 * r);
+    if (live) HALO.forEach((h, i) => { for (let j = 0; j < 3; j++) BC[j] = b.c[j]; BO.alpha = (0.06 + 0.12 * beat) * (1 - i * 0.2); put(h, BO, 0.1); });
+  }
   on('draw', () => {
     if (!D0) return;
     for (const t of things) {
-      if (t.marks) for (const m of t.marks) { const c = midOf(m); if (R.visible(c[0], c[1], c[2], 6)) slab(m, m[6], m[7] ? null : R.lightAt(c[0], m[4] + 1, c[2]), m[7]); }
+      if (t.button) for (const b of list2(t.button)) button(t, b);
+      if (t.marks) for (const m of t.marks) { const c = midOf(m); if (R.visible(c[0], c[1], c[2], 6)) (m[8] ? ball : slab)(m, m[6], m[7] ? null : R.lightAt(c[0], m[4] + 1, c[2]), m[7]); }
       if (t === dimmed) for (const q of t.panels) slab([q[0] - 0.4, q[1] - 0.4, q[2] - 0.4, q[3] + 0.4, q[4] + 0.4, q[5] + 0.4], q[6] || OFF, LOW);
       if (t.kind !== 'move' || t.state !== 1) continue;
       const o = t.at, h = hullOf(t.boxes, o), c = midOf(h), lit = [[c[0], h[4] + 1, c[2]], [h[0] - 2, c[1], c[2]], [h[3] + 2, c[1], c[2]], [c[0], c[1], h[2] - 2], [c[0], c[1], h[5] + 2]].map(q => R.lightAt(q[0], q[1], q[2])).reduce((a, b) => b[0] + b[1] + b[2] > a[0] + a[1] + a[2] ? b : a);      // (by its brightest side)
+      const hid = R.skinsMoving(t.boxes, o, lit);      // (models in their place: js/props.js)
       for (const b of t.boxes) {
+        if (hid.has(b)) continue;
         O.tint = b.color; O.lit = lit; O.glow = b.pat === 4; O.tex = WOODEN.has(b.pat) ? R.TEX_WOOD : R.TEX_PLAIN;
         const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, cz = (b.z0 + b.z1) / 2, X = [(b.x1 - b.x0) / 2, 0, 0], Y = [0, (b.y1 - b.y0) / 2, 0], Z = [0, 0, (b.z1 - b.z0) / 2];
         let my = cy;
@@ -574,7 +618,7 @@
     if (!D0) return;
     if (!things.length) load();
     let any = false;
-    for (const t of things) { const k = KINDS[t.kind]; if (k.home && k.home(t)) any = true; t.left = 0; t.cdT = 0; t.by = null; }
+    for (const t of things) { const k = KINDS[t.kind]; if (k.home && k.home(t)) any = true; t.left = 0; t.cdT = 0; t.by = null; t.pushed = -9; }
     if (any) { order(); R.rebuildWorld(true); }
     JOBS = []; jobsMade = false; shotsOut = []; dimmed = null; R.dim = 1; prompt = '';
     if (window.Ways) Ways.shut = null;

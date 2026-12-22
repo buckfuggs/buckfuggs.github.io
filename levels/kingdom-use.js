@@ -46,7 +46,7 @@
     { name: 'towel', kind: 'dark', text: 'pull the towel across', spot: [[166, 130, -1, 198, 145, 3], [236, 4, -1, 244, 18, 3]], at: [200, 160, 4], secs: 10, cd: 30, dim: 0.08, zap: false,
       title: 'FIVE MORE MINUTES', sub: 'The towel is over the window for # seconds.', did: 'pulled the towel across', over: 'The towel slips. Morning again.', soon: 'It only just fell down. Give it a moment.',
       cover: [[195.6, 119.8, 0.9, 230.4, 200.4, 1.2, TOWEL], [169.6, 119.8, 0.9, 195.6, 132.4, 1.2, TOWEL]],
-      marks: [[191, 131, 0.8, 195, 134.5, 2, STEEL], [238, 5, 0.1, 242, 12, 2.6, WOODEN]].concat(cord),
+      marks: [[191, 131, 0.8, 195, 134.5, 2, STEEL], [238, 4.6, 0, 242, 12, 3, WOODEN, false, true]].concat(cord),
       bots: { spots: [[240, 0, 7], [178, 120, 9]] } },
     // (the zone: the slope, a little to each side of it, and the place beside it below that they climb onto it from)
     { name: 'board', kind: 'swap', text: ['kick the board down', 'stand the board up'], up: [[6, -206, 350, 214, 0, 362]], down: [FLAT], toggle: true, back: 20, crush: 10,
@@ -57,10 +57,11 @@
       bots: { spots: [[217, 0, 356], [226, -206, 345]], want: boardJob } },
     { name: 'rat', kind: 'burn', text: 'kick the dead rat', spot: [235, -1, 224, 259, 9, 232], at: [246, 3, 228], secs: 5, cd: 20, dmg: 3, every: 0.5, zones: CLOUD, fx: 'gas', spare: true, sound: 'burst',
       bots: { spots: [[246, 0, 238]], want: want('rat', within(CLOUD)) } },
-    { name: 'alarm', kind: 'lure', text: 'set off the alarm clock', spot: [171, 76, 49, 191, 87, 59], at: [181, 82, 54], secs: 5, every: 0.5, cd: 20, loud: 0.9, pitch: 1.6,
+    { name: 'alarm', kind: 'lure', text: 'set off the alarm clock', spot: [171, 76, 49, 191, 87, 59], button: { at: [181, 86.2, 54], n: [0, 1, 0], r: 1.8, c: [1, 0.3, 0.1] }, at: [181, 82, 54], secs: 5, every: 0.5, cd: 20, loud: 0.9, pitch: 1.6,
       bots: { spots: [[168, 76, 57]] } },
     { name: 'gaslift', kind: 'toss', text: 'pull the gas lift lever', spot: [[94, 6, 109, 109.5, 18, 121], [69, 56, 108, 78, 71, 120]], at: [100, 50, 115], zones: SEAT, v: [54, 182, -76], dmg: 4, cd: 6,
-      marks: [[95.4, 9, 110.4, 104.6, 11, 119.6, STEEL], [104.6, 9.4, 114, 109, 10.6, 116, RED], [74, 61, 113, 77.5, 62.4, 115, RED]],
+      marks: [[95.4, 9, 110.4, 104.6, 11, 119.6, STEEL], [104, 9.5, 114.5, 109, 10.5, 115.5, STEEL], [107.2, 8.2, 113.2, 110.8, 11.8, 116.8, RED, true, true], [74, 61.3, 113.5, 77, 62.3, 114.5, STEEL], [75.6, 60, 112.2, 79.2, 63.6, 115.8, RED, true, true]],
+      near: true,
       bots: { spots: [[108, 0, 122]], want: want('gaslift', within(SEAT)) } },
     // (the zone: where they land, and the tower's old top)
     { name: 'pizza', kind: 'move', text: 'shove the pizza boxes over', spot: [249, 0, 295, 289, 28.5, 334], boxes: [[249, 16, 295, 289, 28, 334]], steps: [[0, 0, -40, 0.35], [0, -16, 0, 0.35, 'fall']], back: 40, crush: 14,

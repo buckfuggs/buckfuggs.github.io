@@ -590,14 +590,108 @@ function chunkFor(b) {
   return c;
 }
 const byPatSeq = (p, q) => p.pat - q.pat || p.seq - q.seq;
+// ---- skins: a model drawn in the place of some of the room's boxes (js/props.js makes them, levels/<level>-models.js lists them) ----
+// Looks only: the boxes stay where they are for everything else (moving, shooting, the light baker, the bugs, the bots' map). The model
+// is a part of the room: written into the chunk of its first box (the anchor), so it is culled, lit and dimmed with it, and goes where
+// that box goes (a mover, js/usables.js) and away while that box is out of the world. A cut in any of its boxes, or one of them taken
+// out by itself, shows the boxes again in the model's place till they are whole (a new game mends them).
+//   R.skin(boxes, parts, near) -> the skin. parts: [{ v: a MeshKit mesh where it stands in the room, c: [r,g,b], pat: a texture's
+//   number (4 glows), k: the texture's size (1) }]. near: more boxes, still drawn, that it takes its light from too (with no boxes
+//   of its own to hide, it hangs on the first of these). Call R.rebuildWorld() when they are all made.
+const skins = [], NOVERTS = new Float32Array(0);
+function skin(boxes, parts, near) {
+  const all = boxes.concat(near || []), a = all[0]; if (!a) return null;
+  const k = { boxes, all, parts, anchor: a, at: [a.x0, a.y0, a.z0], off: false, key: '', blocks: null, ids: null };
+  for (const b of boxes) { b.skin = k; if (b.chunk) boxChanged.set(b, true); }
+  (a.skins = a.skins || []).push(k); if (a.chunk) boxChanged.set(a, true);
+  skins.push(k);
+  return k;
+}
+// is every box of a skin in the world, whole? (none of them there: it is on the move, or put away)
+function skinWhole(k) { let n = 0; for (const b of k.boxes) if (b.chunk) n++; return !n || n === k.boxes.length; }
+function checkSkins() {
+  for (const k of skins) { const off = !skinWhole(k); if (off === k.off) continue; k.off = off; for (const b of k.all) if (b.chunk) b.chunk.dirty = true; }
+}
+// The light on a skin's corner at (x, y, z), its normal n: the baked light of its boxes on the sides it looks towards, each side taken
+// from the box that is outermost there. Boxes with no charts: what lies under them (plainLight over the whole of them).
+const sl = [0, 0, 0];
+function skinLight(k, x, y, z, n, hull, out) {
+  out[0] = out[1] = out[2] = 0;
+  if (!lmPix || !k.charted) { plainLight(plainCorners(hull), hull, x, y, z, out); return out; }
+  let sum = 0;
+  for (let a = 0; a < 3; a++) {
+    const w = n[a] * n[a]; if (w < 0.02) continue;
+    const up = n[a] > 0, u = (a + 1) % 3, v = (a + 2) % 3, P = [x, y, z]; let best = null, bs = 1e9;
+    for (const b of k.all) {
+      if (!charted(b.src || b)) continue;
+      const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1];
+      const du = Math.max(lo[u] - P[u], P[u] - hi[u], 0), dv = Math.max(lo[v] - P[v], P[v] - hi[v], 0), s = Math.max(0, du + dv - 0.5) * 20 - (up ? hi[a] : -lo[a]);
+      if (s < bs) { bs = s; best = b; }
+    }
+    if (!best) continue;
+    faceLight(best, a === 2 ? (up ? 5 : 4) : a * 2 + (up ? 0 : 1), x, y, z, sl);
+    out[0] += sl[0] * w; out[1] += sl[1] * w; out[2] += sl[2] * w; sum += w;
+  }
+  if (sum) { out[0] /= sum; out[1] /= sum; out[2] /= sum; }
+  return out;
+}
+const triAxis = (v, i) => { const e = [v[i + 8] - v[i], v[i + 9] - v[i + 1], v[i + 10] - v[i + 2]], f = [v[i + 16] - v[i], v[i + 17] - v[i + 1], v[i + 18] - v[i + 2]], x = Math.abs(e[1] * f[2] - e[2] * f[1]), y = Math.abs(e[2] * f[0] - e[0] * f[2]), z = Math.abs(e[0] * f[1] - e[1] * f[0]); return x >= y && x >= z ? 0 : y >= z ? 1 : 2; };
+// a skin's vertices, [{ pat, a }], kept until its anchor moves or the lightmap comes
+function skinBlocks(k) {
+  const A = k.anchor, o = [A.x0 - k.at[0], A.y0 - k.at[1], A.z0 - k.at[2]], key = o.join() + ',' + LGEN;
+  if (k.key === key) return k.blocks;
+  const hull = { x0: 1e9, y0: 1e9, z0: 1e9, x1: -1e9, y1: -1e9, z1: -1e9 };
+  for (const b of k.all) { hull.x0 = Math.min(hull.x0, b.x0); hull.y0 = Math.min(hull.y0, b.y0); hull.z0 = Math.min(hull.z0, b.z0); hull.x1 = Math.max(hull.x1, b.x1); hull.y1 = Math.max(hull.y1, b.y1); hull.z1 = Math.max(hull.z1, b.z1); }
+  k.charted = k.all.some(b => charted(b.src || b));
+  k.blocks = k.parts.map(q => {
+    const v = q.v, pat = q.pat || 0, rep = (REP[pat] || 16) * (q.k || 1), a = new Float32Array(v.length / 8 * STRIDE), nn = [0, 0, 0], flag = pat === 4 ? 4 : BRIGHT || !LMAP ? 0 : 10; let n = 0;
+    for (let i = 0; i < v.length; i += 24) {
+      const ax = triAxis(v, i);
+      for (let j = i; j < i + 24; j += 8) {
+        const x = v[j] + o[0], y = v[j + 1] + o[1], z = v[j + 2] + o[2]; nn[0] = v[j + 3]; nn[1] = v[j + 4]; nn[2] = v[j + 5];
+        a[n++] = x; a[n++] = y; a[n++] = z; a[n++] = nn[0]; a[n++] = nn[1]; a[n++] = nn[2]; a[n++] = q.c[0]; a[n++] = q.c[1]; a[n++] = q.c[2]; a[n++] = flag;
+        a[n++] = (ax === 0 ? v[j + 2] : v[j]) / rep; a[n++] = (ax === 1 ? v[j + 2] : v[j + 1]) / rep;
+        if (flag === 10) { skinLight(k, x, y, z, nn, hull, ct); a[n++] = ct[0]; a[n++] = ct[1]; a[n++] = ct[2]; } else { a[n++] = 0; a[n++] = 0; a[n++] = 0; }
+      }
+    }
+    return { pat, a };
+  });
+  k.key = key;
+  return k.blocks;
+}
+// the skins of some boxes on the move, at the offset o: gives back the set of those boxes that are not to be drawn themselves
+function skinsMoving(boxes, o, lit) {
+  const seen = new Set(), hid = new Set();
+  for (const b of boxes) { for (const k of b.skins || []) if (!k.off && !seen.has(k)) { seen.add(k); skinMesh(k, o, lit); } if (b.skin && !b.skin.off) hid.add(b); }
+  return hid;
+}
+// a skin drawn this frame at an offset from where it was built, as meshes, while its boxes are out of the world (on the move)
+function skinMesh(k, o, lit) {
+  if (!k.ids) k.ids = k.parts.map(q => {
+    const v = new Float32Array(q.v), rep = (REP[q.pat || 0] || 16) * (q.k || 1);
+    for (let i = 0; i < v.length; i += 24) { const ax = triAxis(v, i); for (let j = i; j < i + 24; j += 8) { v[j + 6] = (ax === 0 ? v[j + 2] : v[j]) / rep; v[j + 7] = (ax === 1 ? v[j + 2] : v[j + 1]) / rep; } }
+    return addMesh(v);
+  });
+  k.parts.forEach((q, i) => { if (!q.v.length) return; const m = R.mat(); m.set(IDENT); m[12] = o[0]; m[13] = o[1]; m[14] = o[2]; queueMesh(mq, k.ids[i], m, { tex: q.pat || 0, tint: q.c, lit, glow: q.pat === 4, gloss: 0.1 }); });
+}
 // A chunk's vertices made afresh: c.tmp = { a, parts: pat -> { from, n } (in vertices) }, its boxes in the order the whole world was
 // once built in (by texture, then as added). Its bounding box too.
 function makeChunk(c) {
-  const list = Array.from(c.boxes).sort(byPatSeq), blocks = new Array(list.length), bb = c.bb;
+  // (a box under a skin is not drawn; the skins that hang on this chunk's boxes come in as blocks of their own)
+  const list = Array.from(c.boxes).filter(b => !(b.skin && !b.skin.off && !b.src)), bb = c.bb, own = [];
+  for (const b of c.boxes) if (b.skins && !b.src) for (const k of b.skins) if (!k.off) for (const q of skinBlocks(k)) if (q.a.length) own.push({ pat: q.pat, seq: 1e9 + own.length, a: q.a });
+  list.push(...own); list.sort(byPatSeq);
+  const blocks = new Array(list.length);
   let need = 0;
   bb[0] = bb[1] = bb[2] = Infinity; bb[3] = bb[4] = bb[5] = -Infinity;
   for (let j = 0; j < list.length; j++) {
-    const b = list[j], s = b.src || b, e = bevOf(s);
+    const b = list[j];
+    if (b.a) {
+      const v = b.a; blocks[j] = v; need += v.length;
+      for (let i = 0; i < v.length; i += STRIDE) for (let q = 0; q < 3; q++) { if (v[i + q] < bb[q]) bb[q] = v[i + q]; if (v[i + q] > bb[q + 3]) bb[q + 3] = v[i + q]; }
+      continue;
+    }
+    const s = b.src || b, e = bevOf(s);
     if (e || s.planes) { blocks[j] = brushBlock(b, s, e); need += blocks[j].length; } else need += 36 * STRIDE;
     if (b.x0 < bb[0]) bb[0] = b.x0; if (b.y0 < bb[1]) bb[1] = b.y0; if (b.z0 < bb[2]) bb[2] = b.z0;
     if (b.x1 > bb[3]) bb[3] = b.x1; if (b.y1 > bb[4]) bb[4] = b.y1; if (b.z1 > bb[5]) bb[5] = b.z1;
@@ -685,6 +779,7 @@ function rebuildWorld(all) {
     if (inWorld) { const c = chunkFor(b); c.boxes.add(b); c.dirty = true; b.chunk = c; }
   }
   boxChanged.clear();
+  checkSkins();
   let fits = !full;
   for (const c of chunks.values()) if (c.dirty) { makeChunk(c); if (fits) fits = placeChunk(c); }
   if (!fits) layoutWorld();
@@ -949,6 +1044,8 @@ const R = {
   // mat(): a spare 16-number matrix that is yours until the end of this frame
   mat() { return matPool[matN] || (matPool[matN] = new Float32Array(16)), matPool[matN++]; },
   lightAt,
+  // skin(boxes, parts, near), skinsMoving(boxes, offset, lit): a model in the place of some boxes ("skins", above)
+  skin, skinsMoving, skins,
   // rebuildWorld(): after boxes were added or taken out (addBox, removeBox): their chunks are made again. rebuildWorld(true): all of them
   rebuildWorld,
   // the camera this frame: where the eye is, and unit vectors ahead (F), right (R) and up (U)

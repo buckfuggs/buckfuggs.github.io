@@ -25,7 +25,7 @@ const test = (name, body, ok) => K.test(name, MINE + body, ok);
 test('the power strip: the lamp, the printer and the screens go dark for a while and come back, and it takes a rest', `
   him(316, 0, 15); var t = Use.thing('powerstrip'), lit = R.dim, did = Use.act('powerstrip'); st(2); var dim = R.dim, again2 = Use.act('powerstrip'); sec(t.secs + 1); var back = R.dim, soon = Use.act('powerstrip'); sec(t.cd - t.secs); var later = Use.act('powerstrip');
   return { lit, did, dim, again2, back, soon, later, panels: t.panels.length, err: ERRORS };`,
-  v => v.lit === 1 && v.did && v.dim < 0.1 && !v.again2 && v.back === 1 && !v.soon && v.later && v.panels === 10);
+  v => v.lit === 1 && v.did && v.dim < 0.1 && !v.again2 && v.back === 1 && !v.soon && v.later && v.panels === 11);
 
 test('the shop vac draws him in at the hose from all round and blows him onto the piano\'s keys, unhurt, where he can walk off, and an exterminator the same way; one who keeps clear of the hose is let be', `
   var out = []; for (const a of [[262, 0, 250], [285, 0, 262], [252, 0, 235]]) { him(a[0], a[1], a[2]); Use.act('vac'); for (var f = 0; f < 240 && p.y < 40; f++) st(1); out.push(lands()); }

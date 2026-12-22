@@ -21,7 +21,7 @@
     ant: 5.5                                      // a trail ant's walk, cm/s
   };
   KEYMAP.KeyG = 'use';
-  // uses: other parts' own answers to the use key (js/worksite.js): each is asked fn(hit, dir) with what the key's ray found, and one that
+  // uses: other parts' own answers to the use key (js/worksite.js): each is asked fn(hit, dir) with what the key's ray found (null: nothing), and one that
   // gives back something true has taken the press (no mover moves, no knock)
   const S2 = { tune: P, list: [], found: [], get total() { return S2.list.length; }, use, knock, mover: n => movers.find(m => m.name === n), ants: [], uses: [] };
   window.Secrets = S2;
@@ -147,8 +147,9 @@
   function use() {
     const cy = Math.cos(p.pitch), d = [Math.sin(p.yaw) * cy, Math.sin(p.pitch), -Math.cos(p.yaw) * cy], ey = p.y + EYE;
     const f = raycast(p.x, ey, p.z, d[0], d[1], d[2], P.reach);
-    if (!f) { Snd.ui('swish', 0.4, 0.8); return null; }
+    // (f is null where the ray meets nothing in reach: a thing close by that he roughly faces may answer all the same, js/usables.js)
     for (const fn of S2.uses) { let r = null; try { r = fn(f, d); } catch (e) { oops('use', e); } if (r) return r; }
+    if (!f) { Snd.ui('swish', 0.4, 0.8); return null; }
     const m = f.b && of.get(f.b);
     if (m && !m.state) { open(m); return m.name; }
     return knock(p.x + d[0] * f.t, ey + d[1] * f.t, p.z + d[2] * f.t);
@@ -225,7 +226,9 @@
       if (m.state !== 1) continue;
       for (const q of m.parts) {
         const o = q.at, h = hull(q, o), lit = R.lightAt((h[0] + h[3]) / 2, h[4] + 1, (h[2] + h[5]) / 2);
+        const hid = R.skinsMoving(q.boxes, o, lit);      // (models in their place: js/props.js)
         for (const b of q.boxes) {
+          if (hid.has(b)) continue;
           O.tint = b.color; O.lit = lit; O.tex = WOODEN.has(b.pat) ? R.TEX_WOOD : R.TEX_PLAIN;
           R.mesh(CUBE, M4.basis(R.mat(), (b.x0 + b.x1) / 2 + o[0], (b.y0 + b.y1) / 2 + o[1], (b.z0 + b.z1) / 2 + o[2], [(b.x1 - b.x0) / 2, 0, 0], [0, (b.y1 - b.y0) / 2, 0], [0, 0, (b.z1 - b.z0) / 2]), O);
         }
