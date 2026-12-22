@@ -390,7 +390,7 @@
     const him = u >= 0 && (!b || u < b.t), t = him ? u : b ? b.t : max;
     if (him) hurtHim(e, P.dmg, ex, ez);
     else if (b) {
-      const o = b.e, d0 = DEFS[o.type], hy = ey + l[1] * b.t, head = !!o.bot && d0.head !== undefined && hy >= o.y + d0.head;
+      const o = b.e, head = !!o.bot && headHit(o, ex + l[0] * b.t, ey + l[1] * b.t, ez + l[2] * b.t, l[0], l[1], l[2]);
       blame(o, e); dmgEnemy(o, head ? Math.max(P.dmg, o.hp) : P.dmg);
     }
     for (let s = 3; s < t; s += 10) puff(ex + l[0] * s, ey + l[1] * s - 0.4, ez + l[2] * s, 1, [0.9, 0.92, 1], 1, 0.12, 0, 0.12);

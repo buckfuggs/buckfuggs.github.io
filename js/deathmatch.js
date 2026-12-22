@@ -92,7 +92,7 @@
   let M = null;                                   // the match in play: { rows, you, over, feed, slots, roachT }
   const kit = () => MODES.hunt && MODES.hunt.kit;
 
-  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95 }; BUGNAME.exterminator = 'Exterminator';      // head: from this height up it is the head (js/core.js inHead())
+  DEFS.exterminator = { r: 1.5, h: 6, hp: T.hp, dmg: 0, head: 4.95, headR: 0.55 }; BUGNAME.exterminator = 'Exterminator';      // head: from this height up it is the head, so wide each way (js/core.js headHit())
   if (!BRAINS.exterminator) BRAINS.exterminator = () => {};      // (a stand-in: js/bots.js puts the real one here)
   KEYMAP.Tab = 'scores'; ACTION_TEXT.scores = 'held, in the Deathmatch: the scoreboard (Select there too, in place of the controls page)';
 

@@ -148,6 +148,32 @@ DMT('the head is where the crosshair is: a Zapper bolt aimed at the lower and up
   R.err = ERRORS; return R;`,
   v => clean(v) && v.head.every(x => x === 4) && v.chest.every(x => x === 2) && v.up.every((x, i) => x === (i % 2 ? i < 8 ? 2 : 1.5 : 1)));
 
+// pinAt(e, y, a, d, o): his Pin Rifle, d cm off e, a degrees above it (below: less than 0), the crosshair on height y of its middle line, or o.z cm this
+// side of it (its face: 0.5; its chest: 0.6); what it lost. o.hip: from the hip (at random within its spread), else through the scope. o.by: another's pin
+const PIN = `
+var pinAt = (e, y, a, d, o) => { o = o || {}; var c = Math.cos(a * Math.PI / 180), s = Math.sin(a * Math.PI / 180); e.dead = false; e.hp = e.maxhp; e.headshot = 0;
+  var ex = e.x, ey = e.y + y + d * s, ez = e.z + (o.z || 0) + d * c, l = [0, -s, -c];
+  if (o.by) { var b = o.by; b.x = ex; b.z = ez; b.y = ey - 5.2; b.eye = 5.2; b.scoped = true; b.weapon = 'rifle'; b.ammo = { rifle: 9 }; b.aimYaw = 0; Bots.shoot(b, l, d); b.x = b.z = 20; b.y = 500; }
+  else { p.zoom = o.hip ? 1 : Rifle.tune.zoom; Rifle.shoot({ ex, ey, ez, look: l, Rx: 1, Rz: 0 }); }
+  return e.maxhp - e.hp; };
+`;
+DMT('the Pin Rifle: from 30 to 65 degrees above and 12 to 60 cm off, the crosshair on the chest (3) or the belly (2), and from 65 below to 65 above on the front of the chest up to the shoulders (3, 4 and 4.5), it takes 12 of an exterminator\'s 24 and is no headshot, his or another exterminator\'s; from the floor of a shelf over it too, the trigger pulled',
+  PIN + `st(5); var R = { his: [], theirs: [], marks: 0 }, e = bot(40), o = spawn('exterminator', 20, 500, 20, { brain: 'stand', bot: { name: 'Test' }, noTouch: true });
+  for (var a of [30, 45, 55, 65]) for (var d of [12, 30, 60]) for (var y of [2, 3]) { R.his.push(pinAt(e, y, a, d)); if (e.headshot) R.marks++; R.theirs.push(pinAt(e, y, a, d, { by: o })); }
+  for (var a of [-65, -55, -45, -20, 0, 20, 45, 65]) for (var y of [3, 4, 4.5]) { e.y = a < 0 ? 530 : 500; R.his.push(pinAt(e, y, a, 25, { z: 0.6 })); if (e.headshot) R.marks++; R.theirs.push(pinAt(e, y, a, 25, { z: 0.6, by: o })); e.y = 500; }
+  enemies = [e]; e.dead = false; e.hp = e.maxhp; e.headshot = 0; addBox({ x0: 140, y0: 520, z0: 228, x1: 160, y1: 522, z1: 262, mat: 'P' }); gun('rifle'); him(); p.y = 522; p.z = 230; p.zoom = 1; p.yaw = 0; p.pitch = Math.atan2(500 + 3 - 522 - EYE, 230 - e.z); K.fire = true; st(1); K.fire = false; R.pulled = e.maxhp - e.hp;
+  R.err = ERRORS; return R;`,
+  v => clean(v) && v.his.every(x => x === 12) && v.theirs.every(x => x === 12) && !v.marks && v.pulled === 12);
+
+DMT('the Pin Rifle in the head kills from full life: level, from 20 to 65 degrees above and below, 12 to 280 cm off, on its face, and from level and above on the middle of the head; from the hip up close; crouched too; his and another exterminator\'s; and an exterminator\'s in his head does 12 (3 hearts)',
+  PIN + `var R = { his: [], theirs: [], hip: [], low: [], lowChest: [] }, e = bot(40), o = spawn('exterminator', 20, 500, 20, { brain: 'stand', bot: { name: 'Test' }, noTouch: true });
+  him(); MODES.deathmatch.safe = 0; o.scoped = true; o.weapon = 'rifle'; o.ammo = { rifle: 9 }; o.eye = 5.5; o.x = p.x; o.z = p.z - 30; var h0 = p.hp; Bots.shoot(o, [0, 0, 1], 30); R.him = h0 - p.hp; o.x = o.z = 20; p.x = 280; p.z = 280;      // (first: enough frags below end the match)
+  for (var a of [0, 20, 45, 65, -20, -45, -65]) for (var d of [12, 40, 280]) for (var q of [a < 0 ? [5.6, 0.5] : [5.5, 0], [5.3, 0.5]]) { if (a < 0) e.y = 500 + d; R.his.push(pinAt(e, q[0], a, d, { z: q[1] })); R.theirs.push(pinAt(e, q[0], a, d, { z: q[1], by: o })); e.y = 500; }
+  for (var i = 0; i < 20; i++) { R.hip.push(pinAt(e, 5.5, 0, 15, { hip: true }), pinAt(e, 5.5, 40, 15, { hip: true })); }
+  e.h = MOVE.low.h; for (var a of [0, 30, 60, -30]) { e.y = a < 0 ? 520 : 500; R.low.push(pinAt(e, e.h - 0.5, a, 20), pinAt(e, e.h - 0.5, a, 20, { by: o })); R.lowChest.push(pinAt(e, 1.6, a, 20), pinAt(e, 1.6, a, 20, { by: o })); } e.h = 6; e.y = 500;
+  R.err = ERRORS; return R;`,
+  v => clean(v) && [v.his, v.theirs, v.hip, v.low].every(l => l.length && l.every(x => x === 24)) && v.lowChest.every(x => x === 12) && v.him === 3);
+
 DMT('his Salt Shaker grains count an exterminator 1.6 cm bigger all round, his Zapper and an exterminator\'s own grains 0.8; a roach 0.8 to all',
   `var e = bot(40), o = spawn('exterminator', 20, 500, 20, { brain: 'stand', bot: { name: 'Test' }, noTouch: true }), R = {};
   var pass = (t, k, off, by) => { var h = t.hp = t.maxhp = 24; shots.push({ x: t.x + t.r + off, y: t.y + t.h / 2, z: t.z + 12, vx: 0, vy: 0, vz: -900, life: 0.05, dmg: 1, kind: k, g: 0, by: by }); him(); st(3); return t.hp < h; };

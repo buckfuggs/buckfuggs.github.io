@@ -50,7 +50,7 @@
     shake = Math.max(shake, 0.05);
     if (hit) {
       // a head (DEFS[type].head: the Deathmatch's exterminators, Greg 12-18: "a good headshot with the pin rifle") hit is a kill
-      const e = hit.e, head = inHead(e, hy);
+      const e = hit.e, head = headHit(e, hx, hy, hz, dx, dy, dz);      // (js/core.js)
       if (head) e.headshot = time;
       Hit.by = 'rifle'; dmgEnemy(e, head ? Math.max(P.dmg, e.hp) : P.dmg);
       if (e.dead) e.squirm = P.squirm[0] + Math.random() * (P.squirm[1] - P.squirm[0]);

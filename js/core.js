@@ -272,8 +272,16 @@ const tuned = (k, f, v) => { const a = GAME.arms && GAME.arms[k]; return a && a[
 const shotDmg = s => s.kind === 'plasma' ? tuned('plasma', 'direct', 0) : tuned(s.kind, 'dmg', s.dmg);
 // how much bigger than a body a shot of `shots` counts as hitting it: 0.8; his at an exterminator, the mode's `pad` for the gun where it has one
 const shotPad = (s, bot) => bot && !s.by ? tuned(s.kind, 'pad', 0.8) : 0.8;
-// is height y in e's head (DEFS[type].head: the Deathmatch's exterminators have one; crouched it is as much lower)
-const inHead = (e, y) => { const d = DEFS[e.type]; return !!d && d.head !== undefined && y >= e.y + e.h - (d.h - d.head); };
+// does a shot that meets e at (x, y, z) going along (dx, dy, dz) hit it in the head: DEFS[type].head up, `headR` cm across from its middle line (the
+// Deathmatch's exterminators have one; crouched it is as much lower). Not by where it comes in: the box it is hit by is wider than its head, and
+// one from above at the chest comes in at the head's height. By the height where it gets to the head's front (or, wide of the head, passes nearest
+// the middle line): the face counts from above and below, the chest from neither. One rule for his guns and for the exterminators' Pin Rifle on each other
+function headHit(e, x, y, z, dx, dy, dz) {
+  const d = DEFS[e.type]; if (!d || d.head === undefined) return false;
+  const q = dx * dx + dz * dz, ox = e.x - x, oz = e.z - z; let u = 0;
+  if (q > 1e-6 * dy * dy) u = (ox * dx + oz * dz) / q - Math.sqrt(Math.max(0, d.headR * d.headR - (ox * dz - oz * dx) ** 2 / q) / q);
+  return y + dy * Math.max(0, u) >= e.y + e.h - (d.h - d.head);
+}
 // how far off the point is that his shot (gun k) is aimed at, along the look l from his eye: what the crosshair is on, 12 cm at the least. The
 // muzzle is low and to the right of the eye, so where heads count (the mode's `head` for the gun) it is the exterminator under the crosshair,
 // not the wall behind it, or a shot aimed at the head would come in under it
@@ -281,13 +289,11 @@ function aimFar(k, x, y, z, l) {
   const far = raycast(x, y, z, l[0], l[1], l[2], 600), b = tuned(k, 'head', 0) && rayBug(x, y, z, l, far ? far.t : 600, 0);
   return b && b.e.bot ? Math.max(b.t + b.e.r, 5) : far ? Math.max(far.t, 12) : 600;
 }
-// the damage of a shot of HIS (gun k, d) that meets e at (x, y, z) going along (dx, dy, dz): in the head (by its height where it passes
-// nearest the body's middle, not where it comes in, or one from above aimed at the chest would count) times the mode's `head` for the gun, where it has one
+// the damage of a shot of HIS (gun k, d) that meets e at (x, y, z) going along (dx, dy, dz): in the head (headHit) times the mode's `head` for the gun, where it has one
 // (Greg 12-22). Such a hit is marked (e.headshot = time): js/kills.js shows and sounds it, js/shots.js calls out a kill by it
 function headDmg(e, k, d, x, y, z, dx, dy, dz) {
   const n = tuned(k, 'head', 0); if (!n) return d;
-  const q = dx * dx + dz * dz, u = q > 1e-6 * dy * dy ? Math.max(0, ((e.x - x) * dx + (e.z - z) * dz) / q) : 0;
-  const h = inHead(e, y + dy * u); e.headshot = h ? time : 0;
+  const h = headHit(e, x, y, z, dx, dy, dz); e.headshot = h ? time : 0;
   return h ? d * n : d;
 }
 // one shot of the Salt Shaker, his or an exterminator's (by): 8 grains from (mx, my, mz) along (ax, ay, az), about 81 cm of reach whatever
