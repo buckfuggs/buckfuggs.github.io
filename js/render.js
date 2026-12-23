@@ -28,10 +28,32 @@ function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole i
 // what it points at as his own does (the same cone, reach and fall-off: 170 cm), where the room is dark. Shared by every program
 // below; uLN 0 (every other mode) leaves the loop at once. (3: 6 more uniform vectors. WebGL promises only 16 to a fragment
 // shader, and the meshes' already use about 6: at 4 a phone at that floor could fail to link it, and every mesh with it)
+// This plain form asks nothing about what is in the way: it is what every program is built with where nobody else has a flashlight on
+// (the Hunt's muzzle flash comes from his own eye, so all he sees of it is in its way). In the Deathmatch the SHADE form takes its place.
 const NLAMP = 3;
 const LAMP_GLSL = `uniform vec3 uLP[${NLAMP}],uLD[${NLAMP}];uniform float uLN;
 vec3 lamps(vec3 P,vec3 n){vec3 s=vec3(0.0);for(int i=0;i<${NLAMP};i++){if(float(i)>=uLN)break;vec3 d=P-uLP[i];float r=max(length(d),0.01);d/=r;
  s+=smoothstep(0.80,0.96,dot(d,uLD[i]))*clamp(1.0-r/170.0,0.0,1.0)*max(dot(n,-d),0.3)*vec3(1.0,0.96,0.85);}return s;}
+`;
+// The SHADE form (Greg 12-23: "the flashlight shows through walls"): a wall, or a body, in the way keeps the light off what is behind
+// it, and a face turned away from the lamp gets none. uSh holds a picture from each lamp, side by side (shadePass, below): how far
+// ahead of it (along uLD) the first solid thing is, SHN x SHN over the cone and a little more (SHT: the tangent of the picture's half
+// angle). A point is lit where nothing in the picture is nearer than it is; the four texels round it are asked and blended. Each is asked
+// about the surface's own plane where that texel looks (zt), not about the point: a floor seen at a glance is far from flat to the lamp, and
+// a plain margin wide enough for that would let light out along the foot of every thin wall.
+// (Written out lamp by lamp on purpose: with a loop, or a `continue`, over the uniform arrays the HD 4600 took 9 ms more a frame.)
+const SHN = 256, SHT = 0.77;
+const SHADE_GLSL = `uniform vec3 uLP[3],uLD[3];uniform float uLN;uniform sampler2D uSh;
+float shTap(vec2 t,vec3 N,float h,float lo,float hi,float i){float zt=clamp(h/min(dot(N.xy,t/${SHN / 2}.0-1.0)+N.z,-0.001),lo,hi);
+ return step(zt-0.12-0.002*hi,dot(texture2D(uSh,vec2((t.x/${SHN}.0+i)/3.0,t.y/${SHN}.0)).rgb,vec3(200.0,200.0/255.0,200.0/65025.0)));}
+float lampOne(vec3 v,vec3 f,vec3 n,float i){float r=max(length(v),0.01),c=-dot(n,v)/r,z=dot(v,f);
+ float k=smoothstep(0.80,0.96,z/r)*clamp(1.0-r/170.0,0.0,1.0)*clamp(c*4.0,0.0,1.0)*max(c,0.3);
+ if(k>0.002){vec3 a=f.x*f.x+f.z*f.z<0.0001?vec3(1.0,0.0,0.0):normalize(vec3(-f.z,0.0,f.x)),b=cross(a,f);
+  vec2 g=(vec2(dot(v,a),dot(v,b))/(z*${SHT})+1.0)*${SHN / 2}.0-0.5,w=fract(g),t=floor(g)+0.5;
+  vec3 N=vec3(dot(n,a)*${SHT},dot(n,b)*${SHT},dot(n,f));float h=dot(v,n),m=0.2+0.009*z/max(c,0.1),lo=z-m,hi=z+m;
+  k*=mix(mix(shTap(t,N,h,lo,hi,i),shTap(t+vec2(1.0,0.0),N,h,lo,hi,i),w.x),mix(shTap(t+vec2(0.0,1.0),N,h,lo,hi,i),shTap(t+vec2(1.0,1.0),N,h,lo,hi,i),w.x),w.y);}
+ return k;}
+vec3 lamps(vec3 P,vec3 n){float s=lampOne(P-uLP[0],uLD[0],n,0.0);if(uLN>1.5)s+=lampOne(P-uLP[1],uLD[1],n,1.0);if(uLN>2.5)s+=lampOne(P-uLP[2],uLD[2],n,2.0);return s*vec3(1.0,0.96,0.85);}
 `;
 // ---- rooms whose lamp is out (js/dark.js, the Hunt: R.unlit): inside each box, and fading out over 25 cm round it, the baked light is
 // turned down to uDkB.z of itself. Two of them at most; unused, that is 1 and nothing changes. R.unlitAt is the same sum for lightAt.
@@ -43,9 +65,10 @@ float unlit(vec3 P){float f=1.0;for(int i=0;i<${NUNLIT};i++){vec4 a=uDkA[i],b=uD
 // aPat says how a vertex is lit: 4 glows by itself, 10 and up takes its light from aLm (r,g,b), anything else reads the lightmap at aLm.xy
 const VS = `attribute vec3 aPos,aNor,aCol,aLm;attribute float aPat;attribute vec2 aUv;uniform mat4 uVP;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 void main(){vPos=aPos;vNor=aNor;vCol=aCol;vPat=aPat;vUv=aUv;vLm=aLm;gl_Position=uVP*vec4(aPos,1.0);}`;
-const FS = `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
+// (roomFS and meshMain are given the lamps' shader, plain or SHADE; with SHADE the rooms with their lamp out, which only the Hunt has, are left out)
+const roomFS = (lampSrc, unlitSrc) => `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorch,uDim;uniform vec3 uEye,uLook;
-` + LAMP_GLSL + UNLIT_GLSL + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
+` + lampSrc + unlitSrc + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
 void main(){
  if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0))*mix(0.35,1.0,unlit(vPos)),1.0);return;}
  vec3 n=normalize(vNor),c=vCol*texture2D(uTex,vUv).rgb,l;
@@ -58,19 +81,25 @@ void main(){
  l*=uDim;
  if(uFlat<0.5){vec3 d=vPos-uEye;float dist=length(d);d/=dist;
   float spot=uTorch*smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0),dk=1.0-smoothstep(0.12,0.5,dot(l,vec3(0.333)));
-  l+=vec3(1.0,0.96,0.85)*spot*dk*max(dot(n,-d),0.3)+lamps(vPos,n)*dk;}
+  l+=vec3(1.0,0.96,0.85)*spot*dk*max(dot(n,-d),0.3);if(dk>0.0)l+=lamps(vPos,n)*dk;}
  gl_FragColor=vec4(c*l,1.0);}`;
-const prog = program(VS, FS, ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']);
-gl.useProgram(prog);
-const loc = {};
-for (const u of ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'DkA', 'DkB']) loc[u] = gl.getUniformLocation(prog, 'u' + u);
-gl.uniform1i(loc.Tex, 0); gl.uniform1i(loc.LM, 1); gl.uniform1i(loc.Det, 2);
+const NOUNLIT_GLSL = 'float unlit(vec3 P){return 1.0;}\n';
+// a program in use, and its uniforms by name (without the u): { pr, loc }
+function withLocs(pr, names) { const loc = {}; for (const u of names) loc[u] = gl.getUniformLocation(pr, 'u' + u); return { pr, loc }; }
+function roomProgram(lampSrc, unlitSrc) {
+  const o = withLocs(program(VS, roomFS(lampSrc, unlitSrc), ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']), ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'Sh', 'DkA', 'DkB']);
+  gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.LM, 1); gl.uniform1i(o.loc.Det, 2); gl.uniform1i(o.loc.Sh, 3);
+  return o;
+}
+// the room's program and the meshes' (below) are the plain ones, or the SHADE ones for a frame with lamps to shade (useShade)
+const roomPlain = roomProgram(LAMP_GLSL, UNLIT_GLSL);
+let prog = roomPlain.pr, loc = roomPlain.loc;
 
 // ---- program 2: meshes. Same flashlight, plus a shine for wet-looking shells (gloss) ----
 const MVS = `attribute vec3 aPos,aNor;attribute vec2 aUv;uniform mat4 uVP,uM;varying vec3 vPos,vNor;varying vec2 vUv;
 void main(){vec4 w=uM*vec4(aPos,1.0);vPos=w.xyz;vNor=(uM*vec4(aNor,0.0)).xyz;vUv=aUv;gl_Position=uVP*w;}`;
-// (MFS_MAIN is shared with program 3 below, which draws the same meshes many at a time: one shading for both)
-const MFS_MAIN = LAMP_GLSL + `void main(){
+// (meshMain is shared with program 3 below, which draws the same meshes many at a time: one shading for both)
+const meshMain = lampSrc => lampSrc + `void main(){
  float gs=uGloss*0.65;
  vec3 c=texture2D(uTex,vUv).rgb*uTint;
  if(uGlow>0.5){gl_FragColor=vec4(c,uAlpha);return;}
@@ -79,16 +108,19 @@ const MFS_MAIN = LAMP_GLSL + `void main(){
  vec3 sp=uLit*pow(max(dot(n,normalize(sun-d)),0.0),28.0)*gs;
  float spot=uTorch*smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0);
  float dk=uFl*(1.0-smoothstep(0.12,0.5,dot(uLit,vec3(0.333)))),fl=spot*dk;
- l+=vec3(1.0,0.96,0.85)*fl*max(dot(n,-d),0.3)+lamps(vPos,n)*dk;
+ l+=vec3(1.0,0.96,0.85)*fl*max(dot(n,-d),0.3);if(dk>0.0)l+=lamps(vPos,n)*dk;
  sp+=vec3(1.0,0.96,0.85)*fl*pow(max(dot(n,-d),0.0),28.0)*gs;
  gl_FragColor=vec4(c*l+sp,uAlpha);}`;
-const MFS = `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
+const MFS = lampSrc => `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
 uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha,uTorch;
-` + MFS_MAIN;
-const mprog = program(MVS, MFS, ['aPos', 'aNor', 'aUv']);
-const mloc = {};
-for (const u of ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN']) mloc[u] = gl.getUniformLocation(mprog, 'u' + u);
-gl.useProgram(mprog); gl.uniform1i(mloc.Tex, 0); gl.useProgram(prog);
+` + meshMain(lampSrc);
+function meshProgram(lampSrc) {
+  const o = withLocs(program(MVS, MFS(lampSrc), ['aPos', 'aNor', 'aUv']), ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN', 'Sh']);
+  gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); gl.useProgram(prog);
+  return o;
+}
+const meshPlain = meshProgram(LAMP_GLSL);
+let mprog = meshPlain.pr, mloc = meshPlain.loc;
 
 // ---- textures, painted by the code at start-up. The first ten are the level's pattern numbers. ----
 function h2(x, y, s) { let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; }
@@ -866,14 +898,15 @@ function addMesh(verts) {
   return meshes.length - 1;
 }
 // the queues of meshes to draw this frame: mq in the world, vq in front of the camera (the weapon in hand). An entry is QS numbers:
-// 0 mesh, 1 texture, 2 glow (0 or 1), 3 alpha, 4 gloss, 5-7 tint, 8-10 light, 11 unused, 12-27 the matrix (as program 3 reads them too)
+// 0 mesh, 1 texture, 2 glow (0 or 1), 3 alpha, 4 gloss, 5-7 tint, 8-10 light, 11 whose body it is (wearer), 12-27 the matrix (as program 3 reads them too)
 const QS = 28, QMAX = 8192;
+let wearer = 0;      // while a body is drawn that has the i-th of R.lamps on its hat: i + 1 (its own body does not stand in its light); else 0
 const mq = { a: new Float32Array(QMAX * QS), n: 0, alpha: 0 }, vq = { a: new Float32Array(1024 * QS), n: 0, alpha: 0 };
 function queueMesh(q, id, M, o) {
   if ((q.n + 1) * QS > q.a.length || !meshes[id]) return;
   const a = q.a, k = q.n * QS, t = (o && o.tint) || WHITE, l = (o && o.lit) || LIT0, al = o && o.alpha !== undefined ? o.alpha : 1;
   a[k] = id; a[k + 1] = (o && o.tex) || 0; a[k + 2] = o && o.glow ? 1 : 0; a[k + 3] = al; a[k + 4] = (o && o.gloss) || 0;
-  a[k + 5] = t[0]; a[k + 6] = t[1]; a[k + 7] = t[2]; a[k + 8] = l[0]; a[k + 9] = l[1]; a[k + 10] = l[2];
+  a[k + 5] = t[0]; a[k + 6] = t[1]; a[k + 7] = t[2]; a[k + 8] = l[0]; a[k + 9] = l[1]; a[k + 10] = l[2]; a[k + 11] = wearer;
   for (let i = 0; i < 16; i++) a[k + 12 + i] = M[i];
   if (al < 1) q.alpha++;
   q.n++;
@@ -881,7 +914,7 @@ function queueMesh(q, id, M, o) {
 // ---- program 3: the same meshes, drawn many at a time (WebGL 1's ANGLE_instanced_arrays). The queued meshes are put in groups of
 // one mesh and one texture, and each group is one draw call: each copy's matrix, tint, light, gloss, glow and alpha come as
 // attributes that step once a copy (divisor 1), read straight from a copy of the queue's entries, in place of program 2's uniforms.
-// The shading is program 2's own (MFS_MAIN, its uniforms' names turned into this one's varyings). Order: the solid groups first, by
+// The shading is program 2's own (meshMain, its uniforms' names turned into this one's varyings). Order: the solid groups first, by
 // texture and mesh, each group's copies in the order queued (which keeps who wins between two meshes on exactly the same spot); then
 // the see-through ones in the order queued, as before, only a run of the same mesh and texture going as one call.
 // Locations: 0 aPos, 1 aNor, 2 aUv (the mesh buffer), 3-6 aM (its four columns), 7 aTint, 8 aLit, 9 aMisc (glow, alpha, gloss).
@@ -891,25 +924,27 @@ function queueMesh(q, id, M, o) {
 const IVS = `attribute vec3 aPos,aNor;attribute vec2 aUv;attribute mat4 aM;attribute vec3 aTint,aLit,aMisc;uniform mat4 uVP;
 varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
 void main(){vec4 w=aM*vec4(aPos,1.0);vPos=w.xyz;vNor=(aM*vec4(aNor,0.0)).xyz;vUv=aUv;vTint=aTint;vLit=aLit;vMisc=aMisc;gl_Position=uVP*w;}`;
-const IFS = `precision highp float;varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
+const IFS = lampSrc => `precision highp float;varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
 uniform sampler2D uTex;uniform vec3 uEye,uLook;uniform float uFl,uTorch;
 #define uTint vTint
 #define uLit vLit
 #define uGlow vMisc.x
 #define uAlpha vMisc.y
 #define uGloss vMisc.z
-` + MFS_MAIN;
+` + meshMain(lampSrc);
+function instProgram(lampSrc) {
+  const o = withLocs(program(IVS, IFS(lampSrc), ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']), ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN', 'Sh']);      // (aM takes 3 to 6)
+  gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); gl.useProgram(prog);
+  return o;
+}
 const INST = (() => {
   if (params.has('noinst')) return null;
   const x = gl.getExtension('ANGLE_instanced_arrays');
   if (!x || !(gl.getParameter(gl.MAX_VERTEX_ATTRIBS) >= 10)) return null;
-  const pr = program(IVS, IFS, ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']);      // (aM takes 3 to 6)
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
-  const loc = {};
-  for (const u of ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN']) loc[u] = gl.getUniformLocation(pr, 'u' + u);
-  gl.useProgram(pr); gl.uniform1i(loc.Tex, 0); gl.useProgram(prog);
+  const o = instProgram(LAMP_GLSL);
+  if (!gl.getProgramParameter(o.pr, gl.LINK_STATUS)) return null;
   // a: the copies, group after group (the queue's own layout); keys: the solid ones' sort keys; gs, gn: each group's first copy and how many
-  return { x, pr, loc, buf: gl.createBuffer(), a: new Float32Array(QMAX * QS), keys: new Float64Array(QMAX), gs: new Int32Array(QMAX), gn: new Int32Array(QMAX), groups: 0, solid: 0 };
+  return { x, pr: o.pr, loc: o.loc, plain: o, of: null, n: 0, buf: gl.createBuffer(), a: new Float32Array(QMAX * QS), keys: new Float64Array(QMAX), gs: new Int32Array(QMAX), gn: new Int32Array(QMAX), groups: 0, solid: 0 };
 })();
 // where each of program 3's per-copy attributes lies in a queue entry: [location, size, offset in numbers]
 const IATTR = [[3, 4, 12], [4, 4, 16], [5, 4, 20], [6, 4, 24], [7, 3, 5], [8, 3, 8], [9, 3, 2]];
@@ -942,7 +977,8 @@ function groupMeshes(q) {
   return n;
 }
 function flushInst(q, vp, eye, look, fl) {
-  const I = INST, x = I.x, ia = I.a, n = groupMeshes(q), B = QS * 4;
+  const I = INST, x = I.x, ia = I.a, n = I.of === q ? I.n : groupMeshes(q), B = QS * 4;      // (I.of: grouped already, for the lamps' pictures)
+  I.of = null;
   gl.useProgram(I.pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf);
   if (meshDirty) { gl.bufferData(gl.ARRAY_BUFFER, meshData.subarray(0, meshLen), gl.STATIC_DRAW); meshDirty = false; }
@@ -1109,8 +1145,126 @@ const VIEW_EYE = [0, 0, 0], VIEW_LOOK = [0, 0, -1];
 // the flashlight's beam: 1 on, 0 off (p.torch, the X key: js/player.js). Off, only the faint glow close round him is left to see by.
 let torchK = 1;
 // the exterminators' flashlights this frame (js/bots.js fills it; see LAMP_GLSL): n of them, each a place and a way it points
-const lamps = R.lamps = { max: NLAMP, n: 0, at: new Float32Array(NLAMP * 3), dir: new Float32Array(NLAMP * 3) };
-function setLamps(l) { gl.uniform3fv(l.LP, lamps.at); gl.uniform3fv(l.LD, lamps.dir); gl.uniform1f(l.LN, lamps.n); }
+// shade: walls and bodies stop their light (js/bots.js and js/killcam.js say so; not js/dark.js's muzzle flash). who: the body each is on.
+const lamps = R.lamps = { max: NLAMP, n: 0, at: new Float32Array(NLAMP * 3), dir: new Float32Array(NLAMP * 3), shade: false, who: [] };
+function setLamps(l) { const q = SH && SH.n ? SH : lamps; gl.uniform3fv(l.LP, q.at); gl.uniform3fv(l.LD, q.dir); gl.uniform1f(l.LN, q.n); }
+// ---- what stops the lamps' light: before the room is drawn, a picture from each lamp of how far off the first solid thing is (SHADE_GLSL reads
+// them). Drawn into it: the room's chunks its cone can reach (not glass, pattern 5) and the solid meshes there (bodies, props, guns), but the
+// wearer's own. Only lamps whose cone can be in view get one, and only those are given to the shaders (SH.n, at, dir). With none, or
+// outside the Deathmatch, nothing here runs and the plain programs draw, as ever. ?shade=off: never; ?shade=walls: no bodies' shadows.
+// Made the first time a match asks for it (its programs take a moment to build); where that fails the lamps are drawn plain.
+const SHADE = params.get('shade'), SHCOS = Math.cos(Math.atan(SHT)), SHSIN = Math.sin(Math.atan(SHT)), CONE = Math.acos(0.8), LAMPFAR = 170;
+let SH = null;
+function makeShade() {
+  const pack = 'precision highp float;varying float vZ;void main(){vec3 q=fract(min(vZ/200.0,0.9999)*vec3(1.0,255.0,65025.0));q-=q.yzz*vec3(1.0/255.0,1.0/255.0,0.0);gl_FragColor=vec4(q,1.0);}';
+  const room = withLocs(program('attribute vec3 aPos;uniform mat4 uVP;varying float vZ;void main(){gl_Position=uVP*vec4(aPos,1.0);vZ=gl_Position.w;}', pack, ['aPos']), ['VP']);
+  const body = INST && withLocs(program('attribute vec3 aPos;attribute mat4 aM;uniform mat4 uVP;varying float vZ;void main(){gl_Position=uVP*aM*vec4(aPos,1.0);vZ=gl_Position.w;}', pack, ['aPos', , , 'aM']), ['VP']);
+  const o = { ok: false, room, body, draws: [roomProgram(SHADE_GLSL, NOUNLIT_GLSL), meshProgram(SHADE_GLSL), INST && instProgram(SHADE_GLSL)],
+    n: 0, at: new Float32Array(NLAMP * 3), dir: new Float32Array(NLAMP * 3), ix: [0, 0, 0], vp: [0, 1, 2].map(() => new Float32Array(16)),
+    tex: gl.createTexture(), fb: gl.createFramebuffer(), buf: gl.createBuffer(), m: new Float32Array(1024 * 16), runs: [], sets: [], stat: { lamps: 0, verts: 0, meshes: 0, calls: 0 } };
+  const linked = q => !q || gl.getProgramParameter(q.pr, gl.LINK_STATUS);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHN * NLAMP, SHN, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.activeTexture(gl.TEXTURE0);
+  const rb = gl.createRenderbuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.tex, 0);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHN * NLAMP, SHN); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  o.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && linked(room) && linked(body) && o.draws.every(linked);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return o;
+}
+// the programs the rest of the frame is drawn with: the SHADE ones, or the plain ones
+function useShade(on) {
+  const d = on ? SH.draws : [roomPlain, meshPlain, INST && INST.plain];
+  prog = d[0].pr; loc = d[0].loc; mprog = d[1].pr; mloc = d[1].loc; if (INST) { INST.pr = d[2].pr; INST.loc = d[2].loc; }
+}
+// the box round lamp i's cone (its reach, as far as its light goes), into out
+const coneBB = [0, 0, 0, 0, 0, 0];
+function coneBox(i, out) {
+  for (let a = 0; a < 3; a++) {
+    const f = Math.acos(clamp(lamps.dir[i * 3 + a], -1, 1)), c = lamps.at[i * 3 + a];
+    out[a + 3] = c + LAMPFAR * Math.max(0, Math.cos(Math.max(0, f - CONE))); out[a] = c - LAMPFAR * Math.max(0, Math.cos(Math.max(0, Math.PI - f - CONE)));
+  }
+  return out;
+}
+// a ball round a mesh's corners, in its own measure (worked out the first time it is asked)
+function meshBall(m) {
+  if (m.ball) return m.ball;
+  const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let r = 0;
+  for (let i = m.start * 8, e = i + m.count * 8; i < e; i += 8) for (let a = 0; a < 3; a++) { const v = meshData[i + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+  const c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+  for (let i = m.start * 8, e = i + m.count * 8; i < e; i += 8) r = Math.max(r, Math.hypot(meshData[i] - c[0], meshData[i + 1] - c[1], meshData[i + 2] - c[2]));
+  return (m.ball = [c[0], c[1], c[2], r]);
+}
+const shV = new Float64Array(16), shP = new Float32Array(16), shF = new Float64Array(24);
+function shadePass(vp) {
+  if (SH) SH.n = 0;
+  if (!lamps.shade || SHADE === 'off') return false;
+  if (!SH) SH = makeShade();
+  if (!SH.ok || !lamps.n) return false;
+  const st = SH.stat; st.lamps = st.verts = st.meshes = st.calls = 0;
+  viewPlanes(vp, shF);
+  for (let i = 0; i < lamps.n; i++) {
+    if (!boxInView(coneBox(i, coneBB), shF)) continue;
+    const j = SH.n++; SH.ix[j] = i; for (let a = 0; a < 3; a++) { SH.at[j * 3 + a] = lamps.at[i * 3 + a]; SH.dir[j * 3 + a] = lamps.dir[i * 3 + a]; }
+  }
+  if (!SH.n) return false;
+  st.lamps = SH.n;
+  // the solid meshes in reach of each lamp's cone, its wearer's left out: their matrices one after another in SH.m, a set for each run of one mesh
+  const I = INST, sets = SH.sets; let nm = 0; sets.length = 0;
+  if (I && SHADE !== 'walls') {
+    I.n = groupMeshes(mq); I.of = mq;
+    for (let j = 0; j < SH.n; j++) {
+      const o = j * 3, x = SH.at[o], y = SH.at[o + 1], z = SH.at[o + 2], fx = SH.dir[o], fy = SH.dir[o + 1], fz = SH.dir[o + 2], own = SH.ix[j] + 1;
+      for (let g = 0; g < I.solid; g++) {
+        const m = meshes[I.a[I.gs[g] * QS]], b = meshBall(m); let run = null;
+        for (let k = I.gs[g] * QS, e = k + I.gn[g] * QS; k < e; k += QS) {
+          const a = I.a; if (a[k + 11] === own || a[k + 2]) continue;      // (what glows, a lamp's own spark too, stands in nobody's light)
+          const M = k + 12, dx = a[M] * b[0] + a[M + 4] * b[1] + a[M + 8] * b[2] + a[M + 12] - x, dy = a[M + 1] * b[0] + a[M + 5] * b[1] + a[M + 9] * b[2] + a[M + 13] - y, dz = a[M + 2] * b[0] + a[M + 6] * b[1] + a[M + 10] * b[2] + a[M + 14] - z;
+          const r = b[3] * Math.max(Math.hypot(a[M], a[M + 1], a[M + 2]), Math.hypot(a[M + 4], a[M + 5], a[M + 6]), Math.hypot(a[M + 8], a[M + 9], a[M + 10])), t = dx * fx + dy * fy + dz * fz, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > (LAMPFAR + r) * (LAMPFAR + r) || Math.sqrt(Math.max(0, d2 - t * t)) * SHCOS - t * SHSIN > r) continue;
+          if ((nm + 1) * 16 > SH.m.length) { const w = new Float32Array(SH.m.length * 2); w.set(SH.m); SH.m = w; }
+          for (let c = 0; c < 16; c++) SH.m[nm * 16 + c] = a[M + c];
+          if (!run) sets.push(run = { j, m, from: nm, n: 0 });
+          run.n++; nm++;
+        }
+      }
+    }
+    if (nm) { gl.bindBuffer(gl.ARRAY_BUFFER, SH.buf); gl.bufferData(gl.ARRAY_BUFFER, SH.m.subarray(0, nm * 16), gl.STREAM_DRAW); }
+    if (nm && meshDirty) { gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf); gl.bufferData(gl.ARRAY_BUFFER, meshData.subarray(0, meshLen), gl.STATIC_DRAW); meshDirty = false; }
+  }
+  st.meshes = nm;
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, SH.fb); gl.viewport(0, 0, SHN * NLAMP, SHN); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  gl.enableVertexAttribArray(0); for (let l = 1; l <= 5; l++) gl.disableVertexAttribArray(l);
+  gl.useProgram(SH.room.pr); gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE * 4, 0);
+  for (let j = 0; j < SH.n; j++) {
+    // the lamp's view: ahead along its beam, its right and up as SHADE_GLSL works them out
+    const o = j * 3, x = SH.at[o], y = SH.at[o + 1], z = SH.at[o + 2], fx = SH.dir[o], fy = SH.dir[o + 1], fz = SH.dir[o + 2], up = fx * fx + fz * fz < 0.0001, l = up ? 1 : Math.hypot(fx, fz);
+    const ax = up ? 1 : -fz / l, az = up ? 0 : fx / l, bx = -az * fy, by = az * fx - ax * fz, bz = ax * fy, V = shV;
+    V[0] = ax; V[1] = bx; V[2] = -fx; V[3] = 0; V[4] = 0; V[5] = by; V[6] = -fy; V[7] = 0; V[8] = az; V[9] = bz; V[10] = -fz; V[11] = 0;
+    V[12] = -(ax * x + az * z); V[13] = -(bx * x + by * y + bz * z); V[14] = fx * x + fy * y + fz * z; V[15] = 1;
+    M4.mul(SH.vp[j], persp(shP, 2 * Math.atan(SHT), 1, 0.3, LAMPFAR + 5), V);
+    gl.viewport(j * SHN, 0, SHN, SHN); gl.uniformMatrix4fv(SH.room.loc.VP, false, SH.vp[j]);
+    cullChunks(SH.vp[j]); const ru = worldRuns(SH.runs);
+    for (let i = 0; i < ru.length; i += 3) if (ru[i] !== 5) { gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]); st.verts += ru[i + 2]; st.calls++; }
+  }
+  if (nm) {
+    gl.useProgram(SH.body.pr); gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0); gl.bindBuffer(gl.ARRAY_BUFFER, SH.buf);
+    for (let c = 3; c < 7; c++) { gl.enableVertexAttribArray(c); I.x.vertexAttribDivisorANGLE(c, 1); }
+    let cur = -1;
+    for (const q of sets) {
+      if (q.j !== cur) { cur = q.j; gl.viewport(cur * SHN, 0, SHN, SHN); gl.uniformMatrix4fv(SH.body.loc.VP, false, SH.vp[cur]); }
+      for (let c = 0; c < 4; c++) gl.vertexAttribPointer(3 + c, 4, gl.FLOAT, false, 64, q.from * 64 + c * 16);
+      I.x.drawArraysInstancedANGLE(gl.TRIANGLES, q.m.start, q.m.count, q.n); st.calls++;
+    }
+    for (let c = 3; c < 7; c++) { I.x.vertexAttribDivisorANGLE(c, 0); gl.disableVertexAttribArray(c); }
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, SH.tex); gl.activeTexture(gl.TEXTURE0);
+  return true;
+}
 // The hand and what it holds are drawn at their own field of view (degrees, up and down), whatever the player has set: a wide
 // view would otherwise stretch them toward the edges and pull the sleeves into sight. (R.cam.handTan: tan of half of it.)
 const HAND_FOV = 70;
@@ -1129,8 +1283,6 @@ function draw() {
   const now = performance.now(); fpsN++;
   if (now - fpsT >= 500) { fpsShown = fpsT ? Math.round(fpsN * 1000 / (now - fpsT)) : 0; fpsN = 0; fpsT = now; }
   resize();
-  gl.viewport(0, 0, glc.width, glc.height);
-  gl.clearColor(L.sky[0], L.sky[1], L.sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
   const sk = shake > 0 ? shake * 0.06 : 0, yaw = p.yaw + (Math.random() - 0.5) * sk, pitch = p.pitch + (Math.random() - 0.5) * sk;
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   // the camera, written into R.cam's own arrays and this file's matrices each frame (no new ones a frame)
@@ -1147,24 +1299,10 @@ function draw() {
   cam.handTan = Math.tan(HAND_FOV * Math.PI / 360); const hproj = persp(HPROJ, HAND_FOV * Math.PI / 180, asp, 0.25, 1600);
   const hk = cam.tanY / cam.handTan;      // a point beside the hand, put in the world, sits this much further out to look the same
   matN = 0;
-  gl.useProgram(prog);
-  gl.uniformMatrix4fv(loc.VP, false, vp);
-  gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0); gl.uniform1f(loc.Dim, R.dim);
-  torchK = p.torch === false ? 0 : p.torchK === undefined ? 1 : p.torchK; gl.uniform1f(loc.Torch, torchK); setLamps(loc);      // (torchK: its battery low, js/dark.js)
-  gl.uniform4fv(loc.DkA, unlitA); gl.uniform4fv(loc.DkB, unlitB);
-  gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
-  world.stat.seen = cullChunks(vp);
-  const ru = worldRuns(wruns);
-  for (let i = 0, cur = -1; i < ru.length; i += 3) {
-    const pat = ru[i];
-    if (pat !== cur) { cur = pat; gl.bindTexture(gl.TEXTURE_2D, TEX[pat] || TEX[0]); gl.uniform1f(loc.DetScale, (REP[pat] || 16) / 5); }
-    gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]);
-  }
-
-  gl.uniform4fv(loc.DkB, UNLIT_NONE);      // (what moves is lit by lightAt, which has the lamps out in it already)
+  // what moves is written down first (the lamps' pictures need it), drawn after the room
   dyn.n = 0;
   for (const pr of props) queueMesh(mq, pr.id, pr.m, pr);
-  for (const e of enemies) { if (e.unseen) continue; litBug(e); drawBug(e); }      // (unseen: squeezed through a wall, js/prowler.js)
+  for (const e of enemies) { if (e.unseen) continue; litBug(e); if (lamps.shade) wearer = lamps.who.indexOf(e, 0) + 1; drawBug(e); wearer = 0; }      // (unseen: squeezed through a wall, js/prowler.js)
   for (const e of corpses) { litBug(e); drawBug(e); }
   for (const k of pickups) if (!k.taken) {
     const a = time * 2 + k.x, y = k.y + Math.sin(time * 3 + k.x) * 0.5, c = PICK_COLOR[k.kind] || WHITE, pm = PICKMODELS[k.kind];
@@ -1182,6 +1320,24 @@ function draw() {
     emitBox(dyn, p.hook.x, p.hook.y, p.hook.z, 0.5, 0.5, 0.5, 1, 0, [1, 1, 1], 4);
   }
   fire('draw');
+  useShade(shadePass(vp));
+  gl.viewport(0, 0, glc.width, glc.height);
+  gl.clearColor(L.sky[0], L.sky[1], L.sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  gl.useProgram(prog);
+  gl.uniformMatrix4fv(loc.VP, false, vp);
+  gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0); gl.uniform1f(loc.Dim, R.dim);
+  torchK = p.torch === false ? 0 : p.torchK === undefined ? 1 : p.torchK; gl.uniform1f(loc.Torch, torchK); setLamps(loc);      // (torchK: its battery low, js/dark.js)
+  gl.uniform4fv(loc.DkA, unlitA); gl.uniform4fv(loc.DkB, unlitB);
+  gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
+  world.stat.seen = cullChunks(vp);
+  const ru = worldRuns(wruns);
+  for (let i = 0, cur = -1; i < ru.length; i += 3) {
+    const pat = ru[i];
+    if (pat !== cur) { cur = pat; gl.bindTexture(gl.TEXTURE_2D, TEX[pat] || TEX[0]); gl.uniform1f(loc.DetScale, (REP[pat] || 16) / 5); }
+    gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]);
+  }
+
+  gl.uniform4fv(loc.DkB, UNLIT_NONE);      // (what moves is lit by lightAt, which has the lamps out in it already)
   drawDyn();
   flushMeshes(mq, vp, E, F, 1);
 

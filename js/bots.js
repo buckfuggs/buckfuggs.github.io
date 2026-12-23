@@ -247,7 +247,11 @@
     if (t.plainF === time) return t.plainV;
     const D = T.dark, lum = lumAt(t), k = clamp((lum - 0.12) / 0.38, 0, 1), dim = 1 - k * k * (3 - 2 * k);
     let l = lum + (torchOn(t) ? D.torch : 0);
-    for (const b of lights()) if (b[6] !== t) l += beam(b, t.x, t.y + 4, t.z) * dim;
+    for (const b of lights()) if (b[6] !== t) {
+      const k = beam(b, t.x, t.y + 4, t.z) * dim; if (k < 0.01) continue;
+      const dx = t.x - b[0], dy = t.y + 4 - b[1], dz = t.z - b[2], d = Math.hypot(dx, dy, dz) || 1;
+      if (!raycast(b[0], b[1], b[2], dx / d, dy / d, dz / d, Math.max(0, d - 0.5))) l += k;      // (a wall between keeps it off, as in js/render.js)
+    }
     const sp = Math.hypot(t.vx || 0, t.vz || 0), mv = t.run ? D.move[2] : sp < 5 ? D.move[0] : D.move[0] + (D.move[1] - D.move[0]) * Math.min(1, sp / (SPEED * 0.45));
     t.plainF = time;
     return (t.plainV = clamp(clamp(l / D.full, 0, 1) * mv * (t.creep ? D.crouch : 1), 0, 1));
@@ -270,8 +274,9 @@
   function toRender() {
     const L = typeof R !== 'undefined' && R.lamps; if (!L) return;
     const ls = lights().filter(l => l[6] !== p).sort((a, b) => Math.hypot(a[0] - p.x, a[2] - p.z) - Math.hypot(b[0] - p.x, b[2] - p.z));
-    L.n = Math.min(L.max, ls.length);
+    L.n = Math.min(L.max, ls.length); L.shade = true;
     for (let i = 0; i < L.n; i++) for (let j = 0; j < 3; j++) { L.at[i * 3 + j] = ls[i][j]; L.dir[i * 3 + j] = ls[i][3 + j]; }
+    L.who.length = 0; for (let i = 0; i < L.n; i++) L.who.push(ls[i][6]);
   }
   function clear(e, t) {
     const ex = e.x, ey = eyeY(e), ez = e.z;
@@ -929,7 +934,7 @@
     else if (time - e.anchor.t > T.unstick && !(himUp() && clear(e, p))) { e.fell = true; e.anchor = null; }
   }
 
-  on('update', () => { if (typeof R !== 'undefined' && R.lamps && !match()) R.lamps.n = 0; });
+  on('update', () => { if (typeof R !== 'undefined' && R.lamps && !match()) { R.lamps.n = 0; R.lamps.shade = false; } });
   on('update', () => { if (match()) { toRender(); if (time - owe.t > 4 || !himUp() || MODES.deathmatch.safe) { owe.n = 0; owe.knock = false; } pay(); } });      // (what he was owed dies with him)
   BRAINS.exterminator = brain;
   window.Bots = { himUp, tune: T, GUN, move, brain, lamp, blame, hurtHim, onHim, rayHim, shoot, gunFor, perches, camps, perchOf, canFly, coverFrom, plain, reach };

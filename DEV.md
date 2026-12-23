@@ -37,7 +37,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
-| `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight (his, and the exterminators': `R.lamps`, the 3 nearest (a fragment shader's uniform budget), lit by every program's `lamps()`; js/bots.js fills it, empty outside the Deathmatch), per-frame boxes, meshes (drawn instanced) | `R`, `M4` |
+| `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight (his, and the exterminators': `R.lamps`, the 3 nearest (a fragment shader's uniform budget), lit by every program's `lamps()`, stopped by walls and bodies; js/bots.js fills it, empty outside the Deathmatch), per-frame boxes, meshes (drawn instanced) | `R`, `M4` |
 | `js/rig.js` | legs that step, body frames, for the models | `Rig` |
 | `js/bugs.js` | the original bug thinking (campaign: a bug notices the player before it comes, a few come at a time, they give up; `LEGACY` holds the numbers) and the original box look (fallback) | `BRAINS.pose`, `LEGACY` |
 | `js/models-insects.js` `js/models-crawlers.js` | how the bugs look | `MODELS` |
@@ -314,7 +314,18 @@ A bug is a plain object in `enemies`:
   or changed box is found by region: one that finds nothing warns in the console and fails `tools/test-props.js`. Lit parts are `K.GLOW`;
   what turns or swings is a `K.live`, what is only there with the Use things a `K.using`.
 * The flashlight: a cone along the view, strongest where the baked light is dim. X switches it (`p.torch`, the shaders' `uTorch`): off,
-  only a faint glow 20 cm round him is left, `AI.beam()` gives nothing, and it wakes no huddle.
+  only a faint glow 20 cm round him is left, `AI.beam()` gives nothing, and it wakes no huddle. It shines from his own eye, so nothing
+  he sees of it can be in a shadow.
+* What stops the exterminators' flashlights (render.js `SHADE_GLSL`, `shadePass`; Greg 12-23: "the flashlight shows through walls"). While
+  `R.lamps.shade` is set (js/bots.js in a match, js/killcam.js), a frame first draws a picture from each lamp (`SHN` pixels square) of how
+  far ahead the first solid thing is: the room's chunks and the solid meshes its cone reaches, but not glass, what glows, or the wearer's
+  own body (`R.lamps.who`; `wearer` marks the queue's meshes). A surface is lit where nothing in the picture is nearer than it is, and not at all where it faces
+  away. Only lamps whose cone can be in view. That is a second set of the three programs, made at a match's first frame (about 30 ms);
+  with no such lamp in view, and in every other mode, the plain ones draw and none of this runs. So draw() queues what moves before it
+  draws the room. What is drawn with `R.box` or see-through casts no shadow, and nor does he (he has no body to draw).
+  `?shade=off`, `?shade=walls` (no bodies' shadows) to compare. The bots go by it too: a beam with a wall between does not show a body
+  up (`plain` in js/bots.js). HD 4600, 1920x993, three lamps on: about 2 to 3 ms a frame. Write its shader out lamp by lamp: a loop with a `continue`
+  over the uniform arrays cost 9 ms more. `tools/test-lamps.js`.
 * The look (after the old Half-Life engine, Greg's ask): each surface has its own painted texture (`PAINT` in render.js, the level's
   `textures`), about 2 to 4 pixels a cm, every texture (the bugs' and the gear's too) cut to its own 256 colours by `quantise`, smooth
   (bilinear) when close. A painter's kit for level textures: `PK.ss`, `PK.tile`, `PK.tint`, `PK.crack` (render.js, above `PAINT`).
@@ -599,4 +610,5 @@ obvious from there:
   `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt (js/tonight.js),
   `huddles=all` (a huddle in every hollow thing's pocket; or a number of them, `deal` the usual deal even with `noe`, `none`) in the Hunt (js/huddles.js),
   `dark=off`, `litter=off`, `pace=off`, `cat=off` (those parts of the Hunt off), `cat=awake` (she is up from the start),
-  `noinst` (the meshes drawn one call each, not instanced: to compare).
+  `noinst` (the meshes drawn one call each, not instanced: to compare), `shade=off` or `shade=walls` (the exterminators' flashlights through walls
+  as before 12-23, or stopped by walls and not by bodies).

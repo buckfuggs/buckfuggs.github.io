@@ -127,9 +127,9 @@ const BODIES = `{ const e = spawn('roach', 303, 0, 202, { brain: 'pose' }); e.sq
   dmgEnemy(spawn('ant', 300, 0, 200, { brain: 'pose' }), 1e9); }`;
 
 check('the instanced program shades exactly as the one-at-a-time one (one main for both)', () => {
-  const src = boot(KITCHEN, { gl: makeGL().gl }).run('[MFS, IFS]');
+  const src = boot(KITCHEN, { gl: makeGL().gl }).run('[MFS(LAMP_GLSL), IFS(LAMP_GLSL), MFS(SHADE_GLSL), IFS(SHADE_GLSL)]');      // (the plain lamps' form, and the one a wall stops)
   const main = s => s.slice(s.indexOf('void main(){'));
-  return { pass: main(src[0]) === main(src[1]) && /#define uAlpha vMisc\.y/.test(src[1]), info: main(src[0]).length + ' characters of main' };
+  return { pass: main(src[0]) === main(src[1]) && main(src[2]) === main(src[3]) && main(src[0]) === main(src[2]) && /#define uAlpha vMisc\.y/.test(src[1]), info: main(src[0]).length + ' characters of main' };
 });
 
 let inst40, one40;

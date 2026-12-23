@@ -154,13 +154,13 @@
     if (q.u > q.t) { c.yaw = q.end[AYAW]; c.pitch = q.end[PITCH]; }
     if (q.aim) { const u = clamp((q.u - q.t + T.turn[0]) / (T.turn[0] - T.turn[1]), 0, 1), e = u * u * (3 - 2 * u); c.yaw = lerpA(c.yaw, q.aim[0], e); c.pitch += (q.aim[1] - c.pitch) * e; }
     const them = enemies.filter(e => !e.bot), fallen = [], lamps = R.lamps;
-    lamps.n = 0;
+    lamps.n = 0; lamps.shade = true; lamps.who.length = 0;
     for (let s = 0; s < BODIES; s++) {
       if (s === q.s) continue;
       const v = mix(s, i, j, k); if (!v[ON] || (v[ON] === 2 && v[DEAD] > MODELS.exterminator.corpse)) continue;
       const g = ghost(s, v); (v[ON] === 2 ? fallen : them).push(g);
       if (!s) { q.x = g.x; q.y = g.y; q.z = g.z; q.up = v[ON] === 1; }
-      if (g.torch && !g.wrap && v[ON] === 1 && lamps.n < lamps.max) { const a = lamps.n++ * 3, cp = Math.cos(g.pitch); lamps.at[a] = g.x; lamps.at[a + 1] = g.y + v[EYES] + 1; lamps.at[a + 2] = g.z; lamps.dir[a] = Math.sin(g.aimYaw) * cp; lamps.dir[a + 1] = Math.sin(g.pitch); lamps.dir[a + 2] = -Math.cos(g.aimYaw) * cp; }
+      if (g.torch && !g.wrap && v[ON] === 1 && lamps.n < lamps.max) { const a = lamps.n++ * 3, cp = Math.cos(g.pitch); lamps.who.push(g); lamps.at[a] = g.x; lamps.at[a + 1] = g.y + v[EYES] + 1; lamps.at[a + 2] = g.z; lamps.dir[a] = Math.sin(g.aimYaw) * cp; lamps.dir[a + 1] = Math.sin(g.pitch); lamps.dir[a + 2] = -Math.cos(g.aimYaw) * cp; }
     }
     air.length = rockets.length = bombs.length = 0;
     const dt = q.u - time0[i];

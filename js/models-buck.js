@@ -83,6 +83,14 @@
   // a leg's height from hip to sole with the thigh swung forward by th and the knee bent back by kn
   const legY = (th, kn) => THIGH_L * cos(th) + (SHIN_L + SOLE) * cos(th - kn);
 
+  // how big a point of light at q on the head (matrix H) is drawn: s, but no bigger than the room there is before the wall ahead of it (the way
+  // u, towards the eye that sees it): grown with the distance, it stood out of the far side of a thin wall
+  function fits(H, q, ux, uy, uz, least, s) {
+    if (s <= least) return least;
+    const x = H[0] * q[0] + H[4] * q[1] + H[8] * q[2] + H[12], y = H[1] * q[0] + H[5] * q[1] + H[9] * q[2] + H[13], z = H[2] * q[0] + H[6] * q[1] + H[10] * q[2] + H[14], h = raycast(x, y, z, ux, uy, uz, s * 1.2);
+    return h ? max(least, min(s, h.t / 1.2)) : s;
+  }
+
   function draw(b) {
     if (!Rig.lod(b, 5, 900)) return;
     const dead = b.corpse !== undefined, k = dead ? sat(b.corpse / 0.45) : 0, end = dead ? b.corpseT - b.corpse : 1;
@@ -149,7 +157,7 @@
       const dx = E[0] - b.x, dy = E[1] - (b.y + 5), dz = E[2] - b.z, dl = Math.hypot(dx, dy, dz) || 1, f = (fx * dx + fy * dy + fz * dz) / dl;
       if (f > 0.7) {
         O.tex = 4; O.tint = GLINT; O.glow = true; O.alpha = min(1, (f - 0.7) / 0.25) * (0.75 + 0.25 * sin(T * 25));
-        R.mesh(Rig.SPARK, at(R.mat(), HM, EYE[0], EYE[1], EYE[2] - 0.12, 0, 0, 0, max(0.3, dl * 0.006)), O);      // (the size grows with the distance: a few pixels across from anywhere)
+        R.mesh(Rig.SPARK, at(R.mat(), HM, EYE[0], EYE[1], EYE[2] - 0.12, 0, 0, 0, fits(HM, EYE, dx / dl, dy / dl, dz / dl, 0.3, dl * 0.006)), O);      // (the size grows with the distance: a few pixels across from anywhere)
       }
     }
     // its flashlight on (js/bots.js e.torch): the lamp on the hat's front, a dim warm dot from the side, a blaze straight on, seen
@@ -160,7 +168,7 @@
       if (f > -0.2) {
         const k = step(-0.2, 0.9, f);
         O.tex = 4; O.tint = LAMP; O.glow = true; O.alpha = 0.35 + 0.65 * k;
-        R.mesh(Rig.SPARK, at(R.mat(), HM, LAMP_AT[0], LAMP_AT[1], LAMP_AT[2], 0, 0, 0, max(0.22, dl * (0.002 + 0.006 * k))), O);
+        R.mesh(Rig.SPARK, at(R.mat(), HM, LAMP_AT[0], LAMP_AT[1], LAMP_AT[2], 0, 0, 0, fits(HM, LAMP_AT, dx / dl, dy / dl, dz / dl, 0.22, dl * (0.002 + 0.006 * k))), O);
       }
     }
     // the weapon: the player's own model, held at the chest, pointing where it looks
