@@ -453,6 +453,7 @@
     boxes,
     square: ['wall', 'slope', 'ceil', 'gable', 'sheath', 'roof', 'boards', 'joist', 'rafter', 'ceilLow', 'wallLow', 'floorLow', 'dawn', 'scrA', 'scrB'].map(k => C[k]),
     sky: [0.02, 0.02, 0.03],
+    real: { pats: { 24: 'card', 26: { on: 'fluff' } } },      // the realistic look: js/real.js
     spawn: { x: 196, y: 0, z: 466, yaw: 0 },
     killY: LOW - 60,
     floors: [-30, 233],           // the room below, the loft, the attic

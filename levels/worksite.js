@@ -402,6 +402,7 @@
     boxes,
     square: ['slab', 'sheath', 'deck', 'subfloor', 'stud', 'plate', 'joist', 'block', 'fresh', 'taped', 'backer', 'wrap', 'night', 'plank', 'ply', 'tread', 'door', 'pinkBatt', 'halogen', 'bulb'].map(k => C[k]),
     sky: [0.02, 0.02, 0.04],
+    real: { pats: { 24: 'osb', 25: { on: 'wall' }, 26: { on: 'wall' }, 27: { on: 'concrete' }, 28: { on: 'wall', rough: 0.5 } } },      // the realistic look: js/real.js
     spawn: { x: 145, y: 0, z: 404, yaw: 0 },
     killY: -40,
     floors: [-1, 256],

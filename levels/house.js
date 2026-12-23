@@ -380,6 +380,7 @@
     boxes,
     shell: boxes.length,          // how many of the boxes are this file's (the part files' come after)
     sky: [0.02, 0.03, 0.07],
+    real: {},      // the realistic look: js/real.js
     spawn: { x: 576, y: 0, z: 252, yaw: -Math.PI / 2 },
     killY: -90,
     // every space a player or a bug can be in, hidden ones too: all that is inside the outer layer, the roof and the dirt

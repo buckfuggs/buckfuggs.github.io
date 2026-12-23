@@ -91,7 +91,7 @@ const NOUNLIT_GLSL = 'float unlit(vec3 P){return 1.0;}\n';
 // a program in use, and its uniforms by name (without the u): { pr, loc }
 function withLocs(pr, names) { const loc = {}; for (const u of names) loc[u] = gl.getUniformLocation(pr, 'u' + u); return { pr, loc }; }
 function roomProgram(lampSrc, unlitSrc) {
-  const o = withLocs(program((REAL ? 'invariant gl_Position;' : '') + VS, (REAL ? realRoomFS : roomFS)(lampSrc, unlitSrc), ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']), ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'Sh', 'DkA', 'DkB', 'Mat', 'Nrm', 'Env']);
+  const o = withLocs(program((REAL ? 'invariant gl_Position;' : '') + VS, (REAL ? realRoomFS : roomFS)(lampSrc, unlitSrc), ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']), ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'Sh', 'DkA', 'DkB', 'Mat', 'Nrm', 'Env', 'RLo', 'RHi', 'RFrom', 'RLamp']);
   gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.LM, 1); gl.uniform1i(o.loc.Det, 2); gl.uniform1i(o.loc.Sh, 3);
   if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); }
   return o;
@@ -120,7 +120,7 @@ const MFS = lampSrc => (REAL ? REAL_HEAD : '') + `precision highp float;varying 
 uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha,uTorch;
 ` + meshMain(lampSrc);
 function meshProgram(lampSrc) {
-  const o = withLocs(program(MVS, MFS(lampSrc), ['aPos', 'aNor', 'aUv']), ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At']);
+  const o = withLocs(program(MVS, MFS(lampSrc), ['aPos', 'aNor', 'aUv']), ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At', 'RLo', 'RHi', 'RFrom', 'RLamp']);
   gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); } gl.useProgram(prog);
   return o;
 }
@@ -949,7 +949,7 @@ uniform sampler2D uTex;uniform vec3 uEye,uLook;uniform float uFl,uTorch;
 #define uGloss vMisc.z
 ` + meshMain(lampSrc);
 function instProgram(lampSrc) {
-  const o = withLocs(program(IVS, IFS(lampSrc), ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']), ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At']);      // (aM takes 3 to 6)
+  const o = withLocs(program(IVS, IFS(lampSrc), ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']), ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At', 'RLo', 'RHi', 'RFrom', 'RLamp']);      // (aM takes 3 to 6)
   gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); } gl.useProgram(prog);
   return o;
 }
@@ -1317,7 +1317,7 @@ function drawRoom(vp, E, F) {
   gl.useProgram(prog);
   gl.uniformMatrix4fv(loc.VP, false, vp);
   gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0); gl.uniform1f(loc.Dim, R.dim);
-  gl.uniform1f(loc.Torch, torchK); setLamps(loc);
+  gl.uniform1f(loc.Torch, torchK); setLamps(loc); if (REAL) realRoom(loc);
   gl.uniform4fv(loc.DkA, unlitA); gl.uniform4fv(loc.DkB, unlitB);
   gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
   for (let i = 0, cur = -1; i < ru.length; i += 3) {
@@ -1369,7 +1369,7 @@ function draw() {
   }
   fire('draw');
   useShade(shadePass(vp));
-  if (REAL && Env.due && lmPix) Env.take();
+  if (REAL) { Rooms.pick(R.cam.E); if (Env.due && lmPix) { Env.take(); Rooms.pick(R.cam.E); } }
   const post = SMOOTH && Post.begin(glc.width, glc.height);
   gl.viewport(0, 0, glc.width, glc.height);
   gl.clearColor(L.sky[0], L.sky[1], L.sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);

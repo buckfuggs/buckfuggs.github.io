@@ -565,6 +565,7 @@
     boxes,
     square: ['wall', 'ceil', 'floor', 'sheath', 'stud', 'plate', 'gdoor', 'gline', 'night', 'dark', 'doorGlow', 'peg', 'screen', 'scopeScr', 'lampGlow', 'pglow', 'pled', 'led', 'mat'].map(k => C[k]),
     sky: [0.02, 0.02, 0.04],
+    real: { pats: { 24: 'card', 25: { on: 'concrete' }, 26: { on: 'wall', rough: 0.6 } } },      // the realistic look: js/real.js
     spawn: { x: 100, y: 0, z: 100, yaw: 3 * Math.PI / 4 },
     killY: -40,
     floors: [-1, 400],

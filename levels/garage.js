@@ -241,6 +241,7 @@
     // boxes of these colors stay square; the renderer bevels the rest
     square: [C.floor, C.wall, C.ceil, C.gdoor, C.sky, C.glass, C.ply, C.peg, C.step, C.silk, C.under],
     sky: [0.80, 0.80, 0.74],
+    real: { pats: { 11: { on: 'concrete' }, 12: { on: 'ply' }, 13: null, 14: 'card', 15: 'ply', 16: { on: 'wall', rough: 0.5 } } },      // the realistic look: js/real.js
     spawn: { x: 490, y: 0, z: 66, yaw: Math.PI },
     rooms: [[0, 0, 0, 560, 280, 600]],
     // patterns 11 and up. paint(u, v, x, y) is called by the renderer only: its noise (h2, fbm) and painter's kit (PK) are in scope there.
