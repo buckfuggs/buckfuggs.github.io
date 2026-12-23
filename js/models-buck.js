@@ -76,9 +76,9 @@
     rubberC(K.lathe([[0.2, -0.3], [0.25, -FORE_L + 0.1], [0.22, -FORE_L]], { sides: 8, cap: false })),               // the gauntlet's cuff
     rubberC(K.move(K.ellipsoid(0.2, 0.24, 0.17, { lo: true }), 0, -FORE_L - 0.16, 0))));                              // the fist
   const EYE = [0.16, 0.42, -0.52, 0.07], GLOW = [0.45, 1, 0.85];
-  const COLORS = { Rusty: [0.78, 0.36, 0.16], Mags: [0.16, 0.56, 0.56], Nails: [0.5, 0.36, 0.62], Grub: [0.66, 0.54, 0.14], Dusty: [0.44, 0.5, 0.6], Moss: [0.3, 0.52, 0.22], Flint: [0.66, 0.18, 0.24] }, PLAIN = [0.6, 0.55, 0.45];
+  const COLORS = { Rusty: [0.78, 0.36, 0.16], Mags: [0.16, 0.56, 0.56], Nails: [0.5, 0.36, 0.62], Grub: [0.66, 0.54, 0.14], Dusty: [0.44, 0.5, 0.6], Moss: [0.3, 0.52, 0.22], Flint: [0.66, 0.18, 0.24], You: [0.86, 0.86, 0.82] }, PLAIN = [0.6, 0.55, 0.45];
   const ID = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  const CLOTH = [0, 0, 0], HAT = [0, 0, 0], PLAIN_T = [1, 1, 1], GLINT = [1, 0.97, 0.85], LAMP = [1, 0.9, 0.62], LAMP_AT = [0, 0.66, -0.6], at = Rig.at;
+  const CLOTH = [0, 0, 0], HAT = [0, 0, 0], PLAIN_T = [1, 1, 1], GLINT = [1, 0.97, 0.85], LAMP = [1, 0.9, 0.62], LAMP_AT = [0, 0.66, -0.6], at = Rig.at, SHEEN = [0, 0.2, 0.4], HOT = [1.6, 0.6, 0.1];
 
   // a leg's height from hip to sole with the thigh swung forward by th and the knee bent back by kn
   const legY = (th, kn) => THIGH_L * cos(th) + (SHIN_L + SOLE) * cos(th - kn);
@@ -107,8 +107,12 @@
     Rig.solid(O, b, TEX);
     const col = COLORS[b.bot && b.bot.name] || PLAIN, flashing = b.flash > (b.corpse || 0);
     for (let i = 0; i < 3; i++) { CLOTH[i] = col[i]; HAT[i] = min(1, col[i] * 1.2 + 0.12); }
+    // the timed power-ups (js/powerups.js): in the Tinfoil Suit its coveralls are silver; on Extra Strength it throbs orange
+    const foil = !dead && b.foil > 0, hot = !dead && b.strong > time ? 0.55 + 0.35 * sin(T * 9) : 0;
+    if (foil) for (let i = 0; i < 3; i++) CLOTH[i] = 0.95 + 0.3 * SHEEN[i];
+    if (hot) for (let i = 0; i < 3; i++) { CLOTH[i] += (HOT[i] - CLOTH[i]) * hot; HAT[i] += (HOT[i] - HAT[i]) * hot; }
     const tint = c => { if (!flashing) O.tint = c; };
-    tint(CLOTH); O.gloss = 0.15;
+    tint(CLOTH); O.gloss = foil ? 0.95 : 0.15;
     R.mesh(PELVIS, HM0, O);
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1, TM = at(R.mat(), BM, HIP[0] * s, hipY, HIP[2], 0, th[i], 0);
@@ -123,7 +127,7 @@
     tint(HAT); O.gloss = 0.6; R.mesh(HEAD, HM, O);
     // the arms: holding the weapon up and ahead (or fists up), swinging a little with the stride; up the wall while climbing
     const fists = !b.weapon || b.weapon === 'hands', g = !fists && window.Gear && Gear.GUNS[b.weapon];
-    tint(CLOTH); O.gloss = 0.15;
+    tint(CLOTH); O.gloss = foil ? 0.95 : 0.15;
     for (let i = 0; i < 2; i++) {
       const s = i ? -1 : 1, a = ph + i * PI;
       let up, inward, fo;                                               // (up: the arm swung forward; inward: across the chest; fo: the elbow)

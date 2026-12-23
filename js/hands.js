@@ -120,7 +120,7 @@
   function drink(k) {
     if (!p.weapons.includes('hands')) p.weapons.unshift('hands');
     p.wi = p.weapons.indexOf('hands');
-    p.hp = p.maxhp; H.poison = H.lasts = tuned('hands', 'poison', P.time); p.fireCd = 0;
+    p.hp = Math.max(p.hp, p.maxhp); H.poison = H.lasts = tuned('hands', 'poison', P.time); p.fireCd = 0;
     if (!window.Toast || Toast.first('poison')) say('BUG POISON', 'Your gloves drip with it: for ' + H.lasts + ' seconds a punch kills almost anything, and your hearts are full. Fists are key ' + (p.wi + 1) + '.', 5);
     if (window.Toast) Toast.add({ key: 'poison', title: 'BUG POISON', color: GREEN, sub: 'punches kill for ' + H.lasts + ' s' });
     puff(k.x, k.y, k.z, 30, GREEN, 30, 0.8, 0, 0.6);

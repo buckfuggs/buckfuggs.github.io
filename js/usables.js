@@ -67,7 +67,7 @@
   function hurtBody(b, d, fx, fz, by) {
     if (!(d > 0)) return;
     const bot = by && by !== p && by.bot && window.Bots ? by : null;
-    if (b === p) { if (bot) Bots.hurtHim(bot, d, fx, fz); else hurt(GAME.php ? d / heart() : Math.max(1, Math.round(d / heart())), fx, fz); }
+    if (b === p) { if (bot) Bots.hurtHim(bot, d, fx, fz, 'trap'); else hurt(GAME.php ? d / heart() : Math.max(1, Math.round(d / heart())), fx, fz); }
     else if (bot === b) { Hit.by = 'script'; dmgEnemy(b, d); }
     else if (bot) { Bots.blame(b, bot); dmgEnemy(b, d); }
     else { Hit.by = 'site'; dmgEnemy(b, d); }

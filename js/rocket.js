@@ -70,7 +70,7 @@
     // and the player is shoved: up and away, the harder the nearer
     if (pd < R0 && !(by && !Bots.himUp()) && !hidden(p.x, p.y + 3, p.z, 2)) {      // (a bot's: not while he is down, or the match is over)
       const k = 1 - pd / R0, l = pd || 1, ux = (p.x - x) / l, uy = (p.y + 3 - y) / l, uz = (p.z - z) / l;
-      if (by) Bots.hurtHim(by, direct && hit === 'him' ? direct : dmgAt(k), x, z);
+      if (by) Bots.hurtHim(by, direct && hit === 'him' ? direct : dmgAt(k), x, z, 'rocket');
       else if (self) { const n = Math.floor(dmgAt(k) * self / ((window.Bots && Bots.tune.heart) || 4)); if (n >= 1) hurt(n, x, z); }      // (whole hearts, rounded down: at his feet 2, a rocket jump; from about 19 cm out none)
       else if (pd < R0 * P.hurt) hurt(1, x, z);
       p.vx += ux * P.push * k; p.vz += uz * P.push * k; p.vy = Math.max(p.vy, 0) + Math.max(0.6, uy) * P.push * k;

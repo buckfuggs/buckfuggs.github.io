@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, dmHearts: false, gfx: 'auto', fps: false, deathScene: true };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, dmHearts: false, gfx: 'auto', fps: false, deathScene: true, killcam: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts (a mode may have its own, GAME.php: the Deathmatch's 6 whatever the difficulty, and no 'one heart a hit' on Easy there). ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -527,7 +527,7 @@ function bindRange(id, key, fmt) {
 function bindCheck(id, key) { const el = $(id); el.checked = S[key]; el.addEventListener('change', () => { S[key] = el.checked; saveSettings(); }); }
 bindRange('sens', 'sens', v => v.toFixed(2) + 'x'); bindRange('fov', 'fov', v => v + '°'); bindRange('vol', 'vol', v => Math.round(v * 100) + '%');
 bindCheck('invert', 'invert'); bindCheck('raw', 'raw'); bindCheck('toggle', 'hookToggle');
-bindCheck('rumble', 'rumble'); bindCheck('fps', 'fps'); bindCheck('deathscene', 'deathScene');
+bindCheck('rumble', 'rumble'); bindCheck('fps', 'fps'); bindCheck('deathscene', 'deathScene'); bindCheck('killcam', 'killcam');
 // the graphics (js/render.js's GFX): how many pixels it draws, and its smoothing (that one counts from the next time the page loads)
 for (const r of document.querySelectorAll('input[name=gfx]')) {
   r.checked = r.value === S.gfx;
@@ -626,7 +626,8 @@ function flashHit(n, fx, fz) {
 function hurt(d, fx, fz, side) {
   const knock = !GAME.noKnock || Hit.knock || side === false; Hit.knock = false;
   if (p.inv > 0 || state !== 'play' || params.has('god') || (window.Death && Death.on)) return;
-  const n = S.diff === 'easy' && !GAME.php ? 1 : d; flashHit(n, side === false ? null : fx, fz);
+  let n = S.diff === 'easy' && !GAME.php ? 1 : d; if (GAME.soak) n = GAME.soak(n);      // (GAME.soak: a mode's armour takes its part, js/powerups.js)
+  flashHit(n, side === false ? null : fx, fz);
   p.hp -= n; p.inv = GAME.inv != null ? GAME.inv : D.inv;      // (GAME.inv: a mode's own safe time after a hit, js/deathmatch.js)
   shake = 0.25;
   if (knock) {
@@ -663,6 +664,7 @@ function dmgEnemy(e, d) {
 function dmgEnemyIn(e, d, by) {
   if (by && window.Tilt) { try { d = Tilt.apply(e, d, by); } catch (err) { oops('tilt', err); } }      // (js/tilt.js: the right tool x1.5, the wrong x0.5, the Hunt only; before the bug's own armour)
   if (e.onDmg) { try { d = e.onDmg(e, d); } catch (err) { oops('onDmg', err); } }      // (a bug of its own kind may take less, or none: js/prowler.js's armour)
+  if (GAME.dealt) { try { d = GAME.dealt(e, d, by); } catch (err) { oops('mode dealt', err); } }      // (a mode's own power-ups: the Deathmatch's, js/powerups.js)
   e.hp -= d; e.flash = 0.1;
   fire('hit', e, d);
   if (e.hp > 0) { if (d >= 1 && !Snd.names) sfx(300, 0.04, 'square', 0.03); return; }      // (js/audio.js, when it is there, gives a hit its own sound)
@@ -685,7 +687,7 @@ function explode(x, y, z, by) {
     if (e.segs) for (const q of e.segs) d = Math.min(d, Math.hypot(q[0] - x, q[1] - y, q[2] - z) - e.segR);
     if (d < R0) { e.struck = [x, y, z, time]; if (by) Bots.blame(e, by); else Hit.by = 'plasma'; dmgEnemy(e, 6); }
   }
-  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < R0) Bots.hurtHim(by, 6, x, z);
+  if (by && Math.hypot(p.x - x, p.y + 3 - y, p.z - z) - p.r < R0) Bots.hurtHim(by, 6, x, z, 'plasma');
 }
 // does this bug touch the player? Then it bites.
 function touch(e) {

@@ -14,7 +14,7 @@
 //   off at first; Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): then the level's heart places hold
 //   them, back the same way, and bugs killed drop them; off, none anywhere (`noHearts`: js/core.js, js/secrets.js).
 //   He starts and comes back with `T.kit` (the fists and the Salt Shaker, and the gloves).
-//   A death: the death beat (js/death.js, the mode's `beat`), then back at the place farthest from where the others could see him.
+//   A death: the death beat (js/death.js, the mode's `beat`), an exterminator's frag then the killcam (js/killcam.js), then back at the place farthest from where the others could see him.
 //   A death within `T.blame` s of an exterminator's hit is that one's frag; any other death (a fall, his own rocket, a bug) is
 //   one off his own. After a hit he is safe for `T.inv` s only (the mode's `inv`, in place of D.inv's full second: steady fire
 //   would be wasted on him otherwise).
@@ -38,7 +38,8 @@
 // For other parts: MODES.deathmatch.game ({ rows, you, over, feed }), .tune, .credit(bot, row): who hit the exterminator last
 // (js/bots.js sets e.lastBy and Hit.by 'bot' before its dmgEnemy), .blame(row): an exterminator hit him (before its hurt()),
 // .spot(away): the farthest place from where those in `away` could see it, .slots: the item places, .dropGun(kind, x, y, z),
-// .php, .noKnock, .freeRun, .safe (above).
+// .php, .noKnock, .freeRun, .safe (above), .killer(): whose frag his death now would be and with what (js/killcam.js).
+// The timed power-ups (Greg 12-22) are slots of sort 'power': js/powerups.js.
 // The scoreboard: Tab held (the controller's Select, by the mode's `pad`) shows everyone's frags and deaths over the game.
 // Sweet shots (js/shots.js) name a great frag of his (HEADSHOT, LONG SHOT, ...) without points: the mode has no bonus().
 // Address: ?mode=deathmatch (the menu's arena; &level=kingdom or workshop picks one), with noe: no exterminators and no roaches.
@@ -167,7 +168,7 @@
     for (const v of N) {
       if (!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5) || Math.abs(v[1] - (L.spawn || p).y) > T.toss.high) continue;      // (on the floor he starts on, near enough: not up on the furniture)
       const f = { x: v[0], y: v[1] + 3, z: v[2] }, near = a => Math.hypot(a.x - f.x, a.y - f.y, a.z - f.z) < A;
-      if (dealt.some(s => near(s.at)) || finds().some(near) || out.some(near)) continue;
+      if (dealt.some(s => near(s.at)) || finds().some(near) || out.some(near) || (window.Powerups && Powerups.near(f, A))) continue;
       out.push(f);
     }
     return out;
@@ -215,17 +216,18 @@
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
     foot.concat(high).forEach((f, i) => { if (kinds.length && !held.includes(f)) { const of = kinds[i % kinds.length]; out.push(Object.assign(slot('ammo', f, a => Ammo.pack(of, a.x, a.y, a.z)), { foot: i < foot.length })); } });
     if (M.hearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
+    if (window.Powerups) out.push(...Powerups.slots(slot));      // (the timed power-ups, each at its own fixed spot: js/powerups.js)
     return out;
   }
   function stock(dt) {
     let again = false;
     for (const s of M.slots) {
-      if (s.k && s.k.taken) { s.k = null; s.wait = T.again[s.kind] || T.again[s.sort]; again = true; }
+      if (s.k && s.k.taken) { s.k = null; s.wait = s.again || T.again[s.kind] || T.again[s.sort]; again = true; }
       if (!s.k && (s.wait -= dt) <= 0) {
         if (s.sort === 'thrown' && s.placed) moveThrown(s);
         s.placed = true;
         s.k = s.make(s.at); pickups.push(s.k); again = true;
-        if (time > 1) { puff(s.at.x, s.at.y, s.at.z, 10, PICK_COLOR[s.k.kind] || [1, 1, 0.6], 16, 0.5); Snd.at('tick', s.at.x, s.at.y, s.at.z, 0.4, 1.6); }
+        if (time > 1) { puff(s.at.x, s.at.y, s.at.z, 10, PICK_COLOR[s.k.kind] || [1, 1, 0.6], 16, 0.5); Snd.at('tick', s.at.x, s.at.y, s.at.z, 0.4, 1.6); if (s.sort === 'power') Powerups.back(s); }
       }
     }
     for (const k of pickups) if (k.drop && (k.taken || time >= k.until)) { k.taken = true; again = true; }      // (a dropped gun: taken, or its time is up)
@@ -251,6 +253,7 @@
     p.weapons = T.kit.filter(k => WEAPONS[k]); p.wi = Math.max(0, p.weapons.length - 1);
     p.gloves = true; p.grapple = false; p.jet = false; p.glue = 0; p.maxhp = hearts(); p.hp = p.maxhp;
     if (window.Hands) { Hands.poison = 0; Hands.leg = null; }
+    if (window.Powerups) Powerups.clear(p);
     p.ammo = window.Ammo ? Ammo.start() : null;
     if (p.ammo) for (const k of p.weapons) { const a = ammoOf(k), g = Ammo.tune.guns[a]; if (g) p.ammo[a] = g.found; }
     if (params.has('all')) { for (const g of T.guns.concat(T.thrown)) if (WEAPONS[g] && !p.weapons.includes(g)) p.weapons.push(g); p.grapple = p.jet = true; if (window.Ammo) p.ammo = Ammo.start(); }
@@ -330,7 +333,12 @@
     get slots() { return M ? M.slots : []; },
     spot, table, limits,
     // an exterminator hit him: if that takes his last heart, the frag is its
-    blame(r) { if (M) { M.by = r; M.byT = time; } },
+    // (what: the weapon it was, for the killcam; none said: the one it has in hand)
+    blame(r, what) { if (M) { M.by = r; M.byT = time; M.what = what || (r && r.body && r.body.weapon) || null; } },
+    // whose frag his death now would be: { row, what }, or null (his own doing): js/killcam.js
+    killer: () => M && M.by && time - M.byT < T.blame ? { row: M.by, what: M.what } : null,
+    dealt: (e, d, by) => window.Powerups ? Powerups.dealt(e, d, by) : d,      // js/core.js dmgEnemy(): Extra Strength and the Tinfoil Suit (js/powerups.js)
+    soak: n => window.Powerups ? Powerups.soakHim(n) : n,                     // js/core.js hurt(): his Tinfoil Suit
     setup() {
       M = { hearts: !!S.dmHearts, rows: [], you: { name: 'You', you: true, frags: 0, deaths: 0, down: false }, over: false, feed: [], slots: [], roachT: T.every, by: null, byT: -99, safe: false, cd: 0 };
       arm();
@@ -376,7 +384,8 @@
       M.you.down = true;
       if (!M.over) dropGun(p.weapons[p.wi], p.x, p.y, p.z);
       frag(M.by && time - M.byT < T.blame ? M.by : null, M.you);
-      M.by = null; p.hp = p.maxhp;
+      M.by = null; if (window.Powerups) Powerups.clear(p);
+      p.hp = p.maxhp;
       if (!M.over) comeBack();
       return true;
     },
@@ -398,7 +407,7 @@
   on('reset', () => { M = null; });
 
   // ---- HUD: frags, the leader, the time; the frag list under it ----
-  on('hud', (c, w, h) => {
+  function score(c, w, h) {
     if (GAME !== MODES.deathmatch || !M || !kit()) return;
     const x = w - 260, rows = table(), lead = rows[0], you = M.you;
     kit().plate(c, x, 10, 250, 50);
@@ -415,7 +424,9 @@
     });
     c.textAlign = 'left';
     if (K.scores && state === 'play' && !(window.Controls && Controls.open)) board(c, w, h, rows);
-  });
+  }
+  on('hud', score);
+  MODES.deathmatch.score = score;      // (js/killcam.js draws it over its replay)
   // the scoreboard, while Tab (the controller's Select) is held: everyone by frags, then fewest deaths; the game goes on under it
   function board(c, w, h, rows) {
     const bw = Math.min(440, w - 24), bh = 90 + rows.length * 26, x = (w - bw) / 2, y = Math.max(12, h * 0.42 - bh / 2);

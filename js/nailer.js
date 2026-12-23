@@ -65,7 +65,7 @@
       const u = g.by && window.Bots ? Bots.rayHim(g.x, g.y, g.z, d[0], d[1], d[2], hit ? hit.t : max, P.pad) : -1;
       const dmg = tuned('nailer', 'dmg', P.dmg);
       if (u >= 0) {
-        Bots.hurtHim(g.by, dmg, g.x, g.z); pinDown(p);
+        Bots.hurtHim(g.by, dmg, g.x, g.z, 'nailer'); pinDown(p);
         brads.splice(i, 1); continue;
       }
       if (hit) {

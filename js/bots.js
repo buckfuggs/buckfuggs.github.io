@@ -26,7 +26,7 @@
 //   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way; with no
 //             hearts in the match (the menu's Health pickups off: GAME.noHearts) only once a life, for `flee[1]` s, then it fights on
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
-//   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
+//   items     by need: a timed power-up (js/powerups.js), hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
 //   sniper    one with the Pin Rifle (pins or not), or till it has it another gun that reaches far (`perch.reach`), holds a perch
 //             (a node that sees much of the room, worked out once a level) for `perch.hold` s, looking out over it, then goes to
 //             another. At range (the rifle's `at`) it fires the rifle only standing still:
@@ -184,20 +184,22 @@
   // the hit is the exterminator by's (its frag if it kills): call before dmgEnemy
   function blame(e, by) { e.lastBy = by && by.bot; Hit.by = 'bot'; }
   // by hurt him with d bug damage: owed in hearts, paid once his safe time is over (so steady fire is not wasted on it)
-  const owe = { n: 0, by: null, x: 0, z: 0, t: -99, knock: false };
+  const owe = { n: 0, by: null, what: null, x: 0, z: 0, t: -99, knock: false };
   // (all of it, parts of a heart too: his life is an exterminator's, hit for hit. Nothing is owed for a hit while he is safe
   // after coming back, js/deathmatch.js's `safe`. A punch throws him: core.js hurt()'s Hit.knock)
   let punchBy = null, punchT = -1;
-  function hurtHim(by, d, fx, fz) {
+  // what: the weapon it was (a shot may land long after it was in hand), for the killcam (js/killcam.js); none said: the one in its hand
+  function hurtHim(by, d, fx, fz, what) {
     if (!himUp() || !by || !by.bot || MODES.deathmatch.safe) return;
-    owe.n += d / T.heart; owe.by = by; owe.x = fx; owe.z = fz; owe.t = time;
+    if (window.Powerups) d *= Powerups.times(by);      // (Extra Strength)
+    owe.n += d / T.heart; owe.by = by; owe.what = what || by.weapon; owe.x = fx; owe.z = fz; owe.t = time;
     if (by === punchBy && time === punchT) owe.knock = true;
     pay();
   }
   function pay() {
     if (owe.n <= 0 || p.inv > 0 || !himUp()) return;
     const n = owe.n, knock = owe.knock; owe.n = 0; owe.knock = false;
-    MODES.deathmatch.blame(owe.by.bot); Hit.knock = knock; hurt(n, owe.x, owe.z);
+    MODES.deathmatch.blame(owe.by.bot, owe.what); Hit.knock = knock; hurt(n, owe.x, owe.z);
   }
 
   // ---- ears ----
@@ -503,6 +505,7 @@
       let best = 0; for (const w of e.weapons) if (has(e, w)) best = Math.max(best, GUN[w] ? GUN[w].want : 0);
       return Math.max(0, GUN[k.kind].want - best) + 0.5 + (k.kind === 'rifle' && e.bot && e.bot.style === 'sniper' ? 3 : 0);      // (a sniper wants the rifle most)
     }
+    if (k.power) return Powerups.worth(e, k);      // (the timed power-ups: js/powerups.js)
     const m = /^ammo-(\w+)$/.exec(k.kind || '');
     if (m && window.Ammo) {
       const a = m[1], g = Ammo.tune.guns[a];
@@ -532,7 +535,8 @@
         e.weapons.push(k.kind);
         const a = ammoOf(k.kind), g = window.Ammo && Ammo.tune.guns[a];
         if (g) e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + (WEAPONS[k.kind].found || g.found));
-      } else { const a = k.kind.slice(5), g = Ammo.tune.guns[a]; e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + g.pack); }
+      } else if (k.power) Powerups.give(e, k.kind);
+      else { const a = k.kind.slice(5), g = Ammo.tune.guns[a]; e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + g.pack); }
       k.taken = true;
       puff(k.x, k.y, k.z, 14, PICK_COLOR[k.kind] || [1, 1, 0.4], 18, 0.5);
       Snd.at('tick', k.x, k.y, k.z, 0.6, 1.3);
@@ -691,11 +695,11 @@
     return time - e.dodgeT >= sk.react ? best : null;
   }
 
-  // the things it leaves its post for: hearts, the jetpack lying `jet.near` or nearer on its own level; a sniper, the rifle and pins
+  // the things it leaves its post for: hearts, a timed power-up (js/powerups.js) near it, the jetpack lying `jet.near` or nearer on its own level; a sniper, the rifle and pins
   // (the jetpack near its post, measured from the post: from where it stands, a way there that swung off first took it out of
   // `near` and back to its post, and back again, for good)
   const leaves = (e, k) => { if (!k) return false; const v = (e.perch && Ways.nodes[e.perch.i]) || [e.x, e.y, e.z];
-    return k.kind === 'health' || (k.kind === 'jet' && Math.hypot(k.x - v[0], k.z - v[2]) < T.jet.near && Math.abs(k.y - v[1]) < 20) || (e.bot.style === 'sniper' && (k.kind === 'rifle' || k.kind === 'ammo-' + ammoOf('rifle'))); };
+    return k.kind === 'health' || (k.kind === 'sugar' && e.hp < e.maxhp * T.calm) || (k.power && Math.hypot(k.x - v[0], k.z - v[2]) < Powerups.tune.near && Math.abs(k.y - v[1]) < 30) || (k.kind === 'jet' && Math.hypot(k.x - v[0], k.z - v[2]) < T.jet.near && Math.abs(k.y - v[1]) < 20) || (e.bot.style === 'sniper' && (k.kind === 'rifle' || k.kind === 'ammo-' + ammoOf('rifle'))); };
 
   // ---- cover ----
   // a node near e that t cannot see (from its eyes to the node's chest height), on e's level, standing, a short way there
@@ -865,7 +869,7 @@
       if (er) goal = er;
       else if (e.cover && !e.flee && (keys = hide(e, null))) post = true;      // (in cover: held till its time is up, the other out of sight or not)
       else if (lost && !e.flee && time - e.turnT < 0.8) keys = { yaw: Math.atan2(lost.x - e.x, -(lost.z - e.z)), tap: {} };
-      else if (e.flee && e.item && e.item.kind === 'health') goal = e.item;
+      else if (e.flee && e.item && (e.item.kind === 'health' || e.item.kind === 'sugar')) goal = e.item;
       else if (e.flee) { if (e.dest == null || e.there) head(e, away(e)); }
       else if (perch && !leaves(e, e.item)) {      // (off its post for hearts, the jetpack near by; a sniper, for the rifle or pins)
         // a sniper or a camper: to its post, then holding it, looking out over the room (a camper: at the thing it waits by) and a little to each side
@@ -881,7 +885,7 @@
         const H = e.bot.style === 'camper' ? T.camp.hold : T.perch.hold;
         if (e.there && on) { post = true; e.holding = true; if (!e.holdT) e.holdT = time + rnd(H[0], H[1]); keys = { yaw: perch.yaw + (e.bot.style === 'camper' ? 0.35 : 0.7) * Math.sin(time * 0.35 + e.bot.name.length), tap: {} }; }
       }
-      else if (lost) goal = lost;
+      else if (lost && !(e.item && e.item.power)) goal = lost;      // (a timed power-up before one it has lost sight of)
       else if (e.item) goal = e.item;
       if (goal) {
         head(e, goal === e.item ? reachable(goal) : Ways.near(goal.x, goal.y, goal.z));

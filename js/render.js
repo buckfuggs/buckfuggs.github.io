@@ -1089,13 +1089,14 @@ const HAND_FOV = 70;
 // the frame rate (the menu's Show frame rate, S.fps): frames counted over half a second, shown at the bottom left with the picture's size
 // in pixels (clear of the panel under the hearts, which grows with the jetpack and the bug poison, and of a phone's stick ring)
 let fpsN = 0, fpsT = 0, fpsShown = 0;
-on('hud', (c, w, h) => {
+function fpsHud(c, w, h) {
   if (!S.fps) return;
   const y = h - 26 - (p.glue ? 22 : 0);      // (above the sandbox's glue board count, js/traps.js, when he has some)
   c.save(); c.textAlign = 'left'; c.font = 'bold 12px monospace'; c.fillStyle = 'rgba(0, 0, 0, 0.55)'; c.fillRect(10, y, 150, 18);
   c.fillStyle = fpsShown >= 50 ? '#9fd6a8' : fpsShown >= 30 ? '#ffd23f' : '#ff7a5a';
   c.fillText(fpsShown + ' fps  ' + glc.width + 'x' + glc.height, 14, y + 13); c.restore();
-});
+}
+on('hud', fpsHud);
 function draw() {
   const now = performance.now(); fpsN++;
   if (now - fpsT >= 500) { fpsShown = fpsT ? Math.round(fpsN * 1000 / (now - fpsT)) : 0; fpsN = 0; fpsT = now; }

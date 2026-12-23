@@ -203,6 +203,11 @@
   });
   // a frag (js/deathmatch.js): two bright notes
   def('clear', 0.09, (v, t) => { [523, 784].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f, t + i * 0.13, 0.6)), t + i * 0.13, 1, 0.11, 0.008)); });
+  // a timed power-up is back (js/powerups.js), or, higher, taken: a low swell under three quick rising notes
+  def('power', 0.1, (v, t, k) => {
+    line(amp(v, band(v, osc(v, 'sawtooth', 98 * k, t, 0.7, 196 * k), 'lowpass', 700, 2)), t, [[0, 0], [0.3, 0.5], [0.7, 0]]);
+    [392, 587, 880].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f * k, t + 0.12 + i * 0.09, i < 2 ? 0.3 : 0.9)), t + 0.12 + i * 0.09, 1, i < 2 ? 0.06 : 0.2, 0.006));
+  });
   def('win', 0.1, (v, t) => { [523, 659, 784, 1047].forEach((f, i) => hit(amp(v, osc(v, 'triangle', f, t + i * 0.13, i < 3 ? 0.5 : 1.6)), t + i * 0.13, 1, i < 3 ? 0.09 : 0.3, 0.008)); });
   def('lose', 0.1, (v, t) => {
     [392, 311, 233, 155].forEach((f, i) => hit(amp(v, band(v, osc(v, 'sawtooth', f, t + i * 0.24, i < 3 ? 0.55 : 1.8), 'lowpass', 900, 0)), t + i * 0.24, 1, i < 3 ? 0.1 : 0.35, 0.01));

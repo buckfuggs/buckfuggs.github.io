@@ -26,7 +26,7 @@ function shotMeets(s, e) {
   const d = e ? shotDmg(s) : 0;
   if (e && e !== p) e.struck = [s.x, s.y, s.z, time];
   if (!d) return;
-  if (e === p) Bots.hurtHim(s.by, d, s.x, s.z);
+  if (e === p) Bots.hurtHim(s.by, d, s.x, s.z, s.kind);
   else if (s.by) { Bots.blame(e, s.by); dmgEnemy(e, d); }
   else { const n = headDmg(e, s.kind, d, s.x, s.y, s.z, s.vx, s.vy, s.vz); Hit.by = s.kind; dmgEnemy(e, n); }
 }
@@ -149,7 +149,7 @@ function frame(now) {
   const run = state === 'play' && (locked || Pad.inUse || Touch.inUse || params.has('play')) && !(window.Controls && Controls.open) && !Touch.wait;
   while (acc >= STEP) { if (run) update(STEP); else for (const k in J) J[k] = false; acc -= STEP; }
   updateMenu();
-  draw();
+  if (window.Killcam && Killcam.on) Killcam.draw(); else draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

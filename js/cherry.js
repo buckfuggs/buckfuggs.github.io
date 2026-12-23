@@ -152,7 +152,7 @@
     if (by && !(bots && bots.himUp())) return;      // (an exterminator's: not while he is down, or the match is over)
     const k = 1 - pd / R0, l = cd || 1, ux = (p.x - x) / l, uy = (p.y + 3 - y) / l, uz = (p.z - z) / l;
     const px = p.x, pz = p.z;
-    if (by) bots.hurtHim(by, dmgAt(pd), x, z);
+    if (by) bots.hurtHim(by, dmgAt(pd), x, z, 'cherry');
     else if (GAME === MODES.deathmatch && bots) hurt(Math.max(1, Math.round(dmgAt(pd) / bots.tune.heart)), x, z);      // (his own: in hearts, at the exterminators' rate)
     else if (pd < R0 * P.hurt) hurt(1, x, z);
     // the shove, after the hit's own knock as the rocket's is (not if that took his last heart: he is down, or back in somewhere else)
