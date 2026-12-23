@@ -327,7 +327,7 @@ function updPlayer(dt) {
     if (k.no && time - k.no < 3) continue;      // (it said no, "FULL": not asked again while he stays by it, for 3 s)
     if (!pickReach(dx, k.y, dz, dh, p.y + 3) && !pickReach(dx, k.y, dz, dh, p.y + EYE)) continue;      // (not through a wall or a shelf: from his chest or his eyes)
     if (k.take) { let r; try { r = k.take(k); } catch (err) { oops('pickup ' + k.kind, err); } if (r !== false) k.taken = true; else k.no = time; continue; }      // a pickup with its own take(k): return false to leave it lying
-    if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; const had = p.hp; p.hp = Math.min(p.maxhp, p.hp + 3); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400);
+    if (k.kind === 'health') { if (p.hp >= p.maxhp) continue; const had = p.hp; p.hp = Math.min(p.maxhp, p.hp + (k.hearts || 3)); k.taken = true; sfx(660, 0.1, 'triangle', 0.05, 400);
       if (window.Toast) Toast.add({ key: 'health', title: 'HEARTS', color: PICK_COLOR.health, n: Math.round((p.hp - had) * 10) / 10, bar: [had / p.maxhp, p.hp / p.maxhp], sub: c => '+' + Math.round(c.n * 10) / 10 + (c.n === 1 ? ' heart' : ' hearts') + '  (' + Math.round(p.hp * 10) / 10 + ' of ' + p.maxhp + ')' });      // (to a tenth: the Deathmatch's hearts come in parts)
       continue; }
     k.taken = true;

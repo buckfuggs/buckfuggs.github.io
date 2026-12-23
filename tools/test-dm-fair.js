@@ -63,7 +63,7 @@ T('knockback: a shot and a roach\'s bite cost him life but do not move him or br
     && v.punch.lost > 0 && v.punch.vy === 35 && v.punch.vz < 0 && v.punch.hook === null && v.rocket.lost > 1 && v.rocket.lost < 6 && v.rocket.up && v.rocket.away && v.rocket.hook === null
     && v.hot.vy === 35 && v.hot.hook === null);
 
-T('a death drops the gun in hand where he fell, for 20 s: his rocket launcher lies there when he is back with his kit, and he can take it again; then it goes; the Salt Shaker or the fists in hand: nothing',
+T('a death drops the gun in hand where he fell, for 25 s: his rocket launcher lies there when he is back with his kit, and he can take it again; then it goes; the Salt Shaker or the fists in hand: nothing',
   DM + '&noe', `noItems(); him(150, 250); st(5);
   var drops = () => pickups.filter(k => k.drop && !k.taken);
   p.weapons.push('rocket'); p.wi = p.weapons.indexOf('rocket'); var at = { x: p.x, z: p.z };
@@ -73,22 +73,22 @@ T('a death drops the gun in hand where he fell, for 20 s: his rocket launcher li
   p.inv = 0; hurt(99, p.x + 1, p.z); st(2); var again = drops().length; him(30, 30); sec(T.drop - 1); var late = drops().length; sec(1.2); var gone = drops().length;
   p.wi = p.weapons.indexOf('scatter'); p.inv = 0; hurt(99, p.x + 1, p.z); st(2); var kitGun = drops().length;
   return { one, took, again, late, gone, kitGun, life: T.drop, err: ERRORS };`,
-  v => clean(v) && v.life === 20 && v.one.n === 1 && v.one.kind === 'rocket' && v.one.at && near(v.one.y, 3, 0.2) && v.one.kit === 'hands,scatter' && v.one.moved
+  v => clean(v) && v.life === 25 && v.one.n === 1 && v.one.kind === 'rocket' && v.one.at && near(v.one.y, 3, 0.2) && v.one.kit === 'hands,scatter' && v.one.moved
     && v.took.has && v.took.inHand === 'rocket' && v.took.ammo > 0 && v.took.left === 0 && v.again === 1 && v.late === 1 && v.gone === 0 && v.kitGun === 0);
 
-T('an exterminator killed drops the gun it had in hand where it fell; another walking over it takes it (as any gun found); one with the Salt Shaker in hand drops nothing; one killed in the air: its gun lies on the floor under it',
+T('an exterminator killed drops the gun it had in hand where it fell; another walking over it takes it (with the pins left in it: tools/test-bot-drops.js); one with the Salt Shaker in hand drops nothing; one killed in the air: its gun lies on the floor under it',
   DM + '&god', `var [a, b, c] = still(); noItems(); him(300, 300);
   var drops = () => pickups.filter(k => k.drop && !k.taken);
   a.weapons.push('rifle'); a.ammo.rifle = 5; a.weapon = 'rifle'; var at = { x: a.x, z: a.z };
   Hit.by = 'scatter'; dmgEnemy(a, 999); st(1);
   var d = drops()[0], one = { n: drops().length, kind: d && d.kind, at: !!d && d.x === at.x && d.z === at.z };
-  b.x = at.x; b.z = at.z; b.brain = 'exterminator'; st(2); b.brain = 'still';
+  b.ammo.rifle = 0; b.x = at.x; b.z = at.z; b.brain = 'exterminator'; st(2); b.brain = 'still';
   var took = { has: b.weapons.includes('rifle'), pins: b.ammo.rifle, left: drops().length };
-  c.y = 40; c.weapon = 'blaster'; c.weapons.push('blaster'); var cx = c.x, cz = c.z; Hit.by = 'scatter'; dmgEnemy(c, 999); st(1);
+  c.y = 40; c.weapon = 'blaster'; c.weapons.push('blaster'); c.ammo.blaster = 9; var cx = c.x, cz = c.z; Hit.by = 'scatter'; dmgEnemy(c, 999); st(1);
   var air = drops().find(k => k.kind === 'blaster'), up = { kind: air && air.kind, y: air && air.y, at: !!air && air.x === cx && air.z === cz };
   b.weapon = 'scatter'; Hit.by = 'scatter'; dmgEnemy(b, 999); st(1);
   return { one, took, up, after: drops().length, err: ERRORS };`,
-  v => clean(v) && v.one.n === 1 && v.one.kind === 'rifle' && v.one.at && v.took.has && v.took.pins > 0 && v.took.left === 0 && v.up.kind === 'blaster' && v.up.at && near(v.up.y, 3, 0.2) && v.after === 1);
+  v => clean(v) && v.one.n === 1 && v.one.kind === 'rifle' && v.one.at && v.took.has && v.took.pins === 5 && v.took.left === 0 && v.up.kind === 'blaster' && v.up.at && near(v.up.y, 3, 0.2) && v.after === 1);
 
 T('the rocket launcher is back 45 s after it is taken and the Pin Rifle 35 s, the other guns 20 s',
   DM + '&god&noe', `var out = {}, slot = g => G().slots.find(s => s.kind === g);
