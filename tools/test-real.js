@@ -7,7 +7,8 @@ const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), scripts = [
 const w = {}; w.window = w; vm.createContext(w);
 for (const f of scripts.filter(f => f === 'js/meshkit.js' || f.startsWith('levels/'))) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), w, { filename: f });
 ok('js/real.js is loaded before js/render.js', scripts.indexOf('js/real.js') > 0 && scripts.indexOf('js/real.js') < scripts.indexOf('js/render.js'));
-ok('the photos are served', /cp textures\/\*\.js/.test(fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'uconst src = fs.readFileSync(path.join(root, 'js/real.js'), 'utf8'), { LIB, PATS } = vm.runInNewContext(src.slice(src.indexOf('const LIB'), src.indexOf('const REALCFG')) + ';({ LIB, PATS })');
+ok('the photos are served', /cp textures\/\*\.js/.test(fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8')));
+const src = fs.readFileSync(path.join(root, 'js/real.js'), 'utf8'), { LIB, PATS } = vm.runInNewContext(src.slice(src.indexOf('const LIB'), src.indexOf('const REALCFG')) + ';({ LIB, PATS })');
 const files = fs.readdirSync(path.join(root, 'textures')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3)), credits = fs.readFileSync(path.join(root, 'textures/CREDITS.md'), 'utf8');
 for (const f of files) vm.runInContext(fs.readFileSync(path.join(root, 'textures', f + '.js'), 'utf8'), w);
 const whole = p => p && p.c.startsWith('data:image/jpeg') && p.n.startsWith('data:image/jpeg') && p.mean.length === 3;
