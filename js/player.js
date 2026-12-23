@@ -56,7 +56,7 @@ function stomp(dy) {
   p.vy = high ? JUMP : STOMP.bounce; if (p.jbuf > 0) p.jbuf = 0;
   p.onGround = false; p.coyote = 0; p.leap = true; p.jetArmed = false; p.inv = Math.max(p.inv, STOMP.safe);
   Snd.at('thump', px, hi, pz, clamp(v / 150, 0.4, 1), 1.5);
-  fire('noise', px, hi, pz, 0.3);
+  fire('noise', px, hi, pz, 0.3, 'stomp');
   shake = Math.max(shake, STOMP.shake);
   if (Pad.rumble) Pad.rumble(0.7, 0.3, 120);
   return true;
@@ -314,7 +314,7 @@ function updPlayer(dt) {
       shots.push({ x: mx, y: my, z: mz, vx: (ax + j(0.3)) * 120, vy: (ay + j(0.3)) * 120, vz: (az + j(0.3)) * 120, life: 0.38, dmg: 0.5, kind: wk, g: 0 });
       if (Math.random() < 0.35) sfx(2500 + Math.random() * 1500, 0.05, 'sawtooth', 0.008);
     } else { shots.push({ x: mx, y: my, z: mz, vx: ax * 150, vy: ay * 150 + 12, vz: az * 150, life: 3, dmg: 0, kind: wk, g: 60 }); sfx(260, 0.15, 'triangle', 0.05, -150); }
-    fire('noise', ex, ey, ez, wk === 'spray' ? 0.25 : 0.6);
+    fire('noise', ex, ey, ez, wk === 'spray' ? 0.25 : 0.6, wk);
   }
   if (p.fireCd > cd0 + 0.02 && p.dryT !== time && Pad.rumble) Pad.rumble(0.2, 0.35, 70);      // a shot or a punch: a short buzz (not a dry click)
 

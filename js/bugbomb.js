@@ -356,7 +356,7 @@
       if (b.phase === 'fuse') {
         if (b.t < P.fuse) continue;
         b.phase = 'fog'; b.t = 0; b.cloud = cloud(b); clouds.push(b.cloud);
-        Snd.at('fog', b.x, b.y + 3, b.z, 1); fire('noise', b.x, b.y + 3, b.z, P.noise);
+        Snd.at('fog', b.x, b.y + 3, b.z, 1); fire('noise', b.x, b.y + 3, b.z, P.noise, 'bomb');
       }
       const c = b.cloud;
       c.t += dt;
@@ -374,7 +374,7 @@
     for (const c of clouds) if (where(c, p.x, p.y + EYE, p.z) === 1) { ch = true; break; }
     B.choking = ch;
     if (!ch) coughT = Math.max(coughT, 0.6);
-    else if ((coughT -= dt) <= 0) { coughT = P.cough[0] + Math.random() * (P.cough[1] - P.cough[0]); Snd.ui('cough', 0.8, 0.9 + Math.random() * 0.2); fire('noise', p.x, p.y + EYE, p.z, P.coughNoise); }
+    else if ((coughT -= dt) <= 0) { coughT = P.cough[0] + Math.random() * (P.cough[1] - P.cough[0]); Snd.ui('cough', 0.8, 0.9 + Math.random() * 0.2); fire('noise', p.x, p.y + EYE, p.z, P.coughNoise, 'cough'); }
   });
   on('draw', () => {
     if (!window.KitC) return;

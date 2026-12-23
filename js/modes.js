@@ -458,16 +458,25 @@
       track(dt); tidy();
       if (!nests) { if (H.total && !held()) won(); return; }
       // while a nest lives the house never empties
-      if (bugs < crowd('low')) H.more = true; else if (bugs >= crowd('fill')) H.more = false;
-      if ((H.cd -= dt) > 0 || !H.more || bugs >= crowd('cap')) return;
+      // (how full it is kept goes by the Hunt's pace, and so do the kinds: js/pace.js. Without it, ?pace=off: steadily, by the mix and its level)
+      const PC = window.Pace && Pace.on ? Pace : null, room = k => PC ? crowd(k) * PC.crowd(k) : crowd(k);
+      if (bugs < room('low')) H.more = true; else if (bugs >= room('fill')) H.more = false;
+      H.full = bugs >= crowd('cap');
+      if ((H.cd -= dt) > 0 || !H.more || H.full) return;
       H.cd = pick3(t.every);
-      const k = loose(t.roam + t.heat * (H.total - nests)), v = vents(t.ventMin, k).filter(c => !c.seen).slice(0, t.ventPick);      // (the kind first: it says which vents)
-      if (v.length) {
-        const c = v[rnd(v.length)].v, e = emerge(k, c, true);
-        lure(e, c);
-        if (e && e !== true && !e.food && Math.random() < t.travel.later) e.trip = H.trip;      // (of those not off to food, some go about the house)
-      }
+      this.arrive(PC ? PC.kind(t.wander) : loose(t.roam + t.heat * (H.total - nests)));
     },
+    // one more bug of this kind, out of one of the nearest vents he cannot see: the bug, or true or null (see emerge)
+    arrive(k) {
+      if (!H || H.full) return null;
+      const t = T.hunt, v = vents(t.ventMin, k).filter(c => !c.seen).slice(0, t.ventPick);      // (the kind first: it says which vents)
+      if (!v.length) return null;
+      const c = v[rnd(v.length)].v, e = emerge(k, c, true);
+      lure(e, c);
+      if (e && e !== true && !e.food && Math.random() < t.travel.later) e.trip = H.trip;      // (of those not off to food, some go about the house)
+      return e;
+    },
+    wander: () => T.hunt.wander,
     onKill(e) {
       if (e.type !== 'nest') { H.kills[e.type] = (H.kills[e.type] || 0) + 1; if (!e.maggot) gain((T.cost[e.type] || 2) * T.hunt.points.kill); return; }
       gain(T.hunt.points.nest, 'nest');
@@ -534,6 +543,7 @@
     c.beginPath(); c.arc(cx, cy, R / 3, 0, 6.283); c.moveTo(cx + R * 2 / 3, cy); c.arc(cx, cy, R * 2 / 3, 0, 6.283); c.moveTo(cx, cy - R); c.lineTo(cx, cy + R); c.moveTo(cx - R, cy); c.lineTo(cx + R, cy);
     c.lineWidth = 1; c.strokeStyle = 'rgba(120,255,160,0.18)'; c.stroke();
     if (TR.pulse < 1) { c.beginPath(); c.arc(cx, cy, R * TR.pulse, 0, 6.283); c.strokeStyle = 'rgba(120,255,160,' + (0.5 * (1 - TR.pulse)).toFixed(2) + ')'; c.stroke(); }
+    if (window.Loud) Loud.draw(c, cx, cy, R, t.range);      // how far his last noise carried (js/loud.js)
     c.fillStyle = '#ffb84a';
     for (let i = 0; i < es.length; i++) {
       const e = es[i]; if (e.type !== 'nest' || e.dead || far(e) > t.nest) continue;

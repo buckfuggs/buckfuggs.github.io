@@ -38,7 +38,7 @@
       const ax = c.ex + l[0] * ft - mx, ay = c.ey + l[1] * ft - my, az = c.ez + l[2] * ft - mz, al = Math.hypot(ax, ay, az);
       shoot(null, mx, my, mz, ax / al, ay / al, az / al);
       Snd.ui('pin', 0.55, 1.7 + Math.random() * 0.15);
-      fire('noise', c.ex, c.ey, c.ez, P.noise);
+      fire('noise', c.ex, c.ey, c.ez, P.noise, 'nailer');
       shake = Math.max(shake, 0.02);
     } };
   SLOT.nailer = 7;                                // with the Pin Rifle

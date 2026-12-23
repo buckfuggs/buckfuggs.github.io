@@ -47,7 +47,7 @@
       grains.push({ x: mx, y: my, z: mz, d: [dx, dy, dz], left: P.range, t: 0 });
     }
     Snd.ui('saltgun', 0.9, 0.95 + Math.random() * 0.1);
-    fire('noise', c.ex, c.ey, c.ez, P.noise);
+    fire('noise', c.ex, c.ey, c.ez, P.noise, 'saltrifle');
     puff(mx + ax, my + ay, mz + az, 6, DUST, 16, 0.3, 30, 0.3);
     shake = Math.max(shake, 0.045);
   }

@@ -65,7 +65,8 @@
   DEFS.megaroach = { r: 12, h: 14, hp: 300, dmg: 2 }; BUGNAME.megaroach = 'The Megaroach';      // (r: its middle, so that it gets about the room; its head and tail stick out past that, and are hit as bug.segs)
 
   const T = {
-    first: [35, 65], again: [25, 50],             // seconds of roaming before it hunts: at the start, and after each fight or heal (less by `hungrier` per wound)
+    first: [35, 65], again: [40, 75],             // seconds of roaming before it hunts: at the start, and after each fight or heal (less by `hungrier` per wound)
+                                                  // (12-22: `again` was 25 to 50; what brings it now is mostly the noise he makes: Stealth.tune.reach)
     hungrier: 0.2,
     angrier: 0.12,                                // speeds (each kind's own, below) are cm/s, times D.espd, and this much more per wound. The player walks at 55.
     hear: 300,                                    // a noise this near (times its loudness, at least a third of it) brings it at once
@@ -125,9 +126,18 @@
       // does not fit (Greg 12-18, in the bungalow: "it's kind of stuck in the wall ... by one of the outlets").
       megaroach: { speed: { roam: 30, stalk: 42, rush: 84, flee: 100 }, leap: 0, pounce: 150, wind: 0, cool: 3, undying: true, room: 14, tight: 14 }
     },
+    // Greg 12-22 ("I want to feel more of the sensitivity of my noisiness"; "listen for them too"):
+    come: 90,                                     // heard from far off, it is on its way for this long (its distance over this, cm/s) before it may come out of the walls near there
+    dead: [2, 3.2],                               // it has heard something: seconds the scratching stops dead
+    // its feet: cm between footfalls, how loud, the pitch (js/audio.js's claw; duller and softer on carpet and cloth, sharper on tile and
+    // metal), heard within `feet.far` cm; gone quiet (hush), one slips now and then, softly, every slip[0]..[1] seconds: it pays to listen
+    feet: { far: 330, longone: [7, 0.5, 1.35], mother: [11, 0.9, 0.75], jumper: [14, 0.8, 0.95], megaroach: [10, 1, 0.6] },
+    slip: [4, 8, 0.4],
     hide: 0.3,                                    // seconds in a wall before it is out of sight, and out of one before it is seen again (no blinking at a hole's edge)
   };
   const pick = a => a[0] + Math.random() * (a[1] - a[0]);
+  let fseed = 20261222;                           // its footfalls' own dice, so that the game's fall as they did
+  const frnd = () => (fseed = fseed * 1664525 + 1013904223 >>> 0) / 4294967296, fpick = a => a[0] + frnd() * (a[1] - a[0]);
   const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
   // js/stealth.js, when it is there and not switched off (?stealth=off): then it hunts what it believes, not the player
   const ST = window.Stealth && Stealth.on ? Stealth : null;
@@ -295,6 +305,8 @@
     if (mood === 'strike') { a.st = 0; const m = mid(e); Snd.at('screech', m[0], m[1], m[2], 1, 0.55); Snd.at(RUN[e.type], m[0], m[1], m[2], 1, 0.8); }
     if (mood === 'flee') { a.route = null; a.best = Infinity; a.bestT = time; Snd.at(RUN[e.type], e.x, e.y, e.z, 1, 1.1); }
     if (mood === 'alert') { a.alT = time + pick(T.alert); const m = mid(e); voice(e, 'sting', m, 0.9, 1); }
+    if (mood === 'alert') a.deadT = time + fpick(T.dead);
+    if (mood === 'investigate') a.goT = a.know && a.know.by !== 'hint' && time - (a.hT || -99) < 4 ? time + (a.hd || 0) / T.come : 0;      // (heard from far off: it takes it a while to come)
     if (mood === 'investigate' || mood === 'search' || mood === 'camp') { a.sx0 = e.x; a.sy0 = e.y; a.sz0 = e.z; a.sT = time; }
     if (mood === 'search') { a.srT = time + pick(T.search) * (ST ? ST.diff('search') : 1); a.pi = 0; a.look = pick(T.look); a.places = ST && a.know ? ST.places(e, a.know) : []; if (ST && a.know) ST.searched(a.know.x, a.know.y, a.know.z); }
     if (mood === 'camp') a.cpT = time + pick(T.camp) * (ST ? ST.diff('camp') : 1);
@@ -777,7 +789,7 @@
       const d = len(e.x - k.x, e.y - k.y, e.z - k.z);
       if (d < 28 || time - a.pt > T.investigate) return to(e, 'search');
       if (hops && time > (a.pcd || 0) && d > 70) { a.pcd = time + pick(K2.rest[1]); const q = hopSpot(e, k.x, k.y, k.z, 30); if (q) { a.sT = time; return windup(e, a, q); } }
-      if (d > 260 && !a.seen && time - (a.snk || -99) > T.sneak[3] && sneak(e, a, k)) return;       // far off: through the walls to near there
+      if (d > 260 && !a.seen && time > (a.goT || 0) && time - (a.snk || -99) > T.sneak[3] && sneak(e, a, k)) return;       // far off: through the walls to near there
       Nav.shun = a.seen ? PLAIN : EXPO;
       const r = Nav.goTo(e, k.x, k.y, k.z, sp('stalk'), dt);
       Nav.shun = PLAIN;
@@ -813,7 +825,7 @@
       if (h < 0) return to(e, a.sees ? 'stalk' : 'search');       // he has come out: after him if it sees him go, else it looks about
       if (time > a.cpT || a.menace >= 1) return to(e, 'giveup');
       const m = ST.mouth(h), d = len(e.x - m[0], e.y - m[1], e.z - m[2]);
-      if (a.hn) { a.hn = false; if (a.know && a.know.by === 'lure' && !a.sees) { a.aware = 0.5; return to(e, 'investigate'); } }      // a bottle cap thrown out (js/lure.js): it goes to look, unless it has him in sight
+      if (a.hn) { a.hn = false; if (a.know && !a.sees && (a.know.by === 'lure' || (a.hl && len(a.know.x - p.x, a.know.y - p.y, a.know.z - p.z) > 90))) { a.aware = 0.5; return to(e, 'investigate'); } }      // a bottle cap thrown out (js/lure.js), or something loud away from him: it goes to look, unless it has him in sight
       ST.know(a, p.x, p.y, p.z, true, 'sight'); a.aware = 1;
       if (d > 18 && !stuck(e, a, 3)) { const r = Nav.goTo(e, m[0], m[1], m[2], sp('stalk'), dt); if (r === 1) return; if (r === 0 && d > 60) return to(e, 'giveup'); }      // (no way to the mouth: it gives up)
       Nav.hold(e, dt); KIT.face(e, dt);
@@ -822,6 +834,8 @@
     giveup(e, a, dt, sp) {
       a.hn = false;
       if (a.back > 0) { a.back -= dt; Nav.flee(e, sp('rush'), dt); return; }
+      const q = a.late; a.late = null;
+      if (q && time - q[3] < 12) { a.hd = len(q[0] - e.x, q[1] - e.y, q[2] - e.z); a.hT = time; ST.know(a, q[0], q[1], q[2], false, 'noise'); return to(e, 'investigate'); }      // (something loud as it was going: back to see)
       to(e, 'roam'); a.back = 0;
     }
   };
@@ -876,6 +890,30 @@
   });
   on('reset', () => { PR.bug = null; PR.drips = []; PR.husks = []; PR.hinted = false; });
 
+  // its footfalls (tune.feet): a tap of claws every so many cm it goes, by what is under it, so that he can hear where it is and
+  // that it is coming. Gone quiet it makes none but for one now and then that slips.
+  const SOFT = /carpet|weave|cloth|rug/, HARD = /metal|tile|glass|stone|porcelain/;
+  let SURF = null, surfL = null;
+  function surface(x, y, z, up) {                // what is under a place: 0 soft, 1 wood and the like, 2 hard
+    if (surfL !== L) { surfL = L; SURF = new Map(); for (const n in L.T || {}) SURF.set(L.T[n], SOFT.test(n) ? 0 : HARD.test(n) ? 2 : 1); }
+    const h = raycast(x + up[0] * 2, y + up[1] * 2, z + up[2] * 2, -up[0], -up[1], -up[2], 6), k = h && SURF.get(h.b.pat);
+    return k === undefined || k === null || k === false ? 1 : k;
+  }
+  PR.surface = surface;                          // (js/cat.js treads by it too)
+  const TREAD = [[0.5, 0.6], [1, 1], [1.1, 1.35]];      // [how loud, the pitch] on each
+  function feet(e, a, dt) {
+    const F = T.feet[e.type], o = a.fo || (a.fo = [e.x, e.y, e.z, 0, time + fpick(T.slip)]);
+    const s = len(e.x - o[0], e.y - o[1], e.z - o[2]); o[0] = e.x; o[1] = e.y; o[2] = e.z;
+    if (!F || a.air || e.emerging > 0 || s > 30 || a.d > T.feet.far) return;
+    if ((o[3] += s) < F[0]) return;
+    o[3] = 0;
+    let k = 1;
+    if (e.hush) { if (time < o[4]) return; k = T.slip[2]; }
+    o[4] = time + fpick(T.slip);
+    const q = TREAD[surface(e.x, e.y, e.z, e.up || [0, 1, 0])];
+    voice(e, 'claw', [e.x, e.y, e.z], F[1] * q[0] * k * (0.8 + 0.4 * frnd()), F[2] * q[1] * (0.92 + 0.16 * frnd()));
+  }
+
   // ---- every frame: its body, its floor, its trail, its noise ----
   let wallT = 0, px0 = 0, py0 = 0, pz0 = 0;
   // the sounds while it roams and stalks: [names, how loud, how much less often than tune.wall]; the Jumper has none: its landings are heard
@@ -914,7 +952,8 @@
     e.hush = !!ST && (!!a.sly || (!!a.lk && !!a.lkW) || (!!HUSHED[e.mood] && a.d < T.hush));
     // the scratching of its legs in the walls, the closer the more often; and a rolling of many legs now and then as it runs
     const Wl = WALLS[e.type];
-    if (e.hush) wallT = Math.max(wallT, 0.3);
+    if (ST) feet(e, a, dt);
+    if (e.hush || time < (a.deadT || 0)) wallT = Math.max(wallT, 0.3);      // (deadT: it has just heard something: not a sound)
     else if (Wl && (wallT -= dt) <= 0 && (e.mood === 'stalk' || e.mood === 'roam')) {
       const W = T.wall, k = clamp(a.d / W[2], 0, 1), m = mid(e);
       wallT = Wl[2] * (e.mood === 'roam' ? 1.6 : 1) * (W[0] + (W[1] - W[0]) * k) * (0.7 + 0.6 * Math.random());
@@ -928,9 +967,14 @@
       voice(e, srch ? 'tick' : 'scratch', m, srch ? 0.8 : 0.7, srch ? 0.6 : 0.42);
     }
   });
-  on('noise', (x, y, z, loud) => {
+  on('noise', (x, y, z, loud, what) => {
     const e = PR.bug;
-    if (ST) { if (e && e.ai && QUIET[e.mood] && e.mood !== 'giveup' && e.mood !== 'spotted') ST.heard(e, x, y, z, loud); return; }      // (it goes to look at the noise, whoever made it)
+    if (ST) {                                       // (it goes to look at the noise, whoever made it)
+      if (!e || !e.ai || !QUIET[e.mood] || e.mood === 'spotted') return;
+      if (e.mood === 'giveup') { if (ST.reach(loud, what) >= ST.tune.loud * ST.diff('hear') && len(x - e.x, y - e.y, z - e.z) < ST.reach(loud, what)) e.ai.late = [x, y, z, time]; return; }
+      if (ST.heard(e, x, y, z, loud, false, what)) { ST.heardT = time; if (e.ai.deadT === undefined || time > e.ai.deadT + 4) e.ai.deadT = time + fpick(T.dead); }
+      return;
+    }
     if (!e || e.mood !== 'roam' || !e.ai) return;
     if (len(e.x - x, e.y - y, e.z - z) < T.hear * Math.max(0.33, loud)) e.ai.hunger = Math.min(e.ai.hunger, 1.5);
   });

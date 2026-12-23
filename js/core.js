@@ -59,12 +59,13 @@ const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], l
 //   light   the lightmap has arrived: R.lightAt gives real answers from now on
 //   died    (bug) a bug was killed and is about to leave the list
 //   hit     (bug, damage) a bug was hurt: dmgEnemy has just taken the damage off (bug.hp <= 0: this was the killing blow)
-//   noise   (x, y, z, loud 0..1) something made a noise there: a shot, a blast, the cutter
+//   noise   (x, y, z, loud 0..1, what) something made a noise there: a shot, a blast, the cutter. what: his own noises say which (a weapon's key,
+//           'bang' 'launch' 'mortar' 'pin' 'stomp' 'cough' 'clutter' 'underfoot'; else undefined): js/stealth.js T.reach, how far each carries
 //   dry     (weapon key) the trigger was pulled with no ammo left for it (see spend)
 //   knock   (x, y, z) a punch landed on a wall, floor or piece of furniture there
 //   fall    (cm, hearts) he landed from a drop that hurt (js/player.js: FALL)
 function on(name, fn) { HOOKS[name].push(fn); }
-function fire(name, a, b, c, d) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
+function fire(name, a, b, c, d, f) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d, f); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
 // The optional parts. Each of these files adds to its own object here (Object.assign(Nav, {...})), so a part that is
 // missing or broken leaves the rest running: before calling into another part, check the function is there.
 const Rig = {};                  // js/rig.js: legs that step, body frames
@@ -678,7 +679,7 @@ function dmgEnemyIn(e, d, by) {
 function explode(x, y, z, by) {
   puff(x, y, z, 40, [1, 0.35, 0.1], 60, 0.5, 0, 1); puff(x, y, z, 16, [1, 0.85, 0.3], 35, 0.4, 0, 0.8);
   if (by) Snd.at('squelch', x, y, z, 1, 0.7); else sfx(80, 0.3, 'sawtooth', 0.07, -40);
-  shake = Math.max(shake, by ? 0.08 : 0.15); fire('noise', x, y, z, 1);
+  shake = Math.max(shake, by ? 0.08 : 0.15); fire('noise', x, y, z, 1, 'mortar');
   const R0 = tuned('plasma', 'radius', 16);
   for (const e of enemies) {
     const m = mid(e); let d = Math.hypot(m[0] - x, m[1] - y, m[2] - z) - e.r;

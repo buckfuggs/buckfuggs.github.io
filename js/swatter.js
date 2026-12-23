@@ -66,7 +66,7 @@
       if (w) {
         const x = ex + F[0] * w.t, y = ey + F[1] * w.t, z = ez + F[2] * w.t;
         puff(x, y, z, 5, [0.6, 0.55, 0.5], 12, 0.3, 40, 0.3);
-        Snd.at('swat', x, y, z, 0.55, 0.9); fire('noise', x, y, z, P.noise * 0.6);
+        Snd.at('swat', x, y, z, 0.55, 0.9); fire('noise', x, y, z, P.noise * 0.6, 'swatter');
       } else Snd.ui('swish', 0.9, 0.7);
       return hits;
     }
@@ -82,7 +82,7 @@
     }
     const n = hits.length; sx /= n; sy /= n; sz /= n;
     Snd.at('swat', sx, sy, sz, Math.min(1, 0.75 + 0.1 * n), 1);
-    fire('noise', sx, sy, sz, P.noise);
+    fire('noise', sx, sy, sz, P.noise, 'swatter');
     shake = Math.max(shake, P.shake);
     if (Pad.rumble) Pad.rumble(0.5, 0.3, 90);
     return hits;

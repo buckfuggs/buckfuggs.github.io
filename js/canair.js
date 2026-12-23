@@ -75,7 +75,7 @@
       mist.push({ x: nx, y: ny, z: nz, vx: (ax + j()) * s, vy: (ay + j()) * s, vz: (az + j()) * s, t: 0, life: al / T.speed * (0.7 + 0.5 * rnd()), c: FROST[(mist.length + i) % 3], lit: [lit[0] * 1.4 + 0.35, lit[1] * 1.4 + 0.35, lit[2] * 1.4 + 0.35] });      // (frost is white even in poor light)
     }
     if ((hissT -= dt) <= 0) { hissT = 0.1; Snd.ui('duster', 0.8, 0.95 + 0.1 * rnd()); }
-    if ((noiseT -= dt) <= 0) { noiseT = T.every; fire('noise', ex, ey, ez, T.noise); }
+    if ((noiseT -= dt) <= 0) { noiseT = T.every; fire('noise', ex, ey, ez, T.noise, 'air'); }
     // every bug in the cone, with nothing solid between: frost on it, more the nearer it is
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];

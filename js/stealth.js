@@ -7,11 +7,12 @@
 //   AWARE    bug.ai.aware 0..1 climbs while it has him in sight (faster the plainer and nearer he is) and falls when it has not.
 //            At tune.suspect it stops and looks; at 1 it has seen him. Within tune.close cm with a clear line it has him at once.
 //   HEARING  p.noise (js/player.js: still 0, crouched 0.04, walking 0.2, running 0.5, a landing 0.3, winded 0.3) and the game's
-//            noises (the 'noise' hook: a shot 0.6, a blast 1) carry tune.hear cm times their loudness, half that through a wall.
+//            noises (the 'noise' hook: a shot 0.6, a blast 1) carry tune.hear cm times their loudness, half that through a wall. His own
+//            weapons each carry their own way (tune.reach, tune.through: a rocket across the house, a punch hardly at all): ST.reach().
 //   BELIEF   bug.ai.know = { x, y, z, t, sure, by }: where it last had him, when, whether it saw him there ('sight') or only
 //            heard something ('noise') or was sent to look ('hint'). js/prowler.js's states work from that.
-//   HINT     Stealth.hint(): a place 150 to 300 cm from him to go and look at (the old hunger timer's heir): it arrives in his
-//            part of the house, then has to find him. Half the time, while his things lie where he died (js/remains.js), there.
+//   HINT     Stealth.hint(): a place tune.hint cm from him to go and look at (the old hunger timer's heir): it arrives somewhere about
+//            his part of the house, then has to find him (12-22: further off than it was, 150 to 300: it is his noise that brings it to him). Half the time, while his things lie where he died (js/remains.js), there.
 //   MENACE   bug.ai.menace climbs while it is near him or sees him and falls otherwise: at 1 it backs off, so it cannot sit on him.
 //   HIDING   Stealth.hollowAt(x, y, z): which hollow thing (L.huddles) a point is inside, or -1. The big ones never step into
 //            one (js/prowler.js shuns those spots, and does not lunge or pounce at him in there): it camps at the mouth.
@@ -36,7 +37,14 @@
     suspect: 0.35,                // at this much it stops and looks
     close: 26,                    // this near with a clear line: it has him at once
     hear: 550, wall: 0.5,         // cm a noise of loudness 1 carries; the share of that through a wall (12-16: was 340. Walking 0.2 now carries 110 cm)
-    hint: [150, 300],             // the place it is sent to look at is this far from him
+    // (Greg 12-22: "more alerted to the sounds of your weapons, like the rockets and the vacuum") how far each of his noises carries to
+    // it in the open, cm (the bungalow is about 1000 by 660), and the share of that through a wall (`wall` for the others). A noise not
+    // named here (a wire, a cap, a clattering can, a use key's thing) carries by its loudness, as above. Only the big ones go by this:
+    // the small bugs, the huddles and the exterminators hear the loudness itself.
+    reach: { bang: 1500, mortar: 1300, cutter: 1100, vacuum: 800, launch: 700, bomb: 500, scatter: 450, saltrifle: 480, blaster: 420, nailer: 380, rifle: 340, stomp: 160, swatter: 130, spray: 150, air: 130, pin: 90, hands: 60 },
+    through: { bang: 0.75, mortar: 0.75, cutter: 0.7, vacuum: 0.6, launch: 0.6 },
+    loud: 700,                    // one that carries this far or more is loud: it draws it from the mouth of a hiding place, and it comes back for one heard as it was leaving
+    hint: [220, 450],             // the place it is sent to look at is this far from him
     bait: 0.5,                    // the chance the hint is his dropped things or his body, while there are any
     menace: [50, 40, 200],        // seconds near him or seeing him until it backs off; seconds to forget; "near" in cm
     hide: 3, fav: 60, fade: 240,  // hidden this long, a place counts as a hiding spot; a visit to it is worth this many cm in the search's order; a count fades in this many seconds
@@ -53,7 +61,7 @@
     normal: {},
     hard: { sight: 1.2, hear: 1.25, sniff: 1.25, spot: 0.6, search: 1.4, camp: 1.3, cut: 1.7, patrol: 1.5 }
   };
-  const ST = window.Stealth = { on: params.get('stealth') !== 'off', tune: T, spots: new Map(), visibility, watch, heard, hint, hollowAt, hiding, places, searched, dread, told: {} };
+  const ST = window.Stealth = { on: params.get('stealth') !== 'off', tune: T, spots: new Map(), heardT: -99, reach, visibility, watch, heard, hint, hollowAt, hiding, places, searched, dread, told: {} };
   const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
   const HOL = L.huddles || [];
 
@@ -64,7 +72,9 @@
     visF = time;
     light = Nav.lum ? clamp(Nav.lum(p.x, p.y + 3, p.z), 0, 1) : 1;
     const sp = Math.hypot(p.vx, p.vz), mv = p.run ? T.move[2] : sp < 5 ? T.move[0] : T.move[0] + (T.move[1] - T.move[0]) * Math.min(1, sp / (SPEED * 0.45));
-    return (vis = clamp(light + (p.torch === false ? 0 : T.torch), 0, 1) * mv * (p.creep ? T.crouch : 1));
+    vis = clamp(light + (p.torch === false ? 0 : T.torch * (p.torchK === undefined ? 1 : p.torchK)), 0, 1) * mv * (p.creep ? T.crouch : 1);
+    if (window.Dark) vis = Math.min(1.8, vis + Dark.flash());      // (a shot lights him up for a moment: js/dark.js)
+    return vis;
   }
   ST.light = () => (visibility(), light);
   ST.diffs = DIFF;
@@ -108,17 +118,21 @@
     return k;
   }
   ST.know = know;
+  // how far (cm) a noise carries in the open; what: which of his noises it was (the 'noise' hook's), if any
+  function reach(loud, what) { return (T.reach[what] || T.hear * loud) * ST.diff('hear'); }
   // a noise at (x, y, z): does it reach the stalker e? Then it believes something is there, and bug.ai.hn says so until its
   // state has acted on it. near: the caller has already judged how far it carries (his own footfalls)
-  function heard(e, x, y, z, loud, near) {
+  function heard(e, x, y, z, loud, near, what) {
     const a = e.ai; if (!a || a.sees || e.dead) return false;
     if (!near) {
       const m = mid(e), dx = x - m[0], dy = y - m[1], dz = z - m[2], d = len(dx, dy, dz) || 1;
-      const far = T.hear * ST.diff('hear') * loud;
+      const far = reach(loud, what);
       if (d > far) return false;
-      if (d > far * T.wall && d > 4 && raycast(m[0], m[1], m[2], dx / d, dy / d, dz / d, d - 2)) return false;
+      a.hd = d;
+      if (d > far * (T.through[what] || T.wall) && d > 4 && raycast(m[0], m[1], m[2], dx / d, dy / d, dz / d, d - 2)) return false;
     }
-    know(a, x, y, z, false, 'noise'); a.hn = true; a.hT = time;
+    if (near) a.hd = 0;
+    know(a, x, y, z, false, 'noise'); a.hn = true; a.hT = time; a.hl = reach(loud, what) >= T.loud * ST.diff('hear');
     return true;
   }
   // somewhere to go and look: his things or his body (half the time, while there are any), else a spot 150 to 300 cm from him
@@ -168,7 +182,7 @@
     return 0.4 * clamp(1 - d / 130, 0, 1);
   }
   let beatT = 0, breathT = 0;
-  on('reset', () => { ST.spots.clear(); ST.told = {}; hideT = 0; hideKey = ''; beatT = breathT = 0; ST.spotT = -99; });
+  on('reset', () => { ST.spots.clear(); ST.told = {}; hideT = 0; hideKey = ''; beatT = breathT = 0; ST.spotT = ST.heardT = -99; });
   on('update', dt => {
     if (!ST.on || state !== 'play') return;
     const e = window.Prowler && Prowler.bug, a = e && e.ai;

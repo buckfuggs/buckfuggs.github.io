@@ -151,7 +151,7 @@
       }
       puff(cx, cy, cz, 8, EMBER, 32, 0.5, 60, 0.3);
       snd('cutdone', cx, cy, cz);
-      fire('noise', cx, cy, cz, 0.8);
+      fire('noise', cx, cy, cz, 0.8, 'cutter');
     }
     return list.length;
   }

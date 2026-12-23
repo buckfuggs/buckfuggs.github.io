@@ -46,7 +46,7 @@
     const t = hit ? hit.t : tw, hx = ex + dx * t, hy = ey + dy * t, hz = ez + dz * t;
     tracers.push({ x0: ex + l[0] * 2 + c.Rx * 0.8, y0: ey + l[1] * 2 - 0.6, z0: ez + l[2] * 2 + c.Rz * 0.8, x1: hx, y1: hy, z1: hz, t: time });
     Snd.ui('pin', 0.9, 0.95 + Math.random() * 0.1);
-    fire('noise', ex, ey, ez, P.noise);
+    fire('noise', ex, ey, ez, P.noise, 'rifle');
     shake = Math.max(shake, 0.05);
     if (hit) {
       // a head (DEFS[type].head: the Deathmatch's exterminators, Greg 12-18: "a good headshot with the pin rifle") hit is a kill
@@ -59,7 +59,7 @@
     } else if (wall) {
       stick(hx, hy, hz, d, P.len, null);
       puff(hx, hy, hz, 5, [0.7, 0.66, 0.6], 12, 0.3, 40, 0.3);
-      Snd.at('tick', hx, hy, hz, 0.5, 1.6); fire('noise', hx, hy, hz, P.strike);
+      Snd.at('tick', hx, hy, hz, 0.5, 1.6); fire('noise', hx, hy, hz, P.strike, 'pin');
     }
   }
   // the bug is carried to the surface behind it and left there on the pin: its back to the surface (the models turn a corpse over)
@@ -71,7 +71,7 @@
     e.pinned = true;
     // the pin goes in through the middle of the body: its point in the surface, its head out past the body
     stick(wx, wy, wz, d, P.len + e.h * 0.9, e);
-    Snd.at('tick', wx, wy, wz, 0.7, 1.3); fire('noise', wx, wy, wz, P.strike);
+    Snd.at('tick', wx, wy, wz, 0.7, 1.3); fire('noise', wx, wy, wz, P.strike, 'pin');
   }
   function stick(x, y, z, d, len, bug) {
     F.pins.push({ x: x + d[0] * 0.3, y: y + d[1] * 0.3, z: z + d[2] * 0.3, d, len, bug, head: HEADS[heads++ % HEADS.length], lit: R.lightAt ? R.lightAt(x - d[0], y - d[1], z - d[2]) : null });

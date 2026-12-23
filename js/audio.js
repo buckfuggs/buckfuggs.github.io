@@ -281,6 +281,14 @@
     hit(amp(v, osc(v, 'sine', 95 * k, t, 0.09, 60 * k)), t, 0.8, 0.02, 0.003);
     hit(amp(v, band(v, noise(v, t, 0.06), 'lowpass', 900 * k, 0)), t, 0.6, 0.012);
   }, 0.08);
+  def('claw', 0.3, (v, t, k) => {            // a big bug's footfall, or the cat's (js/prowler.js, js/cat.js): the click of claws and the weight behind it
+    hit(amp(v, band(v, noise(v, t, 0.03), 'bandpass', 2300 * k, 2.2)), t, 0.7, 0.007, 0.001);
+    hit(amp(v, band(v, noise(v, t + 0.03, 0.03), 'bandpass', 1700 * k, 2)), t + 0.03, 0.4, 0.006, 0.001);
+    hit(amp(v, osc(v, 'sine', 120 * k, t, 0.1, 70 * k)), t, 0.7, 0.024, 0.003);
+  }, 0.03);
+  def('crumbs', 0.3, (v, t, k) => {          // his boots on crumbs (js/loud.js): three or four dry little breaks
+    ticks(v, t, 5, 0.018, 3400 * k, 1.6, 0.005, 0.7, true); ticks(v, t + 0.02, 3, 0.03, 1500 * k, 1.4, 0.009, 0.6, true);
+  }, 0.08);
   def('pant', 0.2, (v, t, k) => {             // out of breath: a rough breath in and a shorter one out
     line(amp(v, band(v, noise(v, t, 0.22), 'bandpass', 1500 * k, 1.1, 2100 * k, t, 0.2)), t, [[0, 0], [0.08, 0.9], [0.2, 0]]);
     line(amp(v, band(v, noise(v, t + 0.24, 0.18), 'bandpass', 1100 * k, 0.9, 700 * k, t + 0.24, 0.16)), t + 0.24, [[0, 0], [0.04, 1], [0.17, 0]]);

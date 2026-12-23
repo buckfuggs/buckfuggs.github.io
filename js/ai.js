@@ -58,7 +58,7 @@
   // how brightly the flashlight falls on a place: the renderer's own sum. The room's light there (lum) drowns it.
   function beam(x, y, z, lum) {
     const dx = x - EX, dy = y - EY, dz = z - EZ, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    return ((p.torch === false ? 0 : 1) * smooth(0.80, 0.96, (dx * FX + dy * FY + dz * FZ) / d) * clamp(1 - d / 170, 0, 1) + 0.25 * clamp(1 - d / 20, 0, 1)) * (1 - smooth(0.12, 0.5, lum));      // (his flashlight off, X: only the glow close round him)
+    return ((p.torch === false ? 0 : p.torchK === undefined ? 1 : p.torchK) * smooth(0.80, 0.96, (dx * FX + dy * FY + dz * FZ) / d) * clamp(1 - d / 170, 0, 1) + 0.25 * clamp(1 - d / 20, 0, 1)) * (1 - smooth(0.12, 0.5, lum));      // (his flashlight off, X: only the glow close round him)
   }
   // Would he see the bug that is thinking now (BR, BK: its radius and half its height) if it stood on a spot (up: the spot's
   // up)? The same test as sense() makes for where it is: its middle inside the screen, lit, and nothing solid between.
@@ -831,14 +831,15 @@
     a.t = rnd(5, 8) * D.spit;
     const kids = a.kids = a.kids.filter(k => !k.dead);
     if (kids.length >= AI.brood || enemies.filter(k => !k.maggot && !k.huddled).length >= 70) return;      // (js/signs.js's maggots and js/huddles.js's sleepers do not count)
-    const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(AI.hatch || (Math.random() < 0.7 ? 'larva' : 'ant'), s.x, s.y, s.z, { emerging: 0.6 });
+    const s = Nav.spotsNear(e.x, e.y, e.z, 12, 1, { size: 1, apart: 0 })[0] || e, k = AI.emerge(AI.hatch || (window.Pace && Pace.on && Pace.hatch()) || (Math.random() < 0.7 ? 'larva' : 'ant'), s.x, s.y, s.z, { emerging: 0.6 });
     if (k.ai) k.ai.es = true;
     k.home = e;                       // (in the Hunt's temper it keeps the nest: see above)
     kids.push(k); snd('squelch', e, 0.8, 0.3);
   }, 0);
   function burst(e) {
-    const n = 3 + (Math.random() < 0.5 ? 1 : 0), at = Nav.spotsNear(e.x, e.y, e.z, 14, n, { size: 1, apart: 3 }), m = mid(e), x = m[0], y = m[1], z = m[2];
-    for (let i = 0; i < n; i++) { const s = at[i] || e; hatch('larva', s.x, s.y, s.z); }
+    const worse = window.Pace && Pace.on ? Pace.burst() : null;      // (the later the nest, the worse: js/pace.js)
+    const n = worse ? worse.length : 3 + (Math.random() < 0.5 ? 1 : 0), at = Nav.spotsNear(e.x, e.y, e.z, 14, n, { size: 1, apart: 3 }), m = mid(e), x = m[0], y = m[1], z = m[2];
+    for (let i = 0; i < n; i++) { const s = at[i] || e; hatch(worse ? worse[i] : 'larva', s.x, s.y, s.z); }
     if (GAME === MODES.hunt) return;  // (that mode makes the noise and the mess itself)
     Snd.at('burst', x, y, z, 1); puff(x, y, z, 24, [0.85, 0.8, 0.55], 45, 0.8, 120, 0.7);
   }
