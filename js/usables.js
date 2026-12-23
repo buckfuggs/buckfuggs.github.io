@@ -455,7 +455,7 @@
     if (e.target === b) return true;
     const ey = e.y + (e.eye || 5), dx = b.x - e.x, dz = b.z - e.z, near = Math.hypot(dx, b.y - e.y, dz);
     if (near < B().hear) return true;      // (this close it hears them, seen or not)
-    if (near > B().know) return false;
+    if (near > B().know || (window.Powerups && Powerups.hidden(b) && near > Powerups.tune.wrap.see)) return false;
     for (const h of [5, 2.5]) { const dy = b.y + h - ey, d = Math.hypot(dx, dy, dz); if (!raycast(e.x, ey, e.z, dx / d, dy / d, dz / d, d - 0.5)) return true; }
     return false;
   }

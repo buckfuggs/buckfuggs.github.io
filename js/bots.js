@@ -220,7 +220,8 @@
   const alive = t => t === p ? himUp() : !!t && !t.dead && enemies.includes(t);
 
   // ---- the dark: how far a body can be made out (the header's "the dark") ----
-  const torchOn = t => t === p ? p.torch !== false : !!t.torch;
+  const wrapped = t => !!window.Powerups && Powerups.hidden(t);      // (in Cling Wrap: js/powerups.js)
+  const torchOn = t => t === p ? p.torch !== false : !!t.torch && !wrapped(t);
   // the room's light at a body (the baked light, turned down with the room's: R.dim, an arena's light switch: js/usables.js)
   const lumAt = t => clamp(Nav.lum(t.x, t.y + 3, t.z), 0, 1) * (typeof R !== 'undefined' && R.dim != null ? R.dim : 1);
   // the flashlights on this frame: [x, y, z, fx, fy, fz] each (his at his eye, where he looks; theirs at the hard hat, where it looks)
@@ -250,7 +251,7 @@
     t.plainF = time;
     return (t.plainV = clamp(clamp(l / D.full, 0, 1) * mv * (t.creep ? D.crouch : 1), 0, 1));
   }
-  const reach = t => T.dark.sight + (T.sight - T.dark.sight) * plain(t);
+  const reach = t => wrapped(t) ? Powerups.tune.wrap.see : T.dark.sight + (T.sight - T.dark.sight) * plain(t);
   // its own flashlight, switched for what it gains (the header's "the dark")
   function lamp(e) {
     const Q = T.torch, rusher = e.bot.style === 'rusher', t = e.target;

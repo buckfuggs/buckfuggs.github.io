@@ -18,6 +18,7 @@
   const T = {
     drop: 1,                                      // seconds on the floor before it plays (skipped as the death beat is)
     back: 3, tail: 0.7,                           // seconds before the killing hit it starts, and after it, it ends
+    fresh: 1.2,                                   // a killer back for less than this when it hit him did it in the life before
     guard: 0.25,                                  // seconds of it before a press can skip it (the press before was meant for something else)
     turn: [0.9, 0.2], off: 0.26                   // a killer that was not looking his way (over `off` radians: a cherry bomb, a trap): the view turns to him between these two times before the hit
   };
@@ -25,23 +26,23 @@
   const time0 = new Float64Array(LEN).fill(-1), B = new Float32Array(LEN * BODIES * F), A = new Float32Array(LEN * AIR * G), airN = new Uint8Array(LEN);
   // a body's numbers, in order
   const ON = 0, X = 1, Y = 2, Z = 3, YAW = 4, AYAW = 5, PITCH = 6, EYES = 7, PH = 8, SPEED = 9, FLAGS = 10, GUN = 11, CD = 12, DEAD = 13;
-  const FL = { ground: 1, cling: 2, creep: 4, scoped: 8, torch: 16, moving: 32, foil: 64, strong: 128 };
+  const FL = { ground: 1, cling: 2, creep: 4, scoped: 8, torch: 16, moving: 32, foil: 64, strong: 128, wrap: 256 };
   const guns = [], gunNo = k => { let i = guns.indexOf(k); if (i < 0) i = guns.push(k) - 1; return i; };
   const off = params.get('killcam') === 'off';
   const match = () => (GAME === MODES.deathmatch && MODES.deathmatch.game) || null;
   let n = 0, last = -1, hisPh = 0, hx0 = 0, hz0 = 0;      // (n: frames written since the match began; frame j is at j % LEN)
-  const since = new Float64Array(BODIES), was = new Uint8Array(BODIES), died = new Float64Array(BODIES);      // when each last came in, whether it was up, when it went down
+  const since = new Float64Array(BODIES), since0 = new Float64Array(BODIES), was = new Uint8Array(BODIES), died = new Float64Array(BODIES);      // when each last came in, and the time before, whether it was up, when it went down
   const KC = window.Killcam = { tune: T, on: false, armed: false, drawing: false, shot: null, want, arm, start, step, stop, draw: show, hud };
 
   // ================= writing it down =================
   function put(o, s, b, him) {
     const up = him ? !match().you.down : !!b && !b.dead && !!b.body;
     if (up) {
-      if (!was[s]) since[s] = time;
+      if (!was[s]) { since0[s] = since[s]; since[s] = time; }
       const g = him ? p.weapons[p.wi] : b.weapon, moving = him ? Math.hypot(p.vx, p.vz) > 4 : b.moving;
       B[o + ON] = 1; B[o + X] = b.x; B[o + Y] = b.y; B[o + Z] = b.z; B[o + YAW] = b.yaw; B[o + AYAW] = him ? b.yaw : b.aimYaw; B[o + PITCH] = him ? b.pitch : b.aimPitch;
       B[o + EYES] = him ? EYE : b.eye || MOVE.tall.eye; B[o + PH] = him ? hisPh : b.ph; B[o + SPEED] = him ? Math.hypot(p.vx, p.vz) : b.speed || 0;
-      B[o + FLAGS] = (b.onGround ? FL.ground : 0) | (b.cling ? FL.cling | FL.ground : 0) | (b.creep ? FL.creep : 0) | (b.scoped ? FL.scoped : 0) | (b.torch !== false ? FL.torch : 0) | (moving ? FL.moving : 0) | (b.foil > 0 ? FL.foil : 0) | (b.strong > time ? FL.strong : 0);
+      B[o + FLAGS] = (b.onGround ? FL.ground : 0) | (b.cling ? FL.cling | FL.ground : 0) | (b.creep ? FL.creep : 0) | (b.scoped ? FL.scoped : 0) | (b.torch !== false ? FL.torch : 0) | (moving ? FL.moving : 0) | (b.foil > 0 ? FL.foil : 0) | (b.strong > time ? FL.strong : 0) | (b.wrap > time ? FL.wrap : 0);
       B[o + GUN] = gunNo(g); B[o + CD] = Math.max(0, him ? b.fireCd : b.gunCd || 0); B[o + DEAD] = 0;
     } else {
       // down: where it was last seen up, and how long ago
@@ -83,12 +84,17 @@
   function start() {
     const q = KC.shot;
     // from `back` s before, or from when the later of the two came in; then its frames are there as long as it plays: it runs as fast as they are written
-    q.u = Math.max(q.t - T.back, Math.min(q.t - 0.7, Math.max(since[q.s] <= q.t ? since[q.s] : 0, since[0])));
+    // a killer that was down when its rocket or bomb got him, or back again by then: its last life is the one shown, and from its end the view
+    // stays where it fell (q.still, kept here: the ring is written over)
+    const back = since[q.s] > q.t - T.fresh && died[q.s] > q.t - T.back, cut = !was[q.s] || back ? died[q.s] : Infinity;
+    if (cut < q.t) { q.cut = cut; const c = at(cut - 0.02) * BODIES * F + q.s * F; q.still = B.slice(c, c + F); }
+    q.u = Math.max(q.t - T.back, Math.min(q.t - 0.7, Math.max(back ? since0[q.s] : since[q.s] <= q.t ? since[q.s] : 0, since[0])));
     q.from = q.u; KC.armed = false; KC.on = true;
     // was he in its view as it hit
-    const o = at(q.t - 0.02), k = o * BODIES * F + q.s * F, v = o * BODIES * F, dx = B[v + X] - B[k + X], dz = B[v + Z] - B[k + Z], dy = B[v + Y] + 3 - B[k + Y] - B[k + EYES];
-    const yaw = Math.atan2(dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz)), cp = Math.cos(B[k + PITCH]);
-    const c = Math.sin(B[k + AYAW]) * cp * Math.sin(yaw) * Math.cos(pitch) + Math.sin(B[k + PITCH]) * Math.sin(pitch) + Math.cos(B[k + AYAW]) * cp * Math.cos(yaw) * Math.cos(pitch);
+    const o = at(q.t - 0.02) * BODIES * F, K = q.still || B.slice(o + q.s * F, o + q.s * F + F), dx = B[o + X] - K[X], dz = B[o + Z] - K[Z], dy = B[o + Y] + 3 - K[Y] - K[EYES];
+    q.end = K;
+    const yaw = Math.atan2(dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz)), cp = Math.cos(K[PITCH]);
+    const c = Math.sin(K[AYAW]) * cp * Math.sin(yaw) * Math.cos(pitch) + Math.sin(K[PITCH]) * Math.sin(pitch) + Math.cos(K[AYAW]) * cp * Math.cos(yaw) * Math.cos(pitch);
     q.aim = Math.acos(Math.max(-1, Math.min(1, c))) > T.off ? [yaw, pitch] : null;
   }
   function stop() { KC.on = KC.armed = false; KC.shot = null; }
@@ -130,21 +136,21 @@
     g.bot.name = s ? match().rows[s - 1].name : 'You';
     g.x = w[X]; g.y = w[Y]; g.z = w[Z]; g.yaw = w[YAW]; g.aimYaw = w[AYAW]; g.pitch = g.aimPitch = w[PITCH]; g.ph = w[PH]; g.speed = w[SPEED]; g.t = KC.shot.u;
     g.ground = !!(fl & FL.ground); g.cling = fl & FL.cling ? {} : null; g.creep = !!(fl & FL.creep); g.scoped = !!(fl & FL.scoped); g.torch = !!(fl & FL.torch); g.moving = !!(fl & FL.moving);
-    g.foil = fl & FL.foil ? 1 : 0; g.strong = fl & FL.strong ? Infinity : 0; g.weapon = guns[w[GUN]];
+    g.foil = fl & FL.foil ? 1 : 0; g.strong = fl & FL.strong ? Infinity : 0; g.wrap = fl & FL.wrap ? Infinity : 0; g.weapon = guns[w[GUN]];
     if (w[ON] === 2) { g.corpse = w[DEAD]; g.corpseT = MODELS.exterminator.corpse; } else { g.corpse = undefined; g.corpseT = undefined; }
     return g;
   }
   const swap = (list, to) => { const keep = list.slice(); list.length = 0; for (const v of to) list.push(v); return keep; };
   function show() {
     const q = KC.shot, i = at(q.u), j = time0[(i + 1) % LEN] > time0[i] ? (i + 1) % LEN : i, span = time0[j] - time0[i], k = span > 0 ? Math.min(1, (q.u - time0[i]) / span) : 0;
-    const w = mix(q.s, i, j, k), gun = guns[w[GUN]] && WEAPONS[guns[w[GUN]]] ? guns[w[GUN]] : 'hands', scope = !!(w[FLAGS] & FL.scoped);
+    const w = q.still && q.u >= q.cut - 0.02 ? q.still : mix(q.s, i, j, k), gun = guns[w[GUN]] && WEAPONS[guns[w[GUN]]] ? guns[w[GUN]] : 'hands', scope = !!(w[FLAGS] & FL.scoped);
     if (!cam || cam.shot !== q) cam = { shot: q, b: Object.assign({}, p, { hook: null, cling: null, roll: 0, fovK: 0, zoom: 1, wi: 0, weapons: ['hands'], gloves: true, onGround: true }) };
     const c = cam.b;
     c.x = w[X]; c.y = w[Y]; c.z = w[Z]; c.yaw = w[AYAW]; c.pitch = w[PITCH]; c.bob = w[PH] * 4 * Math.PI; c.onGround = !!(w[FLAGS] & FL.ground); c.cling = w[FLAGS] & FL.cling ? {} : null; c.torch = !!(w[FLAGS] & FL.torch);
     c.weapons[0] = gun; c.fireCd = Math.min(w[CD], WEAPONS[gun].cd || 0.2); c.zoom += ((scope ? 3 : 1) - c.zoom) * 0.2;
     const eye = w[EYES];
     // after the hit it keeps looking where it looked; one that was not looking his way turns to him before it
-    if (q.u > q.t) { const o = at(q.t - 0.02) * BODIES * F + q.s * F; c.yaw = B[o + AYAW]; c.pitch = B[o + PITCH]; }
+    if (q.u > q.t) { c.yaw = q.end[AYAW]; c.pitch = q.end[PITCH]; }
     if (q.aim) { const u = clamp((q.u - q.t + T.turn[0]) / (T.turn[0] - T.turn[1]), 0, 1), e = u * u * (3 - 2 * u); c.yaw = lerpA(c.yaw, q.aim[0], e); c.pitch += (q.aim[1] - c.pitch) * e; }
     const them = enemies.filter(e => !e.bot), fallen = [], lamps = R.lamps;
     lamps.n = 0;
@@ -153,7 +159,7 @@
       const v = mix(s, i, j, k); if (!v[ON] || (v[ON] === 2 && v[DEAD] > MODELS.exterminator.corpse)) continue;
       const g = ghost(s, v); (v[ON] === 2 ? fallen : them).push(g);
       if (!s) { q.x = g.x; q.y = g.y; q.z = g.z; q.up = v[ON] === 1; }
-      if (g.torch && v[ON] === 1 && lamps.n < lamps.max) { const a = lamps.n++ * 3, cp = Math.cos(g.pitch); lamps.at[a] = g.x; lamps.at[a + 1] = g.y + v[EYES] + 1; lamps.at[a + 2] = g.z; lamps.dir[a] = Math.sin(g.aimYaw) * cp; lamps.dir[a + 1] = Math.sin(g.pitch); lamps.dir[a + 2] = -Math.cos(g.aimYaw) * cp; }
+      if (g.torch && !g.wrap && v[ON] === 1 && lamps.n < lamps.max) { const a = lamps.n++ * 3, cp = Math.cos(g.pitch); lamps.at[a] = g.x; lamps.at[a + 1] = g.y + v[EYES] + 1; lamps.at[a + 2] = g.z; lamps.dir[a] = Math.sin(g.aimYaw) * cp; lamps.dir[a + 1] = Math.sin(g.pitch); lamps.dir[a + 2] = -Math.cos(g.aimYaw) * cp; }
     }
     air.length = rockets.length = bombs.length = 0;
     const dt = q.u - time0[i];
@@ -163,10 +169,13 @@
       else if (A[o] === -1) { const v = Math.hypot(A[o + 4], A[o + 5], A[o + 6]) || 1; rockets.push({ x, y, z, dx: A[o + 4] / v, dy: A[o + 5] / v, dz: A[o + 6] / v, t: A[o + 7] + dt, seed: 0 }); }
       else bombs.push({ x, y, z, spin: A[o + 7] * 9, t: A[o + 7] + dt });
     }
+    // its fists, not his: one punch as its reload began (js/hands.js Hands.punch, 0 as it goes out), no poison and no leg on them
+    const H = window.Hands, h0 = H && [H.punch, H.poison, H.leg];
+    if (H) { H.punch = { side: 1, t: gun === 'hands' && c.fireCd > 0 ? Math.max(0, (WEAPONS.hands.cd || 0.5) - c.fireCd) : 9 }; H.poison = 0; H.leg = null; }
     const keep = [p, EYE, enemies, corpses, shots, parts, shake], r0 = window.Rocket && swap(Rocket.rockets, rockets), b0 = window.Cherry && swap(Cherry.bombs, bombs);
     KC.drawing = true;
     try { p = c; EYE = eye; enemies = them; corpses = fallen; shots = air; parts = q.dust = q.dust.filter(d => d.life > 0); shake = 0; draw(); }
-    finally { KC.drawing = false; [p, EYE, enemies, corpses, shots, parts, shake] = keep; if (r0) swap(Rocket.rockets, r0); if (b0) swap(Cherry.bombs, b0); }
+    finally { KC.drawing = false; if (H) [H.punch, H.poison, H.leg] = h0; [p, EYE, enemies, corpses, shots, parts, shake] = keep; if (r0) swap(Rocket.rockets, r0); if (b0) swap(Cherry.bombs, b0); }
   }
 
   // ---- over it ----

@@ -107,7 +107,9 @@
     Rig.solid(O, b, TEX);
     const col = COLORS[b.bot && b.bot.name] || PLAIN, flashing = b.flash > (b.corpse || 0);
     for (let i = 0; i < 3; i++) { CLOTH[i] = col[i]; HAT[i] = min(1, col[i] * 1.2 + 0.12); }
-    // the timed power-ups (js/powerups.js): in the Tinfoil Suit its coveralls are silver; on Extra Strength it throbs orange
+    // the timed power-ups (js/powerups.js): in the Tinfoil Suit its coveralls are silver; on Extra Strength it throbs orange;
+    // in Cling Wrap it is all but clear, with no eyes, lamp or gun to see (a hit shows it for a moment)
+    const wrap = !dead && b.wrap > time; if (wrap) O.alpha = flashing ? 0.6 : 0.13 + 0.05 * sin(T * 5);
     const foil = !dead && b.foil > 0, hot = !dead && b.strong > time ? 0.55 + 0.35 * sin(T * 9) : 0;
     if (foil) for (let i = 0; i < 3; i++) CLOTH[i] = 0.95 + 0.3 * SHEEN[i];
     if (hot) for (let i = 0; i < 3; i++) { CLOTH[i] += (HOT[i] - CLOTH[i]) * hot; HAT[i] += (HOT[i] - HAT[i]) * hot; }
@@ -139,7 +141,7 @@
       R.mesh(UPPER, UM, O);
       R.mesh(FORE, at(R.mat(), UM, 0, -UPPER_L, 0, 0, fo, 0), O);
     }
-    Rig.eyes(O, b, HM, EYE, GLOW, 60);
+    if (!wrap) Rig.eyes(O, b, HM, EYE, GLOW, 60);
     // through the scope (js/bots.js e.scoped): a glint at its right goggle, the brighter the straighter it looks at the eye
     // that sees it, and seen from across the room (Greg 12-19: a sniper that holds still is fair; this tells him one is on him)
     if (b.scoped && !dead) {
@@ -152,7 +154,7 @@
     }
     // its flashlight on (js/bots.js e.torch): the lamp on the hat's front, a dim warm dot from the side, a blaze straight on, seen
     // from across the room as the glint is (Greg 12-20: their flashlights, so he can see them coming)
-    if (b.torch && !dead) {
+    if (b.torch && !dead && !wrap) {
       const E = R.cam.E, cp = cos(b.aimPitch || 0), fx = sin(b.aimYaw || 0) * cp, fy = sin(b.aimPitch || 0), fz = -cos(b.aimYaw || 0) * cp;
       const dx = E[0] - b.x, dy = E[1] - (b.y + 6), dz = E[2] - b.z, dl = Math.hypot(dx, dy, dz) || 1, f = (fx * dx + fy * dy + fz * dz) / dl;
       if (f > -0.2) {
@@ -162,7 +164,7 @@
       }
     }
     // the weapon: the player's own model, held at the chest, pointing where it looks
-    if (g && !dead && !b.cling) {
+    if (g && !dead && !b.cling && !wrap) {
       Gear.world(b.x, b.y + 4, b.z); Gear.G.k = 0; Gear.G.fire = false; Gear.G.t = T;
       g.draw(at(R.mat(), HM0, 0.34, 3.95, -1.0, 0, look, 0, g.size * 0.65));
     }

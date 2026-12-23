@@ -57,6 +57,21 @@ T('fragged again as soon as he is back, or by one just come in: it starts no ear
   `sec(8); still(); fragged(bot(0)); untilOver(); sec(1); still(); var came = time - 1; fragged(bot(1)); untilOn(); var from = Killcam.shot && Killcam.shot.from, t = Killcam.shot && Killcam.shot.t; Killcam.draw(); return { late: from >= came - 0.1 || t - from <= 0.71, len: r2(t - from), err: ERRORS };`,
   v => clean(v) && v.late && v.len >= 0.69);
 
+T('a killer that was down, or down and back again, when its rocket got him: its last life is shown, the view stays where it fell and turns to him', DM,
+  `S.frags = 0; S.mins = 10; reset(); state = 'play'; sec(8); still(); var r = GAME.game.rows[0], e = r.body, at = [e.x, e.z]; dmgEnemy(e, 999); sec(0.4); p.inv = 0; Bots.hurtHim(e, 99, e.x, e.z, 'rocket'); untilOn(); var q = Killcam.shot, far = 0, n = 0;
+   on('draw', () => { if (Killcam.drawing) { n++; if (Killcam.shot.u >= Killcam.shot.cut) far = Math.max(far, Math.hypot(p.x - at[0], p.z - at[1])); } }); var a = { still: !!q.still, cut: r2(q.t - q.cut) }; untilOver(() => Killcam.on && Killcam.draw()); a.far = r2(far); a.n = n;
+   sec(3); still(); r = GAME.game.rows[1]; e = r.body; at = [e.x, e.z]; dmgEnemy(e, 999); for (var i = 0; i < 400 && (r.body === e || !r.body || r.body.dead); i++) { p.inv = 9; st(1); } st(6); p.inv = 0; Bots.hurtHim(r.body, 99, e.x, e.z, 'rocket'); far = 0; untilOn(); q = Killcam.shot; var b = { waited: i, still: q && !!q.still }; untilOver(() => Killcam.on && Killcam.draw()); b.far = r2(far); return { a, b, err: ERRORS };`,
+  v => clean(v) && v.a.still && v.a.far < 3 && v.a.n > 100 && (v.b.waited > 170 || (v.b.still && v.b.far < 3)));
+
+T('its fists are its own: no poison or leg of his on them, a punch as it threw one; his are put back', DM,
+  `sec(8); still(); Hands.poison = 5; var pu = Hands.punch, e = bot(0); e.weapons = ['hands']; e.weapon = 'hands'; st(10); e.gunCd = 0.3; st(3); var seen = []; fragged(e, 'hands'); untilOn(); var h = [Hands.punch, Hands.poison, Hands.leg]; on('draw', () => { if (Killcam.drawing) seen.push([Hands.poison, Hands.leg, Hands.punch.t < 5]); });
+   for (var i = 0; i < 200 && Killcam.on; i++) { st(1); var q = [Hands.punch, Hands.poison, Hands.leg]; if (Killcam.on) Killcam.draw(); if (q.some((x, k) => x !== [Hands.punch, Hands.poison, Hands.leg][k])) seen.push('left'); } return { n: seen.length, clean: seen.every(s => s[0] === 0 && s[1] === null), punched: seen.some(s => s[2]), err: ERRORS };`,
+  v => clean(v) && v.n > 100 && v.clean && v.punched);
+
+T('fire pressed in the drop before it may be skipped, and held: no skip; pressed anew: a skip', DM,
+  `sec(8); still(); fragged(bot(0)); sec(0.3); K.fire = true; untilOn(); sec(0.8); var held = Killcam.on; K.fire = false; st(1); K.fire = true; st(1); K.fire = false; return { held, gone: !Death.on, err: ERRORS };`,
+  v => clean(v) && v.held && v.gone);
+
 T('the match ends under it: it stops, and the board is up; a new match starts clean', DM,
   `S.frags = 0; S.mins = 5; reset(); state = 'play'; sec(8); still(); fragged(bot(0)); untilOn(); var on = Killcam.on; time += 400; for (var i = 0; i < 30 && Killcam.on; i++) st(1); var off = !Killcam.on && !Death.on; reset(); state = 'play'; stDraw(5); return { on, off, armed: Killcam.armed, err: ERRORS };`,
   v => clean(v) && v.on && v.off && !v.armed);

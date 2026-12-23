@@ -63,7 +63,7 @@
   Death.step = dt => {
     p.inv -= dt;
     const press = J.jump || (K.fire && !prevFire);      // (a fire button held from before is not a press)
-    if (!K.fire) prevFire = false;
+    if (!K.fire || (window.Killcam && (Killcam.on || Killcam.armed))) prevFire = !!K.fire;      // (with a killcam: only a press made after it may be skipped, not one held since before)
     if (window.Killcam && Killcam.on) { if (Killcam.step(dt, press)) finish(); return; }
     const t = Death.t += dt;
     const u = ease((t - P.sink[0]) / (P.sink[1] - P.sink[0]));
