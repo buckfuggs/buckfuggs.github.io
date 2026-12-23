@@ -23,12 +23,14 @@ for (const lv of ARENAS) for (const hearts of [true, false])
         near(GAME.slots.map(s => ({ n: s.kind || s.sort, x: s.at.x, y: s.at.y, z: s.at.z }))).forEach(b => bad.add(b)); st(1); }
       return { bad: [...bad], n, hearts: h, level, moved, err: ERRORS }; })()`,
     v => clean(v) && !v.bad.length && v.n >= 15 && v.moved > 0 && v.hearts === (hearts ? v.level : 0));
+// (the kitchen's: from the narrow high shelf, with no room beside Extra Strength, to a lower top near by)
 for (const lv of ARENAS)
   test(lv + ': a heart that had to move lies on a floor, in the open, where the bots walk to it and back, in the same place every match', '?mode=deathmatch&god&noe&level=' + lv,
     '(() => { ' + LOOK + `S.dmHearts = true; reset(); state = 'play'; st(2); var bad = [], was = JSON.stringify(of('health')), at0 = L.pickups.filter(k => k.kind === 'health'), s0 = Ways.near(L.spawn.x, L.spawn.y, L.spawn.z);
-      var moved = of('health').filter(h => !at0.some(q => gap(q, h) < 0.01)), far = moved.map(h => Math.round(Math.min(...at0.map(q => gap(q, h)))));
+      var moved = of('health').filter(h => !at0.some(q => gap(q, h) < 0.01)), gone = at0.filter(q => !of('health').some(h => gap(q, h) < 0.01)), far = moved.map(h => Math.round(Math.min(...gone.map(q => gap(q, h)))));      // (from the places left empty)
+     
       for (var h of moved) { var i = Ways.near(h.x, h.y - 3, h.z), f = raycast(h.x, h.y, h.z, 0, -1, 0, 6);
         if (!f || Math.abs(f.t - 3) > 1.5) bad.push(show(h) + ' no floor'); if (pointSolid(h.x, h.y, h.z)) bad.push(show(h) + ' in a solid'); if (Math.hypot(Ways.nodes[i][0] - h.x, Ways.nodes[i][2] - h.z) >= Bots.tune.itemNode[0]) bad.push(show(h) + ' too far off the map'); if (!Ways.route(s0, i) || !Ways.route(i, s0)) bad.push(show(h) + ' no way'); }
       reset(); state = 'play'; st(2); return { moved: moved.map(show), far, bad, same: was === JSON.stringify(of('health')), err: ERRORS }; })()`,
-    v => clean(v) && !v.bad.length && v.same && v.moved.length >= 1 && v.far.every(d => d <= 125));
+    v => clean(v) && !v.bad.length && v.same && v.moved.length >= 1 && v.far.every(d => d <= (lv === 'kitchen' ? 145 : 30)));
 done();
