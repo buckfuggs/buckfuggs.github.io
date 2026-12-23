@@ -92,7 +92,7 @@
 // Rig.aim(out, px,py,pz, fx,fy,fz, ux,uy,uz, sx, sy, sz)   a matrix at p whose -z points along f and whose +y leans
 //              towards u, each axis scaled.
 // Rig.pt(out, o, M, x, y, z)     the point (x, y, z) of a matrix's space, in the world, written to out[o .. o + 2].
-// Rig.lod(bug, radius, far)      0 if a ball of that radius round the bug is off screen, 1 if it is further than
+// Rig.lod(bug, radius, far)      0 if a ball of that radius round the bug is off screen (and in no flashlight's beam: R.casts), 1 if it is further than
 //              far (250) from the camera, else 2. Rig.dist is then that distance.
 // Rig.place(out, bug, back, scale)   where the bug stands, with no memory and no smoothing: the matrix for the cheap
 //              far-away version. A dead bug is turned onto its back if back (its height there) is given.
@@ -435,7 +435,7 @@
 
   function lod(b, rad, far) {
     const u = b.up, k = b.h / 2, mx = u ? b.x + u[0] * k : b.x, my = u ? b.y + u[1] * k : b.y + k, mz = u ? b.z + u[2] * k : b.z;
-    if (!R.visible(mx, my, mz, rad)) return 0;
+    if (!R.visible(mx, my, mz, rad) && !R.casts(mx, my, mz, rad)) return 0;      // (casts: off screen, but its shadow may not be)
     const E = R.cam.E, dx = mx - E[0], dy = my - E[1], dz = mz - E[2], d = sqrt(dx * dx + dy * dy + dz * dz);
     Rig.dist = d;
     b.rigFar = d > (far || 250) * (b.rigFar ? 0.94 : 1.06);            // a little slack, so that a bug right at the edge does not flicker between the two

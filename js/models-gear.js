@@ -600,7 +600,7 @@
       const x = k.x, z = k.z, cam = R.cam, E = cam.E, dx = x - E[0], dy = y - E[1], dz = z - E[2], d = hypot(dx, dy, dz) || 1, b = 2.2 / d;
       // the halo faces the camera from just behind the thing, and grows with distance so that it shows across a dark room
       const halo = size * (k.scale || 1) * (1 + d / 250);      // (k.scale: the Deathmatch's small heart, js/deathmatch.js)
-      if (!R.visible(x, y, z, halo * 1.7)) return;
+      if (!R.visible(x, y, z, halo * 1.7) && !R.casts(x, y, z, 5)) return;
       const l = R.lightAt(x, y, z);
       view = false; O.lit = LT;
       for (let i = 0; i < 3; i++) LT[i] = max(l[i] * 0.8 + 0.12, own);

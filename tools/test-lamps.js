@@ -31,6 +31,9 @@ T('a body in the beam stands in the light; the wearer\'s own does not, nor one b
    put(1, 238, 342, E); draw(); var two = SH.stat.meshes; for (var i = 0; i < two; i++) if (Math.hypot(SH.m[i * 16 + 12] - 215, SH.m[i * 16 + 14] - 340) < 6) own++;
    put(1, 195, 340, E); draw(); var behind = SH.stat.meshes; return { alone, two, own, behind, verts: SH.stat.verts, err: ERRORS };`,
   v => clean(v) && v.two >= v.alone + 8 && !v.own && v.behind === v.alone && v.verts > 0);
+T('a body off screen, behind him, still stands in the light of a beam that falls on what he sees; out of the beam it is not drawn', DM,
+  `put(0, 215, 340, E, true); put(1, 238, 342, E); eye(245, 380, 0); lampOn(0); draw(); var seen = SH.stat.meshes; eye(245, 380, E); draw(); var off = { m: SH.stat.meshes, n: SH.n, vis: R.visible(238, 3, 342, 5) };
+   put(1, 238, 420, E); draw(); return { seen, off, out: SH.stat.meshes, err: ERRORS };`, v => clean(v) && v.off.n === 1 && !v.off.vis && v.off.m === v.seen && v.seen >= 10 && v.out < v.off.m - 8);
 T('?shade=walls: walls stop the light, bodies do not', DM + '&shade=walls', `eye(200, 380, 0.4); put(0, 215, 340, E, true); put(1, 238, 342, E); lampOn(0); draw(); return { m: SH.stat.meshes, v: SH.stat.verts, err: ERRORS };`, v => clean(v) && v.m === 0 && v.v > 0);
 T('?shade=off: none of it', DM + '&shade=off', `eye(200, 380, 0.4); put(0, 215, 340, E, true); lampOn(0); draw(); return { sh: SH, plain: prog === roomPlain.pr, err: ERRORS };`, v => clean(v) && v.sh === null && v.plain);
 T('two lamps shining on each other: each one\'s own body is left out of its own picture only', DM,

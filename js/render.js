@@ -1121,6 +1121,13 @@ const R = {
     const fr2 = Math.max(f, 0);
     return Math.abs(dx * c.R[0] + dy * c.R[1] + dz * c.R[2]) < fr2 * c.tanX + rad * 2 && Math.abs(dx * c.U[0] + dy * c.U[1] + dz * c.U[2]) < fr2 * c.tanY + rad * 2;
   },
+  // casts(x, y, z, rad): could a ball there stand in the light of an exterminator's flashlight, and so throw a shadow that may be seen though it
+  // is off screen itself (shadePass)? What is drawn by R.visible is drawn for that too: R.visible(...) || R.casts(...)
+  casts(x, y, z, rad) {
+    if (!lamps.shade || SHADE) return false;
+    for (let o = 0; o < lamps.n * 3; o += 3) if (inBeam(x - lamps.at[o], y - lamps.at[o + 1], z - lamps.at[o + 2], lamps.dir[o], lamps.dir[o + 1], lamps.dir[o + 2], rad)) return true;
+    return false;
+  },
   get baked() { return !!lmPix; },
   TEX_PLAIN: 0, TEX_WOOD: 2, TEX_METAL: 6
 };
@@ -1149,7 +1156,7 @@ let torchK = 1;
 const lamps = R.lamps = { max: NLAMP, n: 0, at: new Float32Array(NLAMP * 3), dir: new Float32Array(NLAMP * 3), shade: false, who: [] };
 function setLamps(l) { const q = SH && SH.n ? SH : lamps; gl.uniform3fv(l.LP, q.at); gl.uniform3fv(l.LD, q.dir); gl.uniform1f(l.LN, q.n); }
 // ---- what stops the lamps' light: before the room is drawn, a picture from each lamp of how far off the first solid thing is (SHADE_GLSL reads
-// them). Drawn into it: the room's chunks its cone can reach (not glass, pattern 5) and the solid meshes there (bodies, props, guns), but the
+// them). Drawn into it: the room's chunks its cone can reach (its glass too: it is drawn solid, and the bots do not see through it) and the solid meshes there (bodies, props, guns), but the
 // wearer's own. Only lamps whose cone can be in view get one, and only those are given to the shaders (SH.n, at, dir). With none, or
 // outside the Deathmatch, nothing here runs and the plain programs draw, as ever. ?shade=off: never; ?shade=walls: no bodies' shadows.
 // Made the first time a match asks for it (its programs take a moment to build); where that fails the lamps are drawn plain.
@@ -1188,6 +1195,11 @@ function coneBox(i, out) {
   }
   return out;
 }
+// could any of a ball of radius r, (dx, dy, dz) off a lamp that points along f, be in its picture and in reach of its light?
+function inBeam(dx, dy, dz, fx, fy, fz, r) {
+  const t = dx * fx + dy * fy + dz * fz, d2 = dx * dx + dy * dy + dz * dz;
+  return d2 <= (LAMPFAR + r) * (LAMPFAR + r) && Math.sqrt(Math.max(0, d2 - t * t)) * SHCOS - t * SHSIN <= r;
+}
 // a ball round a mesh's corners, in its own measure (worked out the first time it is asked)
 function meshBall(m) {
   if (m.ball) return m.ball;
@@ -1222,8 +1234,8 @@ function shadePass(vp) {
         for (let k = I.gs[g] * QS, e = k + I.gn[g] * QS; k < e; k += QS) {
           const a = I.a; if (a[k + 11] === own || a[k + 2]) continue;      // (what glows, a lamp's own spark too, stands in nobody's light)
           const M = k + 12, dx = a[M] * b[0] + a[M + 4] * b[1] + a[M + 8] * b[2] + a[M + 12] - x, dy = a[M + 1] * b[0] + a[M + 5] * b[1] + a[M + 9] * b[2] + a[M + 13] - y, dz = a[M + 2] * b[0] + a[M + 6] * b[1] + a[M + 10] * b[2] + a[M + 14] - z;
-          const r = b[3] * Math.max(Math.hypot(a[M], a[M + 1], a[M + 2]), Math.hypot(a[M + 4], a[M + 5], a[M + 6]), Math.hypot(a[M + 8], a[M + 9], a[M + 10])), t = dx * fx + dy * fy + dz * fz, d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 > (LAMPFAR + r) * (LAMPFAR + r) || Math.sqrt(Math.max(0, d2 - t * t)) * SHCOS - t * SHSIN > r) continue;
+          const r = b[3] * Math.max(Math.hypot(a[M], a[M + 1], a[M + 2]), Math.hypot(a[M + 4], a[M + 5], a[M + 6]), Math.hypot(a[M + 8], a[M + 9], a[M + 10]));
+          if (!inBeam(dx, dy, dz, fx, fy, fz, r)) continue;
           if ((nm + 1) * 16 > SH.m.length) { const w = new Float32Array(SH.m.length * 2); w.set(SH.m); SH.m = w; }
           for (let c = 0; c < 16; c++) SH.m[nm * 16 + c] = a[M + c];
           if (!run) sets.push(run = { j, m, from: nm, n: 0 });
@@ -1248,7 +1260,7 @@ function shadePass(vp) {
     M4.mul(SH.vp[j], persp(shP, 2 * Math.atan(SHT), 1, 0.3, LAMPFAR + 5), V);
     gl.viewport(j * SHN, 0, SHN, SHN); gl.uniformMatrix4fv(SH.room.loc.VP, false, SH.vp[j]);
     cullChunks(SH.vp[j]); const ru = worldRuns(SH.runs);
-    for (let i = 0; i < ru.length; i += 3) if (ru[i] !== 5) { gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]); st.verts += ru[i + 2]; st.calls++; }
+    for (let i = 0; i < ru.length; i += 3) { gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]); st.verts += ru[i + 2]; st.calls++; }
   }
   if (nm) {
     gl.useProgram(SH.body.pr); gl.bindBuffer(gl.ARRAY_BUFFER, meshBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0); gl.bindBuffer(gl.ARRAY_BUFFER, SH.buf);

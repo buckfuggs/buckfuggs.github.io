@@ -318,11 +318,12 @@ A bug is a plain object in `enemies`:
   he sees of it can be in a shadow.
 * What stops the exterminators' flashlights (render.js `SHADE_GLSL`, `shadePass`; Greg 12-23: "the flashlight shows through walls"). While
   `R.lamps.shade` is set (js/bots.js in a match, js/killcam.js), a frame first draws a picture from each lamp (`SHN` pixels square) of how
-  far ahead the first solid thing is: the room's chunks and the solid meshes its cone reaches, but not glass, what glows, or the wearer's
+  far ahead the first solid thing is: the room's chunks and the solid meshes its cone reaches, but not what glows, or the wearer's
   own body (`R.lamps.who`; `wearer` marks the queue's meshes). A surface is lit where nothing in the picture is nearer than it is, and not at all where it faces
   away. Only lamps whose cone can be in view. That is a second set of the three programs, made at a match's first frame (about 30 ms);
   with no such lamp in view, and in every other mode, the plain ones draw and none of this runs. So draw() queues what moves before it
-  draws the room. What is drawn with `R.box` or see-through casts no shadow, and nor does he (he has no body to draw).
+  draws the room. A body off screen can still throw a shadow on it, so what is drawn by `R.visible` asks `R.casts` too (`Rig.lod`,
+  the props' live parts, the guns on the floor). What is drawn with `R.box` or see-through casts no shadow, and nor does he (he has no body to draw).
   `?shade=off`, `?shade=walls` (no bodies' shadows) to compare. The bots go by it too: a beam with a wall between does not show a body
   up (`plain` in js/bots.js). HD 4600, 1920x993, three lamps on: about 2 to 3 ms a frame. Write its shader out lamp by lamp: a loop with a `continue`
   over the uniform arrays cost 9 ms more. `tools/test-lamps.js`.

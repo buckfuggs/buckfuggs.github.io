@@ -238,5 +238,5 @@
     let id = ids.get(mesh); if (id === undefined) ids.set(mesh, id = R.addMesh(mesh));
     O.tex = o.pat || 0; O.tint = c; O.lit = o.lit || q.lit; O.gloss = o.gloss || 0; O.glow = !!o.glow; O.alpha = o.alpha === undefined ? 1 : o.alpha; R.mesh(id, m, O);
   }
-  on('draw', () => { for (const v of K.lives) if (R.visible(v.at[0], v.at[1], v.at[2], v.r || 20, v.far || 900)) { q.lit = R.lightAt(v.at[0], v.at[1], v.at[2]); v.draw(q); } });
+  on('draw', () => { for (const v of K.lives) if (R.visible(v.at[0], v.at[1], v.at[2], v.r || 20, v.far || 900) || R.casts(v.at[0], v.at[1], v.at[2], v.r || 20)) { q.lit = R.lightAt(v.at[0], v.at[1], v.at[2]); v.draw(q); } });
 })();
