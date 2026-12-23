@@ -101,6 +101,11 @@ T('drawn: the rings, all four lying there, his bars, the line, an exterminator w
   `sec(91); stDraw(2); for (var k of ['strength', 'sugar', 'foil', 'wrap']) { Powerups.give(p, k); Powerups.give(bot(), k); } stDraw(20); return { broken: Object.values(MODELS).some(m => m && m.broken), models: ['strength', 'sugar', 'foil', 'wrap'].every(k => !!PICKMODELS[k]), err: ERRORS };`,
   v => clean(v) && !v.broken && v.models);
 
+T('Cling Wrap: the flashlight of one that wears it lights nothing in the room, and does again after', DM,
+  `sec(1); var e = bot(0), lit = () => { for (var b of enemies) if (b.bot) { b.torch = b === e; b.torchT = time + 99; b.stunT = 99; } p.inv = 9; st(1); return R.lamps.n; }; for (var b of enemies) if (b.bot) { b.torch = false; }
+   e.bot.style = 'rusher'; var before = lit(); Powerups.give(e, 'wrap'); var worn = lit(); e.wrap = 0; var after = lit(); return { before, worn, after, err: ERRORS };`,
+  v => clean(v) && v.before >= 1 && v.worn === v.before - 1 && v.after === v.before);
+
 T('Cling Wrap: an exterminator that looks straight at him loses him, but not from close by, nor for good; the same for another one that wears it', DM,
   `sec(1); var e = bot(0), o = bot(1); var put = (b, x, z) => { b.x = x; b.y = 0; b.z = z; b.vx = b.vy = b.vz = 0; }, look = (t, d) => { e.seen.clear(); for (var i = 0; i < 12; i++) { e.gunCd = 99; p.inv = 9; for (var q of enemies) if (q !== e && q !== t) put(q, 20, 440); put(e, 218, 440); put(t, 218, 440 - d); if (t !== p) put(p, 20, 440); e.aimYaw = e.yaw = 0; e.aimPitch = 0; st(1); } return e.seen.has(t); };
    p.torch = true; o.torch = true; var out = { far: look(p, 110), other: look(o, 110) }; Powerups.give(p, 'wrap'); Powerups.give(o, 'wrap'); out.wrapped = look(p, 110); out.near = look(p, 40); out.otherW = look(o, 110); time += 21; out.after = look(p, 110); out.err = ERRORS; return out;`,

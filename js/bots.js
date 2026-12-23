@@ -230,7 +230,7 @@
     if (litF === time) return lit;
     litF = time; lit = [];
     if (himUp() && torchOn(p)) { const cp = Math.cos(p.pitch); lit.push([p.x, p.y + EYE, p.z, Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp, p]); }
-    for (const o of enemies) if (o.bot && o.body && !o.dead && o.torch) {
+    for (const o of enemies) if (o.bot && o.body && !o.dead && torchOn(o)) {
       const cp = Math.cos(o.aimPitch || 0); lit.push([o.x, eyeY(o) + 1, o.z, Math.sin(o.aimYaw) * cp, Math.sin(o.aimPitch || 0), -Math.cos(o.aimYaw) * cp, o]);
     }
     return lit;
