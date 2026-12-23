@@ -61,7 +61,7 @@
     const B = T.batt; if (p.batt === undefined) p.batt = 1;
     if (p.torch !== false) {
       if (!was && p.batt < B.start) { p.torch = false; Snd.ui('click', 0.4, 0.8); }      // switched on too soon: it only clicks
-      else if ((p.batt = Math.max(0, p.batt - dt / B.secs)) <= 0) {
+      else if ((p.batt = Math.max(0, p.batt - dt / (B.secs * (p.cell || 1)))      /* p.cell: the button battery of js/parts.js */) <= 0) {
         p.torch = false; Snd.ui('click', 0.7, 0.7);
         if (time > told) { told = time + 60; say('YOUR FLASHLIGHT IS FLAT', 'Leave it off (X) and it charges itself. The dark hides you too.', 4); }
       }

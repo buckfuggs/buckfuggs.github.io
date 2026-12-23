@@ -241,6 +241,7 @@
   function wound(e) {
     const most = undying(e) ? 2 : 3;
     if (e.mood === 'flee') return;
+    fire('wound', e);                              // (js/parts.js: it drops what it carries)
     if (e.mood === 'lair') { if (e.wounds < most) { e.wounds++; hurtFx(e); } return; }
     e.wounds = Math.min(most, e.wounds + 1);
     hurtFx(e);
@@ -859,8 +860,8 @@
   // ---- putting it in the house ----
   const ARG = params.has('stalker') ? params.get('stalker').split(',').map(k => ALIAS[k] || k) : null;
   const sandbox = () => GAME === MODES.hunt;
-  // (a level that names its own big one, L.stalker, has it loose in every Hunt there, menu box or not)
-  function wanted() { return sandbox() && !(ARG && ARG.includes('off')) && (!!ARG || ((!!S.loose || (!!L.stalker && GAME === MODES.hunt)) && !params.has('noe'))); }
+  // (a level that names its own big one, L.stalker, has it loose in every Hunt there, menu box or not; so has the scavenger hunt, js/parts.js: it carries a part)
+  function wanted() { return sandbox() && !(ARG && ARG.includes('off')) && (!!ARG || ((!!S.loose || (!!L.stalker && GAME === MODES.hunt) || (!!window.Parts && Parts.wanted())) && !params.has('noe'))); }
   // its lair: one of the level's L.lairs where it has room (none: the nest site furthest from where the player comes in)
   function lairFor() {
     const ok = (L.lairs || []).filter(l => Nav.nearest(l.x, l.y + 2, l.z, 30, 2));

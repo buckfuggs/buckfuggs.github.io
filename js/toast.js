@@ -48,7 +48,7 @@
   on('reset', () => { cards.length = 0; });
   on('hud', (c, w, h) => {
     if (!cards.length || state === 'title') return;
-    let y = S.mode === 'campaign' ? T.top.campaign : T.top.sandbox;
+    let y = S.mode === 'campaign' ? T.top.campaign : T.top.sandbox + (window.Parts && Parts.on ? 30 : 0);      // (the parts' row: js/parts.js)
     for (const k of cards) {
       const a = k.t > T.life ? 1 - (k.t - T.life) / T.fade : 1, in_ = Math.min(1, k.t / T.slide), x = w - 10 - T.w + (1 - in_) * (T.w + 10);
       const rgb = k.grey ? '150,154,164' : k.color.map(v => v * 255 | 0).join();

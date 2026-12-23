@@ -19,7 +19,7 @@
 // and so no random number drawn for it. Name it to test a night. One that does not name huddles= gets huddles=none: no huddles
 // asleep in the hollow things (js/huddles.js), and no random number drawn for them.
 // One that does not name dark=, litter=, pace= or cat= gets each =off: no battery and no lamps out (js/dark.js), no crumbs put down
-// (js/loud.js), the bugs coming steadily as they did (js/pace.js), no cat (js/cat.js).
+// (js/loud.js), the bugs coming steadily as they did (js/pace.js), no cat (js/cat.js). One that does not name parts= gets parts=off: no scavenger hunt (js/parts.js).
 // boot(query, { gl }) (or test(..., { gl })) hands the game that object as its WebGL context, in place of the stand-in that swallows
 // every call: a stand-in of your own that records the calls (tools/test-instancing.js has one).
 'use strict';
@@ -46,6 +46,7 @@ function boot(query = '', opts = {}) {
   if (!/[?&]litter=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'litter=off';
   if (!/[?&]pace=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'pace=off';
   if (!/[?&]cat=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'cat=off';
+  if (!/[?&]parts=/.test(query)) query += (query.includes('?') ? '&' : '?') + 'parts=off';
   const page = path.join(ROOT, opts.page || process.env.TBH_PAGE || 'index.html'), dir = path.dirname(page), html = fs.readFileSync(page, 'utf8');
   const noop = new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : noop, apply: () => noop, construct: () => noop, set: () => true });
   const quiet = opts.quiet !== false, con = quiet ? { log() {}, warn() {}, info() {}, error: console.error } : console;
@@ -60,7 +61,7 @@ function boot(query = '', opts = {}) {
   let m;
   // TBH_ONLY=nav,ai (or opts.only) loads, of the optional part files, only those whose path contains one of these words.
   // The parts every test needs (levels/kitchen, core, render, bugs, player, hud, main, meshkit) always load.
-  const OPTIONAL = /js\/(rig|loud|dark|pace|cat|models-|nav|audio|ai|carve|modes|tonight|tilt|huddles|kills|shots|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler|stealth|lure|clutter|saltrifle|swatter|canair|vacuum|bugbomb|cherry|glass|nailer)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
+  const OPTIONAL = /js\/(rig|loud|dark|pace|cat|parts|models-|nav|audio|ai|carve|modes|tonight|tilt|huddles|kills|shots|rifle|rocket|ammo|signs|secrets|blueprint|traps|prowler|stealth|lure|clutter|saltrifle|swatter|canair|vacuum|bugbomb|cherry|glass|nailer)|house/, only = opts.only !== undefined ? opts.only : process.env.TBH_ONLY;
   const keep = only === undefined ? null : String(only).split(',').filter(Boolean);
   while ((m = re.exec(html))) {
     const name = m[1] || 'inline script';

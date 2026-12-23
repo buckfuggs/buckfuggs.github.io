@@ -87,6 +87,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/dark.js` | the dark (the Hunt): the flashlight's battery (`p.batt`, `p.torchK`), a room or two with the lamp out (`R.unlit`), and the muzzle flash that shows him up | `Dark` (`.tune`, `.rooms`) |
 | `js/pace.js` | the Hunt's pace: quiet, a warning in the walls, a swarm (or the stalker or the cat sent), rest, held off when he is badly hurt; and the late hunt's nastier kinds, broods and bursts | `Pace` (`.tune`, `.mode`, `.stress`) |
 | `js/cat.js`, `js/models-cat.js` | the house cat (the Hunt, bungalow and farmhouse): asleep till his noise wakes her, then hunting him; nothing kills her. Not a bug: in no list of them. Her map of where she can stand, her states, her swat and bite; her model | `Cat` (`.tune`, `.state`, `.wake`, `.map()`) |
+| `js/parts.js`, `js/models-parts.js` | the scavenger hunt (the Hunt's menu box, on at first; Greg 12-23): five parts of Buck's ship to find as well as the nests, one of them on the stalker, then a run back to the ship and lift-off; where each lies, what each gives, the clues, the ending; the parts' and the ship's looks | `Parts` (`.tune`, `.phase`, `.list`, `.ship`), `PARTMODELS` |
 | `js/prowler.js` | something big loose in the house (the sandbox, when asked for, or where the level names one: `L.stalker`): the Long One roams, stalks, strikes, runs home hurt, heals, and dies only in its lair; one of four kinds (the Megaroach is the fourth; in the den's Hunt it is `undying` and js/megaroach.js ends it) | `Prowler`, `BRAINS.prowler` |
 | `js/toast.js` | the pickup cards: every "you picked that up" notice as a small card at the right edge (name, a second line, a fill bar), the same thing again soon joins its card, four at most; a grey card for a refusal ("PINS FULL"). `Toast.add({ key, title, sub, color, n, bar, grey })`; `Toast.first(kind)` is true once a page load, so the long how-to goes in the bottom panel only the first time. Ammo, glue, the jar, hearts, crumbs, found weapons and tools all use it. `tools/test-toast.js` | `Toast` |
 | `js/remains.js` | dying in the Hunt drops his found weapons, all his ammo and the glue boards as one pile where he fell (he keeps the fists, the cutter, the gloves, hook and jetpack), with his body beside it: a window to get it back (`Remains.tune.window`: 180 / 120 / 90 s), then it is carried off to a far find place and he is told the room. A line at the top, a yellow ring on the tracker, a pin on the blueprint (`Blueprint.pins`), a ping in the room; the nearest small bugs feed at the body; kills leave ammo for the pile's guns (`Remains.guns()`). `p.safe` is his last safe standing place (a fall out of the world drops the pile there). `tools/test-remains.js` | `Remains`, `PICKMODELS.remains` |
@@ -222,6 +223,7 @@ bug can reach) and `storeys` (the storeys' names, lowest first: `['the crawl spa
 | `light` | the lightmap has loaded: `R.lightAt` is real from now on |
 | `hit` `(bug, d)` | a bug was hurt: `dmgEnemy` has taken the damage off (`hp` <= 0: the killing blow) |
 | `died` `(bug)` | a bug was killed |
+| `wound` `(bug)` | the stalker was hurt until it ran (js/prowler.js): js/parts.js drops the paper clip then |
 | `noise` `(x, y, z, loud, what)` | a noise there, `loud` 0..1 (shots, blasts, the cutter); `what` for his own: the weapon's key, `bang` `launch` `mortar` `pin` `stomp` `cough` `clutter` `underfoot` (how far each carries to the stalker and the cat: `Stealth.tune.reach`; the small bugs go by `loud`) |
 
 ## Bugs
@@ -493,8 +495,15 @@ obvious from there:
   things to him, so each noise says what made it; the stalker's own hints about where he is are rarer and vaguer (`Stealth.tune.hint`,
   `Prowler.tune.again`), a loud one (`Stealth.tune.loud`) draws it out of hiding or back from giving up, and it goes dead quiet when it hears
   one (`bug.ai.deadT`). Its footfalls are `Prowler.tune.feet`. Late in a Hunt `Pace.gone()` (0..1, the nests destroyed) turns everything up.
-  tools/harness.js adds `dark=off`, `litter=off`, `pace=off` and `cat=off` to every test's address that does not name them. Tests:
+  tools/harness.js adds `dark=off`, `litter=off`, `pace=off`, `cat=off` and `parts=off` to every test's address that does not name them. Tests:
   tools/test-loud.js, test-dark.js, test-pace.js, test-cat.js. None of it runs in the Campaign or the Deathmatch.
+* **The scavenger hunt** (`js/parts.js`, its header has the whole of it; Greg 12-23): a thimble (the nose cone) by the sleeping cat, or in a hollow
+  thing where there is no cat; a paper clip (the aerial) on the stalker, dropped when it is hurt until it runs (`wound`), so there is a stalker in every
+  scavenger hunt; a button battery (the power cell) in a room with the lamp out; a birthday candle (the booster) in the last nest not in a wall; a marble
+  (the window) up high. Found: a heart more, the nearest nest on the blueprint, twice the flashlight's time (`p.cell`), full guns, half as much jetpack
+  again. The Hunt is held (`MODES.hunt.holds`) until all five are on the ship; `Parts.busy()` keeps the house filling when the nests are gone first.
+  Places come from `L.finds`, which the levels' tests have walked, and a part that falls loose is pinned on the map, so none can be lost. The clues show
+  beside the blueprint (`Blueprint.left`). A new stalker needs its row in `BACK` (how high the clip hangs). tools/test-parts.js tests it.
 * **Hollow things and huddles** (`levels/house-hollows.js`, `levels/farmhouse-hollows.js`, the den's in `levels/den.js`, the kingdom's in `levels/kingdom.js`, `js/huddles.js`; the headers have the
   whole of it): things lying about at real size that the player walks into (a way in, a turn or a second way out, something to
   climb, and a find, a heart or old food inside), each a named zone. `L.huddles` lists them: `{ what, zone, thing, pocket, way, out }`
@@ -610,6 +619,6 @@ obvious from there:
   `stalker=longone` (or `mother`, `jumper`, `megaroach`; `centipede`, `spider`, `cricket` too) that kind, `stalker=mother,now` hunting at once instead of after half a minute or more, `stalker=off` none), `stealth=off` (the stalker always knows where he is, as before js/stealth.js),
   `tonight=ants` (or `moths`, `cold`; `none`: a plain night) that night for the Hunt (js/tonight.js),
   `huddles=all` (a huddle in every hollow thing's pocket; or a number of them, `deal` the usual deal even with `noe`, `none`) in the Hunt (js/huddles.js),
-  `dark=off`, `litter=off`, `pace=off`, `cat=off` (those parts of the Hunt off), `cat=awake` (she is up from the start),
+  `dark=off`, `litter=off`, `pace=off`, `cat=off`, `parts=off` (those parts of the Hunt off), `parts=on` (the scavenger hunt, whatever the menu says), `cat=awake` (she is up from the start),
   `noinst` (the meshes drawn one call each, not instanced: to compare), `shade=off` or `shade=walls` (the exterminators' flashlights through walls
   as before 12-23, or stopped by walls and not by bodies).

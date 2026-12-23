@@ -394,6 +394,7 @@
   }
   // the secrets found this game (js/secrets.js), said at the end and when paused
   const secrets = () => window.Secrets && Secrets.total ? ' Secrets found: ' + Secrets.found.length + ' of ' + Secrets.total + '.' : '';
+  const parts = kind => window.Parts ? Parts.words(kind) : '';      // (the scavenger hunt's: js/parts.js)
   const BUCK = 'You are Buck Fuggs, exterminator, 6 cm tall. ';      // (the hero's name, in every mode's opening words)
   // tonight's night (js/tonight.js), said after the Hunt's other words: ' Tonight: Ant Night.' (a plain night: nothing)
   const night = () => window.Tonight && Tonight.night;
@@ -456,7 +457,7 @@
       const f = window.Secrets ? Secrets.found.length : 0;
       for (; H.found < f; H.found++) gain(T.hunt.points.secret, 'secret');
       track(dt); tidy();
-      if (!nests) { if (H.total && !held()) won(); return; }
+      if (!nests && !(H.total && window.Parts && Parts.busy())) { if (H.total && !held()) won(); return; }      // (parts of his ship still to find, or on his way home with them, js/parts.js: the house does not empty)
       // while a nest lives the house never empties
       // (how full it is kept goes by the Hunt's pace, and so do the kinds: js/pace.js. Without it, ?pace=off: steadily, by the mix and its level)
       const PC = window.Pace && Pace.on ? Pace : null, room = k => PC ? crowd(k) * PC.crowd(k) : crowd(k);
@@ -488,18 +489,18 @@
     },
     // squished: the usual way back with full hearts, said in this mode's words. The nests and the cuts stay as they are.
     // (his found weapons, ammo and glue boards stay where he fell, to be run back for: js/remains.js)
-    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; const things = window.Remains ? Remains.drop() : ''; respawn('SQUISHED', things || 'Back to where you came in. The nests are still out there.', things ? 5 : 3); return true; },
+    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; const things = window.Remains ? Remains.drop() : ''; if (window.Parts) Parts.back(); respawn('SQUISHED', things || 'Back to where you came in. The nests are still out there.', things ? 5 : 3); return true; },
     text(kind) {
       const n = H ? H.total : 0;
       if (kind === 'win' && H) {
         const ks = Object.keys(H.kills).sort((a, b) => H.kills[b] - H.kills[a]), all = ks.reduce((s, k) => s + H.kills[k], 0);
-        return [(L.quiet || 'THE HOUSE IS QUIET.') + ' All ' + n + ' nests destroyed in ' + clock(time) + '.' + tonight() + ' Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
+        return [(L.quiet || 'THE HOUSE IS QUIET.') + ' All ' + n + ' nests destroyed in ' + clock(time) + '.' + parts('win') + tonight() + ' Bugs killed: ' + all + (all ? ' (' + ks.map(k => (BUGNAME[k] || k) + ' ' + H.kills[k]).join(', ') + ')' : '') + '.'
           + (Carve.holes ? ' Cuts made: ' + Math.max(0, cuts() - H.cuts) + '.' : '') + (H.deaths ? ' Squished ' + H.deaths + (H.deaths > 1 ? ' times.' : ' time.') : '') + secrets()
           + ' ' + score() + ' points' + (H.quick ? ', ' + H.quick + ' of them for being quick' : '') + '.' + (score() > H.old ? ' A new best on ' + S.diff + '!' : ' Best on ' + S.diff + ': ' + H.old + '.'), 'Hunt again'];
       }
       const b = huntBest(), was = b ? ' Best on ' + S.diff + ': ' + b + ' points.' : '';
-      return kind === 'title' ? [BUCK + (L.scene || 'The house at night.') + ' Somewhere ' + (L.where || 'in its walls, under its floors and up in the attic') + ' are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + tonight() + was, 'Hunt']
-        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + tonight() + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
+      return kind === 'title' ? [BUCK + (L.scene || 'The house at night.') + ' Somewhere ' + (L.where || 'in its walls, under its floors and up in the attic') + ' are the nests the bugs come from. ' + kitText() + '. Find the nests and destroy them all.' + parts('title') + tonight() + was, 'Hunt']
+        : kind === 'pause' ? ['Paused. Nests left: ' + nestsLeft() + ' of ' + n + '.' + parts('pause') + tonight() + secrets() + (H ? ' ' + score() + ' points so far.' : ''), 'Carry on'] : ['Squished.', 'Try again'];
     }
   };
 
@@ -565,20 +566,22 @@
     if (window.Remains) for (const r of Remains.list) {      // his things, where he fell: a yellow ring, always shown, kept at the rim like the rest
       const q = at(r.x, r.z); c.globalAlpha = 1; c.strokeStyle = '#ffd95a'; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], 5 + Math.sin(time * 5), 0, 6.283); c.stroke();
     }
+    if (window.Parts) Parts.blips(c, at);      // parts of his ship that fell loose, and the ship when he runs for it (js/parts.js)
     c.fillStyle = '#fff'; c.beginPath(); c.moveTo(cx, cy - 4); c.lineTo(cx + 3, cy + 3); c.lineTo(cx - 3, cy + 3); c.fill();
     c.font = '10px monospace'; c.textAlign = 'center'; c.fillStyle = 'rgba(160,255,190,0.9)'; c.fillText(TR.near < Infinity ? Math.round(TR.near) + ' cm' : '- -', cx, cy + R - 7);
   }
   on('hud', (c, w, h) => {
     if (GAME !== MODES.hunt || !H) return;
-    const x = w - 260;
-    plate(c, x, 10, 250, 50);
+    const x = w - 260, more = window.Parts && Parts.on ? 30 : 0;      // (a row for the parts of his ship: js/parts.js)
+    plate(c, x, 10, 250, 50 + more);
+    if (more) Parts.row(c, x, 72);
     c.textAlign = 'left'; c.font = 'bold 14px monospace'; c.fillStyle = '#ffd95a';
     c.fillText('NESTS LEFT ' + H.left + ' of ' + H.total, x + 12, 31);
     c.font = '13px monospace'; c.fillStyle = '#cde'; c.fillText(zone().slice(0, 28), x + 12, 50);
     c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = 'bold 14px monospace'; c.fillText(String(score()), x + 238, 31); c.textAlign = 'left';
     H.pop.forEach((g, i) => {                    // what was just earned, under the panel, fading
       c.globalAlpha = Math.min(1, g.t / 0.6); c.textAlign = 'right'; c.font = 'bold 13px monospace'; c.fillStyle = g.n < 0 ? '#ff8a7a' : '#ffd95a';
-      c.fillText((g.n > 0 ? '+' : '') + g.n + (g.why ? ' ' + g.why : ''), x + 238, 78 + 16 * (H.pop.length - 1 - i)); c.globalAlpha = 1; c.textAlign = 'left';
+      c.fillText((g.n > 0 ? '+' : '') + g.n + (g.why ? ' ' + g.why : ''), x + 238, 78 + more + 16 * (H.pop.length - 1 - i)); c.globalAlpha = 1; c.textAlign = 'left';
     });
     radar(c, w, h);
   });

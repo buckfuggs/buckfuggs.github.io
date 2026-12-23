@@ -17,6 +17,7 @@ function drawHud() {
   hx.clearRect(0, 0, w, h);
   if (state === 'title') return;
   if (window.Killcam && Killcam.drawing) { Killcam.hud(hx, w, h); return; }      // (the replay has its own: js/killcam.js)
+  if (window.Parts && Parts.lifting) { Parts.fade(hx, w, h); return; }      // (his ship going up: nothing over the picture but the fade)
   fire('lens', hx, w, h);
   const hit = hitFx();
   if (hit) {      // red at the edges, the middle clear; the arc toward the hit, past the crosshair

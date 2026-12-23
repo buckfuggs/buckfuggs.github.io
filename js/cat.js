@@ -213,8 +213,8 @@
     tell('catrun', 'YOU SCARED HER OFF', 'She will be back.');
   }
   function can() { return C.on && !!M && M.ready && (C.state === 'sleep' || C.state === 'home') && time - lastHunt > 60 && time - sleptT > 20; }
-  // js/pace.js sends her: she wakes by herself and comes to look somewhere about where he is
-  function stir() { if (!can()) return; up(); const a = rnd() * 6.283, r = 90 + 80 * rnd(); know(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r); }
+  // js/pace.js sends her: she wakes by herself and comes to look somewhere about where he is (now: whether or not she has only just lain down, js/parts.js)
+  function stir(now) { if (now ? !(C.on && M && M.ready && (C.state === 'sleep' || C.state === 'home')) : !can()) return; up(); const a = rnd() * 6.283, r = 90 + 80 * rnd(); know(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r); }
 
   // ---- moving ----
   function to(s) { C.state = s; C.t = 0; C.there = false; C.path = null; C.goal = -1; C.done = false; C.says = ''; if (s === 'rise') { snd('mrow', 0.9, 0.85); tell('catup', 'THE CAT IS UP', 'Get into a gap she cannot fit in, and deep: her paw comes in after you.'); } }

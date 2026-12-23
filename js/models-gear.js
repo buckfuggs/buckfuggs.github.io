@@ -722,8 +722,8 @@
   //   Gear.gun(key, { pose, mid, size, shake, draw(M) })   a weapon: GUNS[key] as above, its view model (the hand and arm drawn
   //                    with it) and its floating pickup (halo 4.5)
   //   Gear.pickup(kind, size, own, draw)   a pickup, as above (an ammo pack: 'ammo-' + its kind)
-  //   Gear.world(x, y, z)   before putting meshes out in the world that are not pickups (a ball in flight, a bomb on the floor):
-  //                    put() then draws in the world, lit by the room's light there (a glow ignores it)
+  //   Gear.world(x, y, z, own)   before putting meshes out in the world that are not pickups (a ball in flight, a bomb on the floor):
+  //                    put() then draws in the world, lit by the room's light there, or by its own if that is brighter (a glow ignores both)
   //   Gear.put(id, M, gloss, tint, glow, alpha), Gear.at(out, P, x, y, z, yaw, pitch, roll, s), Gear.stretch, Gear.shade
   //   Gear.G   { k: how much of the reload is left (1 just fired .. 0 ready), fire: held, t: seconds }, set before draw(M)
   //   Gear.K   MeshKit. Mesh colors: Gear.chrome, brass, enamel, black (painted reflections), and the plain squares whiteC, saltC,
@@ -740,6 +740,6 @@
       const c = g.mid;
       pickup(key, 4.5, 0, (x, y, z, spin) => { G.k = 0; G.fire = false; G.t = spin; g.draw(at(R.mat(), at(R.mat(), null, x, y, z, spin, 0.35, 0, g.size), -c[0], -c[1], -c[2], 0, 0, 0, 1)); });
     },
-    world(x, y, z) { view = false; const l = R.lightAt(x, y, z); for (let i = 0; i < 3; i++) WL[i] = l[i] * 0.8 + 0.12; O.lit = WL; }
+    world(x, y, z, own) { view = false; const l = R.lightAt(x, y, z); for (let i = 0; i < 3; i++) WL[i] = Math.max(l[i] * 0.8 + 0.12, own || 0); O.lit = WL; }
   };
 })();

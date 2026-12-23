@@ -145,6 +145,7 @@ function grabWall(fx, fz) {
 function updPlayer(dt) {
   const me = !p.bot;
   if (me && window.Death && Death.on) { p.noise = 0; Death.step(dt); return; }      // (the death beat: js/death.js; he is locked)
+  if (me && window.Parts && Parts.lifting) { Parts.step(dt); return; }      // (his ship going up: js/parts.js; he is locked)
   const zk = 1 / (p.zoom || 1);           // through a scope the keys (and a controller's stick) turn the view slower too
   // a controller (js/pad.js) gives its right stick as K.turnX, K.turnY (radians a second) and its left stick as K.moveF, K.moveR
   // (-1..1, forward and right), used when no key moves: pushed half way, half speed (go)

@@ -1358,7 +1358,7 @@ function draw() {
   const wk = p.weapons[p.wi], wd = WEAPONS[wk], kick = Math.max(0, p.fireCd / (wd.cd || 0.2)) * (wd.cd < 0.1 ? 0.05 : 0.25), sway = p.onGround ? Math.sin(p.bob) * 0.03 : 0;
   const l0 = lightAt(p.x, p.y + 0.5, p.z, RGB0), wl = WL, vm = VIEWMODELS[wk];
   for (let i = 0; i < 3; i++) wl[i] = Math.max(l0[i], 0.3) * 0.6 + 0.5;
-  let drawn = p.zoom > 1.6;          // looking through a scope: nothing in hand is drawn
+  let drawn = p.zoom > 1.6 || !!(window.Parts && Parts.lifting);          // looking through a scope, or watching his ship go up: nothing in hand is drawn
   // a view model gets { key, weapon, kick: 0..0.25 recoil, sway, lit: [r,g,b], t: seconds, gloves, cling, firing }
   if (vm && !vm.broken && !drawn) { try { vm.draw({ key: wk, weapon: wd, kick, sway, lit: wl, t: time, gloves: p.gloves, cling: !!p.cling, firing: !!K.fire }); drawn = true; } catch (err) { vm.broken = true; oops('view model ' + wk, err); } }
   if (!drawn) {

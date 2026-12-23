@@ -14,7 +14,7 @@ function oops(where, e) {
 }
 
 // ================= settings =================
-const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, dmHearts: false, gfx: 'auto', fps: false, deathScene: true, killcam: true };
+const S = { sens: 1, fov: 75, vol: 0.7, invert: false, raw: true, hookToggle: false, diff: 'normal', mode: 'campaign', sticks: 4, loose: false, parts: true, rumble: true, campaign: 'kitchen', house: 'house', arena: 'den', bots: 3, frags: 10, mins: 5, dmHearts: false, gfx: 'auto', fps: false, deathScene: true, killcam: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem('tbh-settings') || '{}')); } catch (e) {}
 function saveSettings() { try { localStorage.setItem('tbh-settings', JSON.stringify(S)); } catch (e) {} }
 // php: your hearts (a mode may have its own, GAME.php: the Deathmatch's 6 whatever the difficulty, and no 'one heart a hit' on Easy there). ehp/espd/aggro: bug toughness, speed, how far off they notice you. spit: time between spits. drop: chance of a heart. inv: safe time after a hit.
@@ -47,7 +47,7 @@ const BRAINS = {};       // name -> function (bug, dt): thinking for bugs spawne
 const MODELS = {};       // bug type -> { draw(bug) }: how a bug looks (without one it is drawn from boxes)
 const VIEWMODELS = {};   // weapon key -> { draw(ctx) }: the weapon in your hand
 const PICKMODELS = {};   // pickup kind -> { draw(pickup, y, spin) }
-const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [], dry: [], start: [], knock: [], fall: [] };
+const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], light: [], died: [], noise: [], hit: [], dry: [], start: [], knock: [], fall: [], wound: [] };
 // on('update', dt => ...) and so on:
 //   reset   the level is starting over (before the mode puts its bugs and pickups in)
 //   start   the mode has put its bugs and pickups in: the game is laid out
@@ -64,6 +64,7 @@ const HOOKS = { reset: [], update: [], draw: [], hud: [], lens: [], world: [], l
 //   dry     (weapon key) the trigger was pulled with no ammo left for it (see spend)
 //   knock   (x, y, z) a punch landed on a wall, floor or piece of furniture there
 //   fall    (cm, hearts) he landed from a drop that hurt (js/player.js: FALL)
+//   wound   (bug) the big one was brought down far enough to run for its lair, or again there (js/prowler.js)
 function on(name, fn) { HOOKS[name].push(fn); }
 function fire(name, a, b, c, d, f) { const h = HOOKS[name]; for (let i = 0; i < h.length; i++) { try { h[i](a, b, c, d, f); } catch (e) { oops('hook ' + name + ' #' + i, e); } } }
 // The optional parts. Each of these files adds to its own object here (Object.assign(Nav, {...})), so a part that is
@@ -534,6 +535,7 @@ for (const r of document.querySelectorAll('input[name=gfx]')) {
   r.checked = r.value === S.gfx;
   r.addEventListener('change', () => { if (r.checked) { S.gfx = r.value; saveSettings(); } });
 }
+bindCheck('parts', 'parts'); $('parts').addEventListener('change', () => { if (state === 'title') { reset(); menuMode = null; } });      // the scavenger hunt (js/parts.js)
 bindCheck('loose', 'loose'); $('loose').addEventListener('change', () => { if (state === 'title') reset(); });      // the sandbox's big bug (js/prowler.js): at once on the title screen, else at the next start
 for (const r of document.querySelectorAll('input[name=diff]')) {
   r.checked = r.value === S.diff;

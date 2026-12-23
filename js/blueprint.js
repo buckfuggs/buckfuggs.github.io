@@ -18,7 +18,7 @@
   ];
   const EDGE = L.plan.edge || [-12, -12, 972, 652];     // what the drawing takes in: x0, z0, x1, z1
   const INK = '#e9f1ff', PALE = 'rgba(190,215,255,0.55)', PAPER = '#123f78', GRID = 'rgba(255,255,255,0.06)', GOLD = '#ffd75a';
-  const BP = { open: false, floor, sheet, pins: [] };      // pins: functions other parts add, each giving [{ x, y, z, color, text }] to mark on the sheet now (js/remains.js)
+  const BP = { open: false, floor, sheet, pins: [], left };      // pins: functions other parts add, each giving [{ x, y, z, color, text }] to mark on the sheet now (js/remains.js)
   window.Blueprint = BP;
   let sheets = [], kills = [];
   // (own floors: the highest one whose floor is not over the feet)
@@ -40,11 +40,13 @@
   on('died', e => { if (e.type === 'nest') { const m = mid(e); kills.push([m[0], m[1], m[2]]); } });
   on('update', () => { if (J.map && state === 'play') BP.open = !BP.open; });
 
+  const scale = (w, h) => Math.min(w * 0.86 / (EDGE[2] - EDGE[0]), (h - 196) / (EDGE[3] - EDGE[1]));      // pixels a cm, on a screen w by h
+  function left(w, h) { return (w - (EDGE[2] - EDGE[0]) * scale(w, h)) / 2 - 24; }      // where the sheet's left side is on it (js/parts.js puts its clues beside it)
   on('hud', (c, w, h) => {
     if (!BP.open || state !== 'play') return;
     const f = floor(), F = FLOORS[f], sh = sheet(f);
     // the sheet sits under the HUD's panels (they end 60 down): its title in the margin over the plan, the key under it
-    const spanX = EDGE[2] - EDGE[0], spanZ = EDGE[3] - EDGE[1], k = Math.min(w * 0.86 / spanX, (h - 196) / spanZ);
+    const spanX = EDGE[2] - EDGE[0], spanZ = EDGE[3] - EDGE[1], k = scale(w, h);
     const ox = (w - spanX * k) / 2 - EDGE[0] * k, oz = 136 + (h - 196 - spanZ * k) / 2 - EDGE[1] * k;
     const X = x => ox + x * k, Zp = z => oz + z * k;
     c.save();
