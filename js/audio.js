@@ -286,6 +286,21 @@
     hit(amp(v, band(v, noise(v, t + 0.03, 0.03), 'bandpass', 1700 * k, 2)), t + 0.03, 0.4, 0.006, 0.001);
     hit(amp(v, osc(v, 'sine', 120 * k, t, 0.1, 70 * k)), t, 0.7, 0.024, 0.003);
   }, 0.03);
+  // the cat (js/cat.js): her breathing asleep, a purr that comes and goes with it; her voice (k: 0.6 a growl, 1.4 a chirp); the bell on her collar
+  def('purr', 0.3, (v, t, k) => {
+    for (const [u, d, f] of [[0, 1.3, 27], [1.5, 1.5, 23]]) {
+      const g = tie(v, band(v, osc(v, 'sawtooth', f * k, t + u, d), 'lowpass', 420, 1), ctx.createGain());
+      line(amp(v, g), t + u, [[0, 0], [0.35, 1], [d - 0.4, 0.8], [d, 0]]);
+    }
+  }, 1);
+  def('mrow', 0.2, (v, t, k) => {
+    const d = 0.62 / Math.sqrt(k), o = band(v, osc(v, 'sawtooth', 430 * k, t, d, 300 * k), 'bandpass', 1050 * k, 2.4);
+    line(amp(v, o), t, [[0, 0], [0.08, 0.7], [d * 0.45, 1], [d, 0]]);
+    line(amp(v, band(v, noise(v, t, d), 'bandpass', 1900 * k, 2)), t, [[0, 0], [0.1, 0.12], [d, 0]]);
+  }, 0.15);
+  def('bell', 0.12, (v, t, k) => {
+    for (const [u, lv] of [[0, 1], [0.07, 0.6]]) for (const f of [2750, 4120, 5630]) hit(amp(v, osc(v, 'sine', f * k, t + u, 0.25)), t + u, 0.4 * lv, 0.06, 0.001);
+  }, 0.09);
   def('crumbs', 0.3, (v, t, k) => {          // his boots on crumbs (js/loud.js): three or four dry little breaks
     ticks(v, t, 5, 0.018, 3400 * k, 1.6, 0.005, 0.7, true); ticks(v, t + 0.02, 3, 0.03, 1500 * k, 1.4, 0.009, 0.6, true);
   }, 0.08);

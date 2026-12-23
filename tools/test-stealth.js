@@ -81,11 +81,11 @@ T('?stealth=off: the old stalker, which always knows where he is', NOW + '&steal
   v => v.err.length === 0 && v.on === false && v.ms.includes('stalk') && v.nearer && v.know === undefined);
 
 // ---------------- 3b: the states ----------------
-T('the hunger sends it to look at a place 150 to 300 cm from him, not at him: roam, investigate, search, giveup, roam; hidden, he is never found', Q,
+T('the hunger sends it to look at a place 220 to 450 cm from him, not at him: roam, investigate, search, giveup, roam; hidden, he is never found', Q,
   `putP(576, 0, 252); hidden(); st(4); a.hunger = 0.1; var ms = moods(1, 'investigate'), k = a.know, off = far(k, p), by = k.by;
    var rest = moods(120, 'roam'), n = a.places ? a.places.length : 0;
    return { ms, off, by, rest, n, hp: p.hp === p.maxhp, hunger: a.hunger, aware: a.aware, err: ERRORS };`,
-  v => v.err.length === 0 && v.ms.join() === 'roam,investigate' && v.off >= 150 && v.off <= 310 && v.by === 'hint' && v.rest.join() === 'investigate,search,giveup,roam' && v.n >= 4 && v.n <= 6 && v.hp && v.hunger >= 25 * 0.3);
+  v => v.err.length === 0 && v.ms.join() === 'roam,investigate' && v.off >= 210 && v.off <= 460 && v.by === 'hint' && v.rest.join() === 'investigate,search,giveup,roam' && v.n >= 4 && v.n <= 6 && v.hp && v.hunger >= 25 * 0.3);
 
 T('a noise near it: it stops and turns to it (alert, a sting), goes to look, searches round there, gives up; "IT HEARD YOU" is said once', Q,
   `hold(); putP(576, 0, 252); hidden(); st(8); var m = mid(e), at = { x: m[0] + 60, y: m[1], z: m[2] }; fire('noise', at.x, at.y, at.z, 0.6);

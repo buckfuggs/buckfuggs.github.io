@@ -559,6 +559,7 @@
       if (big) { c.fillStyle = c.strokeStyle = '#9f9'; c.lineWidth = 1.5; }
     }
     c.globalAlpha = 1;
+    if (window.Cat) Cat.blip(c, at, t.range);      // the cat, while she moves (js/cat.js)
     if (window.Remains) for (const r of Remains.list) {      // his things, where he fell: a yellow ring, always shown, kept at the rim like the rest
       const q = at(r.x, r.z); c.globalAlpha = 1; c.strokeStyle = '#ffd95a'; c.lineWidth = 2; c.beginPath(); c.arc(q[0], q[1], 5 + Math.sin(time * 5), 0, 6.283); c.stroke();
     }

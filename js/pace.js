@@ -18,7 +18,7 @@
   const T = {
     quiet: [70, 115], first: 75,                  // seconds of quiet; the first one at least this long
     diff: { easy: 1.35, normal: 1, hard: 0.75 },  // times that, by difficulty
-    noise: [700, 4, 400, 0.7, 1],                 // a noise that carries [0] cm takes [1] s off the quiet, one of [2] cm [3] s; at most one every [4] s counts
+    noise: [700, 4, 400, 0.7, 1, 35],             // a noise that carries [0] cm takes [1] s off the quiet, one of [2] cm [3] s; at most one every [4] s counts, and [5] s in all
     warn: 3.6,
     swarm: [5, 7, 9], more: 1.5, gap: [0.6, 1.3], // bugs in a swarm (easy, normal, hard), more for each nest destroyed, seconds between them
     big: [0.15, 0.4],                             // the share of a swarm that is of the big kinds, at the start and with the last nest left
@@ -60,7 +60,7 @@
     let r = Math.random(); for (const k in T.late.hatch) if ((r -= T.late.hatch[k]) < 0) return k;
     return 'larva';
   }
-  function burst() { const H = MODES.hunt.game, B = T.late.burst, b = B[clamp(H ? H.total - H.left : 0, 0, B.length - 1)]; return S.diff === 'easy' ? b.slice(0, 2) : b; }
+  function burst() { const H = MODES.hunt.game, B = T.late.burst, b = B[clamp(H ? H.total - enemies.filter(e => e.type === 'nest' && !e.dead && !e.maggot).length - 1 : 0, 0, B.length - 1)]; return S.diff === 'easy' ? b.slice(0, 2) : b; }
 
   // ---- how hard he has it ----
   let hp = 0, deadT = -99, noiseT = -99, scr = 0, next = 0;
@@ -73,12 +73,12 @@
     for (const e of enemies) if (!e.dead && e.ai && (e.ai.keen || e.ai.ht) && Math.abs(e.x - p.x) < Q.reach && Math.abs(e.z - p.z) < Q.reach && Math.abs(e.y - p.y) < Q.reach) n++;
     PC.stress = clamp(PC.stress + dt * (Q.near * n + (bigOn() ? Q.big : 0) - (n || bigOn() ? 0 : Q.fall)), 0, 1);
   }
-  function to(mode, t) { PC.mode = mode; PC.t = t; }
+  function to(mode, t) { PC.mode = mode; PC.t = t; PC.off = 0; }      // (off: how much of a quiet his noise has taken)
   const quiet = () => to('quiet', pick(T.quiet) * (T.diff[S.diff] || 1));
   on('noise', (x, y, z, loud, what) => {
     if (!PC.on || !what || PC.mode !== 'quiet' || !window.Stealth || time - noiseT < T.noise[4]) return;
     const r = Stealth.reach(loud, what) / Stealth.diff('hear'), N = T.noise;
-    if (r >= N[2]) { noiseT = time; PC.t -= r >= N[0] ? N[1] : N[3]; }
+    if (r >= N[2] && PC.off < N[5]) { const k = r >= N[0] ? N[1] : N[3]; noiseT = time; PC.t -= k; PC.off += k; }
   });
   // something big to send, and sending it: the stalker about its own business, or the cat asleep or bored
   function send() {
