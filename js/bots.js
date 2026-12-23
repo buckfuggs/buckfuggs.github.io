@@ -433,8 +433,8 @@
     if (!e.go && !e.route) {
       const order = Ways.nodes.map((v, i) => [Math.hypot(v[0] - e.x, (v[1] - e.y) * 3, v[2] - e.z), i]).sort((a, b) => a[0] - b[0]);
       // the nearest it can walk straight to: with a wall between, it pushed at the wall till the walk failed, and then at the next (Greg 12-23:
-      // "getting stuck in corners and walls more than they ought to"). None such: the nearest
-      const open = []; for (let i = 0; i < T.onto && i < order.length && open.length <= e.miss; i++) if (straight(e, Ways.nodes[order[i][1]])) open.push(order[i]);
+      // "getting stuck in corners and walls more than they ought to"). None such, or in the air (thrown, it steers for the nearest): the nearest
+      const open = []; if (e.onGround) for (let i = 0; i < T.onto && i < order.length && open.length <= e.miss; i++) if (straight(e, Ways.nodes[order[i][1]])) open.push(order[i]);
       const from = open.length ? open : order, a = from[Math.min(e.miss, from.length - 1)][1];
       e.route = Ways.route(a, e.dest, e.jet ? li => (canFly(e, li, true) ? flyCost(li) : Ways.cost(li)) : undefined) || []; e.go = Ways.reach(a);
     }
