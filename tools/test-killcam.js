@@ -64,7 +64,7 @@ T('a killer that was down, or down and back again, when its rocket got him: its 
   v => clean(v) && v.a.still && v.a.far < 3 && v.a.n > 100 && (v.b.waited > 170 || (v.b.still && v.b.far < 3)));
 
 T('one just back that shoots him: the life it did it in is shown, no view left where it fell before', DM,
-  `S.frags = 0; S.mins = 10; reset(); state = 'play'; sec(8); still(); var r = GAME.game.rows[1], e = r.body; dmgEnemy(e, 999); for (var i = 0; i < 400 && (r.body === e || !r.body || r.body.dead); i++) { p.inv = 9; st(1); } var back = r.body !== e; still(); for (i = 0; i < 48; i++) { p.inv = 9; st(1); } p.inv = 0; Bots.hurtHim(r.body, 99, r.body.x, r.body.z, 'scatter'); untilOn(); var q = Killcam.shot; return { back, what: q && q.what, still: q && !!q.still, err: ERRORS };`,
+  `S.frags = 0; S.mins = 10; reset(); state = 'play'; sec(8); still(); var r = GAME.game.rows[1], e = r.body; dmgEnemy(e, 999); for (var i = 0; i < 400 && (r.body === e || !r.body || r.body.dead); i++) { p.inv = 9; st(1); } var back = r.body !== e; still(); for (i = 0; i < 12; i++) { p.inv = 9; st(1); } p.inv = 0; Bots.hurtHim(r.body, 99, r.body.x, r.body.z, 'scatter'); untilOn(); var q = Killcam.shot; return { back, what: q && q.what, still: q && !!q.still, err: ERRORS };`,
   v => clean(v) && v.back && v.what === 'scatter' && v.still === false);
 
 T('its fists are its own: no poison or leg of his on them, a punch as it threw one; his are put back', DM,
