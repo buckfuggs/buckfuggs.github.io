@@ -12,7 +12,7 @@
 //   (Greg 12-20: "The cherry bombs always show up in the same place"): see deal() and moveThrown().
 //   Taken, a thing comes back where it was after `T.again[sort]` seconds. Hearts only with the menu's Health pickups on (S.dmHearts,
 //   off at first; Greg 12-20: "do away with health pickups in deathmatch", "maybe make it an option"): then the level's heart places hold
-//   them, back the same way, and bugs killed drop them; off, none anywhere (`noHearts`: js/core.js, js/secrets.js).
+//   them (one on top of something else's place: beside it, heartsAt()), back the same way, and bugs killed drop them; off, none anywhere (`noHearts`: js/core.js, js/secrets.js).
 //   He starts and comes back with `T.kit` (the fists and the Salt Shaker, and the gloves).
 //   A death: the death beat (js/death.js, the mode's `beat`), an exterminator's frag then the killcam (js/killcam.js), then back at the place farthest from where the others could see him.
 //   A death within `T.blame` s of an exterminator's hit is that one's frag; any other death (a fall, his own rocket, a bug) is
@@ -76,6 +76,7 @@
     kit: ['hands', 'scatter'],                    // what he has at the start and when he comes back (and the gloves); the second comes to hand
     guns: ['blaster', 'saltrifle', 'spray', 'plasma', 'rifle', 'rocket'],      // the guns lying about, one place each
     thrown: ['cherry'],                           // and the thrown things (js/cherry.js), each at a place left on foot, a different one each match and each time it comes back (`toss`)
+    clear: 25,                                    // cm at least between any two places things lie (heartsAt; tools/test-spots.js)
     // where a thrown thing lies: at least `start` cm from where he starts; one at random of the `share` of such places farthest
     // from the guns, tools and the jar, not one of the last `past` it lay at. With fewer than `min` places on foot left over (the
     // Roach Kingdom: one), standing nodes of the bots' map within `high` cm of the floor he starts on are places too, `apart` cm
@@ -169,13 +170,13 @@
   }
   // more places for thrown things where few on foot are left over (`toss.min`): standing nodes of the bots' map (a floor under
   // them), `toss.apart` from every place dealt, every find place and each other, in a random order; a thing's place is 3 over its feet
-  function tossNodes(dealt, left) {
+  function tossNodes(dealt, left, hearts) {
     if (left >= T.toss.min || !Ways.on) return [];
     const N = Ways.nodes.map(v => [v, trnd(1e6)]).sort((a, b) => a[1] - b[1]).map(a => a[0]), out = [], A = T.toss.apart;
     for (const v of N) {
       if (!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5) || Math.abs(v[1] - (L.spawn || p).y) > T.toss.high) continue;      // (on the floor he starts on, near enough: not up on the furniture)
       const f = { x: v[0], y: v[1] + 3, z: v[2] }, near = a => Math.hypot(a.x - f.x, a.y - f.y, a.z - f.z) < A;
-      if (dealt.some(s => near(s.at)) || finds().some(near) || out.some(near) || (window.Powerups && Powerups.near(f, A))) continue;
+      if (dealt.some(s => near(s.at)) || finds().some(near) || out.some(near) || (window.Powerups && Powerups.near(f, A)) || hearts.some(h => gap(h, f) < T.clear)) continue;
       out.push(f);
     }
     return out;
@@ -192,6 +193,31 @@
     if (o) o.at = s.at;
     else M.toss.splice(M.toss.indexOf(f), 1, s.at);      // (an extra node taken: its old place joins the extra places)
     s.at = f;
+  }
+  // where the match's hearts lie: the level's places for them, but one nearer than `clear` to anything else's place (a find place, a timed
+  // power-up's spot, another heart) goes to the nearest place clear of them all on the same surface, in plain reach of the old one, where
+  // an exterminator walks straight to it from a node (js/bots.js `itemNode`); with none within a metre, to the nearest standing node of that map (Greg 12-23: "There's a heart
+  // that is taking the footprint of the cling wrap"). Always the same ones: the places do not change from match to match
+  const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  function heartsAt() {
+    const all = (L.pickups || []).filter(k => k.kind === 'health').map(h => ({ x: h.x, y: h.y, z: h.z })), out = [], F = finds();
+    const clear = f => !F.some(q => gap(q, f) < T.clear) && !(window.Powerups && Powerups.near(f, T.clear)) && !out.some(q => gap(q, f) < T.clear);
+    const walked = f => { const v = Ways.on && Ways.nodes[Ways.near(f.x, f.y - 3, f.z)], [far, up] = window.Bots ? Bots.tune.itemNode : [35, 10], dx = v ? f.x - v[0] : 0, dz = v ? f.z - v[2] : 0, d = Math.hypot(dx, dz);
+      return !v || (d < far - 1 && Math.abs(v[1] - f.y + 3) < Math.min(up, 3) && (d < 1 || !raycast(v[0], f.y, v[2], dx / d, 0, dz / d, d))); };
+    const moves = all.filter(h => !(clear(h) && out.push(h)));
+    for (const h of moves) {
+      let best = null, bd = Infinity;
+      for (let d = 3; d <= 100 && !best; d += 3) for (let a = 0; a < 6.28 && !best; a += Math.PI / 12) {
+        const ux = Math.cos(a), uz = Math.sin(a), f = { x: h.x + ux * d, y: h.y, z: h.z + uz * d }, g = raycast(f.x, f.y, f.z, 0, -1, 0, 5);
+        if (clear(f) && g && Math.abs(g.t - 3) < 0.3 && !pointSolid(f.x, f.y, f.z) && ![[4, 0], [-4, 0], [0, 4], [0, -4]].some(o => pointSolid(f.x + o[0], f.y, f.z + o[1])) && !raycast(h.x, h.y, h.z, ux, 0, uz, d + 4) && walked(f)) best = f;
+      }
+      if (!best && Ways.on) for (const v of Ways.nodes) {
+        const f = { x: v[0], y: v[1] + 3, z: v[2] }, d = Math.hypot(f.x - h.x, (f.y - h.y) * 3, f.z - h.z);      // (rather on its own level)
+        if (d < bd && clear(f) && raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5) && !pointSolid(f.x, f.y, f.z)) { bd = d; best = f; }
+      }
+      if (best) out.push(best);      // (nowhere clear: the match goes without it)
+    }
+    return out;
   }
   function deal() {
     const K = kit(), out = [], walk = f => f.foot && (!!f.want || onMap(feet(f))), foot = finds().filter(walk), high = finds().filter(f => !walk(f));      // (a place on foot off the bots' map counts as high: ammo only; a prize place (`want`) holds its prize even off it: the exterminators leave what they cannot reach)
@@ -212,7 +238,8 @@
     // farthest from what was dealt); its place just holds no pack (each other pack's turn is as it was). It comes with its own, and
     // no packs of it are laid. Coming back, it moves (moveThrown).
     const held = [];
-    M.toss = tossNodes(out, foot.length);
+    const hearts = M.hearts ? heartsAt() : [];
+    M.toss = tossNodes(out, foot.length, hearts);
     for (const g of T.thrown) {
       if (!(WEAPONS[g] && K.usable(g))) continue;
       const f = tossAt(foot.filter(f => !held.includes(f)).concat(M.toss), out); if (!f) continue;
@@ -222,7 +249,7 @@
     // ammo for the guns of the match, in turn, at the places left on foot and those high up
     const kinds = window.Ammo ? T.guns.concat(T.kit).map(ammoOf).filter((k, i, a) => Ammo.tune.guns[k] && a.indexOf(k) === i) : [];
     foot.concat(high).forEach((f, i) => { if (kinds.length && !held.includes(f)) { const of = kinds[i % kinds.length]; out.push(Object.assign(slot('ammo', f, a => Ammo.pack(of, a.x, a.y, a.z)), { foot: i < foot.length })); } });
-    if (M.hearts) for (const h of (L.pickups || []).filter(k => k.kind === 'health')) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
+    for (const h of hearts) out.push(slot('health', h, () => ({ kind: 'health', x: h.x, y: h.y, z: h.z, taken: false })));
     if (window.Powerups) out.push(...Powerups.slots(slot));      // (the timed power-ups, each at its own fixed spot: js/powerups.js)
     return out;
   }

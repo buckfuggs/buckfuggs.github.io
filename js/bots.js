@@ -20,7 +20,7 @@
 //             else, a fight too unless the other is right on it, and takes the last steps straight to the spot
 //   ears      the 'noise' hook (shots, blasts, landings) and the others' footsteps (body.noise, js/player.js) within `hear` x loud
 //   target    of those it sees, the nearest, the one that hurt it last, the one it is already on (bots fight each other too)
-//   fight     turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks, to half at most: `settle`), fires once it has had
+//   fight     looks at it, steadily; its hand turns to aim (skill turn rate, a wandering aim error that settles the longer it tracks, to half at most: `settle`), fires once it has had
 //             its target in sight `react` s, with the best gun it has for the distance; keeps to that gun's range and strafes, but up
 //             close with a short gun plants its feet about each shot (`plant`)
 //   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way; with no
@@ -82,6 +82,7 @@
     heal: 12,                                     // a heart pickup: this much life (his: 3 of 6 hearts)
     unstick: 12,                                  // seconds with no headway (not fighting, not holding a perch) before one is put back on the map, out of his sight
     scope: 0.6, hipMove: 2,                       // the Pin Rifle: seconds standing still on someone before it is through the scope; the hip spread's times over on the move
+    ease: 0.5,                                    // seconds its look takes to ease over to how far ahead of someone it must shoot
     settle: 0.5,                                  // the most its wandering aim error settles while it tracks someone (of its skill's `aim`; through the scope: all of it)
     // snipers' perches: how many a level, how far apart (cm), the distances a node it sees counts at, the fewest it must see;
     // seconds it holds one; rifle shots from one spot before it moves (and how long it moves for); seconds before it perches again;
@@ -556,7 +557,7 @@
     e.body = true; e.gloves = true; e.ph = 0; e.miss = 0;
     e.weapons = ['hands', 'scatter']; e.weapon = 'scatter'; e.ammo = {};
     if (window.Ammo) e.ammo.scatter = Ammo.tune.guns.scatter.found;
-    e.aimYaw = e.yaw; e.aimPitch = 0; e.err = [0, 0]; e.errT = 0; e.track = 0; e.gunCd = 0.5;
+    e.aimYaw = e.handYaw = e.yaw; e.aimPitch = e.handPitch = 0; e.err = [0, 0]; e.errT = 0; e.track = 0; e.gunCd = 0.5;
     e.torch = true;
     e.seen = new Map(); e.lookT = Math.random() * T.look; e.heardN = heard; e.skip = new Map();
     e.target = null; e.chase = null; e.clue = null; e.flee = 0; e.fled = false; e.item = null; e.itemT = 0; e.dest = null; e.strafe = 1; e.strafeT = 0;
@@ -564,12 +565,20 @@
     e.bombT = 0; e.bombRoll = 1; e.dodgeT = 0; e.plantT = -9;
     e.noJet = new Set(); e.burst = null; e.cover = null; e.coverAgain = 0;
   }
-  // turn the look toward (yaw, pitch) at the skill's rate; how far off it still is
+  // turn the look toward (yaw, pitch) at the skill's rate, and its hand with it
+  const toward = (a, b, m) => a + Math.max(-m, Math.min(m, b - a));
   function turn(e, y, pt, rate, dt) {
-    const dy = wrap(y - e.aimYaw), m = rate * dt;
-    e.aimYaw = wrap(e.aimYaw + Math.max(-m, Math.min(m, dy)));
-    e.aimPitch += Math.max(-m, Math.min(m, pt - e.aimPitch));
-    return Math.hypot(wrap(y - e.aimYaw), pt - e.aimPitch);
+    const m = rate * dt;
+    e.aimYaw = wrap(toward(0, wrap(y - e.aimYaw), m) + e.aimYaw); e.aimPitch = toward(e.aimPitch, pt, m);
+    e.handYaw = e.aimYaw; e.handPitch = e.aimPitch;
+  }
+  // in a fight its hand, where its shots go, turns by itself: it has the wandering error, and swings to each new one as the look did until
+  // 12-23 (Greg, of the killcam: "They sort of shake a lot"; his pick: "Steady everywhere"). The look, which is all that shows of it (its
+  // body, its flashlight, the killcam), stays on the one it fights. How far off (yaw, pitch) the hand still is
+  function hand(e, y, pt, rate, dt) {
+    const m = rate * dt;
+    e.handYaw = wrap(toward(0, wrap(y - e.handYaw), m) + e.handYaw); e.handPitch = toward(e.handPitch, pt, m);
+    return Math.hypot(wrap(y - e.handYaw), pt - e.handPitch);
   }
 
   function fight(e, t, dt, sk) {
@@ -586,8 +595,11 @@
     e.track += dt;
     const settle = g.wild ? 1 : Math.max(e.scoped ? 0 : T.settle, 1 / (1 + e.track * 1.2));      // (never better than `settle` of it, but through the scope: Greg 12-19, nailed by the Salt Rifle)
     const dx = ax - e.x, dz = az - e.z, dh = Math.hypot(dx, dz);
-    const yaw = Math.atan2(dx, -dz) + e.err[0] * settle, pitch = Math.atan2(ay - ey, dh) + e.err[1] * settle;
-    const off = turn(e, yaw, pitch, sk.turn, dt);
+    const yaw = Math.atan2(dx, -dz), pitch = Math.atan2(ay - ey, dh), off = hand(e, yaw + e.err[0] * settle, pitch + e.err[1] * settle, sk.turn, dt), hy = e.handYaw, hp = e.handPitch;
+    // (the look: at it, and eased, `ease` s, toward where its shot must go ahead of it and over it: a slow shot's lead jumps from side to side as the other dodges)
+    const y0 = Math.atan2(t.x - e.x, -(t.z - e.z)), p0 = Math.atan2(t.y + 3 - ey, Math.hypot(t.x - e.x, t.z - e.z)), k1 = Math.min(1, dt / T.ease); if (e.track <= dt) e.ahead = [0, 0];
+    e.ahead[0] += (wrap(yaw - y0) - e.ahead[0]) * k1; e.ahead[1] += (pitch - p0 - e.ahead[1]) * k1;
+    turn(e, y0 + e.ahead[0], p0 + e.ahead[1], sk.turn, dt); e.handYaw = hy; e.handPitch = hp;
     // the Pin Rifle at range: it stands still to shoot, through the scope once it has stood `scope` s (not hurt a moment ago,
     // and not after `perch.shots` shots from this spot: then it moves for `perch.shift` s)
     const hurt = e.hurtBy && time - e.hurtBy.t < 1, Pp = T.perch;
@@ -606,7 +618,7 @@
     // through the scope, never from the hip on the move)
     const s = e.seen.get(t), tol = Math.max(0.04, Math.atan2(2.5, d)) * (k === 'scatter' || k === 'spray' ? 3 : 1.6);
     if (s && time - s.first >= sk.react && off < tol && e.gunCd <= 0 && d <= g.at[1] * 1.1 && (k !== 'rifle' || d < g.at[0] || e.scoped)) {
-      const cp = Math.cos(e.aimPitch), dir = [Math.sin(e.aimYaw) * cp, Math.sin(e.aimPitch), -Math.cos(e.aimYaw) * cp];
+      const cp = Math.cos(e.handPitch), dir = [Math.sin(e.handYaw) * cp, Math.sin(e.handPitch), -Math.cos(e.handYaw) * cp];
       if (!shoot(e, dir, d)) e.weapon = gunFor(e, d);
       else if (g.wild) e.errT = 0;      // (a salt gun: the next shot's error drawn afresh)
     }
