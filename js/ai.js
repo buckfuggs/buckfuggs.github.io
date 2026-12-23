@@ -732,9 +732,11 @@
     if (a.st === STUN) { Nav.hold(e, dt); if ((a.t -= dt) <= 0) a.st = 0; return; }
     if (a.st === WIND) {
       face(e, dt); Nav.hold(e, dt);
-      const k = 1 - Math.max(0, a.t -= dt) / WINDUP;      // (stepping clear of what it stands against, from s to g: see where it winds up)
-      e.x = a.sx + (a.gx - a.sx) * k; e.y = a.sy + (a.gy - a.sy) * k; e.z = a.sz + (a.gz - a.sz) * k;
-      e.moving = len(a.gx - a.sx, a.gy - a.sy, a.gz - a.sz) > 1;
+      // on the map its box may be in the furniture beside it, and must be out to run: it steps out of it bit by bit as it winds up (pushed
+      // out all at once as it set off, it snapped up to 8 cm sideways). Worked out afresh each frame: it may have been driven off meanwhile
+      const x = e.x, y = e.y, z = e.z, k = 1 - Math.max(0, a.t -= dt) / WINDUP; free(e);
+      const ox = e.x - x, oy = e.y - y, oz = e.z - z;
+      e.x = x + ox * k; e.y = y + oy * k; e.z = z + oz * k; e.moving = len(ox, oy, oz) > 1;
       if (a.t > 0) return;
       const dx = p.x - e.x, dz = p.z - e.z, dh = Math.sqrt(dx * dx + dz * dz) || 1, u = e.up, f = e.fwd;
       u[0] = 0; u[1] = 1; u[2] = 0;
@@ -744,12 +746,8 @@
       return;
     }
     if (lunge(e, a, dt, sp * 1.5)) return;
-    if (e.cd <= 0 && !charging && a.los && a.dh > 30 && a.dh < 130 && Math.abs(p.y - e.y) < 10 && e.up[1] > 0.95) {
-      charging = e; a.st = WIND; a.t = WINDUP; snd('screech', e, 1, 0.8);
-      // on the map its box may be in the furniture beside it, and must be out to run: it steps out of it as it winds up (pushed out all at once
-      // as it set off, it snapped up to 8 cm sideways). No way out: it stays, and does not run
-      a.sx = e.x; a.sy = e.y; a.sz = e.z; free(e); a.gx = e.x; a.gy = e.y; a.gz = e.z; e.x = a.sx; e.y = a.sy; e.z = a.sz;
-    } else Nav.chase(e, sp, dt);
+    if (e.cd <= 0 && !charging && a.los && a.dh > 30 && a.dh < 130 && Math.abs(p.y - e.y) < 10 && e.up[1] > 0.95) { charging = e; a.st = WIND; a.t = WINDUP; snd('screech', e, 1, 0.8); }
+    else Nav.chase(e, sp, dt);
   }, LOS);
 
   // ---- the flyers ----

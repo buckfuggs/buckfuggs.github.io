@@ -192,6 +192,15 @@ T('a brute standing against a table leg steps clear of it as it winds up, and do
     if (ran) return; if (e.ai.st === 1) wind++; most = Math.max(most, s); if (e.ai.st === 2) { ran = true; clear = Math.hypot(e.x - x0, e.z - z0); } });
   return out({ wind, ran, stepped: F1(clear), most: F2(most) });`,
   v => v.wind > 30 && v.ran && v.stepped > 5 && v.most < 1);      // (8.6 cm clear of it, 7.4 of them in one frame, before 12-23)
+T('a brute driven off in the middle of its wind-up (its brain swapped, as the bug bomb\'s fog does) goes on from where it is, not back where it began', `
+  at(152, 0.01, 227, 0);
+  const e = AI.rouse(AI.spawn('brute', 219, 0, 194)), own = e.brain; e.cd = 0; let wind = 0, most = 0, q = null;
+  BRAINS.driven = (e, dt) => { Nav.goTo(e, 290, 0, 215, 40, dt); };
+  for (let i = 0; i < 60 && wind < 12; i++) hold(1, 152, 0.01, 227, () => { if (e.ai.st === 1) wind++; });
+  const x0 = e.x, z0 = e.z; e.brain = 'driven'; hold(90, 152, 0.01, 227); const off = Math.hypot(e.x - x0, e.z - z0), was = e.ai.st; e.brain = own; q = [e.x, e.z];
+  hold(60, 152, 0.01, 227, () => { most = Math.max(most, Math.hypot(e.x - q[0], e.z - q[1])); q = [e.x, e.z]; });
+  return out({ wind, was, off: F1(off), most: F1(most) });`,
+  v => v.wind === 12 && v.was === 1 && v.off > 30 && v.most < 4);      // (its run is 1.4 a frame)
 // (the one test that loads js/carve.js as well: the hole is that file's work. Where it offers no cut and holeAt, there is nothing to test.)
 test('a brute that runs into a soft wall with the player behind it goes through, once its one chance in three comes up', Q, '(() => {' + PRE + `
   if (!Carve.cut || !Carve.holeAt) return out({ skipped: 'js/carve.js offers no cut and holeAt' });
