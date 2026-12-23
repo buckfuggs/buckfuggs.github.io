@@ -233,6 +233,21 @@ T('styles: given out in turn (three: one of each; seven: all three); a camper ho
   return { three, seven, camps: C.length, near, held: held.length, looks: looks.map(a => +a.toFixed(2)), rPost, rWait, err: ERRORS };`,
   v => clean(v) && v.three === 'camper,rusher,sniper' && v.seven === 3 && v.camps >= 3 && v.near && v.held >= 2 && v.looks.every(a => a < 0.5) && !v.rPost && v.rWait === 0);
 
+for (const lv of ['den', 'kingdom', 'workshop', 'kitchen', 'worksite'])
+T(lv + ': setting out from beside a wall with the nearest node behind it, it goes round, not at the wall (Greg 12-23: "getting stuck in corners and walls more than they ought to")',
+  DMN + '&level=' + lv, `noItems(); away(); var [e] = only('Rusty'), N = Ways.nodes, spots = [], real = updPlayer, want = false;
+  var side = (x, y, z, v) => { var dx = v[0] - x, dz = v[2] - z, d = Math.hypot(dx, dz); return d > 1 && !!raycast(x, y + 3, z, dx / d, 0, dz / d, d); };
+  for (var i = 0; i < N.length; i++) for (var a = 0; a < 8; a++) { var ux = Math.sin(a * Math.PI / 4), uz = Math.cos(a * Math.PI / 4), w = raycast(N[i][0], N[i][1] + 3, N[i][2], ux, 0, uz, 60); if (!w || w.t < 8) continue;
+    var x = N[i][0] + ux * (w.t - 2.5), y = N[i][1], z = N[i][2] + uz * (w.t - 2.5), f = raycast(x, y + 1, z, 0, -1, 0, 1.5), n = N[Ways.near(x, y, z)];
+    if (f && Math.abs(n[1] - y) < 2 && side(x, y, z, n) && [1, 3, 5].every(h => !pointSolid(x, y + h, z))) spots.push([x, y, z, i]); }
+  var step = Math.max(1, spots.length / 10), bad = 0, n = 0, worst = 0;
+  updPlayer = dt => { if (p.bot) want = !!K.w; return real(dt); };
+  for (var q = 0; q < spots.length; q += step) { var [x, y, z, i] = spots[Math.floor(q)], push = 0; set(e, x, z, 0); e.y = y; e.vy = 0; e.jet = false; e.miss = 0; e.item = null; e.target = null; e.wait = 0; e.dest = i; e.route = null; e.go = null; e.there = false; n++;
+    for (var t = 0; t < 180; t++) { var ox = e.x, oz = e.z; want = false; st(1); if (want && e.onGround && Math.hypot(e.x - ox, e.z - oz) < 0.05) push++; }
+    worst = Math.max(worst, push); if (push > 60) bad++; }
+  updPlayer = real; return { spots: spots.length, n, bad, worst, err: ERRORS };`,
+  v => clean(v) && v.n >= 3 && v.bad <= v.n * 0.1);
+
 T('stuck where the map does not reach: with no headway for `unstick` s (not fighting, not on a perch), out of his sight, it is put back on a node',
   DMN, `noItems(); away(); var [e] = only('Rusty'); set(e, 150, 250, 0); sec(1);
   e.anchor = { x: e.x, y: e.y, z: e.z, t: time - Bots.tune.unstick - 1 }; var x0 = e.x, z0 = e.z; e.target = null; sec(0.2);
