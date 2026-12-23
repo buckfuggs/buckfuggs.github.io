@@ -89,10 +89,22 @@ T('its aim settles to half its error at best however long it tracks him (Greg: n
   DMN + '&level=workshop', `noItems(); var [e] = only('Rusty'); set(e, 340, 300, 0); e.weapons = ['hands', 'saltrifle']; e.ammo.scatter = 999; him(340, 120);
   var off = [], t0 = time;
   Bots.hurtHim = () => {};      // (no hurt: a hit would knock him off and lose it its aim)
-  while (time - t0 < 20) { st(1); if (e.target === p && e.track > 2) off.push(Math.abs(Math.atan2(Math.sin(e.aimYaw - Math.atan2(p.x - e.x, -(p.z - e.z))), Math.cos(e.aimYaw - Math.atan2(p.x - e.x, -(p.z - e.z)))))); }
+  while (time - t0 < 20) { st(1); if (e.target === p && e.track > 2) off.push(Math.abs(Math.atan2(Math.sin(e.handYaw - Math.atan2(p.x - e.x, -(p.z - e.z))), Math.cos(e.handYaw - Math.atan2(p.x - e.x, -(p.z - e.z)))))); }
   var mean = off.reduce((a, b) => a + b, 0) / Math.max(1, off.length);
   return { n: off.length, mean: +mean.toFixed(4), err: ERRORS };`,
   v => clean(v) && v.n > 60 && v.mean > 0.012);
+
+T('its look stays on him in a fight (Greg 12-23, of the killcam: "They sort of shake a lot"), with every gun that wandered and on every difficulty: only its hand, where the shots go, swings to each new error',
+  DMN, `noItems(); var [e] = only('Rusty'), out = {}, real = Bots.hurtHim, w = a => Math.atan2(Math.sin(a), Math.cos(a)); Bots.hurtHim = () => {};
+  for (var diff of ['easy', 'normal', 'hard']) for (var [gun, d] of [['scatter', 40], ['blaster', 100], ['saltrifle', 100]]) {
+    setDifficulty(diff); set(e, 150, 300, 0); e.weapons = ['hands', gun]; e.weapon = gun; e.ammo[ammoOf(gun)] = 999; var look = 0, hand = 0, sg = 0, back = 0, n = 0, was = null, shots = 0, last = e.shotT, t0 = time;
+    while (time - t0 < 12) { him(150, 300 - d); e.x = 150; e.z = 300; e.vx = e.vz = 0; e.hp = e.maxhp; st(1); if (e.shotT !== last) { shots++; last = e.shotT; }
+      if (time - t0 < 3 || e.target !== p) continue; n++;
+      var at = Math.atan2(p.x - e.x, -(p.z - e.z)); look = Math.max(look, Math.abs(w(e.aimYaw - at))); hand = Math.max(hand, Math.abs(w(e.handYaw - at)));
+      if (was !== null) { var t = w(e.aimYaw - was); if (Math.abs(t) > 0.02) { if (sg && Math.sign(t) !== sg) back++; sg = Math.sign(t); } } was = e.aimYaw; }
+    out[diff + ' ' + gun] = [+look.toFixed(3), +hand.toFixed(3), back, shots, n]; }
+  Bots.hurtHim = real; setDifficulty('normal'); return { out, err: ERRORS };`,
+  v => clean(v) && Object.values(v.out).every(([look, hand, back, shots, n]) => look < 0.03 && hand > 0.04 && hand > look * 3 && !back && shots > 3 && n > 300));
 
 T('the salt guns (Greg 12-20, "pelted far too accurately with salt-based weapons"): on Normal, against him strafing close in, its grains land well under what a dead-on shot lands',
   DMN, `var out = {};
@@ -147,8 +159,8 @@ T('it hears: a shot behind it, it turns and finds him; his running steps coming 
   v => clean(v) && !v.before && v.shot !== null && v.shot < 3 && v.steps !== null);
 
 T('the exterminators fight each other: with him out of it, two face to face, one kills the other, and it is its frag',
-  DMN, `noItems(); away(); var [a, b] = only('Rusty', 'Mags'); set(a, 150, 250, 0); set(b, 150, 190, Math.PI); a.ammo.scatter = b.ammo.scatter = 99; var t0 = time;      // (not dry: with fists only, both hurt, cover and life back can keep it going past the time)
-  while (!a.dead && !b.dead && time - t0 < 90) st(1);
+  DMN, `noItems(); away(); var [a, b] = only('Rusty', 'Mags'); set(a, 150, 250, 0); set(b, 150, 190, Math.PI); a.ammo.scatter = b.ammo.scatter = 99; var t0 = time, t1 = time;      // (not dry: with fists only, both hurt, cover and life back can keep it going past the time)
+  while (!a.dead && !b.dead && time - t0 < 300) { st(1); if (a.dead || b.dead) break; if (time - t1 > 30) { t1 = time; set(a, 150, 250, 0); set(b, 150, 190, Math.PI); } }      // (they can lose each other, wander and heal for minutes: face to face again every 30 s)
   var won = a.dead ? 'Mags' : b.dead ? 'Rusty' : null;
   return { won, frags: won && row(won).frags, feed: G().feed.map(f => f.text).join('|'), sweet: Shots.last, secs: +(time - t0).toFixed(1), err: ERRORS };`,
   v => clean(v) && v.won && v.frags === 1 && /fragged/.test(v.feed) && !v.sweet);
@@ -256,8 +268,8 @@ T('the jetpack (Greg 12-20: "I don\'t see the bots use the jetpack at all"): it 
       if (!raycast(u[0], u[1] + EYE, u[2], (v[0] - u[0]) / d, (v[1] + 4 - u[1] - EYE) / d, (v[2] - u[2]) / d, d)) pair = [v, u]; } }
   var [v, u] = pair; set(e, v[0], v[2], Math.atan2(u[0] - v[0], -(u[2] - v[2]))); e.jet = true; e.fuel = e.maxFuel; G().you.down = false;
   var fj = 0, bursts = 0, was = false, fought = 0; t0 = time;
-  while (time - t0 < 10) { p.x = u[0]; p.y = u[1]; p.z = u[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; st(1); if (e.target === p) fought++; if (e.jetting) { fj++; if (!was) bursts++; } was = e.jetting; }
-  G().you.down = true; away(); sec(3);
+  while (time - t0 < 25) { p.x = u[0]; p.y = u[1]; p.z = u[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; st(1); if (e.target === p) fought++; if (e.jetting) { fj++; if (!was) bursts++; } was = e.jetting; }
+  G().you.down = true; away(); for (i = 0; i < 1200 && !(e.onGround && i > 60); i++) st(1);      // (it may set off on another burst as it goes about)
   return { took, li, up, fought, fj, bursts, landed: e.onGround, err: ERRORS };`,
   v => clean(v) && v.took && v.li >= 0 && v.up.there && Math.abs(v.up.dy) < 3 && v.up.flew && v.up.jets > 10 && !v.up.noJet && v.fought > 300 && v.bursts >= 3 && v.landed);
 

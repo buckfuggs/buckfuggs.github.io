@@ -28,7 +28,7 @@
   const KINDS = ['strength', 'sugar', 'foil', 'wrap'];
   const NAME = { strength: 'EXTRA STRENGTH', sugar: 'SUGAR CUBE', foil: 'TINFOIL SUIT', wrap: 'CLING WRAP' };
   const COLOR = { strength: [1, 0.5, 0.12], sugar: [0.95, 0.97, 1], foil: [0.62, 0.8, 0.95], wrap: [0.45, 1, 0.75] };
-  // the spots: feet, on a flat place of the bots' map with its ring's room round it, 25 cm or more from everything dealt; and where that is, in words
+  // the spots: feet, on a flat place of the bots' map with its ring's room round it, 25 cm or more from everything dealt (a heart too near one moves: js/deathmatch.js heartsAt()); and where that is, in words
   const SPOTS = {
     den: { strength: [79, 76, 50, 'on the desk'], sugar: [366, 53, 192, 'on the bed'], foil: [222, 0, 121, 'by the desk chair'], wrap: [330, 0, 453, 'in the closet'] },
     kingdom: { strength: [226, -206, 338, 'in the room below'], sugar: [382, 53, 121, 'on the bed'], foil: [38, 40, 294, 'on the shipping box'], wrap: [199, -24, 138, 'under the floor'] },
