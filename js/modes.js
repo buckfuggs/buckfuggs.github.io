@@ -489,7 +489,7 @@
     },
     // squished: the usual way back with full hearts, said in this mode's words. The nests and the cuts stay as they are.
     // (his found weapons, ammo and glue boards stay where he fell, to be run back for: js/remains.js)
-    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; const things = window.Remains ? Remains.drop() : ''; if (window.Parts) Parts.back(); respawn('SQUISHED', things || 'Back to where you came in. The nests are still out there.', things ? 5 : 3); return true; },
+    onDeath() { H.deaths++; gain(T.hunt.points.squished, 'squished'); p.hp = p.maxhp; const things = window.Remains ? Remains.drop() : ''; const ship = window.Parts ? Parts.back(!!things) : ''; respawn('SQUISHED', things || ship || 'Back to where you came in. The nests are still out there.', things ? 5 : 3); return true; },
     text(kind) {
       const n = H ? H.total : 0;
       if (kind === 'win' && H) {

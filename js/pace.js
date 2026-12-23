@@ -104,7 +104,8 @@
     AI.brood = Math.round(mix(T.late.brood, g));
     feel(dt);
     for (let i = PC.gangs.length - 1; i >= 0; i--) { const q = PC.gangs[i]; if (q.e.dead) PC.gangs.splice(i, 1); else if (time > q.t) { if (q.e.ai) q.e.ai.keen = false; PC.gangs.splice(i, 1); } }      // (they lose heart: the Hunt's temper from now on)
-    if (!H.left && !(window.Parts && Parts.busy() && Parts.phase !== 'home')) return;      // (the last nest gone: only an end fight may be going on, or the run home; parts of his ship still to find, js/parts.js: it goes on)
+    if (window.Parts && Parts.phase === 'home') { if (PC.mode !== 'quiet') quiet(); return; }      // (the run home has its own bugs: the house's few come on as in a quiet, whatever it was in when he set off)
+    if (!H.left && !(window.Parts && Parts.busy())) return;      // (the last nest gone: only an end fight may be going on; parts of his ship still to find, js/parts.js: it goes on)
     PC.t -= dt;
     if (PC.mode === 'quiet') {
       if (PC.t > 0) return;

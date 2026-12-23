@@ -80,6 +80,17 @@ test('on the way home they come out after him, and the cat is up', '?mode=hunt&l
   const a = Parts.phase, up = Cat.hunting(); st(60 * 25); return { a, up, keen: enemies.filter(e => !e.dead && e.ai && e.ai.keen).length, err: ERRORS };`), v => clean(v) && v.a === 'home' && v.up && v.keen >= 4);
 test('a death on the way home puts him back where the run began, not by the ship', '?mode=hunt&level=house&parts=on&stalker=off', run(`${HOME}
   p.inv = 0; const s = Parts.ship; go(L.spawn.x + 30, 0, L.spawn.z); p.inv = 0; hurt(999, p.x + 5, p.z); st(2); return { a: Parts.phase, d: Math.hypot(p.x - f.x, p.z - f.z), ship: Math.hypot(p.x - s.x, p.z - s.z), err: ERRORS };`), v => clean(v) && v.a === 'home' && v.d < 40 && v.ship > 100);
+test('squished with a gun on him where the run began: not back beside his things, nor by the ship', '?mode=hunt&level=house&parts=on&stalker=off', run(`${HOME}
+  const s = Parts.ship; p.weapons.push('blaster'); p.ammo.blaster = 5; p.inv = 0; hurt(999, p.x + 5, p.z); st(2); const r = Remains.list[0]; return { a: Parts.phase, things: Math.hypot(p.x - r.x, p.y - r.y, p.z - r.z), ship: Math.hypot(p.x - s.x, p.z - s.z), gun: p.weapons.includes('blaster'), err: ERRORS };`),
+  v => clean(v) && v.a === 'home' && v.things > 190 && v.ship > 190 && !v.gun);
+test('what a death says: the nests, the parts still missing, or the ship', '?mode=hunt&level=house&parts=on&stalker=off', run(`
+  const die = () => { p.weapons = p.weapons.filter(w => Remains.tune.keep.includes(w)); for (const k in p.ammo) p.ammo[k] = 0; p.glue = 0; msg = null; GAME.onDeath(); return JSON.stringify(msg); };
+  const a = die(); nestsGone(); st(2); const b = die(); for (const k of Parts.kinds) { st(2); grab(k); } Parts.go(); const c = die(); return { a, b, c, phase: Parts.phase, err: ERRORS };`),
+  v => clean(v) && /nests are still/.test(v.a) && /in pieces/.test(v.b) && /Run for it/.test(v.c) && v.phase === 'home');
+test('the run home puts the house\'s pace at quiet, whatever it was', '?mode=hunt&level=house&parts=on&god&stalker=off&pace=on', run(`
+  Pace.mode = 'rest'; Pace.t = 99; ${HOME} return { a: Parts.phase, m: Pace.mode, err: ERRORS };`), v => clean(v) && v.a === 'home' && v.m === 'quiet');
+test('the candle with no gun says so', '?mode=hunt&level=house&parts=on&god&stalker=off', run(`
+  bugsOff(); p.weapons = p.weapons.filter(w => !Ammo.tune.guns[w]); kill(Parts.list.candle.on); st(2); grab('candle'); return { got: Parts.list.candle.got, said: JSON.stringify([msg, Toast.cards]), err: ERRORS };`), v => clean(v) && v.got && /no gun/.test(v.said));
 for (const l of ALL) test('at the ship: locked, the parts go on, it goes up, and the Hunt is won: ' + l, '?mode=hunt&level=' + l + '&parts=on&stalker=off&noe', run(`
   for (const k of Parts.kinds) grab(k); Parts.go(); const s = Parts.ship; go(s.x + 9, s.y, s.z); st(2); const a = Parts.phase; K.w = true; p.inv = 0; stDraw(60); hurt(5, 0, 0); const hp = p.hp === p.maxhp; stDraw(200); const up = s.up, b = state; stDraw(90); K.w = false;
   const c = state, text = GAME.text('win')[0]; reset(); return { a, hp, up, b, c, text, lifting: Parts.lifting, next: Parts.phase, err: ERRORS };`),
@@ -91,5 +102,9 @@ test('?parts=off, the Campaign and the Deathmatch: none of it, and the last nest
 test('not in the Campaign', '?mode=campaign&parts=on', run0(`return { on: Parts.on, err: ERRORS };`), v => clean(v) && !v.on);
 test('it draws, with the map up, on every part\'s place and on the phone\'s small screen', '?mode=hunt&level=house' + W + '&cat=on', run(`
   for (const k of Parts.kinds) { const q = Parts.list[k], a = q.pick || q.on; go(a.x, a.y, a.z + 12); p.yaw = 0; stDraw(3); } Blueprint.open = true; stDraw(3); return { err: ERRORS };`), clean);
+test('the clues fit on the screen, wide or low, and clear of the map where there is room', '?mode=hunt&level=house&parts=on&god&stalker=off&noe', run(`
+  const c = new Proxy(function () {}, { get: (t, k) => k === 'measureText' ? s => ({ width: s.length * 7.2 }) : k in t ? t[k] : () => ({}), set: () => true }); S.diff = 'easy'; Blueprint.open = true; msg = null;
+  const r = [[1280, 720], [844, 390], [1920, 1080], [667, 375]].map(([w, h]) => { fire('hud', c, w, h); const q = Parts.panel; return { w, tall: q[2] <= 300, in: q[1] >= 0 && q[1] + q[3] <= h && q[0] + q[2] <= w, clear: q[0] + q[2] <= Blueprint.left(w, h) }; }); return { r, err: ERRORS };`),
+  v => clean(v) && v.r.every(q => q.in) && v.r[0].tall && v.r[0].clear && v.r[2].clear && !v.r[1].tall);
 function run0(b) { return `(() => { st(3); ${b} })()`; }
 done();

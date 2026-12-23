@@ -143,7 +143,7 @@
     thimble() { p.maxhp += T.heart; p.hp = Math.min(p.maxhp, p.hp + T.heart); return 'One more heart.'; },
     clip() { const n = nearest(); return n ? 'It picks up the nearest nest: ' + (n.name || 'on the map').toLowerCase() + ' (M).' : 'All quiet: no nests left.'; },
     battery() { p.cell = T.cell; p.batt = 1; return 'Your flashlight lasts twice as long.'; },
-    candle() { let n = 0; if (window.Ammo && p.ammo) for (const w of p.weapons) { const A = Ammo.tune.guns[ammoOf(w)]; if (A) n += Ammo.give(w, A.max); } return n ? 'Every gun you have is full.' : 'Your guns were full already.'; },
+    candle() { let n = 0, any = false; if (window.Ammo && p.ammo) for (const w of p.weapons) { const A = Ammo.tune.guns[ammoOf(w)]; if (A) { any = true; n += Ammo.give(w, A.max); } } return n ? 'Every gun you have is full.' : any ? 'Your guns were full already.' : 'You have no gun for it to fill.'; },
     marble() { const k = p.fuel / p.maxFuel; p.maxFuel *= T.fuel; p.fuel = p.maxFuel * k; return p.jet ? 'Your jetpack burns half as long again.' : 'Your jetpack will burn half as long again, once you find it.'; }
   };
   function got(q) {
@@ -266,7 +266,18 @@
     const s = P.ship; if (Math.hypot(p.x - s.x, p.z - s.z) < T.ship.reach && Math.abs(p.y - s.y) < 12 && !(window.Death && Death.on)) lift();
   }
   // a death on the way home (js/modes.js onDeath, before he is put back): from where the run began, not at the ship's side
-  function back() { if (P.on && P.phase === 'home' && from) p.back = { x: from.x, y: from.y, z: from.z }; }
+  // It gives what to say of it, if not the Hunt's usual. (dropped: his things were just left where he fell. Not beside those, js/remains.js backTo's rule: then the nearest place on foot that is off from them and from the ship)
+  function back(dropped) {
+    if (P.on && P.phase === 'seek' && !GAME.game.left && count() < KINDS.length) return 'Back to where you came in. Your ship is still in pieces.';
+    if (!P.on || P.phase !== 'home' || !from) return '';
+    let c = from; const far = (a, b) => len(a.x - b.x, a.y - b.y, a.z - b.z), r = dropped && window.Remains && Remains.list[Remains.list.length - 1];
+    if (r && far(r, from) < Remains.tune.apart) {
+      let bd = Infinity;
+      for (const f of L.finds || []) { if (!f.foot) continue; const q = { x: f.x, y: f.y - 3, z: f.z }, d = far(q, from); if (d < bd && far(q, r) >= Remains.tune.apart && far(q, P.ship) >= Remains.tune.apart) { bd = d; c = q; } }
+    }
+    p.back = { x: c.x, y: c.y, z: c.z };
+    return 'The ship is still waiting. Run for it.';
+  }
 
   // ================= lift-off =================
   let cam = null, prev = false, ceil = 100, bits = 0, dust = 0;
@@ -347,16 +358,20 @@
     if (state !== 'play') return;
     if (window.Blueprint && Blueprint.open) {      // the clues, with the map
       // (down the side of the sheet where there is room for it; on a narrow screen under the sheet's left corner)
-      const side = Blueprint.left ? Blueprint.left(w, h) - 24 : 0, tall = side >= 200, wd = tall ? Math.min(side, 300) : 470, x = 12, lines = [];
+      const side = Blueprint.left ? Blueprint.left(w, h) - 24 : 0; let tall = side >= 200, wd = Math.min(side, 300), lines = [];
       c.font = '12px monospace';
-      const cols = Math.floor((wd - 48) / c.measureText('0').width);
-      for (const k of KINDS) {
-        if (!tall) { lines.push([k, NAME[k] + ': ' + clue(k)]); continue; }
-        lines.push([k, NAME[k], true]); let l = '';
-        for (const v of clue(k).split(' ')) { if (l && (l + ' ' + v).length > cols) { lines.push(['', l]); l = v; } else l += (l ? ' ' : '') + v; }
-        lines.push(['', l]);
+      if (tall) {
+        const cols = Math.floor((wd - 48) / c.measureText('0').width);
+        for (const k of KINDS) {
+          lines.push([k, NAME[k], true]); let l = '';
+          for (const v of clue(k).split(' ')) { if (l && (l + ' ' + v).length > cols) { lines.push(['', l]); l = v; } else l += (l ? ' ' : '') + v; }
+          lines.push(['', l]);
+        }
+        if (96 + 80 + lines.length * 16 > h) tall = false;      // (a phone on its side: too low for it)
       }
-      const lh = tall ? 16 : 21, gap = tall ? 8 : 0, ht = 40 + lines.length * lh + gap * 5, y = tall ? 96 : h - ht - 14;
+      if (!tall) { wd = 470; lines = KINDS.map(k => [k, NAME[k] + ': ' + clue(k)]); }
+      const x = 12, lh = tall ? 16 : 21, gap = tall ? 8 : 0, ht = 40 + lines.length * lh + gap * 5, y = tall ? 96 : h - ht - 14;
+      P.panel = [x, y, wd, ht];
       c.fillStyle = 'rgba(10,16,24,0.88)'; c.fillRect(x, y, wd, ht); c.strokeStyle = 'rgba(140,217,255,0.5)'; c.lineWidth = 1; c.strokeRect(x + 0.5, y + 0.5, wd - 1, ht - 1);
       c.textAlign = 'left'; c.font = 'bold 13px monospace'; c.fillStyle = '#8cd9ff'; c.fillText((tall ? 'YOUR SHIP  ' : 'PARTS OF YOUR SHIP  ') + count() + ' of ' + KINDS.length, x + 12, y + 20);
       let v = y + 42, of = '';
