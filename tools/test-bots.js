@@ -248,6 +248,12 @@ T(lv + ': setting out from beside a wall with the nearest node behind it, it goe
   updPlayer = real; return { spots: spots.length, n, bad, worst, err: ERRORS };`,
   v => clean(v) && v.n >= 3 && v.bad <= v.n * 0.1);
 
+T('setting out, a node down a hole is not one it can walk straight to (review: the kingdom at 277,0,344 went for one 24 cm down, six times over)',
+  DMN + '&level=kingdom', `noItems(); away(); var [e] = only('Rusty'), N = Ways.nodes, far = Ways.near(100, 0, 300); st(5); set(e, 277.3, 344.5, 0);
+  Object.assign(e, { y: 0, vx: 0, vy: 0, vz: 0, jet: false, wait: 0, miss: 0, item: null, target: null, dest: far, route: null, go: null, there: false }); st(1);
+  var low = e.go ? Math.round(e.y - N[e.go.n][1]) : null, y0 = Math.round(e.y); return { y0, low, err: ERRORS };`,
+  v => clean(v) && v.y0 === 0 && v.low !== null && v.low <= 8);
+
 T('stuck where the map does not reach: with no headway for `unstick` s (not fighting, not on a perch), out of his sight, it is put back on a node',
   DMN, `noItems(); away(); var [e] = only('Rusty'); set(e, 150, 250, 0); sec(1);
   e.anchor = { x: e.x, y: e.y, z: e.z, t: time - Bots.tune.unstick - 1 }; var x0 = e.x, z0 = e.z; e.target = null; sec(0.2);

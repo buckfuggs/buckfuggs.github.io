@@ -83,7 +83,7 @@
     unstick: 12,                                  // seconds with no headway (not fighting, not holding a perch) before one is put back on the map, out of his sight
     scope: 0.6, hipMove: 2,                       // the Pin Rifle: seconds standing still on someone before it is through the scope; the hip spread's times over on the move
     ease: 0.5,                                    // seconds its look takes to ease over to how far ahead of someone it must shoot
-    onto: 24,                                     // how many of the nearest nodes it looks at for one it can walk straight to, setting out
+    onto: 24, drop: 8,                            // how many of the nearest nodes it looks at for one it can walk straight to, setting out; cm below it such a node may lie
     settle: 0.5,                                  // the most its wandering aim error settles while it tracks someone (of its skill's `aim`; through the scope: all of it)
     // snipers' perches: how many a level, how far apart (cm), the distances a node it sees counts at, the fewest it must see;
     // seconds it holds one; rifle shots from one spot before it moves (and how long it moves for); seconds before it perches again;
@@ -419,9 +419,10 @@
   // ---- the map ----
   // set out for node n (kept if it is already going there)
   function head(e, n) { if (e.dest !== n) { e.dest = n; e.route = null; e.go = null; e.there = false; } }
-  // could it walk straight to v: nothing in the way of its body's two sides, over what it steps up onto, and v no higher than a step
+  // could it walk straight to v: nothing in the way of its body's two sides, over what it steps up onto, and v no higher
+  // than a step and no more than `drop` below (the rays run level: a node down a hole or under a ledge looked clear, and it never got there)
   function straight(e, v) {
-    const dx = v[0] - e.x, dz = v[2] - e.z, d = Math.hypot(dx, dz); if (v[1] - e.y > 2.2) return false; if (d < 1) return true;
+    const dx = v[0] - e.x, dz = v[2] - e.z, d = Math.hypot(dx, dz); if (v[1] - e.y > 2.2 || e.y - v[1] > T.drop) return false; if (d < 1) return true;
     const ux = dx / d, uz = dz / d;
     for (const s of [-1.4, 1.4]) for (const h of [2.3, 5]) if (raycast(e.x - uz * s, e.y + h, e.z + ux * s, ux, 0, uz, d)) return false;
     return true;
@@ -433,7 +434,8 @@
       const order = Ways.nodes.map((v, i) => [Math.hypot(v[0] - e.x, (v[1] - e.y) * 3, v[2] - e.z), i]).sort((a, b) => a[0] - b[0]);
       // the nearest it can walk straight to: with a wall between, it pushed at the wall till the walk failed, and then at the next (Greg 12-23:
       // "getting stuck in corners and walls more than they ought to"). None such: the nearest
-      const open = order.slice(0, T.onto).filter(o => straight(e, Ways.nodes[o[1]])), from = open.length ? open : order, a = from[Math.min(e.miss, from.length - 1)][1];
+      const open = []; for (let i = 0; i < T.onto && i < order.length && open.length <= e.miss; i++) if (straight(e, Ways.nodes[order[i][1]])) open.push(order[i]);
+      const from = open.length ? open : order, a = from[Math.min(e.miss, from.length - 1)][1];
       e.route = Ways.route(a, e.dest, e.jet ? li => (canFly(e, li, true) ? flyCost(li) : Ways.cost(li)) : undefined) || []; e.go = Ways.reach(a);
     }
     if (!e.go) { const li = e.route.length ? e.route.shift() : -1; e.go = li < 0 ? null : canFly(e, li) ? { fly: true, li, n: Ways.links[li][1], t0: time } : Ways.go(li); }
