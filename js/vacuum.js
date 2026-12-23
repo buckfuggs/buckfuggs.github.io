@@ -66,7 +66,7 @@
     if (!held) whineT = 0;                                               // pressed: it starts at once
     held = true; V.on = time;
     if ((whineT -= dt) <= 0) { whineT = 0.1; Snd.hold('vacuum', 0.9, 1 + 0.015 * V.load.length + (V.pulled.length ? 0.06 : 0)); }
-    if ((noiseT -= dt) <= 0) { noiseT = T.every; fire('noise', ex, ey, ez, T.noise); }
+    if ((noiseT -= dt) <= 0) { noiseT = T.every; fire('noise', ex, ey, ez, T.noise, 'vacuum'); }
     // the air going in: specks of dust drawn to the nozzle from round the cone
     for (let i = 0; i < 2; i++) {
       const a = T.reach * (0.3 + 0.7 * rnd()), w = (T.cone[0] + a * T.cone[1]) * Math.sqrt(rnd()), b = rnd() * 6.283, s = Math.cos(b) * w, u = Math.sin(b) * w;
@@ -195,7 +195,7 @@
     }
     V.load.length = 0;
     Snd.ui('spit', 1, 0.55); Snd.ui('swish', 0.9, 0.6);
-    fire('noise', c.ex, c.ey, c.ez, T.noise);
+    fire('noise', c.ex, c.ey, c.ez, T.noise, 'vacuum');
     shake = Math.max(shake, 0.04);
   }
   // keep f square to u (both unit vectors)

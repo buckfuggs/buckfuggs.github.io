@@ -33,7 +33,7 @@
     const k = clamp((v - R[0]) / (R[1] - R[0]), 0, 1), loud = T.loud[0] + (T.loud[1] - T.loud[0]) * k;
     const x = clamp(p.x, b.x0, b.x1), y = clamp(p.y + 2, b.y0, b.y1), z = clamp(p.z, b.z0, b.z1);
     Snd.at(s[0], x, y, z, 0.6 + 0.4 * k, 0.9 + (s[1].length % 5) * 0.05);       // (each kind of thing at its own pitch)
-    fire('noise', x, y, z, loud);
+    fire('noise', x, y, z, loud, 'clutter');
     CN.last = { name: s[1], sound: s[0], loud, t: time };
   }
   on('reset', () => { for (const k in when) delete when[k]; CN.last = null; });

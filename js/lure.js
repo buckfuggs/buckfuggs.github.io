@@ -39,7 +39,7 @@
     c.hit = true;
     Snd.at('clink', x, y, z, 1, 0.92 + (caps.indexOf(c) % 4) * 0.05);
     L0.landing = true;
-    try { fire('noise', x, y, z, P.noise); } finally { L0.landing = false; }
+    try { fire('noise', x, y, z, P.noise, 'cap'); } finally { L0.landing = false; }
     // the stalker that heard it: it is the cap it goes to look at (not "it heard you")
     const e = window.Prowler && Prowler.bug, k = e && e.ai && e.ai.know;
     if (k && k.t === time && k.by === 'noise' && k.x === x && k.z === z) { k.by = 'lure'; if (window.Stealth) Stealth.tell('lured', 'IT HEARD THE CAP', 'It is going to look where that landed. Go the other way.'); }

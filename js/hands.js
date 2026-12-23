@@ -49,7 +49,7 @@
     if (wall) {                                   // a wall, floor or piece of furniture comes first
       const x = ex + d[0] * wall.t, y = ey + d[1] * wall.t, z = ez + d[2] * wall.t;
       puff(x, y, z, 4, [0.6, 0.55, 0.5], 10, 0.3, 40, 0.3);
-      Snd.at('thump', x, y, z, 0.35, g ? 1.2 : 1.6); fire('noise', x, y, z, P.noise * 0.6); fire('knock', x, y, z);
+      Snd.at('thump', x, y, z, 0.35, g ? 1.2 : 1.6); fire('noise', x, y, z, P.noise * 0.6, 'hands'); fire('knock', x, y, z);
       return swung();
     }
     if (!hit) { Snd.ui('swish', 0.7, g ? 0.7 : pz ? 0.8 : 1); return swung(); }
@@ -59,7 +59,7 @@
     puff(x, y, z, pz ? 14 : 6, pz ? GREEN : [0.6, 0.8, 0.2], pz ? 30 : 18, 0.35, 90, pz ? 0.5 : 0.35);
     shake = Math.max(shake, pz ? 0.14 : g ? 0.09 : 0.06);
     if (g) Snd.at('swat', x, y, z, 0.9, 0.75); else Snd.at('punch', x, y, z, pz ? 1 : 0.8, pz ? 0.8 : 1);
-    fire('noise', x, y, z, P.noise);
+    fire('noise', x, y, z, P.noise, 'hands');
     swung();
   }
   // a swing of the leg spent: on its last it snaps
@@ -105,7 +105,7 @@
     }
     if (!window.Kills || !Kills.squish(c)) return false;
     shake = Math.max(shake, 0.05);
-    fire('noise', x, y, z, P.noise * 0.6);
+    fire('noise', x, y, z, P.noise * 0.6, 'hands');
     return true;
   }
   WEAPONS.hands = {

@@ -29,7 +29,7 @@
     if (tuned('rocket', 'straight', 0) && raycast(mx, my, mz, dx, dy, dz, n - 1) && !raycast(c.ex, c.ey, c.ez, l[0], l[1], l[2], 2.5)) { sx = c.ex + l[0] * 2; sy = c.ey + l[1] * 2; sz = c.ez + l[2] * 2; dx = l[0]; dy = l[1]; dz = l[2]; }
     rockets.push({ x: sx, y: sy, z: sz, dx, dy, dz, v: P.v0, t: 0, sm: 0, seed: Math.random() * 6.283 });
     Snd.ui('launch', 1, 0.95 + Math.random() * 0.1);
-    fire('noise', c.ex, c.ey, c.ez, 0.5);
+    fire('noise', c.ex, c.ey, c.ez, 0.5, 'launch');
     puff(mx, my, mz, 6, [0.7, 0.68, 0.65], 12, 0.5, -6, 0.6);
   }
 
@@ -41,7 +41,7 @@
     const top = tuned('rocket', 'dmg', P.dmg[0]), dmgAt = k => P.dmg[1] + (top - P.dmg[1]) * k;      // (and what it does at the middle)
     puff(x, y, z, 60, [1, 0.55, 0.15], 140, 0.42, 0, 1.5); puff(x, y, z, 28, [1, 0.92, 0.45], 80, 0.3, 0, 1.2); puff(x, y, z, 30, [0.34, 0.32, 0.31], 40, 1.8, -12, 2);
     Snd.at('bang', x, y, z, 1, 0.95 + Math.random() * 0.1);
-    fire('noise', x, y, z, P.noise);
+    fire('noise', x, y, z, P.noise, 'bang');
     const pd = len(p.x - x, p.y + 3 - y, p.z - z);
     shake = Math.max(shake, P.shake * Math.max(0.25, 1 - pd / 300));
     const hidden = (tx, ty, tz, r) => { const dx = tx - x, dy = ty - y, dz = tz - z, d = len(dx, dy, dz); return d > r + 2 && !!raycast(x, y, z, dx / d, dy / d, dz / d, d - r - 0.5); };

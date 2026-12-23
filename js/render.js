@@ -33,22 +33,28 @@ const LAMP_GLSL = `uniform vec3 uLP[${NLAMP}],uLD[${NLAMP}];uniform float uLN;
 vec3 lamps(vec3 P,vec3 n){vec3 s=vec3(0.0);for(int i=0;i<${NLAMP};i++){if(float(i)>=uLN)break;vec3 d=P-uLP[i];float r=max(length(d),0.01);d/=r;
  s+=smoothstep(0.80,0.96,dot(d,uLD[i]))*clamp(1.0-r/170.0,0.0,1.0)*max(dot(n,-d),0.3)*vec3(1.0,0.96,0.85);}return s;}
 `;
+// ---- rooms whose lamp is out (js/dark.js, the Hunt: R.unlit): inside each box, and fading out over 25 cm round it, the baked light is
+// turned down to uDkB.z of itself. Two of them at most; unused, that is 1 and nothing changes. R.unlitAt is the same sum for lightAt.
+const NUNLIT = 2;
+const UNLIT_GLSL = `uniform vec4 uDkA[${NUNLIT}],uDkB[${NUNLIT}];
+float unlit(vec3 P){float f=1.0;for(int i=0;i<${NUNLIT};i++){vec4 a=uDkA[i],b=uDkB[i];vec3 q=max(max(vec3(a.x,b.x,a.y)-P,P-vec3(a.z,b.y,a.w)),0.0);f*=mix(b.z,1.0,smoothstep(0.0,25.0,length(q)));}return f;}
+`;
 // ---- program 1: the room and the per-frame boxes ----
 // aPat says how a vertex is lit: 4 glows by itself, 10 and up takes its light from aLm (r,g,b), anything else reads the lightmap at aLm.xy
 const VS = `attribute vec3 aPos,aNor,aCol,aLm;attribute float aPat;attribute vec2 aUv;uniform mat4 uVP;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 void main(){vPos=aPos;vNor=aNor;vCol=aCol;vPat=aPat;vUv=aUv;vLm=aLm;gl_Position=uVP*vec4(aPos,1.0);}`;
 const FS = `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
 uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorch,uDim;uniform vec3 uEye,uLook;
-` + LAMP_GLSL + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
+` + LAMP_GLSL + UNLIT_GLSL + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
 void main(){
- if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0)),1.0);return;}
+ if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0))*mix(0.35,1.0,unlit(vPos)),1.0);return;}
  vec3 n=normalize(vNor),c=vCol*texture2D(uTex,vUv).rgb,l;
- if(vPat>9.5){l=vLm*(0.55+0.6*max(dot(n,normalize(vec3(0.3,0.85,0.35))),0.0));}
+ if(vPat>9.5){l=vLm*(0.55+0.6*max(dot(n,normalize(vec3(0.3,0.85,0.35))),0.0))*unlit(vPos);}
  else{float dn=texture2D(uDet,vUv*uDetScale).g;c*=0.94+0.12*dn;
   if(vLm.z>5000.0){bool bb=vLm.z>20000.0;float h=vLm.z-(bb?30000.0:10000.0),k=bb?board(h):-1.0;
    if(k>0.0)c=vec3(0.86,0.84,0.78)*k*(0.95+0.1*dn);
    c*=mix(vec3(1.0),vec3(0.6,0.54,0.46),clamp(1.0-h/26.0+(texture2D(uDet,vUv*uDetScale*0.31).g-0.5)*0.7,0.0,1.0)*0.5);}
-  l=uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(n,normalize(vec3(0.35,0.85,0.4))),0.0));}
+  l=(uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(n,normalize(vec3(0.35,0.85,0.4))),0.0)))*unlit(vPos);}
  l*=uDim;
  if(uFlat<0.5){vec3 d=vPos-uEye;float dist=length(d);d/=dist;
   float spot=uTorch*smoothstep(0.80,0.96,dot(d,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0),dk=1.0-smoothstep(0.12,0.5,dot(l,vec3(0.333)));
@@ -57,7 +63,7 @@ void main(){
 const prog = program(VS, FS, ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']);
 gl.useProgram(prog);
 const loc = {};
-for (const u of ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN']) loc[u] = gl.getUniformLocation(prog, 'u' + u);
+for (const u of ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'DkA', 'DkB']) loc[u] = gl.getUniformLocation(prog, 'u' + u);
 gl.uniform1i(loc.Tex, 0); gl.uniform1i(loc.LM, 1); gl.uniform1i(loc.Det, 2);
 
 // ---- program 2: meshes. Same flashlight, plus a shine for wet-looking shells (gloss) ----
@@ -278,7 +284,7 @@ if (LMAP && !HEADLESS) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); lmParams(); gl.activeTexture(gl.TEXTURE0);
     const cv = document.createElement('canvas'); cv.width = cv.height = LMAP.size;
     const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0); lmPix = c2.getImageData(0, 0, LMAP.size, LMAP.size).data;
-    for (const pr of props) if (!pr.lit) pr.lit = lightAt(pr.x, pr.y, pr.z);
+    for (const pr of props) if (!pr.lit) { pr.lit = lightAt(pr.x, pr.y, pr.z); pr.byRoom = true; }
     LGEN++; rebuildWorld(true);           // the bevels' faces take their light from the lightmap, here at last
     fire('light');
   };
@@ -326,9 +332,24 @@ function lightAt(x, y, z, out) {
     if (j >= 0 && PLOK) { planeLight(s, j, x, top, z, o); on = true; }
   }
   if (!on) faceLight(s, 2, x, s.y1, z, o);
-  const dm = R.dim;      // (the room's light turned down: js/worksite.js's breaker)
+  const dm = unlitN ? R.dim * unlitAt(x, y, z) : R.dim;      // (the room's light turned down: js/worksite.js's breaker; its lamp out: js/dark.js)
   o[0] = Math.max(0.12, o[0] * dm); o[1] = Math.max(0.12, o[1] * dm); o[2] = Math.max(0.12, o[2] * dm);
   return o;
+}
+// the rooms whose lamp is out, as the world's shader has them (UNLIT_GLSL): x0, z0, x1, z1 and y0, y1, the light left, each
+const unlitA = new Float32Array(NUNLIT * 4), unlitB = new Float32Array(NUNLIT * 4);
+let unlitN = 0;
+for (let i = 0; i < NUNLIT; i++) unlitB[i * 4 + 2] = 1;
+const UNLIT_NONE = unlitB.slice();
+on('light', () => { for (const pr of props) if (pr.byRoom) pr.lit = lightAt(pr.x, pr.y, pr.z); });      // (the level's things standing about, whose light was the room's)
+function unlitAt(x, y, z) {
+  let f = 1;
+  for (let i = 0; i < unlitN; i++) {
+    const k = i * 4, dx = Math.max(unlitA[k] - x, x - unlitA[k + 2], 0), dy = Math.max(unlitB[k] - y, y - unlitB[k + 1], 0), dz = Math.max(unlitA[k + 1] - z, z - unlitA[k + 3], 0);
+    const d = Math.min(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 25);
+    f *= unlitB[k + 2] + (1 - unlitB[k + 2]) * d * d * (3 - 2 * d);
+  }
+  return f;
 }
 // the light on a freshly cut face: taken from the original faces of the box it was cut from that the point lies on,
 // or, deep inside, from the nearest one, fading with depth
@@ -1044,6 +1065,13 @@ const R = {
   // mat(): a spare 16-number matrix that is yours until the end of this frame
   mat() { return matPool[matN] || (matPool[matN] = new Float32Array(16)), matPool[matN++]; },
   lightAt,
+  // unlit(rooms, k): the rooms ({ x0, y0, z0, x1, y1, z1 }, two at most) whose baked light is turned down to k of itself ([]: none);
+  // then fire('light'), so that what keeps its light looks again. unlitAt(x, y, z): how much is left there (js/dark.js)
+  unlit(rooms, k) {
+    unlitN = Math.min(NUNLIT, rooms.length);
+    for (let i = 0; i < NUNLIT; i++) { const q = rooms[i]; unlitA.set(q ? [q.x0, q.z0, q.x1, q.z1] : [0, 0, 0, 0], i * 4); unlitB.set(q ? [q.y0, q.y1, k, 0] : [0, 0, 1, 0], i * 4); }
+  },
+  unlitAt,
   // skin(boxes, parts, near), skinsMoving(boxes, offset, lit): a model in the place of some boxes ("skins", above)
   skin, skinsMoving, skins,
   // rebuildWorld(): after boxes were added or taken out (addBox, removeBox): their chunks are made again. rebuildWorld(true): all of them
@@ -1122,7 +1150,8 @@ function draw() {
   gl.useProgram(prog);
   gl.uniformMatrix4fv(loc.VP, false, vp);
   gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0); gl.uniform1f(loc.Dim, R.dim);
-  torchK = p.torch === false ? 0 : 1; gl.uniform1f(loc.Torch, torchK); setLamps(loc);
+  torchK = p.torch === false ? 0 : p.torchK === undefined ? 1 : p.torchK; gl.uniform1f(loc.Torch, torchK); setLamps(loc);      // (torchK: its battery low, js/dark.js)
+  gl.uniform4fv(loc.DkA, unlitA); gl.uniform4fv(loc.DkB, unlitB);
   gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
   world.stat.seen = cullChunks(vp);
   const ru = worldRuns(wruns);
@@ -1132,6 +1161,7 @@ function draw() {
     gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]);
   }
 
+  gl.uniform4fv(loc.DkB, UNLIT_NONE);      // (what moves is lit by lightAt, which has the lamps out in it already)
   dyn.n = 0;
   for (const pr of props) queueMesh(mq, pr.id, pr.m, pr);
   for (const e of enemies) { if (e.unseen) continue; litBug(e); drawBug(e); }      // (unseen: squeezed through a wall, js/prowler.js)
