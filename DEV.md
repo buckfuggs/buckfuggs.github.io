@@ -2,7 +2,7 @@
 
 A first-person game in the browser: you are Buck Fuggs (its working title too), 6 cm tall, hunting giant bugs in ordinary rooms. Plain files, no build
 step, no libraries, nothing downloaded: `index.html` runs straight from `file://` in Chrome. A push to master puts it on GitHub Pages
-(`.github/workflows/pages.yml`: only index.html, preview.jpg, js/, levels/ and the lightmaps' .js are served;
+(`.github/workflows/pages.yml`: only index.html, preview.jpg, js/, levels/ and the lightmaps' and textures' .js are served;
 `preview.jpg` is the picture a shared link shows: a headless-Chrome shot, 1200 x 630, of the title screen over the kitchen with the panels hidden). The pictures, textures
 and sounds are all made by the code.
 
@@ -37,6 +37,8 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
+| `js/real.js` | the realistic look: its shaders, photo textures, the mirrored room, the depth and edge passes ("Drawing", below) | `REAL`, `Photos`, `Env`, `Depth`, `Post` |
+| `textures/<name>.js` | a level's photos, packed by `tools/pack-textures.py` | `PHOTOS.<name>` until they are taken |
 | `js/render.js` | WebGL: the room (in chunks), lightmaps, flashlight (his, and the exterminators': `R.lamps`, the 3 nearest (a fragment shader's uniform budget), lit by every program's `lamps()`, stopped by walls and bodies; js/bots.js fills it, empty outside the Deathmatch), per-frame boxes, meshes (drawn instanced) | `R`, `M4` |
 | `js/rig.js` | legs that step, body frames, for the models | `Rig` |
 | `js/bugs.js` | the original bug thinking (campaign: a bug notices the player before it comes, a few come at a time, they give up; `LEGACY` holds the numbers) and the original box look (fallback) | `BRAINS.pose`, `LEGACY` |
@@ -335,6 +337,17 @@ A bug is a plain object in `enemies`:
   Grime toward the floor on every upright face of a box standing on a floor, and a painted baseboard on plaster walls (`trimOf`): drawn
   by the shader from the height over the floor, so nothing solid is added and the bake does not change. Mesh gloss is drawn at 0.65 of
   what a model asks for.
+* The realistic look (js/real.js; Greg 12-23: "as realistic as possible while running as fast as possible on older hardware"; a trial, the
+  kitchen only: a level has it when it carries `L.real`, described at the top of js/real.js). Photos with relief and roughness
+  (`textures/<level>.js`, fetched only by a level that uses them) in place of the painted textures, by the box's color (`looks`) or its
+  pattern (`pats`); `box.pat` and `box.color` stay as they were for everything else, `patOf` and `lookOf` in render.js say what is drawn. A
+  film-like response to light, a shine by roughness, the room mirrored (`Env`: one small picture of it, taken once). Buck, his guns and the
+  bugs keep their painted skins, with relief worked out from the paint. Off, and all as before: Low graphics, a phone on Auto,
+  `?painted`, a card without the two extensions, and the test harness. Until the photos arrive, or if they do not, the painted textures are drawn.
+  Speed: each pixel's shading costs about three times the painted look's, so the room's depth is drawn first (`Depth`) and no pixel is shaded
+  twice, and the edges are smoothed by a last pass (`Post`) in place of the card's antialiasing. HD 4600, 1920x993, GPU ms a frame, painted then
+  realistic: the floor 9.8, 10.3; over the counter 15.1, 10.2. Without the depth pass the counter took 35.
+  New photos: `tools/pack-textures.py`; where they came from: `textures/CREDITS.md`. `tools/test-real.js` checks the set against the level.
 * Bevels (looks only: a box stays a box to moving, the baker, the cutter and the bugs): a level lists in `square` the colors whose
   boxes stay square (walls, floors, the frame); the renderer bevels the edges of the other boxes of the level as baked (12% of the least
   size, at most 0.9) and draws upright posts eight-sided (`bevOf`, kept as `box.bev`). The shapes are cut the way the old map compilers

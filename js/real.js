@@ -1,0 +1,233 @@
+'use strict';
+// Buck Fuggs: the realistic look (a trial, the kitchen only: a level has it when it carries L.real). Loaded before js/render.js, which
+// asks REAL whether it is on. What it changes, all of it looks only: photo textures with relief and roughness in place of the painted
+// ones (textures/<level>.js), a film-like response to light, a shine that knows rough from smooth, the room mirrored in what is smooth
+// (one small picture of the room, taken once), and edges smoothed by a last pass over the picture instead of by the card's own way,
+// which costs an old card more than all the rest. Off: the painted look, exactly as it was. DEV.md, "The realistic look".
+//   Low graphics, a phone left on Auto, ?painted in the address, or a card without the two extensions it needs: off.
+//   L.real = {
+//     photos   the set's name: textures/<photos>.js
+//     lamp     [x, y, z] the room's main lamp, which the relief is lit from
+//     room     [x0, y0, z0, x1, y1, z1] the walls its mirrored picture is laid on; from: [x, y, z] where that is taken
+//     mats     name -> { rep: cm one copy covers, metal: 0..1, rough: x the picture's own, relief: x the picture's own, grain: true: it
+//              runs along the longer side of each face, and each box gets its own piece of the picture }
+//     pats     pattern number -> material name: what has that pattern and no look of its own, in the box's own color
+//     looks    [[color, material, tint]]: every box of that color (the very array it carries), the photo's own colors times tint. A
+//              pattern number in the material's place: that painted texture, in this tint
+//   }
+const REALCFG = typeof Image !== 'undefined' && !params.has('painted') && S.gfx !== 'low' && !(Touch.phone && S.gfx !== 'medium' && S.gfx !== 'high') && L.real || null;
+let REAL = !!REALCFG;      // (js/render.js puts it out when the card lacks an extension)
+
+// ---- shaders. Colors are worked out squared (near enough to real light), then brought back by film(). ----
+const REAL_HEAD = '#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n';
+const v3 = a => 'vec3(' + a.map(v => Number(v).toFixed(2)).join() + ')';
+// relief: a mesh's normal n leant by q, the picture's own lean along u and v (worked out from how the place and the picture's spot
+// change from pixel to pixel, so no mesh has to carry it). The room's pictures lie along its axes (emitWorldBox), so there it is
+// known without that: roomRelief; a quarter is added to aPat where a grain is turned. uMat: metal, rough, relief, coat
+const realLib = () => `uniform sampler2D uNrm;uniform samplerCube uEnv;uniform vec4 uMat;
+vec3 relief(vec3 P,vec2 uv,vec2 q,vec3 n){vec3 a=dFdx(P),b=dFdy(P);vec2 s=dFdx(uv),t=dFdy(uv);vec3 p=cross(b,n),r=cross(n,a),T=p*s.x+r*t.x,B=p*s.y+r*t.y;
+ return normalize(n*sqrt(max(1.0-dot(q,q),0.05))+(T*q.x+B*q.y)*inversesqrt(max(max(dot(T,T),dot(B,B)),1e-12)));}
+vec3 mirror(vec3 P,vec3 r,float ro){vec3 lo=${v3(REALCFG.room.slice(0, 3))},hi=${v3(REALCFG.room.slice(3))},p=clamp(P,lo+1.0,hi-1.0);r+=vec3(1e-4);
+ vec3 m=max((hi-p)/r,(lo-p)/r);vec3 c=textureCubeLodEXT(uEnv,p+r*min(min(m.x,m.y),m.z)-${v3(REALCFG.from)},ro*6.0).rgb;return c*c*1.5;}
+vec3 fres(vec3 f0,float ro,float nv){float k=1.0-nv,k2=k*k;return f0+(max(vec3(1.0-ro),f0)-f0)*k2*k2*k;}
+float lobe(float nh,float ro){float a=ro*ro+0.02,q=nh*nh*(a*a-1.0)+1.0;return min(a*a/(q*q*4.0),6.0);}
+vec3 film(vec3 x){x*=0.72;return sqrt(clamp(x*(2.2*x+0.12)/(x*(2.0*x+0.72)+0.12),0.0,1.0));}
+`;
+const ROOMRELIEF = `vec3 roomRelief(vec2 q,vec3 n){vec3 a=abs(n);if(vPat>10.1||(vPat>0.1&&vPat<1.0))q=q.yx;bool x=a.x>=a.y&&a.x>=a.z,y=!x&&a.y>=a.z;
+ return normalize(n*sqrt(max(1.0-dot(q,q),0.05))+(x?vec3(0.0,0.0,q.x):vec3(q.x,0.0,0.0))+(y?vec3(0.0,0.0,q.y):vec3(0.0,q.y,0.0)));}
+`;
+const realRoomFS = (lampSrc, unlitSrc) => REAL_HEAD + `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
+uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorch,uDim;uniform vec3 uEye,uLook;
+` + realLib() + ROOMRELIEF + lampSrc + unlitSrc + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
+void main(){
+ if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0))*mix(0.35,1.0,unlit(vPos)),1.0);return;}
+ vec3 g=normalize(vNor),c=vCol*texture2D(uTex,vUv).rgb,l,t=texture2D(uNrm,vUv).rgb,dt=texture2D(uDet,vUv*uDetScale).rgb;
+ float ro=t.b*uMat.y,rl=uMat.z,dirt=0.0;
+ if(vPat<9.5&&vLm.z>5000.0){bool bb=vLm.z>20000.0;float h=vLm.z-(bb?30000.0:10000.0),k=bb?board(h):-1.0;
+  if(k>0.0){c=vec3(0.86,0.84,0.78)*k;rl=0.0;ro=0.45;}
+  dirt=clamp(1.0-h/26.0+(dt.b-0.6)*1.6,0.0,1.0)*0.5;c*=mix(vec3(1.0),vec3(0.6,0.54,0.46),dirt);}
+ c*=1.06-0.12*dt.b;
+ vec3 n=roomRelief((t.xy*2.0-1.0)*rl+(dt.xy*2.0-1.0)*0.22*ro,g),V=uEye-vPos,Ld=normalize(${v3(REALCFG.lamp)}-vPos);
+ float dist=length(V);V/=dist;ro=clamp(ro+dirt*0.4,0.04,1.0);
+ if(vPat>9.5)l=vLm*(0.55+0.6*max(dot(g,normalize(vec3(0.3,0.85,0.35))),0.0));
+ else l=uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(g,normalize(vec3(0.35,0.85,0.4))),0.0));
+ l*=unlit(vPos)*uDim*clamp(1.0+(dot(n,Ld)-dot(g,Ld))*0.9,0.35,1.7);
+ float nv=max(dot(n,V),0.0),lum=dot(l,vec3(0.333)),sp=0.0;
+ if(uFlat<0.5){
+  float spot=uTorch*smoothstep(0.80,0.96,-dot(V,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0),dk=1.0-smoothstep(0.12,0.5,lum);
+  sp=spot*dk;l+=vec3(1.0,0.96,0.85)*sp*max(nv,0.3);if(dk>0.0)l+=lamps(vPos,n)*dk;}
+ vec3 A=c*c,L=l*l,f=fres(mix(vec3(0.04+uMat.w),A,uMat.x),ro,nv);
+ vec3 s=mirror(vPos,reflect(-V,n),ro)*min(lum*1.3,1.0)+L*lobe(max(dot(n,normalize(V+Ld)),0.0),ro)*max(dot(g,Ld),0.0)+vec3(1.0,0.92,0.72)*sp*sp*lobe(nv,ro);
+ gl_FragColor=vec4(film(A*L*(1.0-0.7*uMat.x)+s*f),1.0);}`;
+// the meshes (js/render.js meshMain's place): a model's gloss is what makes it smooth
+const realMeshMain = lampSrc => realLib() + lampSrc + `void main(){
+ vec3 c=texture2D(uTex,vUv).rgb*uTint;
+ if(uGlow>0.5){gl_FragColor=vec4(c,uAlpha);return;}
+ vec3 t=texture2D(uNrm,vUv).rgb,g=normalize(vNor),n=relief(vPos,vUv,(t.xy*2.0-1.0)*uMat.z,g),sun=normalize(vec3(0.3,0.85,0.35)),V=uEye-vPos;
+ float dist=length(V);V/=dist;
+ float gs=clamp(uGloss,0.0,1.0),ro=clamp(mix(t.b,0.26,gs)*uMat.y,0.05,1.0),nv=max(dot(n,V),0.0),lum=dot(uLit,vec3(0.333));
+ vec3 l=uLit*(0.5+0.65*max(dot(n,sun),0.0));
+ float spot=uTorch*smoothstep(0.80,0.96,-dot(V,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0);
+ float dk=uFl*(1.0-smoothstep(0.12,0.5,lum)),sp=spot*dk;
+ l+=vec3(1.0,0.96,0.85)*sp*max(nv,0.3);if(dk>0.0)l+=lamps(vPos,n)*dk;
+ vec3 A=c*c,L=uLit*uLit,f=fres(mix(vec3(0.03+0.04*gs),A,uMat.x),0.4+0.6*ro,nv);
+ vec3 s=mirror(vPos,reflect(-V,n),ro)*min(lum*1.3,1.0)+L*lobe(max(dot(n,normalize(V+sun)),0.0),ro)+vec3(1.0,0.92,0.72)*sp*sp*lobe(nv,ro);
+ gl_FragColor=vec4(film(A*l*l*(1.0-0.7*uMat.x)+s*f),uAlpha);}`;
+
+// ---- the first pass: the room's depth alone, so that no pixel of it is shaded and then covered by something nearer. On an old card that
+// is most of the cost: over the counter a pixel was shaded about four times. (invariant: both passes must land on the very same depth.)
+const Depth = {
+  o: null,
+  draw(vp, runs) {
+    const o = Depth.o || (Depth.o = withLocs(program('invariant gl_Position;attribute vec3 aPos;uniform mat4 uVP;void main(){gl_Position=uVP*vec4(aPos,1.0);}', 'precision mediump float;void main(){gl_FragColor=vec4(0.0);}', ['aPos']), ['VP']));
+    gl.useProgram(o.pr); gl.uniformMatrix4fv(o.loc.VP, false, vp); gl.colorMask(false, false, false, false);
+    for (let l = 1; l <= 5; l++) gl.disableVertexAttribArray(l);
+    gl.enableVertexAttribArray(0); gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE * 4, 0);
+    for (let i = 0; i < runs.length; i += 3) gl.drawArrays(gl.TRIANGLES, runs[i + 1], runs[i + 2]);
+    gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL);
+  },
+  done() { gl.depthFunc(gl.LESS); }
+};
+
+// ---- the last pass: edges smoothed by looking for steps in brightness (the usual cheap way, FXAA), five looks a pixel, nine at an edge ----
+const FXAA_FS = `precision highp float;uniform sampler2D uTex;uniform vec2 uPx;varying vec2 vUv;
+float lu(vec3 c){return dot(c,vec3(0.3,0.59,0.11));}
+void main(){vec3 M=texture2D(uTex,vUv).rgb;
+ float m=lu(M),a=lu(texture2D(uTex,vUv+vec2(-0.5,-0.5)*uPx).rgb),b=lu(texture2D(uTex,vUv+vec2(0.5,-0.5)*uPx).rgb),c=lu(texture2D(uTex,vUv+vec2(-0.5,0.5)*uPx).rgb),d=lu(texture2D(uTex,vUv+vec2(0.5,0.5)*uPx).rgb);
+ float lo=min(m,min(min(a,b),min(c,d))),hi=max(m,max(max(a,b),max(c,d)));
+ if(hi-lo<max(0.03,hi*0.1)){gl_FragColor=vec4(M,1.0);return;}
+ vec2 r=vec2((c+d)-(a+b),(a+c)-(b+d));float k=max((a+b+c+d)*0.03125,0.0078);
+ r=clamp(r/(min(abs(r.x),abs(r.y))+k),-8.0,8.0)*uPx;
+ vec3 A=0.5*(texture2D(uTex,vUv-r*0.1667).rgb+texture2D(uTex,vUv+r*0.1667).rgb),B=A*0.5+0.25*(texture2D(uTex,vUv-r*0.5).rgb+texture2D(uTex,vUv+r*0.5).rgb);
+ float q=lu(B);gl_FragColor=vec4(q<lo||q>hi?A:B,1.0);}`;
+const Post = {
+  o: null, bad: false,
+  // the picture is drawn into o.tex, w x h, from here to end()
+  begin(w, h) {
+    if (Post.bad) return false;
+    let o = Post.o;
+    if (!o) {
+      const pr = program('attribute vec2 aPos;varying vec2 vUv;void main(){vUv=aPos*0.5+0.5;gl_Position=vec4(aPos,0.0,1.0);}', FXAA_FS, ['aPos']);
+      o = Post.o = { pr, px: gl.getUniformLocation(pr, 'uPx'), w: 0, h: 0, tex: gl.createTexture(), rb: gl.createRenderbuffer(), fb: gl.createFramebuffer(), buf: gl.createBuffer() };
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    }
+    if (o.w !== w || o.h !== h) {
+      o.w = w; o.h = h;
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); lmParams();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, o.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_STENCIL, w, h);      // (24 bits of depth: 16 would flicker across a room)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, o.rb);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { Post.bad = true; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return false; }
+      gl.bindTexture(gl.TEXTURE_2D, TEX[0]);
+    } else gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb);
+    return true;
+  },
+  end() {
+    const o = Post.o; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, o.w, o.h); gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(o.pr); gl.uniform2f(o.px, 1 / o.w, 1 / o.h); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, o.tex);
+    gl.bindBuffer(gl.ARRAY_BUFFER, o.buf); for (let i = 1; i < 6; i++) gl.disableVertexAttribArray(i);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, TEX[0]); gl.enable(gl.DEPTH_TEST);
+  }
+};
+
+// ---- the photos ----
+// a texture carries its relief and roughness (rg, b) as .nrm; MATS[i]: [metal, rough, relief, coat (how much it mirrors looked at squarely)] for the shader, by texture number, as TEX
+const MATS = [], MAT0 = [0, 1, 1, 0];
+// what the painted patterns that stay painted are like: 0 plain (paint, china, plastic), 5 glass
+MATS[0] = [0, 0.42, 0.35, 0]; MATS[5] = [0, 0.12, 0.1, 0.12];
+const Photos = {
+  ready: false, byColor: new Map(), byPat: new Map(),
+  // a box's look, { pat, tint, grain }, or null: painted as it always was (also until the photos have come)
+  of(b) { return Photos.ready && b.pat !== 4 ? Photos.byColor.get(b.color) || Photos.part(b.pat, b.color) : null; },
+  // the same for a thing known by its pattern and color only: the photo in that color
+  part(pat, color) {
+    const m = Photos.ready && Photos.byPat.get(pat || 0); if (!m) return null;
+    const key = color.join(); let k = m.tints.get(key);
+    if (!k) m.tints.set(key, k = { pat: m.pat, grain: m.grain, tint: color.map((v, i) => Math.min(4, v * 0.9 / Math.max(0.05, m.mean[i]))) });
+    return k;
+  },
+  // fetch the set, then put it in the painted textures' place all at once
+  load() {
+    const me = document.querySelector('script[src*="js/real.js"]'), q = me && (me.getAttribute('src').match(/\?.*/) || [''])[0], s = document.createElement('script');
+    s.src = 'textures/' + REALCFG.photos + '.js' + (q || '');
+    s.onload = () => {
+      const set = (window.PHOTOS || {})[REALCFG.photos]; if (!set) return;
+      const pic = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
+      Promise.all(Object.keys(REALCFG.mats).map(async k => [k, await pic(set[k].c), await pic(set[k].n), set[k].mean])).then(l => Photos.take(l), () => console.warn('A photo texture did not load: painted look kept'));
+    };
+    s.onerror = () => console.warn('No textures/' + REALCFG.photos + '.js: painted look kept');
+    document.head.appendChild(s);
+  },
+  take(list) {
+    const at = {};
+    for (const [name, c, n, mean] of list) {
+      const m = REALCFG.mats[name], pat = TEX.length;
+      TEX.push(photoTex(c)); TEX[pat].nrm = photoTex(n); REP[pat] = m.rep; MATS[pat] = [m.metal || 0, m.rough || 1, m.relief || 1, m.coat || 0];
+      at[name] = { pat, mean, grain: !!m.grain, tints: new Map() };
+    }
+    for (const k in REALCFG.pats) Photos.byPat.set(+k, at[REALCFG.pats[k]]);
+    for (const [color, name, tint] of REALCFG.looks) { const m = at[name] || { pat: name }; Photos.byColor.set(color, { pat: m.pat, tint, grain: m.grain }); }
+    window.PHOTOS = null; Photos.ready = true; Env.due = true; LGEN++; rebuildWorld(true);
+  }
+};
+function photoTex(im) {
+  const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); mipmapped();
+  return t;
+}
+function mipmapped() {
+  gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+}
+// a painted texture's relief, worked out from its own light and dark (d: its pixels, N a side); its roughness: the darker the rougher
+function paintedRelief(d, N) {
+  const o = new Uint8Array(N * N * 4), H = (x, y) => { const i = (((y + N) % N) * N + (x + N) % N) * 4; return (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4, a = (H(x - 1, y) - H(x + 1, y)) * 1.6, b = (H(x, y - 1) - H(x, y + 1)) * 1.6, k = 127 / Math.hypot(a, b, 1);
+    o[i] = 128 + a * k; o[i + 1] = 128 + b * k; o[i + 2] = Math.max(60, Math.min(235, 215 - H(x, y) * 110)); o[i + 3] = 255;
+  }
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, o); mipmapped();
+  return t;
+}
+// texture i (TEX) with its relief, for the program in use, whose uniforms are l
+function realTex(i, l) {
+  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, (TEX[i] || TEX[0]).nrm); gl.activeTexture(gl.TEXTURE0);
+  const m = MATS[i] || MAT0; gl.uniform4f(l.Mat, m[0], m[1], m[2], m[3]);
+}
+
+// ---- the room's picture, for mirroring: six small views from L.real.from, taken once the baked light and the photos are there ----
+const Env = {
+  due: false, tex: null, none: null,
+  init() {
+    const one = new Uint8Array([90, 85, 75, 255]);
+    Env.none = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_CUBE_MAP, Env.none);
+    for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, one);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.activeTexture(gl.TEXTURE0);
+  },
+  take() {
+    Env.due = false;
+    const N = 128, E = REALCFG.from, tex = Env.tex || gl.createTexture(), fb = gl.createFramebuffer(), rb = gl.createRenderbuffer(), P = persp(new Float32Array(16), Math.PI / 2, 1, 1, 1600), vp = new Float32Array(16);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+    for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, Env.none); gl.activeTexture(gl.TEXTURE0);      // (never read while it is drawn into)
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, N, N);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); gl.viewport(0, 0, N, N);
+    const torch = torchK; torchK = 0;
+    // each side of the cube: ahead, and which way is up in it (the cards' own order)
+    [[[1, 0, 0], [0, -1, 0]], [[-1, 0, 0], [0, -1, 0]], [[0, 1, 0], [0, 0, 1]], [[0, -1, 0], [0, 0, -1]], [[0, 0, 1], [0, -1, 0]], [[0, 0, -1], [0, -1, 0]]].forEach(([F, U], f) => {
+      const R3 = [F[1] * U[2] - F[2] * U[1], F[2] * U[0] - F[0] * U[2], F[0] * U[1] - F[1] * U[0]], d = q => q[0] * E[0] + q[1] * E[1] + q[2] * E[2];
+      M4.mul(vp, P, [R3[0], U[0], -F[0], 0, R3[1], U[1], -F[1], 0, R3[2], U[2], -F[2], 0, -d(R3), -d(U), d(F), 1]);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, tex, 0);
+      gl.clearColor(L.sky[0], L.sky[1], L.sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+      drawRoom(vp, E, F);
+    });
+    torchK = torch;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteRenderbuffer(rb);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex); gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    Env.tex = tex; gl.activeTexture(gl.TEXTURE0);
+  }
+};

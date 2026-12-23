@@ -182,6 +182,22 @@
     // boxes of these colors stay square; the renderer bevels the rest (js/render.js, bevOf)
     square: [C.floor, C.wall, C.ceil, C.tile, C.plaster, C.sky, C.glass],
     sky: [0.86, 0.82, 0.70],
+    // the realistic look (js/real.js; the photos: textures/CREDITS.md)
+    real: {
+      photos: 'kitchen', lamp: [200, 228, 150], room: [0, 0, 0, 400, 240, 300], from: [205, 105, 165],
+      mats: {
+        floor: { rep: 97, rough: 0.62, relief: 1.1 }, wall: { rep: 110, relief: 0.4 }, teak: { rep: 90, rough: 0.72, grain: true }, mahogany: { rep: 100, rough: 1.3, grain: true },
+        splash: { rep: 50, rough: 1.6 }, steel: { rep: 60, metal: 0.85, rough: 1, relief: 0.6 }, granite: { rep: 48, rough: 3, coat: 0.02 }, rug: { rep: 40, relief: 1.2 }, cloth: { rep: 30 }
+      },
+      pats: { 1: 'floor', 2: 'teak', 3: 'splash', 6: 'steel', 7: 'wall', 8: 'granite', 9: 'rug' },
+      looks: [
+        [C.floor, 'floor', [0.98, 1, 1.06]], [C.wall, 'wall', [1.24, 1.2, 1.08]], [C.ceil, 'wall', [1.36, 1.38, 1.4]], [C.plaster, 'wall', [0.75, 0.72, 0.68]],
+        [C.wood, 'teak', [0.9, 0.88, 0.84]], [C.shelf, 'teak', [0.78, 0.74, 0.7]], [C.door, 'teak', [1, 0.98, 0.94]], [C.plank, 'teak', [1.05, 1.05, 1.02]], [C.board, 'teak', [1.1, 1.1, 1.1]],
+        [C.woodDark, 'mahogany', [1.9, 2.2, 2.4]], [C.rack, 'mahogany', [1.6, 1.8, 2]], [C.chair, 'mahogany', [2.4, 2.2, 2.4]],
+        [C.counter, 'granite', [1, 1, 1]], [C.tile, 'splash', [0.92, 0.94, 0.93]], [C.steel, 'steel', [1.15, 1.15, 1.15]], [C.steelDark, 'steel', [0.5, 0.5, 0.52]], [C.fridge, 'steel', [1.35, 1.36, 1.38]],
+        [C.book, 'cloth', [0.7, 2.4, 1.7]], [C.glass, 5, [0.10, 0.14, 0.14]]
+      ]
+    },
     spawn: { x: 300, y: 0, z: 215, yaw: 0 },
     // where the playable space is, so the light baker skips surfaces nobody can see: [x0, y0, z0, x1, y1, z1]
     rooms: [[0, 0, 0, 400, 240, 300], [400, 0, 0, 420, 240, 300], [420, 0, 170, 550, 240, 290]],
