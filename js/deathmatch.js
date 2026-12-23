@@ -28,6 +28,10 @@
 //     no knock   a hit does not throw him or break his climb or hook (the mode's `noKnock`), but a punch (js/bots.js sets
 //                Hit.knock) and a rocket's blast (its own shove, js/rocket.js) do; so does a hot floor.
 //     drops      someone killed drops the gun in hand where they fell (dropGun: a gun of `T.guns`, not the kit's), for `T.drop` s;
+//                an exterminator drops what it had picked up (Greg 12-22, "I want to be able to grab the jetpack off of the bots
+//                when they die": dropAll): its jetpack with the fuel left in it, the gun in its hand with the ammo left for it,
+//                and with Health pickups on a small heart (`T.heart` hearts). Never its kit. What lay on the map comes back
+//                on its own timer all the same. They lie where he can get at them on foot (landing);
 //                the rocket launcher and the Pin Rifle come back slower than the other guns (`T.again.rocket`, `.rifle`).
 //     regain     with Health pickups off, anyone not hit for `T.regain.after` s gets life back at `T.regain.rate` a second.
 //     safe       back from a death he is safe `T.safe` s: hits then are not owed (the mode's `safe`, js/bots.js); his guns are
@@ -38,6 +42,7 @@
 // For other parts: MODES.deathmatch.game ({ rows, you, over, feed }), .tune, .credit(bot, row): who hit the exterminator last
 // (js/bots.js sets e.lastBy and Hit.by 'bot' before its dmgEnemy), .blame(row): an exterminator hit him (before its hurt()),
 // .spot(away): the farthest place from where those in `away` could see it, .slots: the item places, .dropGun(kind, x, y, z),
+// .landing(x, y, z): where a drop from there lies,
 // .php, .noKnock, .freeRun, .safe (above).
 // The scoreboard: Tab held (the controller's Select, by the mode's `pad`) shows everyone's frags and deaths over the game.
 // Sweet shots (js/shots.js) name a great frag of his (HEADSHOT, LONG SHOT, ...) without points: the mode has no bonus().
@@ -77,7 +82,9 @@
     toss: { start: 120, share: 0.6, past: 2, min: 4, apart: 60, high: 25 },
     tools: ['grapple', 'jet'],                    // and these, one place each
     again: { gun: 20, tool: 30, thrown: 20, ammo: 15, health: 20, poison: 90, rocket: 45, rifle: 35 },      // seconds before a thing taken is back, by its sort; a gun named here: its own (the two that kill quickest come back slower)
-    drop: 20,                                     // seconds the gun someone killed had in hand lies where they fell
+    drop: 25,                                     // seconds what someone killed dropped lies where they fell
+    heart: 1,                                     // hearts in the small heart an exterminator drops, with Health pickups on (one lying about: 3)
+    land: { across: 100, up: 25, step: 3, lip: 2.5, tries: 8, apart: 7 },      // a drop lies where it fell if a standing node of the bots' map is within `across` cm (`up` in height; the nearest `tries` of them) and the floor leads straight there (looked at every `step` cm, no more than `lip` up or down between two looks); else at the nearest node. Things dropped together lie `apart` cm from the first
     regain: { after: 5, rate: 1 },                // with Health pickups off: not hit for `after` s, life comes back at `rate` a second (of `hp`: a heart in 4 s), for him and the exterminators alike
     hold: 0.4,                                    // his guns are held this long as he comes back (the press that skipped the death beat is no shot); his first shot or punch ends `safe`
     poison: 30,                                   // the jar first comes out this far into the match
@@ -228,18 +235,82 @@
         if (time > 1) { puff(s.at.x, s.at.y, s.at.z, 10, PICK_COLOR[s.k.kind] || [1, 1, 0.6], 16, 0.5); Snd.at('tick', s.at.x, s.at.y, s.at.z, 0.4, 1.6); }
       }
     }
-    for (const k of pickups) if (k.drop && (k.taken || time >= k.until)) { k.taken = true; again = true; }      // (a dropped gun: taken, or its time is up)
+    for (const k of pickups) if (k.drop && (k.taken || time >= k.until)) { k.taken = true; again = true; }      // (a drop: taken, or its time is up)
     if (again) pickups = pickups.filter(k => !k.taken);
   }
-  // The gun someone killed had in hand lies where they fell (on the floor under them) for `drop` s: a gun of the match only, not
-  // the kit's fists or Salt Shaker everyone has. Taken as any gun found (his: js/modes.js found(); theirs: js/bots.js take()).
-  function dropGun(kind, x, y, z) {
-    if (!T.guns.includes(kind) || !WEAPONS[kind] || !kit() || y < KILLY) return null;
-    const f = raycast(x, y + 1, z, 0, -1, 0, 500);
-    if (!f || f.ax !== 1 || (f.b && f.b.mat === 'H') || y + 1 - f.t < KILLY + 5) return null;
-    const k = Object.assign(kit().found(kind, x, y + 1 - f.t + 3, z), { drop: true, until: time + T.drop });
-    pickups.push(k);
+  // Where a drop from (x, y, z), feet, lies: the floor under it, if he can walk to it (a standing node of the bots' map near by with
+  // floor between: he and they can get to every node), else the nearest standing node. `walked`: the body stood there and had
+  // got there on foot, so he can too. { x, y, z, n } (y: the floor, n: the node, if one leads there), null if there is none
+  function landing(x, y, z, walked) {
+    const P = T.land;
+    // the floor under a point (null: none within max, a hot one, or the way out of the world)
+    const floor = (x, y, z, max) => { const f = raycast(x, y, z, 0, -1, 0, max); return f && f.ax === 1 && !(f.b && f.b.mat === 'H') && y - f.t >= KILLY + 5 ? y - f.t : null; };
+    const fy = y < KILLY ? null : floor(x, y + 1, z, 500);
+    if (!Ways.on) return fy === null ? null : { x, y: fy, z };
+    // the nodes by how near they are to (x, y, z); those with a floor under them are places to stand
+    const by = y => Ways.nodes.map((v, n) => ({ v, n, d: Math.hypot(v[0] - x, v[1] - y, v[2] - z) })).sort((a, b) => a.d - b.d);
+    const stand = ({ v }) => floor(v[0], v[1] + 1, v[2], 2.5) !== null;
+    // from the spot straight to a node, the floor followed step by step and nothing in the way at chest height
+    const walk = ({ v }) => {
+      const dx = v[0] - x, dz = v[2] - z, dh = Math.hypot(dx, dz), m = Math.ceil(dh / P.step);
+      let a = [x, fy, z];
+      for (let i = 1; i <= m; i++) {
+        const bx = x + dx * i / m, bz = z + dz * i / m, h = floor(bx, a[1] + P.lip, bz, 2 * P.lip); if (h === null) return false;
+        const ex = bx - a[0], ey = h - a[1], ez = bz - a[2], d = Math.hypot(ex, ey, ez);
+        if (raycast(a[0], a[1] + 3, a[2], ex / d, ey / d, ez / d, d)) return false;
+        a = [bx, h, bz];
+      }
+      return Math.abs(a[1] - v[1]) < P.lip;
+    };
+    const near = fy === null ? null : by(fy).filter(c => c.d < P.across && Math.abs(c.v[1] - fy) < P.up).slice(0, P.tries).find(c => stand(c) && walk(c));      // (a few only: it is all done in the frame of the frag)
+    if (near) return { x, y: fy, z, n: near.n };
+    if (walked && fy !== null && y - fy < 1.5) return { x, y: fy, z };
+    const c = by(y).find(stand);
+    return c ? { x: c.v[0], y: floor(c.v[0], c.v[1] + 1, c.v[2], 2.5), z: c.v[2], n: c.n } : null;
+  }
+  // lay the things of `ks` at a landing for `drop` s: the first on it, the others beside it on the same floor (on it if there is no room)
+  function lay(ks, at) {
+    const A = T.land.apart; let turn = 0;
+    ks.forEach((k, i) => {
+      let x = at.x, z = at.z;
+      for (; i && turn < 8; turn++) {
+        const a = turn * Math.PI * 0.75, dx = Math.sin(a), dz = Math.cos(a);      // (every other eighth, so two are not side by side)
+        if (raycast(at.x, at.y + 3, at.z, dx, 0, dz, A + 2)) continue;
+        const f = raycast(at.x + dx * A, at.y + 3, at.z + dz * A, 0, -1, 0, 4);
+        if (f && f.ax === 1 && Math.abs(f.t - 3) < 1 && !(f.b && f.b.mat === 'H')) { x += dx * A; z += dz * A; turn++; break; }
+      }
+      pickups.push(Object.assign(k, { x, y: at.y + 3, z, drop: true, until: time + T.drop }, at.n === undefined ? {} : { botNode: at.n }));      // (botNode: js/bots.js reachable())
+    });
+  }
+  // a gun to drop: one of the match only, not the kit's fists or Salt Shaker everyone has. Taken as any gun found (his:
+  // js/modes.js found(); theirs: js/bots.js take()); `left`: with this much ammo, not what a gun found comes with
+  function gunDrop(kind, left) {
+    if (!T.guns.includes(kind) || !WEAPONS[kind] || !kit()) return null;
+    const k = kit().found(kind, 0, 0, 0), a = ammoOf(kind), g = window.Ammo && Ammo.tune.guns[a];
+    if (left === undefined || !g) return k;
+    if (!(left > 0)) return null;                 // (nothing left in it: no gun worth taking)
+    const take = k.take; k.left = left;
+    k.take = q => { const had = (p.ammo && p.ammo[a]) || 0, r = take(q); if (p.ammo) p.ammo[a] = Math.min(g.max, had + left); return r; };
     return k;
+  }
+  function jetDrop(fuel) {
+    const k = kit().found('jet', 0, 0, 0), take = k.take; k.fuel = fuel;
+    k.take = q => { const had = p.jet ? p.fuel : 0, r = take(q); p.fuel = Math.max(had, fuel); return r; };
+    return k;
+  }
+  // the gun he had in hand, where he fell
+  function dropGun(kind, x, y, z, walked) {
+    const k = gunDrop(kind), at = k && landing(x, y, z, walked);
+    if (!at) return null;
+    lay([k], at);
+    return k;
+  }
+  // what an exterminator killed had picked up: the jetpack first
+  function dropAll(e) {
+    if (!kit()) return;
+    const ks = [e.jet && jetDrop(e.fuel), gunDrop(e.weapon, (e.ammo && e.ammo[ammoOf(e.weapon)]) || 0), M.hearts && { kind: 'health', hearts: T.heart, scale: 0.65, taken: false }].filter(Boolean);
+    const at = ks.length ? landing(e.x, e.y, e.z, e.onGround && !e.jet) : null;
+    if (at) lay(ks, at);
   }
   // his hearts here: an exterminator's life (`hp`) at js/bots.js's bug damage a heart, whatever the difficulty
   const hearts = () => T.hp / (window.Bots ? Bots.tune.heart : 4);
@@ -325,7 +396,7 @@
     falls: 'normal',                              // js/player.js fall(): a long drop costs him hearts as on Normal on every difficulty (never his last), safe after it for `inv`
     freeRun: true,                                // js/player.js: running costs no stamina (the exterminators' too: the same code)
     get safe() { return !!(M && M.safe && p.inv > 0); },      // safe after coming back: js/bots.js owes him nothing for a hit meanwhile
-    dropGun,
+    dropGun, landing,
     get game() { return M; },
     get slots() { return M ? M.slots : []; },
     spot, table, limits,
@@ -367,14 +438,14 @@
       if (!e.bot || !M) return;
       const r = e.bot, by = Hit.src;
       r.body = null; r.wait = T.back;
-      if (!M.over) dropGun(e.weapon, e.x, e.y, e.z);
+      if (!M.over) dropAll(e);
       // who did it: an exterminator (js/bots.js: Hit.by 'bot', e.lastBy), a trap or wire (nobody: one off its own), else him
       frag(by === 'bot' ? e.lastBy || null : /^(wire|lamp|glue|script)$/.test(by || '') ? null : M.you, r, e);
     },
     onDeath() {
       if (!M) return false;
       M.you.down = true;
-      if (!M.over) dropGun(p.weapons[p.wi], p.x, p.y, p.z);
+      if (!M.over) dropGun(p.weapons[p.wi], p.x, p.y, p.z, p.onGround && !p.jet && !p.grapple);
       frag(M.by && time - M.byT < T.blame ? M.by : null, M.you);
       M.by = null; p.hp = p.maxhp;
       if (!M.over) comeBack();

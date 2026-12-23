@@ -599,13 +599,13 @@
     PICKMODELS[kind] = { draw(k, y, spin) {
       const x = k.x, z = k.z, cam = R.cam, E = cam.E, dx = x - E[0], dy = y - E[1], dz = z - E[2], d = hypot(dx, dy, dz) || 1, b = 2.2 / d;
       // the halo faces the camera from just behind the thing, and grows with distance so that it shows across a dark room
-      const halo = size * (1 + d / 250);
+      const halo = size * (k.scale || 1) * (1 + d / 250);      // (k.scale: the Deathmatch's small heart, js/deathmatch.js)
       if (!R.visible(x, y, z, halo * 1.7)) return;
       const l = R.lightAt(x, y, z);
       view = false; O.lit = LT;
       for (let i = 0; i < 3; i++) LT[i] = max(l[i] * 0.8 + 0.12, own);
       put(HALO, M4.basis(R.mat(), x + dx * b, y + dy * b, z + dz * b, cam.R, cam.U, cam.F, halo * (1 + 0.06 * sin(spin * 1.6))), 0, PICK_COLOR[kind] || WHITE, true, 0.035);
-      if (d < 300) draw(x, y, z, spin);
+      if (d < 300) draw(x, y, z, spin, k.scale || 1);
     } };
   }
   // a weapon lying about: the same meshes as in the hand, smaller, nose up, turning
@@ -653,7 +653,7 @@
       const w = hypot(q[0], q[1]), a = Math.atan2(q[0], q[1]);
       q[0] = pow(sin(a), 3) * w; q[1] = ((13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) / 16 + 0.15) * w; q[2] *= 0.55;
     }, 1), 'z')));
-    pickup('health', 3.6, 0.75, (x, y, z, spin) => put(HEART, at(R.mat(), null, x, y, z, spin, 0, 0, 1.3 * (1 + 0.1 * pow(max(0, sin(spin * 2.2)), 6))), 1));
+    pickup('health', 3.6, 0.75, (x, y, z, spin, scale) => put(HEART, at(R.mat(), null, x, y, z, spin, 0, 0, 1.3 * scale * (1 + 0.1 * pow(max(0, sin(spin * 2.2)), 6))), 1));
   }
   {   // ---- crumb: a torn-off bit of toast, lumpy, full of holes
     const lump = (x, y, z) => sin(x * 2.3 + 1) * sin(y * 2.9 + 2) * sin(z * 2.6 + 0.5) + 0.5 * sin(x * 5.3 + y * 4.1) * sin(z * 5.7 + x * 3.3 + 1);

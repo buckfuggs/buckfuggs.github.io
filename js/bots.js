@@ -26,7 +26,8 @@
 //   back off  under `low` of its life: goes for hearts (or anywhere away from the one hurting it), not fighting on the way; with no
 //             hearts in the match (the menu's Health pickups off: GAME.noHearts) only once a life, for `flee[1]` s, then it fights on
 //   chase     a sound or a hit out of sight: it turns to it; lost sight: goes to where it last saw or heard someone, for `keep` s
-//   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only)
+//   items     by need: hearts when hurt, a better gun than it has, ammo for a gun of its that runs low (the things on foot only);
+//             what another one killed dropped too (js/deathmatch.js dropAll: a gun with the ammo left in it, a jetpack its fuel)
 //   sniper    one with the Pin Rifle (pins or not), or till it has it another gun that reaches far (`perch.reach`), holds a perch
 //             (a node that sees much of the room, worked out once a level) for `perch.hold` s, looking out over it, then goes to
 //             another. At range (the rifle's `at`) it fires the rifle only standing still:
@@ -492,7 +493,7 @@
   };
   function worth(e, k) {
     if (k.taken || (e.skip.get(k) || 0) > time) return 0;
-    if (k.kind === 'health') return e.hp < e.maxhp * T.calm ? 3 * (1 - e.hp / e.maxhp) + 1 : 0;
+    if (k.kind === 'health') return e.hp < e.maxhp * T.calm ? (3 * (1 - e.hp / e.maxhp) + 1) * (k.hearts ? 0.5 : 1) : 0;      // (a small heart, dropped: half as much)
     if (k.kind === 'jet') return e.jet ? 0 : T.jet.want + (e.bot && e.bot.style !== 'rusher' ? T.jet.post : 0);
     if (k.kind === 'cherry') {      // (cherry bombs: wanted the fewer it has)
       const g = window.Cherry && window.Ammo && Ammo.tune.guns.cherry, n = e.ammo.cherry || 0;
@@ -525,13 +526,13 @@
   function take(e) {
     for (const k of pickups) {
       if (k.taken || Math.hypot(k.x - e.x, k.z - e.z) > PICK.r || k.y < e.y - PICK.below || k.y > e.y + e.h + PICK.above || !worth(e, k)) continue;
-      if (k.kind === 'health') e.hp = Math.min(e.maxhp, e.hp + T.heal);
-      else if (k.kind === 'jet') { e.jet = true; e.fuel = e.maxFuel; }
+      if (k.kind === 'health') e.hp = Math.min(e.maxhp, e.hp + (k.hearts ? k.hearts * T.heart : T.heal));
+      else if (k.kind === 'jet') { e.jet = true; e.fuel = k.fuel === undefined ? e.maxFuel : k.fuel; }
       else if (k.kind === 'cherry') { const g = Ammo.tune.guns.cherry; e.ammo.cherry = Math.min(g.max, (e.ammo.cherry || 0) + g.found); }
       else if (GUN[k.kind]) {
         e.weapons.push(k.kind);
         const a = ammoOf(k.kind), g = window.Ammo && Ammo.tune.guns[a];
-        if (g) e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + (WEAPONS[k.kind].found || g.found));
+        if (g) e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + (k.left || WEAPONS[k.kind].found || g.found));
       } else { const a = k.kind.slice(5), g = Ammo.tune.guns[a]; e.ammo[a] = Math.min(g.max, (e.ammo[a] || 0) + g.pack); }
       k.taken = true;
       puff(k.x, k.y, k.z, 14, PICK_COLOR[k.kind] || [1, 1, 0.4], 18, 0.5);
