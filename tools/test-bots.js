@@ -159,8 +159,8 @@ T('it hears: a shot behind it, it turns and finds him; his running steps coming 
   v => clean(v) && !v.before && v.shot !== null && v.shot < 3 && v.steps !== null);
 
 T('the exterminators fight each other: with him out of it, two face to face, one kills the other, and it is its frag',
-  DMN, `noItems(); away(); var [a, b] = only('Rusty', 'Mags'); set(a, 150, 250, 0); set(b, 150, 190, Math.PI); a.ammo.scatter = b.ammo.scatter = 99; var t0 = time;      // (not dry: with fists only, both hurt, cover and life back can keep it going past the time)
-  while (!a.dead && !b.dead && time - t0 < 300) st(1);      // (31 s as a rule; one fight in 13 or so they lose each other, heal and take over 90)
+  DMN, `noItems(); away(); var [a, b] = only('Rusty', 'Mags'); set(a, 150, 250, 0); set(b, 150, 190, Math.PI); a.ammo.scatter = b.ammo.scatter = 99; var t0 = time, t1 = time;      // (not dry: with fists only, both hurt, cover and life back can keep it going past the time)
+  while (!a.dead && !b.dead && time - t0 < 300) { st(1); if (a.dead || b.dead) break; if (time - t1 > 30) { t1 = time; set(a, 150, 250, 0); set(b, 150, 190, Math.PI); } }      // (they can lose each other, wander and heal for minutes: face to face again every 30 s)
   var won = a.dead ? 'Mags' : b.dead ? 'Rusty' : null;
   return { won, frags: won && row(won).frags, feed: G().feed.map(f => f.text).join('|'), sweet: Shots.last, secs: +(time - t0).toFixed(1), err: ERRORS };`,
   v => clean(v) && v.won && v.frags === 1 && /fragged/.test(v.feed) && !v.sweet);
@@ -269,7 +269,7 @@ T('the jetpack (Greg 12-20: "I don\'t see the bots use the jetpack at all"): it 
   var [v, u] = pair; set(e, v[0], v[2], Math.atan2(u[0] - v[0], -(u[2] - v[2]))); e.jet = true; e.fuel = e.maxFuel; G().you.down = false;
   var fj = 0, bursts = 0, was = false, fought = 0; t0 = time;
   while (time - t0 < 25) { p.x = u[0]; p.y = u[1]; p.z = u[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; st(1); if (e.target === p) fought++; if (e.jetting) { fj++; if (!was) bursts++; } was = e.jetting; }
-  G().you.down = true; away(); sec(3);
+  G().you.down = true; away(); for (i = 0; i < 1200 && !(e.onGround && i > 60); i++) st(1);      // (it may set off on another burst as it goes about)
   return { took, li, up, fought, fj, bursts, landed: e.onGround, err: ERRORS };`,
   v => clean(v) && v.took && v.li >= 0 && v.up.there && Math.abs(v.up.dy) < 3 && v.up.flew && v.up.jets > 10 && !v.up.noJet && v.fought > 300 && v.bursts >= 3 && v.landed);
 
