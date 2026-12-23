@@ -287,11 +287,13 @@ T('the jetpack (Greg 12-20: "I don\'t see the bots use the jetpack at all"): it 
   for (var i = 0; i < N.length && !pair; i += 3) { var v = N[i]; if (v[1] > 2) continue;
     for (var j = 0; j < N.length && !pair; j += 7) { var u = N[j], d = Math.hypot(u[0] - v[0], u[2] - v[2]); if (u[1] > 2 || d < 100 || d > 160) continue;
       if (!raycast(u[0], u[1] + EYE, u[2], (v[0] - u[0]) / d, (v[1] + 4 - u[1] - EYE) / d, (v[2] - u[2]) / d, d)) pair = [v, u]; } }
-  var [v, u] = pair; set(e, v[0], v[2], Math.atan2(u[0] - v[0], -(u[2] - v[2]))); e.jet = true; e.fuel = e.maxFuel; G().you.down = false;
-  var fj = 0, bursts = 0, was = false, fought = 0; t0 = time;
-  while (time - t0 < 25) { p.x = u[0]; p.y = u[1]; p.z = u[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; st(1); if (e.target === p) fought++; if (e.jetting) { fj++; if (!was) bursts++; } was = e.jetting; }
+  var [v, u] = pair, facing = () => { set(e, v[0], v[2], Math.atan2(u[0] - v[0], -(u[2] - v[2]))); e.jet = true; e.fuel = e.maxFuel; }; facing(); G().you.down = false;
+  var seenT = time, again = 0, fj = 0, bursts = 0, was = false, fought = 0; t0 = time;
+  while (time - t0 < 25) { p.x = u[0]; p.y = u[1]; p.z = u[2]; p.vx = p.vy = p.vz = 0; p.hp = p.maxhp = 99; p.inv = 0; st(1);
+    if (e.target === p) { fought++; seenT = time; } else if (time - seenT > 5) { seenT = time; again++; facing(); }      // (a burst can carry it behind the sofa, and it may look for him the rest of the time: facing him again after 5 s)
+    if (e.jetting) { fj++; if (!was) bursts++; } was = e.jetting; }
   G().you.down = true; away(); for (i = 0; i < 1200 && !(e.onGround && i > 60); i++) st(1);      // (it may set off on another burst as it goes about)
-  return { took, li, up, fought, fj, bursts, landed: e.onGround, err: ERRORS };`,
+  return { took, li, up, fought, again, fj, bursts, landed: e.onGround, err: ERRORS };`,
   v => clean(v) && v.took && v.li >= 0 && v.up.there && Math.abs(v.up.dy) < 3 && v.up.flew && v.up.jets > 10 && !v.up.noJet && v.fought > 300 && v.bursts >= 3 && v.landed);
 
 T('cover (Greg 12-20: "they\'re not really trying to hide"): hit in a fight off its post, it goes to a node near by he cannot see, holds it a moment, then comes out',

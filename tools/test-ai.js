@@ -184,6 +184,14 @@ T('a brute charges but cannot follow the player into the mouse hole; an ant can'
   hold(900, 409, 0.01, 125, f => { maxX = Math.max(maxX, e.x); if (touching(e)) brute++; if (antBit < 0 && touching(ant)) antBit = f; });
   return out({ maxX: F1(maxX), brute, antBit, thump: heard.thump || 0, screech: heard.screech || 0, bigSpotInside: !!Nav.nearest(409, 0, 125, 8, 3) });`,
   v => v.maxX > 380 && v.maxX < 396 && !v.brute && v.antBit > 0 && v.thump > 0 && v.screech > 0 && !v.bigSpotInside);
+T('a brute standing against a table leg steps clear of it as it winds up, and does not snap out of it in a frame as it sets off', `
+  at(152, 0.01, 227, 0);
+  const e = AI.rouse(AI.spawn('brute', 219, 0, 194)), x0 = e.x, z0 = e.z; e.cd = 0; let most = 0, wind = 0, clear = 0, ran = false, q = [e.x, e.y, e.z];
+  hold(90, 152, 0.01, 227, () => {
+    const s = Math.hypot(e.x - q[0], e.y - q[1], e.z - q[2]); q = [e.x, e.y, e.z];
+    if (ran) return; if (e.ai.st === 1) wind++; most = Math.max(most, s); if (e.ai.st === 2) { ran = true; clear = Math.hypot(e.x - x0, e.z - z0); } });
+  return out({ wind, ran, stepped: F1(clear), most: F2(most) });`,
+  v => v.wind > 30 && v.ran && v.stepped > 5 && v.most < 1);      // (8.6 cm clear of it, 7.4 of them in one frame, before 12-23)
 // (the one test that loads js/carve.js as well: the hole is that file's work. Where it offers no cut and holeAt, there is nothing to test.)
 test('a brute that runs into a soft wall with the player behind it goes through, once its one chance in three comes up', Q, '(() => {' + PRE + `
   if (!Carve.cut || !Carve.holeAt) return out({ skipped: 'js/carve.js offers no cut and holeAt' });
