@@ -54,7 +54,7 @@
   }
   // is it (a find place, a node) within d cm of a spot
   const near = (f, d) => { const at = spots(); return !!at && KINDS.some(k => Math.hypot(at[k][0] - f.x, at[k][1] + 3 - f.y, at[k][2] - f.z) < d); };
-  // one is out (js/deathmatch.js stock(), once the match is on): everyone hears it
+  // one is there again, or for the first time (js/deathmatch.js stock(), once the match is on): everyone hears it
   function back(s) { call = { kind: s.kind, where: s.where, t: T.call }; Snd.ui('power'); }
 
   // ---- taken ----
@@ -165,7 +165,7 @@
   // the line that says one is back, at the top of the screen (js/killcam.js draws it over its replay too)
   function line(c, w, h) {
     if (!call) return;
-    const k = Math.min(1, call.t / 0.5, (T.call - call.t) / 0.15 + 0.2), y = Math.max(74, h * 0.17), a = NAME[call.kind] + ' IS OUT';
+    const k = Math.min(1, call.t / 0.5, (T.call - call.t) / 0.15 + 0.2), y = Math.max(74, h * 0.17), a = NAME[call.kind] + ' IS BACK';
     c.save(); c.globalAlpha = k; c.textAlign = 'center';
     c.font = 'bold 20px monospace'; const m = Math.max(c.measureText(a).width || 0, 200) + 36;
     c.fillStyle = 'rgba(8,8,12,0.7)'; c.fillRect(w / 2 - m / 2, y - 24, m, 52);
