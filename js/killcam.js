@@ -86,7 +86,8 @@
     // from `back` s before, or from when the later of the two came in; then its frames are there as long as it plays: it runs as fast as they are written
     // a killer that was down when its rocket or bomb got him, or back again by then: its last life is the one shown, and from its end the view
     // stays where it fell (q.still, kept here: the ring is written over)
-    const back = since[q.s] > q.t - T.fresh && died[q.s] > q.t - T.back, cut = !was[q.s] || back ? died[q.s] : Infinity;
+    // (only what flies or burns on after its thrower is dead: one just back that shoots or punches him did it in this life)
+    const back = /rocket|cherry|plasma/.test(q.what || '') && since[q.s] > q.t - T.fresh && died[q.s] > q.t - T.back, cut = !was[q.s] || back ? died[q.s] : Infinity;
     if (cut < q.t) { q.cut = cut; const c = at(cut - 0.02) * BODIES * F + q.s * F; q.still = B.slice(c, c + F); }
     q.u = Math.max(q.t - T.back, Math.min(q.t - 0.7, Math.max(back ? since0[q.s] : since[q.s] <= q.t ? since[q.s] : 0, since[0])));
     q.from = q.u; KC.armed = false; KC.on = true;
