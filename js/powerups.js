@@ -23,7 +23,7 @@
     wrap: { first: 90, again: 90, lasts: 20, see: 60 },
     call: 4,                                                       // seconds the line stays that says one is back
     want: { strength: 6, sugar: 8, foil: 3.5, wrap: 5 },                    // how much an exterminator wants one (a gun: up to 4.5, the jetpack 3)
-    near: 300                                                      // a sniper or a camper leaves its post for one this near it, cm (hurt, for the Sugar Cube from anywhere)
+    near: 300                                                      // a sniper or a camper on its way to its post turns aside for one this near it, cm; once it holds it, it stays (hurt, for the Sugar Cube from anywhere)
   };
   const KINDS = ['strength', 'sugar', 'foil', 'wrap'];
   const NAME = { strength: 'EXTRA STRENGTH', sugar: 'SUGAR CUBE', foil: 'TINFOIL SUIT', wrap: 'CLING WRAP' };

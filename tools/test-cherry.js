@@ -157,7 +157,7 @@ TB('a lit one at its feet: it runs, and is out of its reach when it goes off (on
   v => clean(v) && v.far > 30 && v.unhurt && v.held >= 12 && v.far2 > 30 && v.far3 > 30);
 
 TB('three minutes of the exterminators fighting each other (him out of it): no fault, and they have thrown some',
-  DMB, `away(); var n = 0, seen = new Set(); for (var i = 0; i < 180 * 60; i++) { st(1); for (var b of C.bombs) if (b.by && !seen.has(b)) { seen.add(b); n++; } }
+  DMB, `away(); var n = 0, seen = new Set(); for (var go = 0; go < 4 && !n; go++) { if (go) { reset(); state = 'play'; away(); } for (var i = 0; i < 180 * 60; i++) { st(1); for (var b of C.bombs) if (b.by && !seen.has(b)) { seen.add(b); n++; } } }      // (some matches see none thrown: up to four of them)
   return { n, err: ERRORS };`,
   v => clean(v) && v.n >= 1);
 

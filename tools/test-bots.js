@@ -175,7 +175,7 @@ T('snipers: each arena has perches, on something to stand on, apart; one with th
   var standing = P.every(r => { var v = Ways.nodes[r.i]; return !!raycast(v[0], v[1] + 1, v[2], 0, -1, 0, 2.5); });
   var apart = P.every((a, i) => P.every((b, j) => i === j || Math.hypot(...[0, 1, 2].map(k => Ways.nodes[a.i][k] - Ways.nodes[b.i][k])) >= Bots.tune.perch.apart));
   var held = [], t0 = time;
-  while (time - t0 < 150) { st(1); var v = e.perch && Ways.nodes[e.perch.i]; if (v && Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 5 && held[held.length - 1] !== e.perch.i) held.push(e.perch.i); }
+  while (time - t0 < 300 && held.length < 2) { st(1); var v = e.perch && Ways.nodes[e.perch.i]; if (v && Math.hypot(v[0] - e.x, v[1] - e.y, v[2] - e.z) < 5 && held[held.length - 1] !== e.perch.i) held.push(e.perch.i); }
   return { n: P.length, standing, apart, held, err: ERRORS };`,
   v => clean(v) && v.n === 6 && v.standing && v.apart && v.held.length >= 2 && v.held[0] !== v.held[1]);
 

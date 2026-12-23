@@ -696,11 +696,11 @@
     return time - e.dodgeT >= sk.react ? best : null;
   }
 
-  // the things it leaves its post for: hearts, a timed power-up (js/powerups.js) near it, the jetpack lying `jet.near` or nearer on its own level; a sniper, the rifle and pins
+  // the things it leaves its post for: hearts, a timed power-up (js/powerups.js) near it on the way there (not once it holds it), the jetpack lying `jet.near` or nearer on its own level; a sniper, the rifle and pins
   // (the jetpack near its post, measured from the post: from where it stands, a way there that swung off first took it out of
   // `near` and back to its post, and back again, for good)
   const leaves = (e, k) => { if (!k) return false; const v = (e.perch && Ways.nodes[e.perch.i]) || [e.x, e.y, e.z];
-    return k.kind === 'health' || (k.kind === 'sugar' && e.hp < e.maxhp * T.calm) || (k.power && Math.hypot(k.x - v[0], k.z - v[2]) < Powerups.tune.near && Math.abs(k.y - v[1]) < 30) || (k.kind === 'jet' && Math.hypot(k.x - v[0], k.z - v[2]) < T.jet.near && Math.abs(k.y - v[1]) < 20) || (e.bot.style === 'sniper' && (k.kind === 'rifle' || k.kind === 'ammo-' + ammoOf('rifle'))); };
+    return k.kind === 'health' || (k.kind === 'sugar' && e.hp < e.maxhp * T.calm) || (k.power && !e.holdT && Math.hypot(k.x - v[0], k.z - v[2]) < Powerups.tune.near && Math.abs(k.y - v[1]) < 30) || (k.kind === 'jet' && Math.hypot(k.x - v[0], k.z - v[2]) < T.jet.near && Math.abs(k.y - v[1]) < 20) || (e.bot.style === 'sniper' && (k.kind === 'rifle' || k.kind === 'ammo-' + ammoOf('rifle'))); };
 
   // ---- cover ----
   // a node near e that t cannot see (from its eyes to the node's chest height), on e's level, standing, a short way there
