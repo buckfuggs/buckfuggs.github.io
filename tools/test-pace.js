@@ -22,5 +22,8 @@ test('the big kinds: about a third of those that come at the start, 70% with one
   v => clean(v) && v.g0 === 0 && v.g1 === 1 && Math.abs(v.a - 0.35) < 0.05 && !v.a1 && Math.abs(v.b - 0.7) < 0.05 && v.brute > 100 && v.larva < 0.4 && v.hunters === 2 && v.brood === 2);
 test('what bursts out of a nest gets worse, nest by nest', Q, run(`
   const out = []; for (let i = 0; i < 3; i++) { const was = new Set(enemies); kill(1); st(40); out.push(enemies.filter(e => !was.has(e) && e.ai && e.ai.keen).map(e => e.type).sort().join()); } return { out, err: ERRORS };`), v => clean(v) && !/spider|centipede/.test(v.out[0]) && /spider|centipede|widow/.test(v.out[2]));
+test('in the rest nothing new comes at all; the moth still comes, by the mix', Q, run(`
+  for (const e of enemies) if (e.type !== 'nest' && !e.dead) dmgEnemy(e, 1e6); AI.brood = 0; Pace.tune.late.brood = [0, 0]; st(2); H.more = true; Pace.mode = 'rest'; Pace.t = 99; const n = enemies.filter(e => !e.maggot).length; st(60 * 12); const more = enemies.filter(e => !e.maggot).length > n;
+  const w0 = MODES.hunt.wander(); kill(2); const w1 = MODES.hunt.wander(); return { more, m0: w0.moth || 0, m1: w1.moth || 0, err: ERRORS };`), v => clean(v) && !v.more && !v.m0 && v.m1 > 0);
 test('?pace=off: the Hunt as it was', '?mode=hunt&god&all&stalker=off&level=den&pace=off', run(`const b = AI.brood; st(30); return { on: Pace.on, h: AI.hunters, same: AI.brood === b, err: ERRORS };`), v => clean(v) && !v.on && !v.h && v.same);
 done();

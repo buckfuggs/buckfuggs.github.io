@@ -49,7 +49,7 @@ uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorc
 void main(){
  if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0))*mix(0.35,1.0,unlit(vPos)),1.0);return;}
  vec3 n=normalize(vNor),c=vCol*texture2D(uTex,vUv).rgb,l;
- if(vPat>9.5){l=vLm*(0.55+0.6*max(dot(n,normalize(vec3(0.3,0.85,0.35))),0.0));}
+ if(vPat>9.5){l=vLm*(0.55+0.6*max(dot(n,normalize(vec3(0.3,0.85,0.35))),0.0))*unlit(vPos);}
  else{float dn=texture2D(uDet,vUv*uDetScale).g;c*=0.94+0.12*dn;
   if(vLm.z>5000.0){bool bb=vLm.z>20000.0;float h=vLm.z-(bb?30000.0:10000.0),k=bb?board(h):-1.0;
    if(k>0.0)c=vec3(0.86,0.84,0.78)*k*(0.95+0.1*dn);
@@ -284,7 +284,7 @@ if (LMAP && !HEADLESS) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); lmParams(); gl.activeTexture(gl.TEXTURE0);
     const cv = document.createElement('canvas'); cv.width = cv.height = LMAP.size;
     const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0); lmPix = c2.getImageData(0, 0, LMAP.size, LMAP.size).data;
-    for (const pr of props) if (!pr.lit) pr.lit = lightAt(pr.x, pr.y, pr.z);
+    for (const pr of props) if (!pr.lit) { pr.lit = lightAt(pr.x, pr.y, pr.z); pr.byRoom = true; }
     LGEN++; rebuildWorld(true);           // the bevels' faces take their light from the lightmap, here at last
     fire('light');
   };
@@ -340,6 +340,8 @@ function lightAt(x, y, z, out) {
 const unlitA = new Float32Array(NUNLIT * 4), unlitB = new Float32Array(NUNLIT * 4);
 let unlitN = 0;
 for (let i = 0; i < NUNLIT; i++) unlitB[i * 4 + 2] = 1;
+const UNLIT_NONE = unlitB.slice();
+on('light', () => { for (const pr of props) if (pr.byRoom) pr.lit = lightAt(pr.x, pr.y, pr.z); });      // (the level's things standing about, whose light was the room's)
 function unlitAt(x, y, z) {
   let f = 1;
   for (let i = 0; i < unlitN; i++) {
@@ -1158,6 +1160,7 @@ function draw() {
     gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]);
   }
 
+  gl.uniform4fv(loc.DkB, UNLIT_NONE);      // (what moves is lit by lightAt, which has the lamps out in it already)
   dyn.n = 0;
   for (const pr of props) queueMesh(mq, pr.id, pr.m, pr);
   for (const e of enemies) { if (e.unseen) continue; litBug(e); drawBug(e); }      // (unseen: squeezed through a wall, js/prowler.js)

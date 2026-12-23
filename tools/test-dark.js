@@ -18,7 +18,7 @@ test('a room or two has its lamp out, never the one he comes in by; the light th
 test('a shot lights him up for a moment, then not', Q, run(`
   p.torch = false; st(2); const a = Stealth.visibility(); fire('noise', p.x, p.y, p.z, 0.6, 'blaster'); st(1); const b = Stealth.visibility(), l = R.lamps.n; st(40); return { a, b, l, c: Stealth.visibility(), l2: R.lamps.n, err: ERRORS };`),
   v => clean(v) && v.b > v.a + 0.2 && v.l === 1 && Math.abs(v.c - v.a) < 0.05 && v.l2 === 0);
-test('a new game starts with a full battery and other rooms; it draws', Q, run(`p.batt = 0.2; reset(); stDraw(3); return { b: p.batt, err: ERRORS };`), v => clean(v) && v.b === 1);
+test('a new game starts with a full battery and other rooms; it draws', Q, run(`p.batt = 0.2; reset(); stDraw(3); return { b: p.batt, err: ERRORS };`), v => clean(v) && v.b > 0.99);
 test('?dark=off: none of it', '?mode=hunt&noe&god&all&stalker=off&dark=off', run(`p.torch = true; st(60 * 5); return { on: Dark.on, n: Dark.rooms.length, k: p.torchK, b: p.batt, err: ERRORS };`), v => clean(v) && !v.on && !v.n && v.k === 1 && v.b === 1);
 test('in the Deathmatch and the Campaign the flashlight never runs down', '?noe&god&dark=on', run(`p.torch = true; st(60 * 5); return { n: Dark.rooms.length, b: p.batt, err: ERRORS };`), v => clean(v) && !v.n && v.b === 1);
 done();

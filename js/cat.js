@@ -43,6 +43,7 @@
   const C = window.Cat = { tune: T, on: false, state: 'off', x: 0, y: 0, z: 0, yaw: 0, wake: 0, speed: 0, walked: 0, low: 0, sit: 0, sleep: 1, paw: 0, ear: 0, eyes: 0, air: null, t: 0,
     can, stir, stage, hunting: () => C.on && HUNT[C.state] === 1, map: () => M, blip, says: '', hits: 0, sees: false, noise, near: nodeNear, path: find, to };
   const HUNT = { rise: 1, seek: 1, look: 1, stalk: 1, wind: 1, pounce: 1, chase: 1, swat: 1, gloat: 1, watch: 1, play: 1, fright: 1, hide: 1 };
+  const tell = (k, a, b) => { if (window.Stealth) Stealth.tell(k, a, b); };
   const DF = () => T.diff[S.diff] || T.diff.normal;
   const snd = (n, v, k) => Snd.at(n, C.x, C.y + 12, C.z, v, k);
 
@@ -89,6 +90,16 @@
     }
   }
   function hop(a, b) { const h = Math.max(M.y[a], M.y[b]) + 14; return open(M.x[a], M.y[a] + 4, M.z[a], M.x[a], h, M.z[a]) && open(M.x[a], h, M.z[a], M.x[b], h, M.z[b]) && open(M.x[b], h, M.z[b], M.x[b], M.y[b] + 2, M.z[b]); }
+  // something big moved (the bookcase: js/secrets.js; not the cutter's holes, which she does not fit through): a new map is made beside
+  // the old one, a little a frame, and takes its place when it is done
+  let NX = null, stale = false;
+  on('world', b => { if (M && (b[3] - b[0] > 40 || b[5] - b[2] > 40) && b[4] - b[1] > 20) stale = true; });
+  function remake() {
+    if (!M || !M.ready || C.air || (!stale && !NX)) return;
+    const old = M;
+    if (stale) { stale = false; begin(); NX = M; } else M = NX;
+    if (build(T.map.cols, T.map.links)) { NX = null; C.path = null; C.goal = -1; C.done = false; C.bed = C.away = undefined; C.gather = undefined; gs = null; } else M = old;
+  }
   // a little more of it; true once it is all there
   function build(cols, lnk) {
     if (!M || ML !== L) begin();
@@ -179,7 +190,7 @@
     }
     if (what === 'cap' && !C.air && C.state !== 'fright' && C.state !== 'hide' && C.state !== 'rise') {
       know(x, y, z); C.caps++; C.playT = T.cap * Math.pow(0.7, C.caps - 1); to('play');
-      return Stealth.tell('catcap', 'SHE WANTS THE CAP', 'It will keep her busy for a moment. Go.');
+      return tell('catcap', 'SHE WANTS THE CAP', 'It will keep her busy for a moment. Go.');
     }
     if (C.state === 'play' || C.sees) return;
     know(x, y, z); C.interest = Math.max(C.interest, 15);
@@ -190,23 +201,23 @@
     const was = stage(); C.wake = Math.min(1, C.wake + k);
     if (C.state === 'sleep') {
       const s = stage();
-      if (s > was && s === 2) { snd('mrow', 0.35, 1.25); Stealth.tell('cateyes', 'THE CAT OPENED HER EYES', 'Go quiet and she sleeps again. Any more noise and she gets up. Nothing you carry can kill her.'); }
+      if (s > was && s === 2) { snd('mrow', 0.35, 1.25); tell('cateyes', 'THE CAT OPENED HER EYES', 'Go quiet and she sleeps again. Any more noise and she gets up. Nothing you carry can kill her.'); }
     }
-    if (C.wake >= 1) up();
+    if (C.wake >= 1) { know(p.x, p.y, p.z); up(); }      // (a noise then says where it was)
   }
   function up() { C.wake = 1; C.interest = pick(T.interest); C.huntT = 0; C.caps = C.frights = C.hits = 0; to('rise'); }
   function know(x, y, z) { C.kx = x; C.ky = y; C.kz = z; C.kT = time; C.path = null; }
   function scare() {
     if (C.state === 'sleep' || C.state === 'home') up();
     C.frights = (C.frights || 0) + 1; C.path = null; to('fright'); snd('hiss', 1, 0.6); snd('mrow', 0.8, 1.5);
-    Stealth.tell('catrun', 'YOU SCARED HER OFF', 'She will be back.');
+    tell('catrun', 'YOU SCARED HER OFF', 'She will be back.');
   }
   function can() { return C.on && !!M && M.ready && (C.state === 'sleep' || C.state === 'home') && time - lastHunt > 60 && time - sleptT > 20; }
   // js/pace.js sends her: she wakes by herself and comes to look somewhere about where he is
   function stir() { if (!can()) return; up(); const a = rnd() * 6.283, r = 90 + 80 * rnd(); know(p.x + Math.cos(a) * r, p.y, p.z + Math.sin(a) * r); }
 
   // ---- moving ----
-  function to(s) { C.state = s; C.t = 0; C.path = null; C.goal = -1; C.done = false; C.says = ''; if (s === 'rise') { snd('mrow', 0.9, 0.85); Stealth.tell('catup', 'THE CAT IS UP', 'Get into a gap she cannot fit in, and deep: her paw comes in after you.'); } }
+  function to(s) { C.state = s; C.t = 0; C.there = false; C.path = null; C.goal = -1; C.done = false; C.says = ''; if (s === 'rise') { snd('mrow', 0.9, 0.85); tell('catup', 'THE CAT IS UP', 'Get into a gap she cannot fit in, and deep: her paw comes in after you.'); } }
   const node = () => nodeNear(C.x, C.y, C.z);
   function face(x, z, dt, rate) { const w = Math.atan2(x - C.x, -(z - C.z)); let d = w - C.yaw; d -= Math.round(d / 6.28318) * 6.28318; const m = (rate || 5) * dt; C.yaw += clamp(d, -m, m); return Math.abs(d); }
   // on towards a place at v cm/s: true once she is there (or cannot get there: C.done then too)
@@ -265,8 +276,8 @@
     const x = C.x, z = C.z, bite = C.hits >= T.hits && d < T.away;
     C.hits = bite ? 0 : C.hits + 1; C.lastHit = bite ? 'bite' : 'swat';
     snd('thump', 1, bite ? 0.7 : 1.1); snd('scratch', 0.9, 0.8); if (bite) snd('mrow', 1, 0.6);
-    hurt(bite ? T.bite : 1, x, z);
-    if (state === 'play' && p.inv > 0 && !(window.Death && Death.on)) { const dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz) || 1; p.vx = dx / l * T.throwOff[0]; p.vz = dz / l * T.throwOff[0]; p.vy = T.throwOff[1]; p.onGround = false; }
+    const H = GAME.game, n = H && H.deaths; hurt(bite ? T.bite : 1, x, z);
+    if (state === 'play' && !(H && H.deaths !== n) && p.inv > 0 && !(window.Death && Death.on)) { const dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz) || 1; p.vx = dx / l * T.throwOff[0]; p.vz = dz / l * T.throwOff[0]; p.vy = T.throwOff[1]; p.onGround = false; }
     return true;
   }
 
@@ -277,7 +288,7 @@
       if ((quietT -= dt) <= 0) C.wake = Math.max(0, C.wake - T.calm * dt);
       if ((C.purrT -= dt) <= 0) { C.purrT = 3.3; if (C.wake < T.stage[1]) snd('purr', 0.9, 1); }
       if (stage() === 2 && watchFor() && C.d < 160) wake(0.1 * dt * (0.3 + (window.Stealth && Stealth.on ? Stealth.visibility() : 0.7)));      // (her eyes open, him in front of them)
-      if (C.wake < 1 && C.d < 13 && Math.abs(p.y - C.y) < 12) { if (!C.bumped) { C.bumped = true; quietT = T.quiet; if (!p.creep) wake(T.touch); else wake(T.touch * 0.4); } } else if (C.d > 20) C.bumped = false;
+      if (C.wake < 1 && inHer(p.x, p.y + 1, p.z, p.r + 1.5)) { if (!C.bumped) { C.bumped = true; quietT = T.quiet; if (!p.creep) wake(T.touch); else wake(T.touch * 0.4); } } else if (!inHer(p.x, p.y + 1, p.z, 9)) C.bumped = false;
     },
     rise() { if (C.t > T.rise) to('seek'); },
     seek(dt) { const g = nodeNear(C.kx, C.ky, C.kz); if (g < 0 || go(g, time - C.kT < 6 ? T.speed.trot : T.speed.walk, dt)) to('look'); },
@@ -381,6 +392,7 @@
       C.x = M.x[a]; C.y = M.y[a]; C.z = M.z[a]; C.yaw = rnd() * 6.283; doze(); sleptT = -99;
       if (params.get('cat') === 'awake') { up(); know(p.x, p.y, p.z); }
     }
+    remake();
     const was = C.state, hs = HUNT[was] === 1, H = GAME.game;
     if (H && H.deaths !== C.deaths) { C.deaths = H.deaths; C.hits = 0; if (hs) { C.sees = false; C.seenT = -99; C.interest = Math.min(C.interest, 12); if (!C.air) to('look'); } }      // (he is gone: she goes on for a little)
     C.d = len(p.x - C.x, p.y + 3 - C.y - 10, p.z - C.z);
@@ -412,7 +424,7 @@
   C.inHer = inHer;
   function body() {
     if (C.x < -8e3) return;
-    for (const s of shots) if (!s.by && s.life > 0 && inHer(s.x, s.y, s.z, 1)) { s.life = 0; struck(s.x, s.y, s.z); }
+    for (const s of shots) if (!s.by && s.life > 0 && inHer(s.x, s.y, s.z, 1)) { const x = s.x, y = s.y, z = s.z; shotEnds(s, true); struck(x, y, z); }      // (js/main.js: the Hot Sauce goes off)
     if (C.air || !inHer(p.x, p.y + 1, p.z, p.r)) return;
     const fx = Math.sin(C.yaw), fz = -Math.cos(C.yaw), a = clamp((p.x - C.x) * fx + (p.z - C.z) * fz, -15, 17), ex = p.x - C.x - fx * a, ez = p.z - C.z - fz * a, l = Math.hypot(ex, ez) || 1, d = 6.5 + p.r - l;
     if (d > 0) moveEnt(p, ex / l * Math.min(d, 1.5), 0, ez / l * Math.min(d, 1.5));
@@ -421,7 +433,7 @@
     puff(x, y, z, 5, FUR, 18, 0.5); if (time - (C.struckT || -9) < 0.3) return;
     C.struckT = time;
     if (C.state === 'sleep' || C.state === 'home') { quietT = T.quiet; know(p.x, p.y, p.z); wake(T.shot); if (C.wake < 1) snd('mrow', 0.4, 1.3); return; }
-    Stealth.tell('catshot', 'THAT ONLY ANNOYS HER', 'Hide, throw a bottle cap, or make a bang right beside her.');
+    tell('catshot', 'THAT ONLY ANNOYS HER', 'Hide, throw a bottle cap, or make a bang right beside her.');
     if (!C.sees && C.state !== 'fright' && C.state !== 'hide' && C.state !== 'play') { know(p.x, p.y, p.z); C.interest = Math.max(C.interest, 15); if (C.state === 'look' || C.state === 'seek') to('seek'); }
   }
   C.struck = struck;

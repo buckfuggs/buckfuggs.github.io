@@ -461,10 +461,11 @@
       // (how full it is kept goes by the Hunt's pace, and so do the kinds: js/pace.js. Without it, ?pace=off: steadily, by the mix and its level)
       const PC = window.Pace && Pace.on ? Pace : null, room = k => PC ? crowd(k) * PC.crowd(k) : crowd(k);
       if (bugs < room('low')) H.more = true; else if (bugs >= room('fill')) H.more = false;
+      if (PC && PC.mode === 'rest') H.more = false;      // (nothing new at all)
       H.full = bugs >= crowd('cap');
       if ((H.cd -= dt) > 0 || !H.more || H.full) return;
       H.cd = pick3(t.every);
-      this.arrive(PC ? PC.kind(t.wander) : loose(t.roam + t.heat * (H.total - nests)));
+      this.arrive(PC ? PC.kind(this.wander()) : loose(t.roam + t.heat * (H.total - nests)));
     },
     // one more bug of this kind, out of one of the nearest vents he cannot see: the bug, or true or null (see emerge)
     arrive(k) {
@@ -476,7 +477,8 @@
       if (e && e !== true && !e.food && Math.random() < t.travel.later) e.trip = H.trip;      // (of those not off to food, some go about the house)
       return e;
     },
-    wander: () => T.hunt.wander,
+    // how often each kind comes: the loose bugs' own table, and the kinds only the mix has (the moth) once its level is reached
+    wander() { const t = T.hunt, o = Object.assign({}, t.wander), l = Math.max(1, t.roam + t.heat * (H ? H.total - H.left : 0)); for (const k in T.mix) if (!(k in o) && T.mix[k][1] <= l) o[k] = T.mix[k][0]; return o; },
     onKill(e) {
       if (e.type !== 'nest') { H.kills[e.type] = (H.kills[e.type] || 0) + 1; if (!e.maggot) gain((T.cost[e.type] || 2) * T.hunt.points.kill); return; }
       gain(T.hunt.points.nest, 'nest');

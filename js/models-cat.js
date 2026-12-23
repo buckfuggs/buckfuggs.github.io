@@ -39,9 +39,9 @@
     M4.frame(LM, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, f, Math.abs(f[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0]);
     put(id, M4.mul(R.mat(), B, LM), tint);
   }
-  // a leg from its joint h to its foot f, the knee out towards k (-1 forward, 1 back); [the length of each half]
-  function leg(B, up, lo, h, f, L2, k, claws) {
-    let dx = f[0] - h[0], dy = f[1] + 1.4 - h[1], dz = f[2] - h[2], d = Math.hypot(dx, dy, dz) || 1; const a = L2[0], b = L2[1], m = Math.min(d, (a + b) * 0.995);
+  // a leg from its joint h to its foot f, the knee out towards k (-1 forward, 1 back); L2 the length of each half; fold 0..1: tucked under her asleep, the halves run into each other
+  function leg(B, up, lo, h, f, L2, k, claws, fold) {
+    let dx = f[0] - h[0], dy = f[1] + 1.4 - h[1], dz = f[2] - h[2], d = Math.hypot(dx, dy, dz) || 1; const q0 = 1 - 0.45 * (fold || 0), a = L2[0] * q0, b = L2[1] * q0, m = Math.min(d, (a + b) * 0.995);
     if (d > m) { dx *= m / d; dy *= m / d; dz *= m / d; d = m; }
     const t = Math.max(-a, Math.min(a, (a * a - b * b + d * d) / (2 * d))), q = Math.sqrt(Math.max(0, a * a - t * t)), nl = Math.hypot(dy, dz) || 1, ny = -dz / nl * -k, nz = dy / nl * -k;      // (square to the leg, in the plane it swings in)
     const kn = [h[0] + dx * t / d, h[1] + dy * t / d + ny * q, h[2] + dz * t / d + nz * q]; if (kn[1] < 2) kn[1] = 2;
@@ -83,8 +83,9 @@
         const r = Math.hypot(fa[0] - sh[0], fa[1] - sh[1], fa[2] - sh[2]), mx = 27;      // (stretched, her shoulder goes with it)
         if (r > 20) { const q = Math.min(r, mx) - 20; sh[0] += (fa[0] - sh[0]) / r * q; sh[1] += (fa[1] - sh[1]) / r * q; sh[2] += (fa[2] - sh[2]) / r * q; }
       }
-      leg(B, UPPERF, LOWERF, sh, fa, LEN.arm, 1, claws);
-      leg(B, UPPERH, LOWERH, hp, fb, LEN.leg, -1, false);
+      if (sl > 0) { hp[1] -= 1.6 * sl; hp[0] += 0.8 * s * sl; }
+      leg(B, UPPERF, LOWERF, sh, fa, LEN.arm, 1, claws, sl);
+      leg(B, UPPERH, LOWERH, hp, fb, LEN.leg, -1, false, sl);
     }
     // the neck and the head: towards him when she knows where he is, down on her paws asleep
     const nk = on(0, 2.2, -13), aware = C.sees || stare(C), dx = p.x - C.x, dz = p.z - C.z, lx = dx * Math.cos(C.yaw) + dz * Math.sin(C.yaw), lz = -dx * Math.sin(C.yaw) + dz * Math.cos(C.yaw), clampA = (v, m) => Math.max(-m, Math.min(m, v));

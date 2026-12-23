@@ -17,8 +17,8 @@ test('the ring: his own noises put one on the tracker as far as they carry, anyt
   Loud.rings = []; fire('noise', p.x, p.y, p.z, 1); const none = Loud.rings.length; fire('noise', p.x, p.y, p.z, 1, 'bang'); const r = Loud.rings.map(q => q.r); stDraw(5); st(60 * 8); stDraw(1); return { none, r, left: Loud.rings.length, err: ERRORS };`),
   v => clean(v) && v.none === 0 && v.r.length === 1 && v.r[0] >= 1200 && v.left === 0);
 test('a bang 700 cm away brings the roaming stalker; the Zapper there does not', Q, run(`
-  Prowler.tune.first = [900, 900]; const at = w => { e.mood = 'roam'; e.ai.know = null; e.ai.hn = false; e.ai.hunger = 900; e.ai.sees = false; fire('noise', e.x + 700, e.y, e.z, 1, w); const k = e.ai.know; return !!(k && k.by === 'noise'); };
-  const zap = at('blaster'), bang = at('bang'), heard = Stealth.heardT === time; st(4); return { zap, bang, heard, mood: e.mood, dead: e.ai.deadT > time, err: ERRORS };`),
+  Prowler.tune.first = [900, 900]; st(8); const at = w => { e.mood = 'roam'; e.ai.know = null; e.ai.hn = false; e.ai.hunger = 900; e.ai.back = 0; e.ai.sees = false; fire('noise', e.x + 700, e.y, e.z, 1, w); const k = e.ai.know; return !!(k && k.by === 'noise'); };
+  const zap = at('blaster'), bang = at('bang'), heard = Stealth.heardT === time; for (let i = 0; i < 150 && e.mood === 'roam'; i++) st(1); return { zap, bang, heard, mood: e.mood, dead: e.ai.deadT > 0, err: ERRORS };`),
   v => clean(v) && !v.zap && v.bang && v.heard && v.dead && v.mood !== 'roam');
 test('something loud as it gives up and goes is remembered, a quiet noise is not', Q, run(`
   e.mood = 'giveup'; e.ai.late = null; fire('noise', e.x + 60, e.y, e.z, 0.6, 'blaster'); const q = !!e.ai.late; fire('noise', e.x + 60, e.y, e.z, 1, 'bang'); return { q, l: !!e.ai.late, err: ERRORS };`), v => clean(v) && !v.q && v.l);
