@@ -342,8 +342,8 @@ A bug is a plain object in `enemies`:
   `textures/<name>.js`, a level fetches only those its boxes use) in place of the painted textures, by the box's pattern (`PATS`, `L.real.pats`)
   or its color (`looks`: only the kitchen has them). A pattern that is a design (wallpaper, taped drywall, pegboard, concrete blocks) is painted
   over a photo (`overPhoto`). `box.pat` and `box.color` stay as they were for everything else, `patOf` and `lookOf` in render.js say what is
-  drawn. A film-like response to light, a shine by roughness, each room mirrored (`Rooms`: from `L.plan.rooms` and `L.lights`, the one the eye
-  is in; `Env`: one small picture of each, taken once, a room a frame). Buck, his guns and the bugs keep their painted skins, with relief worked
+  drawn. A film-like response to light, a shine by roughness, each room mirrored (`Rooms`: from `L.plan.rooms`, `L.real.more` and `L.lights`, the one the
+  eye is in; `Env`: one small picture of each, taken once, a room a frame). Buck, his guns and the bugs keep their painted skins, with relief worked
   out from the paint. Off, and all as before: Low graphics, a phone on Auto, `?painted`, a card that lacks the two extensions or cannot build
   the shaders, and the test harness. The setting counts from the next load. Until the photos arrive, or if one does not, the painted textures
   are drawn; putting them in is one stall of 0.3 to 0.9 s (HD 4600). Fetched: 1 MB (garage) to 2.8 MB (farmhouse), gzipped.

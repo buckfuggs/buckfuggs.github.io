@@ -12,7 +12,8 @@
 //              pattern number in the photo's place: that painted texture, in this tint
 //     mats     photo -> what this level has different from LIB
 //     rooms    [{ room: [x0, y0, z0, x1, y1, z1], lamp: [x, y, z] the light its relief is lit from, from: [x, y, z] where its mirrored
-//              picture is taken }], in place of those worked out from L.plan and L.lights (realRooms)
+//              picture is taken }], in place of those worked out from L.plan and L.lights (Rooms.list)
+//     more     [[x0, y0, z0, x1, y1, z1]]: spaces L.plan has no room for (its rooms are the blueprint's too), worked out the same way
 //   }
 // The photos, by name: rep: cm one copy covers, metal: 0..1, rough: x the picture's own, relief: x the picture's own, coat: how much it
 // mirrors looked at squarely, grain: true: it runs along the longer side of each face, and each box gets its own piece of the picture
@@ -278,13 +279,13 @@ const Rooms = {
   list() {
     if (REALCFG.rooms) return REALCFG.rooms.map(r => Object.assign({ tex: null }, r));
     const plan = L.plan && L.plan.rooms ? Object.values(L.plan.rooms).map(r => [r.box, ...(r.more || [])].reduce((a, b) => a.map((v, i) => i < 3 ? Math.min(v, b[i]) : Math.max(v, b[i])))) : L.rooms;
-    return plan.map(b => {
+    return plan.concat(REALCFG.more || []).map(b => {
       const inside = (x, y, z) => x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5], c = [(b[0] + b[3]) / 2, b[1] + (b[4] - b[1]) * 0.45, (b[2] + b[5]) / 2];
       let lamp = null, most = 0; for (const l of L.lights) { const at = l.type === 'point' ? [l.x, l.y, l.z] : l.type === 'area' ? [(l.x0 + l.x1) / 2, l.y - 5, (l.z0 + l.z1) / 2] : null; if (at && inside(...at) && l.power > most) { most = l.power; lamp = at; } }
       const near = L.boxes.filter(q => q.x1 > b[0] && q.x0 < b[3] && q.y1 > b[1] && q.y0 < b[4] && q.z1 > b[2] && q.z0 < b[5]); let from = c, best = 1e9;
-      for (let i = 1; i < 8; i++) for (let k = 1; k < 8; k++) for (let j = 2; j < 8; j++) {
+      for (const m of [9, 2]) if (best === 1e9) for (let i = 1; i < 8; i++) for (let k = 1; k < 8; k++) for (let j = 2; j < 8; j++) {
         const p = [b[0] + (b[3] - b[0]) * i / 8, b[1] + (b[4] - b[1]) * j / 9, b[2] + (b[5] - b[2]) * k / 8], d = Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
-        if (d < best && !near.some(q => p[0] > q.x0 - 9 && p[0] < q.x1 + 9 && p[1] > q.y0 - 9 && p[1] < q.y1 + 9 && p[2] > q.z0 - 9 && p[2] < q.z1 + 9)) { best = d; from = p; }
+        if (d < best && !near.some(q => p[0] > q.x0 - m && p[0] < q.x1 + m && p[1] > q.y0 - m && p[1] < q.y1 + m && p[2] > q.z0 - m && p[2] < q.z1 + m && (q.planes || []).every(n => n[0] * p[0] + n[1] * p[1] + n[2] * p[2] < n[3] + m))) { best = d; from = p; }
       }
       return { room: b, lamp: lamp || [c[0], b[4] - 6, c[2]], from, tex: null };
     });
