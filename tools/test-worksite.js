@@ -166,7 +166,7 @@ test('backing off hurt, it shuts the pocket door between itself and him; one sta
   var south = s.find(q => q[2] > 165), f = 0; setB(e, south);
   for (; f < 300 && W.state('door') === 0; f++) { himAt(372, 0, 110); e.hp = 4; e.flee = time; e.hurtBy = { who: p, t: time }; e.x = south[0]; e.z = south[2]; e.vx = e.vz = 0; st(1); }
   var shut = W.state('door'); for (var k = 0; k < 60; k++) { e.x = south[0]; e.z = south[2]; e.siteCd = time + 9; st(1); } shut = W.state('door');
-  gone(); f = 0; for (; f < 600 && W.state('door') !== 0; f++) { if (f % 120 === 0) { setB(e, node(south)); } e.hp = e.maxhp; e.flee = 0; e.fled = false; st(1); }
+  gone(); f = 0; for (; f < 600 && W.state('door') !== 0; f++) { if (f % 120 === 0) { setB(e, south); }      /* (at the door, not at the nearest node: that one is in the wall the door slides into) */  e.hp = e.maxhp; e.flee = 0; e.fled = false; st(1); }
   return { shut, open: W.state('door'), secs: +(f / 60).toFixed(1), err: ERRORS };`),
   v => clean(v) && v.shut === 2 && v.open === 0);
 
