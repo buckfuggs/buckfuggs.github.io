@@ -16,9 +16,10 @@
 //              pattern number in the material's place: that painted texture, in this tint
 //   }
 const REALCFG = typeof Image !== 'undefined' && !params.has('painted') && S.gfx !== 'low' && !(Touch.phone && S.gfx !== 'medium' && S.gfx !== 'high') && L.real || null;
-let REAL = !!REALCFG;      // (js/render.js puts it out when the card lacks an extension)
+let REAL = !!REALCFG;      // (js/render.js puts it out when the card cannot draw it: realFits)
 
 // ---- shaders. Colors are worked out squared (near enough to real light), then brought back by film(). ----
+const REAL_EXT = ['OES_standard_derivatives', 'EXT_shader_texture_lod'];
 const REAL_HEAD = '#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n';
 const v3 = a => 'vec3(' + a.map(v => Number(v).toFixed(2)).join() + ')';
 // relief: a mesh's normal n leant by q, the picture's own lean along u and v (worked out from how the place and the picture's spot
@@ -60,7 +61,9 @@ void main(){
  vec3 s=mirror(vPos,reflect(-V,n),ro)*min(lum*1.3,1.0)+L*lobe(max(dot(n,normalize(V+Ld)),0.0),ro)*max(dot(g,Ld),0.0)+vec3(1.0,0.92,0.72)*sp*sp*lobe(nv,ro);
  gl_FragColor=vec4(film(A*L*(1.0-0.7*uMat.x)+s*f),1.0);}`;
 // the meshes (js/render.js meshMain's place): a model's gloss is what makes it smooth
-const realMeshMain = lampSrc => realLib() + lampSrc + `void main(){
+// (uTurn, uAt: from the mesh's space to the room's, for what it mirrors: the hand's meshes are placed in front of the camera)
+const realMeshMain = lampSrc => realLib() + lampSrc + `uniform mat3 uTurn;uniform vec3 uAt;
+void main(){
  vec3 c=texture2D(uTex,vUv).rgb*uTint;
  if(uGlow>0.5){gl_FragColor=vec4(c,uAlpha);return;}
  vec3 t=texture2D(uNrm,vUv).rgb,g=normalize(vNor),n=relief(vPos,vUv,(t.xy*2.0-1.0)*uMat.z,g),sun=normalize(vec3(0.3,0.85,0.35)),V=uEye-vPos;
@@ -71,8 +74,22 @@ const realMeshMain = lampSrc => realLib() + lampSrc + `void main(){
  float dk=uFl*(1.0-smoothstep(0.12,0.5,lum)),sp=spot*dk;
  l+=vec3(1.0,0.96,0.85)*sp*max(nv,0.3);if(dk>0.0)l+=lamps(vPos,n)*dk;
  vec3 A=c*c,L=uLit*uLit,f=fres(mix(vec3(0.03+0.04*gs),A,uMat.x),0.4+0.6*ro,nv);
- vec3 s=mirror(vPos,reflect(-V,n),ro)*min(lum*1.3,1.0)+L*lobe(max(dot(n,normalize(V+sun)),0.0),ro)+vec3(1.0,0.92,0.72)*sp*sp*lobe(nv,ro);
+ vec3 s=mirror(uTurn*vPos+uAt,uTurn*reflect(-V,n),ro)*min(lum*1.3,1.0)+L*lobe(max(dot(n,normalize(V+sun)),0.0),ro)+vec3(1.0,0.92,0.72)*sp*sp*lobe(nv,ro);
  gl_FragColor=vec4(film(A*l*l*(1.0-0.7*uMat.x)+s*f),uAlpha);}`;
+
+// Can this card draw it? Tried on a canvas of its own, before the game's is made: how that one's edges are smoothed hangs on the answer.
+function realFits() {
+  const g = document.createElement('canvas').getContext('webgl'); if (!g) return false;
+  const lamps = 'uniform vec3 uLP[3],uLD[3];uniform float uLN;vec3 lamps(vec3 P,vec3 n){return uLN*max(dot(n,uLD[0]+uLD[1]+uLD[2]),0.0)*(uLP[0]+uLP[1]+uLP[2]-P);}\n', dark = 'uniform vec4 uDkA[2],uDkB[2];float unlit(vec3 P){return dot(uDkA[0]+uDkA[1]+uDkB[0]+uDkB[1],vec4(P,1.0));}\n';
+  const links = (vs, fs) => { const p = g.createProgram(); for (const [t, src] of [[g.VERTEX_SHADER, vs], [g.FRAGMENT_SHADER, fs]]) { const s = g.createShader(t); g.shaderSource(s, src); g.compileShader(s); g.attachShader(p, s); } g.linkProgram(p); return g.getProgramParameter(p, g.LINK_STATUS); };
+  const put = (...names) => names.map(n => n + '=' + (/vUv/.test(n) ? 'aPos.xy' : /vPat/.test(n) ? 'aPos.x' : 'aPos') + ';').join('') + 'gl_Position=vec4(aPos,1.0);}';
+  const good = REAL_EXT.every(x => g.getExtension(x))
+    && links('attribute vec3 aPos;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;void main(){' + put('vPos', 'vNor', 'vCol', 'vLm', 'vPat', 'vUv'), realRoomFS(lamps, dark))
+    && links('attribute vec3 aPos;varying vec3 vPos,vNor;varying vec2 vUv;void main(){' + put('vPos', 'vNor', 'vUv'), REAL_HEAD + 'precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha,uTorch;' + realMeshMain(lamps));
+  const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
+  if (!good) console.warn('This card cannot draw the realistic look: painted look kept');
+  return good;
+}
 
 // ---- the first pass: the room's depth alone, so that no pixel of it is shaded and then covered by something nearer. On an old card that
 // is most of the cost: over the counter a pixel was shaded about four times. (invariant: both passes must land on the very same depth.)
@@ -147,6 +164,19 @@ const Photos = {
     if (!k) m.tints.set(key, k = { pat: m.pat, grain: m.grain, tint: color.map((v, i) => Math.min(4, v * 0.9 / Math.max(0.05, m.mean[i]))) });
     return k;
   },
+  // a box on the move: its own vertices as it stands, drawn into a cube 2 across, which is how the movers place their boxes
+  boxes: new WeakMap(),
+  box(b) {
+    const look = Photos.of(b); if (!look) return null;
+    let k = Photos.boxes.get(b);
+    if (!k) {
+      const a = new Float32Array(36 * STRIDE), v = new Float32Array(36 * 8), c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
+      emitWorldBox(b, a, 0);
+      for (let i = 0; i < 36; i++) { const s = i * STRIDE, o = i * 8; for (let j = 0; j < 3; j++) { v[o + j] = (a[s + j] - c[j]) / h[j]; v[o + 3 + j] = a[s + 3 + j]; } v[o + 6] = a[s + 10]; v[o + 7] = a[s + 11]; }
+      Photos.boxes.set(b, k = { id: addMesh(v), tex: look.pat, tint: look.tint });
+    }
+    return k;
+  },
   // fetch the set, then put it in the painted textures' place all at once
   load() {
     const me = document.querySelector('script[src*="js/real.js"]'), q = me && (me.getAttribute('src').match(/\?.*/) || [''])[0], s = document.createElement('script');
@@ -195,6 +225,13 @@ function paintedRelief(d, N) {
 function realTex(i, l) {
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, (TEX[i] || TEX[0]).nrm); gl.activeTexture(gl.TEXTURE0);
   const m = MATS[i] || MAT0; gl.uniform4f(l.Mat, m[0], m[1], m[2], m[3]);
+}
+
+// where a queue of meshes stands: in the room, or in front of the camera (the hand)
+const TURN0 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), TURN = new Float32Array(9), AT0 = [0, 0, 0];
+function realView(hand, l) {
+  if (hand) { const c = R.cam; for (let i = 0; i < 3; i++) { TURN[i] = c.R[i]; TURN[3 + i] = c.U[i]; TURN[6 + i] = -c.F[i]; } }
+  gl.uniformMatrix3fv(l.Turn, false, hand ? TURN : TURN0); gl.uniform3fv(l.At, hand ? R.cam.E : AT0);
 }
 
 // ---- the room's picture, for mirroring: six small views from L.real.from, taken once the baked light and the photos are there ----

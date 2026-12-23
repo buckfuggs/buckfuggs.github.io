@@ -343,7 +343,8 @@ A bug is a plain object in `enemies`:
   pattern (`pats`); `box.pat` and `box.color` stay as they were for everything else, `patOf` and `lookOf` in render.js say what is drawn. A
   film-like response to light, a shine by roughness, the room mirrored (`Env`: one small picture of it, taken once). Buck, his guns and the
   bugs keep their painted skins, with relief worked out from the paint. Off, and all as before: Low graphics, a phone on Auto,
-  `?painted`, a card without the two extensions, and the test harness. Until the photos arrive, or if they do not, the painted textures are drawn.
+  `?painted`, a card that lacks the two extensions or cannot build the shaders, and the test harness. The setting counts from the next load. Until the photos arrive, or if they do not, the painted textures are drawn.
+  A card is tried first (`realFits`: both shaders must build). A box on the move takes its photo and its own spots of it along (`R.photoBox`).
   Speed: each pixel's shading costs about three times the painted look's, so the room's depth is drawn first (`Depth`) and no pixel is shaded
   twice, and the edges are smoothed by a last pass (`Post`) in place of the card's antialiasing. HD 4600, 1920x993, GPU ms a frame, painted then
   realistic: the floor 9.8, 10.3; over the counter 15.1, 10.2. Without the depth pass the counter took 35.

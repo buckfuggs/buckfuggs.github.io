@@ -15,9 +15,10 @@ const BRIGHT = params.has('bright');                 // ?bright: no shadows, eve
 // can fill in time) and High elsewhere. High is as the game always was: the screen's own pixels, up to two to each of the page's.
 const GFX = { low: { pixels: 0.5e6, smooth: false }, medium: { pixels: 1.0e6, smooth: false }, high: { pixels: Infinity, smooth: true } };
 const gfx = () => GFX[S.gfx] || (Touch.phone ? GFX.medium : GFX.high);
-// (the realistic look, js/real.js: its edges are smoothed by a last pass of its own, SMOOTH)
+// (the realistic look, js/real.js: asked first whether this card can draw it; its edges are smoothed by a last pass of its own, SMOOTH)
+if (REAL) REAL = realFits();
 const gl = glc.getContext('webgl', { antialias: gfx().smooth && !REAL, alpha: false });
-if (REAL && !(gl.getExtension('OES_standard_derivatives') && gl.getExtension('EXT_shader_texture_lod'))) REAL = false;
+if (REAL) for (const x of REAL_EXT) gl.getExtension(x);
 const SMOOTH = REAL && gfx().smooth;
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
 function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole in the list leaves that location to the one before: a mat4 takes four)
@@ -119,7 +120,7 @@ const MFS = lampSrc => (REAL ? REAL_HEAD : '') + `precision highp float;varying 
 uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha,uTorch;
 ` + meshMain(lampSrc);
 function meshProgram(lampSrc) {
-  const o = withLocs(program(MVS, MFS(lampSrc), ['aPos', 'aNor', 'aUv']), ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env']);
+  const o = withLocs(program(MVS, MFS(lampSrc), ['aPos', 'aNor', 'aUv']), ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At']);
   gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); } gl.useProgram(prog);
   return o;
 }
@@ -734,12 +735,13 @@ function skinsMoving(boxes, o, lit) {
 }
 // a skin drawn this frame at an offset from where it was built, as meshes, while its boxes are out of the world (on the move)
 function skinMesh(k, o, lit) {
-  if (!k.ids) k.ids = k.parts.map(q => {
-    const v = new Float32Array(q.v), rep = (REP[q.pat || 0] || 16) * (q.k || 1);
+  const photo = q => REAL ? Photos.part(q.pat, q.c) : null, ready = REAL && Photos.ready;
+  if (!k.ids || k.idsReady !== ready) k.idsReady = ready, k.ids = k.parts.map(q => {
+    const look = photo(q), v = new Float32Array(q.v), rep = (REP[look ? look.pat : q.pat || 0] || 16) * (q.k || 1);
     for (let i = 0; i < v.length; i += 24) { const ax = triAxis(v, i); for (let j = i; j < i + 24; j += 8) { v[j + 6] = (ax === 0 ? v[j + 2] : v[j]) / rep; v[j + 7] = (ax === 1 ? v[j + 2] : v[j + 1]) / rep; } }
     return addMesh(v);
   });
-  k.parts.forEach((q, i) => { if (!q.v.length) return; const m = R.mat(); m.set(IDENT); m[12] = o[0]; m[13] = o[1]; m[14] = o[2]; queueMesh(mq, k.ids[i], m, { tex: q.pat || 0, tint: q.c, lit, glow: q.pat === 4, gloss: 0.1 }); });
+  k.parts.forEach((q, i) => { if (!q.v.length) return; const look = photo(q), m = R.mat(); m.set(IDENT); m[12] = o[0]; m[13] = o[1]; m[14] = o[2]; queueMesh(mq, k.ids[i], m, { tex: look ? look.pat : q.pat || 0, tint: look ? look.tint : q.c, lit, glow: q.pat === 4, gloss: 0.1 }); });
 }
 // A chunk's vertices made afresh: c.tmp = { a, parts: pat -> { from, n } (in vertices) }, its boxes in the order the whole world was
 // once built in (by texture, then as added). Its bounding box too.
@@ -921,7 +923,6 @@ function queueMesh(q, id, M, o) {
   const a = q.a, k = q.n * QS, t = (o && o.tint) || WHITE, l = (o && o.lit) || LIT0, al = o && o.alpha !== undefined ? o.alpha : 1;
   a[k] = id; a[k + 1] = (o && o.tex) || 0; a[k + 2] = o && o.glow ? 1 : 0; a[k + 3] = al; a[k + 4] = (o && o.gloss) || 0;
   a[k + 5] = t[0]; a[k + 6] = t[1]; a[k + 7] = t[2]; a[k + 8] = l[0]; a[k + 9] = l[1]; a[k + 10] = l[2]; a[k + 11] = wearer;
-  if (REAL && Photos.ready && q === mq) { const m = Photos.byPat.get(a[k + 1]); if (m) { a[k + 1] = m.pat; for (let i = 0; i < 3; i++) a[k + 5 + i] *= 0.9 / Math.max(0.05, m.mean[i]); } }      // (a part of the room on the move)
   for (let i = 0; i < 16; i++) a[k + 12 + i] = M[i];
   if (al < 1) q.alpha++;
   q.n++;
@@ -948,7 +949,7 @@ uniform sampler2D uTex;uniform vec3 uEye,uLook;uniform float uFl,uTorch;
 #define uGloss vMisc.z
 ` + meshMain(lampSrc);
 function instProgram(lampSrc) {
-  const o = withLocs(program(IVS, IFS(lampSrc), ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']), ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env']);      // (aM takes 3 to 6)
+  const o = withLocs(program(IVS, IFS(lampSrc), ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']), ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At']);      // (aM takes 3 to 6)
   gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); } gl.useProgram(prog);
   return o;
 }
@@ -1000,7 +1001,7 @@ function flushInst(q, vp, eye, look, fl) {
   for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
   gl.bindBuffer(gl.ARRAY_BUFFER, I.buf); gl.bufferData(gl.ARRAY_BUFFER, ia.subarray(0, n * QS), gl.STREAM_DRAW);
   for (let j = 0; j < IATTR.length; j++) { const l = IATTR[j][0]; gl.enableVertexAttribArray(l); x.vertexAttribDivisorANGLE(l, 1); }
-  gl.uniformMatrix4fv(I.loc.VP, false, vp); gl.uniform3fv(I.loc.Eye, eye); gl.uniform3fv(I.loc.Look, look); gl.uniform1f(I.loc.Fl, fl); gl.uniform1f(I.loc.Torch, torchK); setLamps(I.loc);
+  gl.uniformMatrix4fv(I.loc.VP, false, vp); gl.uniform3fv(I.loc.Eye, eye); gl.uniform3fv(I.loc.Look, look); gl.uniform1f(I.loc.Fl, fl); gl.uniform1f(I.loc.Torch, torchK); setLamps(I.loc); if (REAL) realView(q === vq, I.loc);
   gl.activeTexture(gl.TEXTURE0);
   let cur = -1;
   for (let g = 0; g < I.groups; g++) {
@@ -1027,7 +1028,7 @@ function flushOne(q, vp, eye, look, fl) {
   if (meshDirty) { gl.bufferData(gl.ARRAY_BUFFER, meshData.subarray(0, meshLen), gl.STATIC_DRAW); meshDirty = false; }
   for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
   for (let l = 3; l <= 5; l++) gl.disableVertexAttribArray(l);
-  gl.uniformMatrix4fv(mloc.VP, false, vp); gl.uniform3fv(mloc.Eye, eye); gl.uniform3fv(mloc.Look, look); gl.uniform1f(mloc.Fl, fl); gl.uniform1f(mloc.Torch, torchK); setLamps(mloc);
+  gl.uniformMatrix4fv(mloc.VP, false, vp); gl.uniform3fv(mloc.Eye, eye); gl.uniform3fv(mloc.Look, look); gl.uniform1f(mloc.Fl, fl); gl.uniform1f(mloc.Torch, torchK); setLamps(mloc); if (REAL) realView(q === vq, mloc);
   gl.activeTexture(gl.TEXTURE0);
   const a = q.a; let cur = -1;
   for (let pass = 0; pass < 2; pass++) {          // solid ones first, then the see-through ones on top
@@ -1127,6 +1128,8 @@ const R = {
   skin, skinsMoving, skins,
   // rebuildWorld(): after boxes were added or taken out (addBox, removeBox): their chunks are made again. rebuildWorld(true): all of them
   rebuildWorld,
+  // photoBox(b): a box on the move, drawn as a mesh with the photo it has standing still (js/real.js): { id: a 2 x 2 x 2 cube's mesh, tex, tint }, or null: painted
+  photoBox: b => REAL ? Photos.box(b) : null,
   // the camera this frame: where the eye is, and unit vectors ahead (F), right (R) and up (U)
   cam: { E: [0, 0, 0], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0], tanX: 1, tanY: 1, handTan: 1 },
   // could a ball of this radius at this spot be on screen, and nearer than maxDist? (it may still be behind a wall)
