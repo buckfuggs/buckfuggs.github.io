@@ -91,9 +91,9 @@ const NOUNLIT_GLSL = 'float unlit(vec3 P){return 1.0;}\n';
 // a program in use, and its uniforms by name (without the u): { pr, loc }
 function withLocs(pr, names) { const loc = {}; for (const u of names) loc[u] = gl.getUniformLocation(pr, 'u' + u); return { pr, loc }; }
 function roomProgram(lampSrc, unlitSrc) {
-  const o = withLocs(program((REAL ? 'invariant gl_Position;' : '') + VS, (REAL ? realRoomFS : roomFS)(lampSrc, unlitSrc), ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']), ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'Sh', 'DkA', 'DkB', 'Mat', 'Nrm', 'Env', 'RLo', 'RHi', 'RFrom', 'RLamp']);
+  const o = withLocs(program((REAL ? 'invariant gl_Position;' : '') + VS, (REAL ? realRoomFS : roomFS)(lampSrc, unlitSrc), ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']), ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'Sh', 'DkA', 'DkB', 'Mat', 'Nrm', 'Env', 'Way', 'RLo', 'RHi', 'RFrom', 'RLamp']);
   gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.LM, 1); gl.uniform1i(o.loc.Det, 2); gl.uniform1i(o.loc.Sh, 3);
-  if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); }
+  if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); gl.uniform1i(o.loc.Way, 6); }
   return o;
 }
 // the room's program and the meshes' (below) are the plain ones, or the SHADE ones for a frame with lamps to shade (useShade)
@@ -301,7 +301,7 @@ const TEX = PAINT.map((fn, i) => makeTex(fn, PSIZE[i]));
 // a level's own textures: L.textures[i] = { paint(u, v, x, y), rep: cm one copy covers, size } becomes pattern number 11 + i
 (L.textures || []).forEach((t, i) => { TEX[11 + i] = makeTex(t.paint, t.size); REP[11 + i] = t.rep || 32; });
 gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, REAL ? TEX[10].nrm : TEX[10]); gl.activeTexture(gl.TEXTURE0);
-if (REAL) { Env.init(); Photos.load(); }
+if (REAL) { Env.init(); Fine.init(); Photos.load(); }
 
 // ---- the lightmap: a picture of the light on every surface, made by bake.js. Without one the room is lit flat. ----
 const LMAP = (() => { const m = (window.LIGHTMAPS || {})[LEVELNAME]; return m && m.boxes === L.boxes.length ? m : null; })();
@@ -309,6 +309,9 @@ const LMAP = (() => { const m = (window.LIGHTMAPS || {})[LEVELNAME]; return m &&
 const PLOK = !!LMAP && (LMAP.planes || 0) === L.boxes.reduce((n, b) => n + (b.bi >= 0 && b.planes ? b.planes.length : 0), 0);
 const domAxis = n => Math.abs(n[0]) >= Math.abs(n[1]) && Math.abs(n[0]) >= Math.abs(n[2]) ? 0 : Math.abs(n[1]) >= Math.abs(n[2]) ? 1 : 2;
 if (!LMAP) console.warn('No lightmap that fits this level: run  node bake.js ' + LEVELNAME);
+// the lightmap the room is drawn with: this one, or the realistic look's finer one once it is there (js/real.js, Fine). Everything else
+// (lightAt and so the bugs' eyes, the bots, what moves, the light in a corner of a cut, a bevel or a model) goes by LMAP and lmPix
+let DMAP = LMAP;
 let lmPix = null;
 const lmTex = gl.createTexture();
 gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lmTex);
@@ -320,7 +323,7 @@ if (LMAP && !HEADLESS) {
   im.onload = () => {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lmTex);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); lmParams(); gl.activeTexture(gl.TEXTURE0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); lmParams(); if (DMAP !== LMAP) gl.bindTexture(gl.TEXTURE_2D, DMAP.tex); gl.activeTexture(gl.TEXTURE0);
     const cv = document.createElement('canvas'); cv.width = cv.height = LMAP.size;
     const c2 = cv.getContext('2d'); c2.drawImage(im, 0, 0); lmPix = c2.getImageData(0, 0, LMAP.size, LMAP.size).data;
     for (const pr of props) if (!pr.lit) { pr.lit = lightAt(pr.x, pr.y, pr.z); pr.byRoom = true; }
@@ -594,7 +597,7 @@ function brushBlock(b, s, e) {
   let unbaked = null;
   for (const { pl, pts } of brushPolys(b, planes)) {
     const f = pl[4], anx = Math.abs(pl[0]), any = Math.abs(pl[1]), anz = Math.abs(pl[2]), ax = anx >= any && anx >= anz ? 0 : any >= anz ? 1 : 2;
-    const slope = f >= 7, own = slope || f < 6 && Math.abs(pl[3] - sd[f]) < 1e-4, r = baked && own && (!slope || PLOK) ? LMAP.rects : null;
+    const slope = f >= 7, own = slope || f < 6 && Math.abs(pl[3] - sd[f]) < 1e-4, r = baked && own && (!slope || PLOK) ? DMAP.rects : null;
     const o = slope ? (LMAP ? (LMAP.boxes * 6 + s.pj + f - 7) * 4 : 0) : (s.bi * 6 + f) * 4;
     const lmFlag = r || !LMAP || BRIGHT ? 0 : 10, k = f === 6 ? 1.04 : own ? 1 : 1.12, i = slope ? ax : f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3, gr = look && look.grain ? grainOf(look, s, ax === 0 ? 2 : 0, ax === 1 ? 2 : 1) : null;
     for (let t = 1; t + 1 < pts.length; t++) for (const w of [pts[0], pts[t], pts[t + 1]]) {
@@ -604,10 +607,10 @@ function brushBlock(b, s, e) {
       if (gr) out.push((gr[0] ? tv : tu) + gr[1], (gr[0] ? tu : tv) + gr[2]); else out.push(tu, tv);
       if (r && slope) {                 // a slope's chart runs from the low side on both its axes (bake.js)
         const fu = (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = (w[va] - slo[va]) / (shi[va] - slo[va]);
-        out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size, 0);
+        out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / DMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / DMAP.size, 0);
       } else if (r) {
         const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
-        out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size, trim[f] ? trim[f] + y : 0);
+        out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / DMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / DMAP.size, trim[f] ? trim[f] + y : 0);
       } else if (lmFlag === 10) {
         if (baked && lmPix) cutLight(s, x, y, z, ct);
         else plainLight(unbaked || (unbaked = plainCorners(b)), b, x, y, z, ct);
@@ -629,7 +632,7 @@ function emitWorldBox(b, a, n) {
     const i = f >> 1, sg = f & 1 ? -1 : 1, ua = (i + 1) % 3, va = (i + 2) % 3;
     const high = i === 2 ? sg < 0 : sg > 0;                                            // the face on the high side of world axis i (the box's third axis is -z)
     const own = Math.abs((high ? hi[i] : lo[i]) - (high ? shi[i] : slo[i])) < 1e-4;    // an original face of the baked box, not a cut one
-    const r = baked && own ? LMAP.rects : null, o = (s.bi * 6 + f) * 4;
+    const r = baked && own ? DMAP.rects : null, o = (s.bi * 6 + f) * 4;
     const lmFlag = glow ? 4 : r || !LMAP || BRIGHT ? 0 : 10, k = own ? 1 : 1.12, gr = look && look.grain ? grainOf(look, s, i === 0 ? 2 : 0, i === 1 ? 2 : 1) : null;
     for (const [u, v] of CORN) {
       const P = [0, 0, 0], Nn = [0, 0, 0]; P[i] = h[i] * sg; P[ua] = h[ua] * u; P[va] = h[va] * v; Nn[i] = sg;
@@ -640,7 +643,7 @@ function emitWorldBox(b, a, n) {
       if (gr) { a[n++] = (gr[0] ? tv : tu) + gr[1]; a[n++] = (gr[0] ? tu : tv) + gr[2]; } else { a[n++] = tu; a[n++] = tv; }
       if (r) {
         const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
-        a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size; a[n++] = trim && trim[f] ? trim[f] + y : 0;
+        a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / DMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / DMAP.size; a[n++] = trim && trim[f] ? trim[f] + y : 0;
       } else if (lmFlag === 10) {
         if (baked && lmPix) cutLight(s, x, y, z, ct);
         else plainLight(unbaked || (unbaked = plainCorners(b)), b, x, y, z, ct);

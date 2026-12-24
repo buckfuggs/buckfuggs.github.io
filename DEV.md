@@ -36,6 +36,7 @@ Classic `<script>` files in one shared global scope, loaded in this order (ES mo
 | `levels/garage.js` | the campaign's second level: a garage by day, a car to get into, a loft, the Widow | `LEVELS.garage` |
 | `js/matriarch.js` | the garage's boss, the Widow (a spider that sleeps over the loft, crosses the ceiling, drops on a thread, spits, lets her young fall), and her young | `BRAINS.matriarch`, `BRAINS.spiderling`, `DEFS`, `BUGNAME` |
 | `lightmaps/<name>.js` | that level's baked light, written by `node bake.js <name>` | `LIGHTMAPS.<name>` |
+| `lightmaps/<name>-fine.js` | the same light for the realistic look: finer, and with the way it comes from; written by `node bake.js <name> --fine`, fetched by js/real.js for the level being played (not in index.html) | `FINELIGHT.<name>` until it is taken |
 | `js/core.js` | settings, mode and level, the world's boxes and collision, game state, sound, input, menu, helpers | globals below |
 | `js/real.js` | the realistic look: its shaders, photo textures, the mirrored room, the depth and edge passes ("Drawing", below) | `REAL`, `Photos`, `Env`, `Depth`, `Post` |
 | `textures/<name>.js` | a photo texture each, packed by `tools/pack-textures.py` | `PHOTOS.<name>` until they are taken |
@@ -171,7 +172,8 @@ surfaces inside them, and the cutter refuses to cut out of them), `lights`, `sky
 (`{name, x0,y0,z0,x1,y1,z1}`: names of places, for the HUD), and `finds` (`{x,y,z,tier,foot}`: places a weapon, the hook, the jetpack or a jar of bug poison may
 lie, `y` 3 over the surface; each sandbox game deals them afresh, tier 1 near the start to 3 far off; `foot: true` where it is
 reached from the start on foot, the only places the hook and the jetpack go, checked by a walking flood in `tools/test-house.js`;
-a level without any hands out everything at the start). After changing boxes or lights: `node bake.js <name>`.
+a level without any hands out everything at the start). After changing boxes or lights, both: `node bake.js <name>` and `node bake.js <name> --fine`
+(half a minute to four minutes; `tools/test-real.js` says which are out of date).
 A campaign level may also say `kit` (what the player starts with: `{ gloves, grapple, jet, weapons: [...] }`; without it,
 nothing), `story` (`{ title, win }`: the words at the start and at the win), and give one of its `enemies` `{ boss: true }`
 (killing it wins the level; its life is the bar at the top, named from `BUGNAME`); an enemy is `[type, x, y, z, opts]`, and
@@ -347,6 +349,11 @@ A bug is a plain object in `enemies`:
   out from the paint. Off, and all as before: Low graphics, a phone on Auto, `?painted`, a card that lacks the two extensions or cannot build
   the shaders, and the test harness. The setting counts from the next load. Until the photos arrive, or if one does not, the painted textures
   are drawn; putting them in is one stall of 0.3 to 0.9 s (HD 4600). Fetched: 1 MB (garage) to 2.8 MB (farmhouse), gzipped.
+  The light: the room is drawn with a lightmap of its own (`Fine`, `DMAP` in render.js), lumels 1.3 to 2 cm in place of 4 to 6, and a second
+  picture of the way the light comes from at each spot. The relief is lit from there, not from the room's one lamp, and only what
+  stands in one lamp's light gets that lamp's highlight (`lean`, `one` in `realRoomFS`). It is fetched and put in with the photos. Everything else goes
+  by the plain lightmap (`LMAP`, `lightAt`): the bugs' eyes, the bots, what moves, and the corners of bevels, models and cuts, so nothing in the
+  game changes with it. Missing, or of another version of the level: a line in the console, and the plain one stays.
   A card is tried first (`realFits`: both shaders must build). A box on the move takes its photo and its own spots of it along (`R.photoBox`).
   Speed: each pixel's shading costs about three times the painted look's, so the room's depth is drawn first (`Depth`) and no pixel is shaded
   twice, and the edges are smoothed by a last pass (`Post`) in place of the card's antialiasing. HD 4600, 1920x993, GPU ms a frame, painted then
@@ -377,7 +384,8 @@ To tag a new weapon: `Hit.by = 'key'` before its `dmgEnemy`, and give the key a 
 Each part documents its own names in the comment at the top of its file; read that before using it. What is not
 obvious from there:
 
-* **Baker** (`bake.js`, header lists every field): `node bake.js <name> [lumel] [rays] [--quick] [--threads=N]`.
+* **Baker** (`bake.js`, header lists every field): `node bake.js <name> [lumel] [rays] [--quick] [--threads=N]`, and with `--fine` the realistic look's
+  lightmap (`--fine --check`: is it of the level as it is now?). `bake.fine`: its lumel size, a third of `lm` if not given.
   A level may set `bake: { lm, rays, ambient, tight, small }` (`tight: true` stops light leaking through seams: the house
   uses it, the kitchen does not; `small`: the clutter with no charts, 4 cm if not given) and `parts: ['house-attic', ...]` (further `levels/<part>.js` files, run in that
   order; the page must load them in the same order). Level files run bare in the baker: no game globals.

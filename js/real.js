@@ -49,8 +49,10 @@ vec3 film(vec3 x){x*=0.72;return sqrt(clamp(x*(2.2*x+0.12)/(x*(2.0*x+0.72)+0.12)
 const ROOMRELIEF = `vec3 roomRelief(vec2 q,vec3 n){vec3 a=abs(n);if(vPat>10.1||(vPat>0.1&&vPat<1.0))q=q.yx;bool x=a.x>=a.y&&a.x>=a.z,y=!x&&a.y>=a.z;
  return normalize(n*sqrt(max(1.0-dot(q,q),0.05))+(x?vec3(0.0,0.0,q.x):vec3(q.x,0.0,0.0))+(y?vec3(0.0,0.0,q.y):vec3(0.0,q.y,0.0)));}
 `;
+// wy: the way to the light at this spot, as baked (bake.js --fine): how much more or less of it a surface leant to n takes than the flat
+// face (with a little of the room's lamp mixed in, or relief would vanish where light comes from all round), and how much of it is one lamp, for the shine (one; what is smooth as glass mirrors the lamp itself). Where there is none (a model, a cut, no fine lightmap): the room's lamp
 const realRoomFS = (lampSrc, unlitSrc) => REAL_HEAD + `precision highp float;varying vec3 vPos,vNor,vCol,vLm;varying float vPat;varying vec2 vUv;
-uniform sampler2D uTex,uLM,uDet;uniform float uTime,uFlat,uDetScale,uBaked,uTorch,uDim;uniform vec3 uEye,uLook;
+uniform sampler2D uTex,uLM,uDet,uWay;uniform float uTime,uFlat,uDetScale,uBaked,uTorch,uDim;uniform vec3 uEye,uLook;
 ` + realLib() + ROOMRELIEF + lampSrc + unlitSrc + `float board(float h){return h<0.4?0.5:h<5.6?1.0:h<6.1?0.78:h<7.6?1.0:h<8.6?1.12:h<9.0?0.8:-1.0;}
 void main(){
  if(vPat>3.5&&vPat<4.5){gl_FragColor=vec4(vCol*(1.05+0.15*sin(uTime*5.0))*mix(0.35,1.0,unlit(vPos)),1.0);return;}
@@ -60,17 +62,19 @@ void main(){
   if(k>0.0){c=vec3(0.86,0.84,0.78)*k;rl=0.0;ro=0.45;}
   dirt=clamp(1.0-h/26.0+(dt.b-0.6)*1.6,0.0,1.0)*0.5;c*=mix(vec3(1.0),vec3(0.6,0.54,0.46),dirt);}
  c*=1.06-0.12*dt.b;
- vec3 n=roomRelief((t.xy*2.0-1.0)*rl+(dt.xy*2.0-1.0)*0.22*ro,g),V=uEye-vPos,Ld=normalize(uRLamp-vPos);
- float dist=length(V);V/=dist;ro=clamp(ro+dirt*0.4,0.04,1.0);
+ vec3 n=roomRelief((t.xy*2.0-1.0)*rl+(dt.xy*2.0-1.0)*0.22*ro,g),V=uEye-vPos,Ld=normalize(uRLamp-vPos),wy=texture2D(uWay,vLm.xy).rgb*2.0-1.0;
+ float lean=clamp(1.0+(dot(n,Ld)-dot(g,Ld))*0.9,0.35,1.7),one=1.0,wl=length(wy),dist=length(V);
+ if(vPat<9.5&&wl>0.1){vec3 w=normalize(wy+Ld*0.25);Ld=wy/wl;lean=sqrt(clamp((dot(n,w)+0.1)/(max(dot(g,w),0.0)+0.1),0.1,3.0));one=smoothstep(0.55,0.95,wl)*smoothstep(0.1,0.35,ro);}
+ V/=dist;ro=clamp(ro+dirt*0.4,0.04,1.0);
  if(vPat>9.5)l=vLm*(0.55+0.6*max(dot(g,normalize(vec3(0.3,0.85,0.35))),0.0));
  else l=uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(g,normalize(vec3(0.35,0.85,0.4))),0.0));
- l*=unlit(vPos)*uDim*clamp(1.0+(dot(n,Ld)-dot(g,Ld))*0.9,0.35,1.7);
+ l*=unlit(vPos)*uDim*lean;
  float nv=max(dot(n,V),0.0),lum=dot(l,vec3(0.333)),sp=0.0;
  if(uFlat<0.5){
   float spot=uTorch*smoothstep(0.80,0.96,-dot(V,uLook))*clamp(1.0-dist/170.0,0.0,1.0)+0.25*clamp(1.0-dist/20.0,0.0,1.0),dk=1.0-smoothstep(0.12,0.5,lum);
   sp=spot*dk;l+=vec3(1.0,0.96,0.85)*sp*max(nv,0.3);if(dk>0.0)l+=lamps(vPos,n)*dk;}
  vec3 A=c*c,L=l*l,f=fres(mix(vec3(0.04+uMat.w),A,uMat.x),ro,nv);
- vec3 s=mirror(vPos,reflect(-V,n),ro)*min(lum*1.3,1.0)+L*lobe(max(dot(n,normalize(V+Ld)),0.0),ro)*max(dot(g,Ld),0.0)+vec3(1.0,0.92,0.72)*sp*sp*lobe(nv,ro);
+ vec3 s=mirror(vPos,reflect(-V,n),ro)*min(lum*1.3,1.0)+L*lobe(max(dot(n,normalize(V+Ld)),0.0),ro)*max(dot(g,Ld),0.0)*one+vec3(1.0,0.92,0.72)*sp*sp*lobe(nv,ro);
  gl_FragColor=vec4(film(A*L*(1.0-0.7*uMat.x)+s*f),1.0);}`;
 // the meshes (js/render.js meshMain's place): a model's gloss is what makes it smooth
 // (uTurn, uAt: from the mesh's space to the room's, for what it mirrors: the hand's meshes are placed in front of the camera)
@@ -160,6 +164,27 @@ const Post = {
   }
 };
 
+// ---- the finer light: the room's baked light on small spots, and the way it comes from at each (lightmaps/<level>-fine.js: bake.js --fine) ----
+// Fetched with the photos and put in with them, in place of the plain lightmap (js/render.js, DMAP). Not there, or not of this level as it
+// is now: the plain one stays, and the relief is lit from the room's lamp.
+const Fine = {
+  init() { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); gl.activeTexture(gl.TEXTURE0); },
+  async get(script, pic) {
+    await null; if (!LMAP) return null;      // (asked for while js/render.js is still being read)
+    await script('lightmaps/' + LEVELNAME + '-fine.js');
+    const m = window.FINELIGHT[LEVELNAME]; window.FINELIGHT = null;
+    if (m.boxes !== LMAP.boxes || m.planes !== (LMAP.planes || 0) || m.small !== (LMAP.small || 0) || m.rects.length !== LMAP.rects.length) throw new Error('it is of another version of the level: run  node bake.js ' + LEVELNAME + ' --fine');
+    return { size: m.size, rects: m.rects, pics: [await pic(m.png), await pic(m.dir)] };
+  },
+  take(m) {
+    const [light, way] = m.pics.map((im, i) => {
+      const t = gl.createTexture(); gl.activeTexture(i ? gl.TEXTURE6 : gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); lmParams(); return t;
+    });
+    gl.activeTexture(gl.TEXTURE0); DMAP = { size: m.size, rects: m.rects, tex: light, way };
+  }
+};
+
 // ---- the photos ----
 // a texture carries its relief and roughness (rg, b) as .nrm; MATS[i]: [metal, rough, relief, coat (how much it mirrors looked at squarely)] for the shader, by texture number, as TEX
 const MATS = [], MAT0 = [0, 1, 1, 0];
@@ -199,9 +224,10 @@ const Photos = {
   load() {
     const me = document.querySelector('script[src*="js/real.js"]'), q = me && (me.getAttribute('src').match(/\?.*/) || [''])[0];
     const pic = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
-    Promise.all(Photos.need().map(k => new Promise((ok, no) => {
-      const s = document.createElement('script'); s.src = 'textures/' + k + '.js' + (q || ''); s.onload = ok; s.onerror = no; document.head.appendChild(s);
-    }).then(async () => { const p = window.PHOTOS[k]; return [k, await pic(p.c), await pic(p.n), p.mean]; }))).then(l => Photos.take(l), () => console.warn('A photo texture did not load: painted look kept'));
+    const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src + (q || ''); s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+    const fine = Fine.get(script, pic).catch(e => { console.warn('No finer light: ' + (e.message || 'its file did not load')); return null; });
+    Promise.all(Photos.need().map(k => script('textures/' + k + '.js').then(async () => { const p = window.PHOTOS[k]; return [k, await pic(p.c), await pic(p.n), p.mean]; })))
+      .then(async l => { const m = await fine; if (m) Fine.take(m); Photos.take(l); }, () => console.warn('A photo texture did not load: painted look kept'));
   },
   take(list) {
     const at = {}, pics = {}, put = (c, n, mean, m) => {

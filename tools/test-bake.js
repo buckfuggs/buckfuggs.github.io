@@ -1,6 +1,6 @@
 // Tests for the lightmap baker (bake.js). Little made-up levels are baked into a temporary folder, and the light in the
 // files it writes is compared with what bake.js's header says each kind of light gives, worked out here a second way.
-// Run:  node tools/test-bake.js      (about 15 seconds; the last line reads "all N passed")
+// Run:  node tools/test-bake.js      (about 30 seconds; the last line reads "all N passed")
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), vm = require('vm'), zlib = require('zlib'), { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'tbh-bake-'));
@@ -14,26 +14,36 @@ function check(name, v, ok) {
 }
 
 // ---- baking a level and reading what came out ----
-function load(file, name) {
-  const ctx = {}; ctx.window = ctx; vm.createContext(ctx);
-  const text = fs.readFileSync(file, 'utf8'); vm.runInContext(text, ctx);
-  const m = ctx.LIGHTMAPS[name], buf = Buffer.from(m.png.slice(m.png.indexOf(',') + 1), 'base64'), idat = []; let w = 0, h = 0;
+function unpack(png) {
+  const buf = Buffer.from(png.slice(png.indexOf(',') + 1), 'base64'), idat = []; let w = 0, h = 0;
   for (let p = 8; p < buf.length;) {
     const len = buf.readUInt32BE(p), type = buf.toString('latin1', p + 4, p + 8);
     if (type === 'IHDR') { w = buf.readUInt32BE(p + 8); h = buf.readUInt32BE(p + 12); }
     if (type === 'IDAT') idat.push(buf.subarray(p + 8, p + 8 + len));
     p += 12 + len;
   }
-  const raw = zlib.inflateSync(Buffer.concat(idat)), px = Buffer.alloc(w * h * 3);
-  for (let y = 0; y < h; y++) raw.copy(px, y * w * 3, y * (w * 3 + 1) + 1, (y + 1) * (w * 3 + 1));      // the baker writes plain rows
-  return { size: m.size, lm: m.lm, boxes: m.boxes, small: m.small || 0, rects: Array.from(m.rects), w, h, px, text };
+  const raw = zlib.inflateSync(Buffer.concat(idat)), px = Buffer.alloc(w * h * 3), W = w * 3;
+  for (let y = 0; y < h; y++) {      // the plain lightmap has plain rows (filter 0), the fine one whichever of PNG's five packs best
+    const f = raw[y * (W + 1)];
+    for (let i = 0; i < W; i++) {
+      const a = i < 3 ? 0 : px[y * W + i - 3], b = y ? px[(y - 1) * W + i] : 0, c = i < 3 || !y ? 0 : px[(y - 1) * W + i - 3], q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c);
+      px[y * W + i] = raw[y * (W + 1) + 1 + i] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
+    }
+  }
+  return { w, h, px };
+}
+function load(file, name, fine) {
+  const ctx = {}; ctx.window = ctx; vm.createContext(ctx);
+  const text = fs.readFileSync(file, 'utf8'); vm.runInContext(text, ctx);
+  const m = (fine ? ctx.FINELIGHT : ctx.LIGHTMAPS)[name];
+  return { size: m.size, lm: m.lm, boxes: m.boxes, small: m.small || 0, rects: Array.from(m.rects), ...unpack(m.png), text, dir: fine && unpack(m.dir) };
 }
 // bake(name, level, args): writes the level (plain data) as <name>.js and bakes it -> { status, text, lm: what it wrote }
 function bake(name, level, args = []) {
   const file = path.join(TMP, name + '.js');
   if (level) fs.writeFileSync(file, `(window.LEVELS = window.LEVELS || {})[${JSON.stringify(name)}] = ${JSON.stringify(level)};\n`);
   const r = spawnSync(process.execPath, [path.join(ROOT, 'bake.js'), file, ...args], { encoding: 'utf8' });
-  return { status: r.status, text: r.stdout + r.stderr, lm: r.status === 0 ? load(path.join(TMP, name + '.lightmap.js'), name) : null };
+  return { status: r.status, text: r.stdout + r.stderr, lm: r.status !== 0 ? null : args.includes('--fine') ? load(path.join(TMP, name + '.fine.js'), name, true) : load(path.join(TMP, name + '.lightmap.js'), name) };
 }
 
 // ---- the lumels of a box face, as bake.js's header and js/render.js lay them out ----
@@ -263,6 +273,33 @@ const meanLight = (L, lm) => {      // over the room's walls, each lumel counted
   const t1 = bake('moon', null, ['--threads=1']).lm.text, t3 = bake('moon', null, ['--threads=3']).lm.text;
   check('the same file whatever the number of threads', [t1 === lm.text, t3 === lm.text], v => v[0] && v[1]);
   check('numbers on the command line win over the level, and --quick doubles the lumel size', [bake('moon', null, ['8']).lm.lm, bake('moon', null, ['--quick']).lm.lm, bake('moon', null, ['8', '--quick']).lm.lm], v => v[0] === 8 && v[1] === 10 && v[2] === 8);
+}
+
+// ---- --fine: the light of the realistic look, stored only as finely as each chart needs, and the way it comes from ----
+{
+  // a small bulb over a floor with a post on it, nothing bouncing: the light and its way are known everywhere
+  const L = { boxes: [box(0, -10, 0, 200, 0, 200), box(120, 0, 60, 130, 80, 140)], bake: { lm: 5, rays: 4, ambient: 0 }, lights: [{ type: 'point', x: 60, y: 50, z: 100, color: [1, 1, 1], power: 3000, r: 0 }] };
+  const b = bake('fine', L, ['--fine']), m = b.lm, t = L.lights[0];
+  // what the game's card reads at a spot of the floor (box 0, face 2: u along z from the far side, v along x), between four lumels
+  const at = (im, x, z) => {
+    const [x0, y0, w, h] = m.rects.slice(8, 12), u = x0 + (1 - z / 200) * (w - 1), v = y0 + x / 200 * (h - 1), i = Math.min(Math.floor(u), x0 + w - 2), j = Math.min(Math.floor(v), y0 + h - 2), a = u - i, c = v - j;
+    return [0, 1, 2].map(k => { const g = (p, q) => im.px[((j + q) * im.w + i + p) * 3 + k]; return (g(0, 0) * (1 - a) + g(1, 0) * a) * (1 - c) + (g(0, 1) * (1 - a) + g(1, 1) * a) * c; });
+  };
+  const out = { lit: 0, dark: 0, light: 0, way: 0 };
+  if (m) for (let x = 6; x < 197; x += 7) for (let z = 6; z < 197; z += 7) {
+    const p = [x, 0.1, z], f = free(L.boxes, p, [t.x, t.y, t.z], 3, 0); if (f < 0 || inside(L.boxes[1], p, 3)) continue;
+    const got = at(m, x, z)[0], e = f ? bulbLight(t, p, [0, 1, 0]) : 0; out[f ? 'lit' : 'dark']++; out.light = Math.max(out.light, Math.abs(got - enc(e)));
+    if (f) { const d = at(m.dir, x, z).map(v => v / 127.5 - 1), w = unit(sub([t.x, t.y, t.z], p)); out.way = Math.max(out.way, Math.hypot(...sub(d, w))); }
+  }
+  check('--fine: the light on a floor is right to 8 steps of 255 in the lit and the dark, and its way to 0.25 (a small lamp: 1 long)', m ? out : b.text, v => v.lit > 400 && v.dark > 60 && v.light <= 8 && v.way <= 0.25);
+  const all = m && m.rects.reduce((n, v, i) => i % 4 === 2 ? n + v * m.rects[i + 1] : n, 0), used = m && new Uint8Array(m.w * m.h); let bad = 0;
+  if (m) for (let k = 0; k < m.rects.length; k += 4) { const [x, y, w, h] = m.rects.slice(k, k + 4); if (w < 2 || h < 2 || x < 0 || y < 0 || x + w > m.size || y + h > m.size) bad++; else for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (used[j * m.w + i]++) bad++; }
+  check('--fine: a chart for every face inside the atlas, none overlapping, two atlases of one size, and of the lumels baked only the floor\'s kept in full (the hard shadow lies on it)', m && { size: m.size, dir: m.dir.w, rects: m.rects.length, bad, floor: m.rects.slice(10, 12), all, baked: L.boxes.reduce((n, b) => n + [0, 1, 2, 3, 4, 5].reduce((k, f) => { const c = chart(b, f, 5 / 3); return k + c.nu * c.nv; }, 0), 0) },
+    v => v && v.bad === 0 && v.size % 64 === 0 && v.dir === v.size && v.rects === 48 && v.floor.join() === '121,121' && v.all < 121 * 121 + 300 && v.baked > 2.5 * v.all);
+  check('--fine: the same file whatever the number of threads', m && bake('fine', null, ['--fine', '--threads=3']).lm.text === m.text, v => v === true);
+  const upToDate = lv => { if (lv) fs.writeFileSync(path.join(TMP, 'fine.js'), `(window.LEVELS = window.LEVELS || {}).fine = ${JSON.stringify(lv)};\n`); return spawnSync(process.execPath, [path.join(ROOT, 'bake.js'), path.join(TMP, 'fine.js'), '--fine', '--check']).status; };
+  const moved = JSON.parse(JSON.stringify(L)), lamp = JSON.parse(JSON.stringify(L)); moved.boxes[1].x1 += 1; lamp.lights[0].power = 2900;
+  check('--fine --check: right after a bake, with a box moved, with a lamp dimmed, and as it was again', [upToDate(), upToDate(moved), upToDate(lamp), upToDate(L)], v => v.join() === '0,1,1,0');
 }
 
 // ---- parts, level functions, and what it says when something is wrong ----

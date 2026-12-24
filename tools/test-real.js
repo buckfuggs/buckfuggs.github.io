@@ -1,7 +1,7 @@
 // The realistic look (js/real.js): every photo of its library is there and whole, and every level names only those, and boxes that are there.
 //   node tools/test-real.js
 'use strict';
-const fs = require('fs'), path = require('path'), vm = require('vm'), root = path.join(__dirname, '..');
+const fs = require('fs'), path = require('path'), vm = require('vm'), { spawnSync } = require('child_process'), root = path.join(__dirname, '..');
 let bad = 0; const ok = (name, good, why = '') => { console.log((good ? 'ok   ' : 'FAIL ') + name + (good ? '' : '  ' + why)); if (!good) bad++; };
 const page = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), scripts = [...page.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
 const w = {}; w.window = w; vm.createContext(w);
@@ -20,6 +20,12 @@ for (const [name, L] of Object.entries(w.LEVELS)) {
   const looks = C.looks || [], pats = Object.assign({}, PATS, C.pats), colors = new Set(L.boxes.map(b => b.color));
   ok(name + ': patterns, looks and changes name photos there are', Object.values(pats).every(m => m === null || LIB[m.on || m]) && looks.every(l => typeof l[1] === 'number' || LIB[l[1]]) && Object.keys(C.mats || {}).every(m => LIB[m]));
   ok(name + ': what is laid over a photo has a painted picture', Object.entries(pats).every(([k, m]) => !m || !m.on || k < 11 || !L.boxes.some(b => b.pat === +k) || ((L.textures || [])[k - 11] || {}).paint));
+  // its finer light (bake.js --fine): fetched by the game when the level is played, so not in index.html
+  const chk = spawnSync(process.execPath, [path.join(root, 'bake.js'), name, '--fine', '--check'], { encoding: 'utf8' }), own = {}; own.window = own; ok(name + ': its finer light is of the level as it is now', chk.status === 0, (chk.stdout + chk.stderr).trim());
+  for (const f of [name, name + '-fine']) { const file = path.join(root, 'lightmaps', f + '.js'); if (fs.existsSync(file)) vm.runInNewContext(fs.readFileSync(file, 'utf8'), own); }
+  const P = (own.LIGHTMAPS || {})[name], F = (own.FINELIGHT || {})[name], fits = P && F && F.boxes === P.boxes && F.planes === (P.planes || 0) && F.small === (P.small || 0) && F.rects.length === P.rects.length;
+  ok(name + ': its finer light has a place for every face the plain one has, inside its atlas', fits && F.png.startsWith('data:image/png') && F.dir.startsWith('data:image/png') && F.size <= 2048 && P.rects.every((v, i) => i % 4 !== 2 || (v > 0) === (F.rects[i] > 0))
+    && F.rects.every((v, i) => i % 4 > 1 || v >= 0 && v + F.rects[i + 2] <= F.size), fits ? 'charts' : 'counts');
   const lost = looks.map((l, i) => colors.has(l[0]) ? -1 : i).filter(i => i >= 0); ok(name + ': every look has a box of its color', !lost.length, 'looks ' + lost);
   // the rooms as the game works them out: each has its lamp and its mirrored view inside it, the view clear of boxes, and nowhere a body can be is far from all of them
   const all = vm.runInNewContext(roomSrc + ';Rooms.list()', { REALCFG: C, L }), inside = (p, b) => Array.isArray(p) && p.length === 3 && p.every((v, i) => v >= b[i] && v <= b[i + 3]);
