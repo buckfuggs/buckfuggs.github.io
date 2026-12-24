@@ -15,7 +15,11 @@ const BRIGHT = params.has('bright');                 // ?bright: no shadows, eve
 // can fill in time) and High elsewhere. High is as the game always was: the screen's own pixels, up to two to each of the page's.
 const GFX = { low: { pixels: 0.5e6, smooth: false }, medium: { pixels: 1.0e6, smooth: false }, high: { pixels: Infinity, smooth: true } };
 const gfx = () => GFX[S.gfx] || (Touch.phone ? GFX.medium : GFX.high);
-const gl = glc.getContext('webgl', { antialias: gfx().smooth, alpha: false });
+// (the realistic look, js/real.js: asked first whether this card can draw it; its edges are smoothed by a last pass of its own, SMOOTH)
+if (REAL) REAL = realFits();
+const gl = glc.getContext('webgl', { antialias: gfx().smooth && !REAL, alpha: false });
+if (REAL) for (const x of REAL_EXT) gl.getExtension(x);
+const SMOOTH = REAL && gfx().smooth;
 function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); return s; }
 function program(vs, fs, attribs) {      // attribs[i] gets location i (a hole in the list leaves that location to the one before: a mat4 takes four)
   const pr = gl.createProgram(); gl.attachShader(pr, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, fs));
@@ -87,8 +91,9 @@ const NOUNLIT_GLSL = 'float unlit(vec3 P){return 1.0;}\n';
 // a program in use, and its uniforms by name (without the u): { pr, loc }
 function withLocs(pr, names) { const loc = {}; for (const u of names) loc[u] = gl.getUniformLocation(pr, 'u' + u); return { pr, loc }; }
 function roomProgram(lampSrc, unlitSrc) {
-  const o = withLocs(program(VS, roomFS(lampSrc, unlitSrc), ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']), ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'Sh', 'DkA', 'DkB']);
+  const o = withLocs(program((REAL ? 'invariant gl_Position;' : '') + VS, (REAL ? realRoomFS : roomFS)(lampSrc, unlitSrc), ['aPos', 'aNor', 'aUv', 'aCol', 'aPat', 'aLm']), ['VP', 'Time', 'Flat', 'Eye', 'Look', 'Tex', 'LM', 'Det', 'DetScale', 'Baked', 'Torch', 'Dim', 'LP', 'LD', 'LN', 'Sh', 'DkA', 'DkB', 'Mat', 'Nrm', 'Env', 'RLo', 'RHi', 'RFrom', 'RLamp']);
   gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.LM, 1); gl.uniform1i(o.loc.Det, 2); gl.uniform1i(o.loc.Sh, 3);
+  if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); }
   return o;
 }
 // the room's program and the meshes' (below) are the plain ones, or the SHADE ones for a frame with lamps to shade (useShade)
@@ -99,7 +104,7 @@ let prog = roomPlain.pr, loc = roomPlain.loc;
 const MVS = `attribute vec3 aPos,aNor;attribute vec2 aUv;uniform mat4 uVP,uM;varying vec3 vPos,vNor;varying vec2 vUv;
 void main(){vec4 w=uM*vec4(aPos,1.0);vPos=w.xyz;vNor=(uM*vec4(aNor,0.0)).xyz;vUv=aUv;gl_Position=uVP*w;}`;
 // (meshMain is shared with program 3 below, which draws the same meshes many at a time: one shading for both)
-const meshMain = lampSrc => lampSrc + `void main(){
+const meshMain = lampSrc => REAL ? realMeshMain(lampSrc) : lampSrc + `void main(){
  float gs=uGloss*0.65;
  vec3 c=texture2D(uTex,vUv).rgb*uTint;
  if(uGlow>0.5){gl_FragColor=vec4(c,uAlpha);return;}
@@ -111,12 +116,12 @@ const meshMain = lampSrc => lampSrc + `void main(){
  l+=vec3(1.0,0.96,0.85)*fl*max(dot(n,-d),0.3);if(dk>0.0)l+=lamps(vPos,n)*dk;
  sp+=vec3(1.0,0.96,0.85)*fl*pow(max(dot(n,-d),0.0),28.0)*gs;
  gl_FragColor=vec4(c*l+sp,uAlpha);}`;
-const MFS = lampSrc => `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
+const MFS = lampSrc => (REAL ? REAL_HEAD : '') + `precision highp float;varying vec3 vPos,vNor;varying vec2 vUv;
 uniform sampler2D uTex;uniform vec3 uTint,uLit,uEye,uLook;uniform float uGloss,uGlow,uFl,uAlpha,uTorch;
 ` + meshMain(lampSrc);
 function meshProgram(lampSrc) {
-  const o = withLocs(program(MVS, MFS(lampSrc), ['aPos', 'aNor', 'aUv']), ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN', 'Sh']);
-  gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); gl.useProgram(prog);
+  const o = withLocs(program(MVS, MFS(lampSrc), ['aPos', 'aNor', 'aUv']), ['VP', 'M', 'Tex', 'Tint', 'Lit', 'Eye', 'Look', 'Gloss', 'Glow', 'Fl', 'Alpha', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At', 'RLo', 'RHi', 'RFrom', 'RLamp']);
+  gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); } gl.useProgram(prog);
   return o;
 }
 const meshPlain = meshProgram(LAMP_GLSL);
@@ -284,17 +289,19 @@ function makeTex(paint, size = 256) {
     if (typeof c === 'number') dc[o] = dc[o + 1] = dc[o + 2] = c * 255; else { dc[o] = c[0] * 255; dc[o + 1] = c[1] * 255; dc[o + 2] = c[2] * 255; }
     dc[o + 3] = 255;
   }
-  if (N > 1) quantise(dc, N);
+  if (N > 1 && !REAL) quantise(dc, N);
   const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  if (REAL) { t.nrm = paintedRelief(d, N); gl.bindTexture(gl.TEXTURE_2D, t); }
   return t;
 }
 const TEX = PAINT.map((fn, i) => makeTex(fn, PSIZE[i]));
 // a level's own textures: L.textures[i] = { paint(u, v, x, y), rep: cm one copy covers, size } becomes pattern number 11 + i
 (L.textures || []).forEach((t, i) => { TEX[11 + i] = makeTex(t.paint, t.size); REP[11 + i] = t.rep || 32; });
-gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, TEX[10]); gl.activeTexture(gl.TEXTURE0);
+gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, REAL ? TEX[10].nrm : TEX[10]); gl.activeTexture(gl.TEXTURE0);
+if (REAL) { Env.init(); Photos.load(); }
 
 // ---- the lightmap: a picture of the light on every surface, made by bake.js. Without one the room is lit flat. ----
 const LMAP = (() => { const m = (window.LIGHTMAPS || {})[LEVELNAME]; return m && m.boxes === L.boxes.length ? m : null; })();
@@ -491,6 +498,11 @@ const world = { a: new Float32Array(0), cap: 0, end: 0, pats: [], bridge: BRIDGE
 // floor (a solid at least 30 by 30 under its middle, flatter than it is wide) and reaches 12 over it (worked out again if the box has
 // moved up or down: the movers in js/secrets.js); a baseboard too when it is plaster, reaches 40 over the floor
 // and has room in front of it (a wall's skin seen from inside its cavity has none).
+// what a box is drawn with: its own texture and color, or its photo's (js/real.js)
+const lookOf = b => REAL ? Photos.of(b) : null, patOf = b => { const k = lookOf(b); return k ? k.pat : b.pat; };
+// a photo with a grain runs along the longer side of a face (axes i across, j up: turned if across is the longer), and each box of the
+// level has a piece of it of its own, so that two doors side by side are not the same board: [turned, move u, move v]
+const grainOf = (k, s, i, j) => { const n = s.bi >= 0 ? s.bi : 0, d = [s.x1 - s.x0, s.y1 - s.y0, s.z1 - s.z0]; return [d[i] > d[j], h2(n, 1, 71), h2(n, 2, 71)]; };
 const FACEN = [[1, 0], [-1, 0], null, null, [0, -1], [0, 1]];
 function trimOf(s) {
   const t = s.trim = [0, 0, 0, 0, 0, 0]; s.trimY = s.y0;
@@ -577,17 +589,19 @@ function brushBlock(b, s, e) {
   const kept = BLK.get(b); if (kept && kept.key === key) return kept.a;
   const planes = []; boxPlanes(b, planes); if (e) bevelPlanes(s, Math.abs(e), e < 0, planes);
   if (s.planes) s.planes.forEach((q, j) => planes.push([q[0], q[1], q[2], q[3], 7 + j]));
-  const baked = charted(s), rep = REP[b.pat] || 16, trim = s.trim && s.trimY === s.y0 ? s.trim : trimOf(s), col = b.color;
+  const look = lookOf(b), baked = charted(s), rep = REP[look ? look.pat : b.pat] || 16, trim = s.trim && s.trimY === s.y0 ? s.trim : trimOf(s), col = look ? look.tint : b.color, top = look ? 8 : 1;
   const slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1], sd = [s.x1, -s.x0, s.y1, -s.y0, -s.z0, s.z1], out = [];
   let unbaked = null;
   for (const { pl, pts } of brushPolys(b, planes)) {
     const f = pl[4], anx = Math.abs(pl[0]), any = Math.abs(pl[1]), anz = Math.abs(pl[2]), ax = anx >= any && anx >= anz ? 0 : any >= anz ? 1 : 2;
     const slope = f >= 7, own = slope || f < 6 && Math.abs(pl[3] - sd[f]) < 1e-4, r = baked && own && (!slope || PLOK) ? LMAP.rects : null;
     const o = slope ? (LMAP ? (LMAP.boxes * 6 + s.pj + f - 7) * 4 : 0) : (s.bi * 6 + f) * 4;
-    const lmFlag = r || !LMAP || BRIGHT ? 0 : 10, k = f === 6 ? 1.04 : own ? 1 : 1.12, i = slope ? ax : f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3;
+    const lmFlag = r || !LMAP || BRIGHT ? 0 : 10, k = f === 6 ? 1.04 : own ? 1 : 1.12, i = slope ? ax : f >> 1, ua = (i + 1) % 3, va = (i + 2) % 3, gr = look && look.grain ? grainOf(look, s, ax === 0 ? 2 : 0, ax === 1 ? 2 : 1) : null;
     for (let t = 1; t + 1 < pts.length; t++) for (const w of [pts[0], pts[t], pts[t + 1]]) {
       const x = w[0], y = w[1], z = w[2];
-      out.push(x, y, z, pl[0], pl[1], pl[2], Math.min(1, col[0] * k), Math.min(1, col[1] * k), Math.min(1, col[2] * k), lmFlag, (ax === 0 ? z : x) / rep, (ax === 1 ? z : y) / rep);
+      out.push(x, y, z, pl[0], pl[1], pl[2], Math.min(top, col[0] * k), Math.min(top, col[1] * k), Math.min(top, col[2] * k), gr && gr[0] ? lmFlag + 0.25 : lmFlag);
+      const tu = (ax === 0 ? z : x) / rep, tv = (ax === 1 ? z : y) / rep;
+      if (gr) out.push((gr[0] ? tv : tu) + gr[1], (gr[0] ? tu : tv) + gr[2]); else out.push(tu, tv);
       if (r && slope) {                 // a slope's chart runs from the low side on both its axes (bake.js)
         const fu = (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = (w[va] - slo[va]) / (shi[va] - slo[va]);
         out.push((r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size, (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size, 0);
@@ -606,7 +620,7 @@ function brushBlock(b, s, e) {
 }
 // a plain box's 36 vertices into a at n (a bevelled box or a slope comes from brushBlock instead): the new n
 function emitWorldBox(b, a, n) {
-  const s = b.src || b, baked = charted(s), rep = REP[b.pat] || 16, glow = b.pat === 4;
+  const s = b.src || b, look = lookOf(b), baked = charted(s), rep = REP[look ? look.pat : b.pat] || 16, glow = b.pat === 4, col = look ? look.tint : b.color, top = look ? 8 : 1;
   const c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], h = [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2];
   const lo = [b.x0, b.y0, b.z0], hi = [b.x1, b.y1, b.z1], slo = [s.x0, s.y0, s.z0], shi = [s.x1, s.y1, s.z1];
   let unbaked = null;
@@ -616,13 +630,14 @@ function emitWorldBox(b, a, n) {
     const high = i === 2 ? sg < 0 : sg > 0;                                            // the face on the high side of world axis i (the box's third axis is -z)
     const own = Math.abs((high ? hi[i] : lo[i]) - (high ? shi[i] : slo[i])) < 1e-4;    // an original face of the baked box, not a cut one
     const r = baked && own ? LMAP.rects : null, o = (s.bi * 6 + f) * 4;
-    const lmFlag = glow ? 4 : r || !LMAP || BRIGHT ? 0 : 10, k = own ? 1 : 1.12;
+    const lmFlag = glow ? 4 : r || !LMAP || BRIGHT ? 0 : 10, k = own ? 1 : 1.12, gr = look && look.grain ? grainOf(look, s, i === 0 ? 2 : 0, i === 1 ? 2 : 1) : null;
     for (const [u, v] of CORN) {
       const P = [0, 0, 0], Nn = [0, 0, 0]; P[i] = h[i] * sg; P[ua] = h[ua] * u; P[va] = h[va] * v; Nn[i] = sg;
       const x = c[0] + P[0], y = c[1] + P[1], z = c[2] - P[2], w = [x, y, z];
       a[n++] = x; a[n++] = y; a[n++] = z; a[n++] = Nn[0]; a[n++] = Nn[1]; a[n++] = -Nn[2];
-      a[n++] = Math.min(1, b.color[0] * k); a[n++] = Math.min(1, b.color[1] * k); a[n++] = Math.min(1, b.color[2] * k); a[n++] = lmFlag;
-      a[n++] = (i === 0 ? z : x) / rep; a[n++] = (i === 1 ? z : y) / rep;
+      a[n++] = Math.min(top, col[0] * k); a[n++] = Math.min(top, col[1] * k); a[n++] = Math.min(top, col[2] * k); a[n++] = gr && gr[0] ? lmFlag + 0.25 : lmFlag;
+      const tu = (i === 0 ? z : x) / rep, tv = (i === 1 ? z : y) / rep;
+      if (gr) { a[n++] = (gr[0] ? tv : tu) + gr[1]; a[n++] = (gr[0] ? tu : tv) + gr[2]; } else { a[n++] = tu; a[n++] = tv; }
       if (r) {
         const fu = ua === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[ua] - slo[ua]) / (shi[ua] - slo[ua]), fv = va === 2 ? (shi[2] - z) / (shi[2] - slo[2]) : (w[va] - slo[va]) / (shi[va] - slo[va]);
         a[n++] = (r[o] + 0.5 + fu * (r[o + 2] - 1)) / LMAP.size; a[n++] = (r[o + 1] + 0.5 + fv * (r[o + 3] - 1)) / LMAP.size; a[n++] = trim && trim[f] ? trim[f] + y : 0;
@@ -642,7 +657,7 @@ function chunkFor(b) {
   if (!c) chunks.set(key, c = { key, ix, iy, iz, boxes: new Set(), bb: [0, 0, 0, 0, 0, 0], slots: new Map(), tmp: null, dirty: true, vis: true });
   return c;
 }
-const byPatSeq = (p, q) => p.pat - q.pat || p.seq - q.seq;
+const drawnPat = o => o.a ? o.pat : patOf(o), byPatSeq = (p, q) => drawnPat(p) - drawnPat(q) || p.seq - q.seq;      // (o.a: a skin's block)
 // ---- skins: a model drawn in the place of some of the room's boxes (js/props.js makes them, levels/<level>-models.js lists them) ----
 // Looks only: the boxes stay where they are for everything else (moving, shooting, the light baker, the bugs, the bots' map). The model
 // is a part of the room: written into the chunk of its first box (the anchor), so it is culled, lit and dimmed with it, and goes where
@@ -697,12 +712,12 @@ function skinBlocks(k) {
   for (const b of k.all) { hull.x0 = Math.min(hull.x0, b.x0); hull.y0 = Math.min(hull.y0, b.y0); hull.z0 = Math.min(hull.z0, b.z0); hull.x1 = Math.max(hull.x1, b.x1); hull.y1 = Math.max(hull.y1, b.y1); hull.z1 = Math.max(hull.z1, b.z1); }
   k.charted = k.all.some(b => charted(b.src || b));
   k.blocks = k.parts.map(q => {
-    const v = q.v, pat = q.pat || 0, rep = (REP[pat] || 16) * (q.k || 1), a = new Float32Array(v.length / 8 * STRIDE), nn = [0, 0, 0], flag = pat === 4 ? 4 : BRIGHT || !LMAP ? 0 : 10; let n = 0;
+    const look = REAL ? Photos.part(q.pat, q.c) : null, qc = look ? look.tint : q.c, v = q.v, pat = look ? look.pat : q.pat || 0, rep = (REP[pat] || 16) * (q.k || 1), a = new Float32Array(v.length / 8 * STRIDE), nn = [0, 0, 0], flag = pat === 4 ? 4 : BRIGHT || !LMAP ? 0 : 10; let n = 0;
     for (let i = 0; i < v.length; i += 24) {
       const ax = triAxis(v, i);
       for (let j = i; j < i + 24; j += 8) {
         const x = v[j] + o[0], y = v[j + 1] + o[1], z = v[j + 2] + o[2]; nn[0] = v[j + 3]; nn[1] = v[j + 4]; nn[2] = v[j + 5];
-        a[n++] = x; a[n++] = y; a[n++] = z; a[n++] = nn[0]; a[n++] = nn[1]; a[n++] = nn[2]; a[n++] = q.c[0]; a[n++] = q.c[1]; a[n++] = q.c[2]; a[n++] = flag;
+        a[n++] = x; a[n++] = y; a[n++] = z; a[n++] = nn[0]; a[n++] = nn[1]; a[n++] = nn[2]; a[n++] = qc[0]; a[n++] = qc[1]; a[n++] = qc[2]; a[n++] = flag;
         a[n++] = (ax === 0 ? v[j + 2] : v[j]) / rep; a[n++] = (ax === 1 ? v[j + 2] : v[j + 1]) / rep;
         if (flag === 10) { skinLight(k, x, y, z, nn, hull, ct); a[n++] = ct[0]; a[n++] = ct[1]; a[n++] = ct[2]; } else { a[n++] = 0; a[n++] = 0; a[n++] = 0; }
       }
@@ -720,12 +735,13 @@ function skinsMoving(boxes, o, lit) {
 }
 // a skin drawn this frame at an offset from where it was built, as meshes, while its boxes are out of the world (on the move)
 function skinMesh(k, o, lit) {
-  if (!k.ids) k.ids = k.parts.map(q => {
-    const v = new Float32Array(q.v), rep = (REP[q.pat || 0] || 16) * (q.k || 1);
+  const photo = q => REAL ? Photos.part(q.pat, q.c) : null, ready = REAL && Photos.ready;
+  if (!k.ids || k.idsReady !== ready) k.idsReady = ready, k.ids = k.parts.map(q => {
+    const look = photo(q), v = new Float32Array(q.v), rep = (REP[look ? look.pat : q.pat || 0] || 16) * (q.k || 1);
     for (let i = 0; i < v.length; i += 24) { const ax = triAxis(v, i); for (let j = i; j < i + 24; j += 8) { v[j + 6] = (ax === 0 ? v[j + 2] : v[j]) / rep; v[j + 7] = (ax === 1 ? v[j + 2] : v[j + 1]) / rep; } }
     return addMesh(v);
   });
-  k.parts.forEach((q, i) => { if (!q.v.length) return; const m = R.mat(); m.set(IDENT); m[12] = o[0]; m[13] = o[1]; m[14] = o[2]; queueMesh(mq, k.ids[i], m, { tex: q.pat || 0, tint: q.c, lit, glow: q.pat === 4, gloss: 0.1 }); });
+  k.parts.forEach((q, i) => { if (!q.v.length) return; const look = photo(q), m = R.mat(); m.set(IDENT); m[12] = o[0]; m[13] = o[1]; m[14] = o[2]; queueMesh(mq, k.ids[i], m, { tex: look ? look.pat : q.pat || 0, tint: look ? look.tint : q.c, lit, glow: q.pat === 4, gloss: 0.1 }); });
 }
 // A chunk's vertices made afresh: c.tmp = { a, parts: pat -> { from, n } (in vertices) }, its boxes in the order the whole world was
 // once built in (by texture, then as added). Its bounding box too.
@@ -752,8 +768,8 @@ function makeChunk(c) {
   const a = new Float32Array(need), parts = new Map();
   let n = 0, cur = null;
   for (let j = 0; j < list.length; j++) {
-    const b = list[j], n0 = n;
-    if (!cur || cur.pat !== b.pat) parts.set(b.pat, cur = { pat: b.pat, from: n / STRIDE, n: 0 });
+    const b = list[j], n0 = n, pat = drawnPat(b);
+    if (!cur || cur.pat !== pat) parts.set(pat, cur = { pat, from: n / STRIDE, n: 0 });
     if (blocks[j]) { a.set(blocks[j], n); n += blocks[j].length; } else n = emitWorldBox(b, a, n);
     cur.n += (n - n0) / STRIDE;
   }
@@ -886,7 +902,7 @@ function bindAttrs() {
   const B = 4 * STRIDE;      // locations as given to program(): 0 pos, 1 normal, 2 uv, 3 color, 4 how lit, 5 light
   for (let j = 0; j < WATTR.length; j++) { const t = WATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, B, t[2]); }
 }
-function drawDyn() { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TEX[0]); gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.bufferData(gl.ARRAY_BUFFER, dyn.a.subarray(0, dyn.n), gl.DYNAMIC_DRAW); bindAttrs(); gl.drawArrays(gl.TRIANGLES, 0, dyn.n / STRIDE); }
+function drawDyn() { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, TEX[0]); if (REAL) realTex(0, loc); gl.bindBuffer(gl.ARRAY_BUFFER, dynBuf); gl.bufferData(gl.ARRAY_BUFFER, dyn.a.subarray(0, dyn.n), gl.DYNAMIC_DRAW); bindAttrs(); gl.drawArrays(gl.TRIANGLES, 0, dyn.n / STRIDE); }
 
 // ---- meshes: triangles kept on the graphics card. A vertex is position 3, normal 3, texture spot 2 (8 numbers). ----
 let meshData = new Float32Array(1 << 16), meshLen = 0, meshDirty = false;
@@ -924,7 +940,7 @@ function queueMesh(q, id, M, o) {
 const IVS = `attribute vec3 aPos,aNor;attribute vec2 aUv;attribute mat4 aM;attribute vec3 aTint,aLit,aMisc;uniform mat4 uVP;
 varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
 void main(){vec4 w=aM*vec4(aPos,1.0);vPos=w.xyz;vNor=(aM*vec4(aNor,0.0)).xyz;vUv=aUv;vTint=aTint;vLit=aLit;vMisc=aMisc;gl_Position=uVP*w;}`;
-const IFS = lampSrc => `precision highp float;varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
+const IFS = lampSrc => (REAL ? REAL_HEAD : '') + `precision highp float;varying vec3 vPos,vNor,vTint,vLit,vMisc;varying vec2 vUv;
 uniform sampler2D uTex;uniform vec3 uEye,uLook;uniform float uFl,uTorch;
 #define uTint vTint
 #define uLit vLit
@@ -933,8 +949,8 @@ uniform sampler2D uTex;uniform vec3 uEye,uLook;uniform float uFl,uTorch;
 #define uGloss vMisc.z
 ` + meshMain(lampSrc);
 function instProgram(lampSrc) {
-  const o = withLocs(program(IVS, IFS(lampSrc), ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']), ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN', 'Sh']);      // (aM takes 3 to 6)
-  gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); gl.useProgram(prog);
+  const o = withLocs(program(IVS, IFS(lampSrc), ['aPos', 'aNor', 'aUv', 'aM', , , , 'aTint', 'aLit', 'aMisc']), ['VP', 'Tex', 'Eye', 'Look', 'Fl', 'Torch', 'LP', 'LD', 'LN', 'Sh', 'Mat', 'Nrm', 'Env', 'Turn', 'At', 'RLo', 'RHi', 'RFrom', 'RLamp']);      // (aM takes 3 to 6)
+  gl.useProgram(o.pr); gl.uniform1i(o.loc.Tex, 0); gl.uniform1i(o.loc.Sh, 3); if (REAL) { gl.uniform1i(o.loc.Nrm, 4); gl.uniform1i(o.loc.Env, 5); } gl.useProgram(prog);
   return o;
 }
 const INST = (() => {
@@ -985,13 +1001,13 @@ function flushInst(q, vp, eye, look, fl) {
   for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
   gl.bindBuffer(gl.ARRAY_BUFFER, I.buf); gl.bufferData(gl.ARRAY_BUFFER, ia.subarray(0, n * QS), gl.STREAM_DRAW);
   for (let j = 0; j < IATTR.length; j++) { const l = IATTR[j][0]; gl.enableVertexAttribArray(l); x.vertexAttribDivisorANGLE(l, 1); }
-  gl.uniformMatrix4fv(I.loc.VP, false, vp); gl.uniform3fv(I.loc.Eye, eye); gl.uniform3fv(I.loc.Look, look); gl.uniform1f(I.loc.Fl, fl); gl.uniform1f(I.loc.Torch, torchK); setLamps(I.loc);
+  gl.uniformMatrix4fv(I.loc.VP, false, vp); gl.uniform3fv(I.loc.Eye, eye); gl.uniform3fv(I.loc.Look, look); gl.uniform1f(I.loc.Fl, fl); gl.uniform1f(I.loc.Torch, torchK); setLamps(I.loc); if (REAL) realView(q === vq, I.loc);
   gl.activeTexture(gl.TEXTURE0);
   let cur = -1;
   for (let g = 0; g < I.groups; g++) {
     if (g === I.solid) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }      // the see-through ones on top
     const s = I.gs[g], k = s * QS, m = meshes[ia[k]], tex = ia[k + 1];
-    if (tex !== cur) { gl.bindTexture(gl.TEXTURE_2D, TEX[tex] || TEX[0]); cur = tex; }
+    if (tex !== cur) { gl.bindTexture(gl.TEXTURE_2D, TEX[tex] || TEX[0]); if (REAL) realTex(tex, I.loc); cur = tex; }
     for (let j = 0; j < IATTR.length; j++) { const t = IATTR[j]; gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, B, k * 4 + t[2] * 4); }
     x.drawArraysInstancedANGLE(gl.TRIANGLES, m.start, m.count, I.gn[g]);
   }
@@ -1012,7 +1028,7 @@ function flushOne(q, vp, eye, look, fl) {
   if (meshDirty) { gl.bufferData(gl.ARRAY_BUFFER, meshData.subarray(0, meshLen), gl.STATIC_DRAW); meshDirty = false; }
   for (let j = 0; j < 3; j++) { const t = MATTR[j]; gl.enableVertexAttribArray(t[0]); gl.vertexAttribPointer(t[0], t[1], gl.FLOAT, false, 32, t[2]); }
   for (let l = 3; l <= 5; l++) gl.disableVertexAttribArray(l);
-  gl.uniformMatrix4fv(mloc.VP, false, vp); gl.uniform3fv(mloc.Eye, eye); gl.uniform3fv(mloc.Look, look); gl.uniform1f(mloc.Fl, fl); gl.uniform1f(mloc.Torch, torchK); setLamps(mloc);
+  gl.uniformMatrix4fv(mloc.VP, false, vp); gl.uniform3fv(mloc.Eye, eye); gl.uniform3fv(mloc.Look, look); gl.uniform1f(mloc.Fl, fl); gl.uniform1f(mloc.Torch, torchK); setLamps(mloc); if (REAL) realView(q === vq, mloc);
   gl.activeTexture(gl.TEXTURE0);
   const a = q.a; let cur = -1;
   for (let pass = 0; pass < 2; pass++) {          // solid ones first, then the see-through ones on top
@@ -1021,7 +1037,7 @@ function flushOne(q, vp, eye, look, fl) {
       const k = i * QS, al = a[k + 3];
       if ((al < 1) !== (pass === 1)) continue;
       const m = meshes[a[k]], tex = a[k + 1];
-      if (tex !== cur) { gl.bindTexture(gl.TEXTURE_2D, TEX[tex] || TEX[0]); cur = tex; }
+      if (tex !== cur) { gl.bindTexture(gl.TEXTURE_2D, TEX[tex] || TEX[0]); if (REAL) realTex(tex, mloc); cur = tex; }
       for (let j = 0; j < 16; j++) mscratch[j] = a[k + 12 + j];
       gl.uniformMatrix4fv(mloc.M, false, mscratch);
       gl.uniform3f(mloc.Tint, a[k + 5], a[k + 6], a[k + 7]); gl.uniform3f(mloc.Lit, a[k + 8], a[k + 9], a[k + 10]);
@@ -1112,6 +1128,8 @@ const R = {
   skin, skinsMoving, skins,
   // rebuildWorld(): after boxes were added or taken out (addBox, removeBox): their chunks are made again. rebuildWorld(true): all of them
   rebuildWorld,
+  // photoBox(b): a box on the move, drawn as a mesh with the photo it has standing still (js/real.js): { id: a 2 x 2 x 2 cube's mesh, tex, tint }, or null: painted
+  photoBox: b => REAL ? Photos.box(b) : null,
   // the camera this frame: where the eye is, and unit vectors ahead (F), right (R) and up (U)
   cam: { E: [0, 0, 0], F: [0, 0, -1], R: [1, 0, 0], U: [0, 1, 0], tanX: 1, tanY: 1, handTan: 1 },
   // could a ball of this radius at this spot be on screen, and nearer than maxDist? (it may still be behind a wall)
@@ -1291,6 +1309,24 @@ function fpsHud(c, w, h) {
   c.fillText(fpsShown + ' fps  ' + glc.width + 'x' + glc.height, 14, y + 13); c.restore();
 }
 on('hud', fpsHud);
+// the room itself, seen through vp from E looking along F
+function drawRoom(vp, E, F) {
+  world.stat.seen = cullChunks(vp);
+  const ru = worldRuns(wruns);
+  if (REAL) Depth.draw(vp, ru);
+  gl.useProgram(prog);
+  gl.uniformMatrix4fv(loc.VP, false, vp);
+  gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0); gl.uniform1f(loc.Dim, R.dim);
+  gl.uniform1f(loc.Torch, torchK); setLamps(loc); if (REAL) realRoom(loc);
+  gl.uniform4fv(loc.DkA, unlitA); gl.uniform4fv(loc.DkB, unlitB);
+  gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
+  for (let i = 0, cur = -1; i < ru.length; i += 3) {
+    const pat = ru[i];
+    if (pat !== cur) { cur = pat; gl.bindTexture(gl.TEXTURE_2D, TEX[pat] || TEX[0]); if (REAL) realTex(pat, loc); gl.uniform1f(loc.DetScale, (REP[pat] || 16) / 5); }
+    gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]);
+  }
+  if (REAL) Depth.done();
+}
 function draw() {
   const now = performance.now(); fpsN++;
   if (now - fpsT >= 500) { fpsShown = fpsT ? Math.round(fpsN * 1000 / (now - fpsT)) : 0; fpsN = 0; fpsT = now; }
@@ -1333,21 +1369,12 @@ function draw() {
   }
   fire('draw');
   useShade(shadePass(vp));
+  if (REAL) { Rooms.pick(R.cam.E); if (Env.due && lmPix) { Env.take(); Rooms.pick(R.cam.E); } }
+  const post = SMOOTH && Post.begin(glc.width, glc.height);
   gl.viewport(0, 0, glc.width, glc.height);
   gl.clearColor(L.sky[0], L.sky[1], L.sky[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
-  gl.useProgram(prog);
-  gl.uniformMatrix4fv(loc.VP, false, vp);
-  gl.uniform1f(loc.Time, time); gl.uniform1f(loc.Flat, 0); gl.uniform3fv(loc.Eye, E); gl.uniform3fv(loc.Look, F); gl.uniform1f(loc.Baked, lmPix && !BRIGHT ? 1 : 0); gl.uniform1f(loc.Dim, R.dim);
-  torchK = p.torch === false ? 0 : p.torchK === undefined ? 1 : p.torchK; gl.uniform1f(loc.Torch, torchK); setLamps(loc);      // (torchK: its battery low, js/dark.js)
-  gl.uniform4fv(loc.DkA, unlitA); gl.uniform4fv(loc.DkB, unlitB);
-  gl.bindBuffer(gl.ARRAY_BUFFER, worldBuf); bindAttrs(); gl.activeTexture(gl.TEXTURE0);
-  world.stat.seen = cullChunks(vp);
-  const ru = worldRuns(wruns);
-  for (let i = 0, cur = -1; i < ru.length; i += 3) {
-    const pat = ru[i];
-    if (pat !== cur) { cur = pat; gl.bindTexture(gl.TEXTURE_2D, TEX[pat] || TEX[0]); gl.uniform1f(loc.DetScale, (REP[pat] || 16) / 5); }
-    gl.drawArrays(gl.TRIANGLES, ru[i + 1], ru[i + 2]);
-  }
+  torchK = p.torch === false ? 0 : p.torchK === undefined ? 1 : p.torchK;      // (torchK: its battery low, js/dark.js)
+  drawRoom(vp, E, F);
 
   gl.uniform4fv(loc.DkB, UNLIT_NONE);      // (what moves is lit by lightAt, which has the lamps out in it already)
   drawDyn();
@@ -1370,5 +1397,6 @@ function draw() {
   gl.uniformMatrix4fv(loc.VP, false, hproj); gl.uniform1f(loc.Flat, 1);
   drawDyn();
   flushMeshes(vq, hproj, VIEW_EYE, VIEW_LOOK, 0);
+  if (post) Post.end();
   drawHud();
 }

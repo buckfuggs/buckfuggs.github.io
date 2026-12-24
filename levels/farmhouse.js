@@ -368,6 +368,7 @@
     boxes,
     shell: boxes.length,          // how many of the boxes are this file's (the part files' come after)
     sky: [0.02, 0.03, 0.07],
+    real: { pats: { 24: { on: 'wall' }, 25: 'stone', 26: { on: 'wall', rough: 0.5 } } },      // the realistic look: js/real.js
     spawn: { x: 540, y: 0, z: 372, yaw: -Math.PI / 2 },
     killY: CELLAR - 30,
     floors: [-2, 262],            // where the cellar and the upper floor part from the ground floor (js/modes.js, js/prowler.js)

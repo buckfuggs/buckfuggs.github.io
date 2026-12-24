@@ -1,5 +1,5 @@
 # Puts the game on GitHub Pages on every push to master (a push to master is publishing).
-# Only what the page needs is served: index.html, preview.jpg (the link-share picture), js/, levels/ and the lightmaps' .js files (their pictures are inside them).
+# Only what the page needs is served: index.html, preview.jpg (the link-share picture), js/, levels/, and the lightmaps' and textures' .js files (their pictures are inside them).
 # tools/, versions/, bake.js, DEV.md and the 2D prototype stay in the repo only.
 # Each script's address gets ?v=<commit>: Pages lets browsers keep files for 10 minutes, and the ~70 scripts must all
 # come from the same version of the game, so a new version must never be mixed with cached old files.
@@ -25,11 +25,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Gather the game files
         run: |
-          mkdir -p _site/js _site/levels _site/lightmaps
+          mkdir -p _site/js _site/levels _site/lightmaps _site/textures
           cp index.html preview.jpg _site/
           cp js/*.js _site/js/
           cp levels/*.js _site/levels/
           cp lightmaps/*.js _site/lightmaps/
+          cp textures/*.js _site/textures/
           v=$(git rev-parse --short HEAD)
           sed -i -E "s#(<script src=\"[^\"?]+\.js)\"#\1?v=$v\"#" _site/index.html
           n=$(grep -c "\.js?v=$v\"" _site/index.html); echo "stamped $n scripts with v=$v"

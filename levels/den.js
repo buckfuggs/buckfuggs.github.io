@@ -398,6 +398,7 @@
     boxes,
     square: ['wall', 'wallBed', 'wallCloset', 'ceil', 'carpet', 'sheath', 'stud', 'plate', 'night', 'blind', 'led', 'artA', 'artB', 'scrA', 'scrB', 'scrC'].map(k => C[k]),
     sky: [0.02, 0.02, 0.05],
+    real: { pats: { 24: 'card', 26: { on: 'fluff' } } },      // the realistic look: js/real.js
     spawn: { x: 200, y: 0, z: 446, yaw: 0 },
     killY: -40,
     floors: [-1, 400],            // one storey

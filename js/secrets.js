@@ -230,7 +230,8 @@
         for (const b of q.boxes) {
           if (hid.has(b)) continue;
           O.tint = b.color; O.lit = lit; O.tex = WOODEN.has(b.pat) ? R.TEX_WOOD : R.TEX_PLAIN;
-          R.mesh(CUBE, M4.basis(R.mat(), (b.x0 + b.x1) / 2 + o[0], (b.y0 + b.y1) / 2 + o[1], (b.z0 + b.z1) / 2 + o[2], [(b.x1 - b.x0) / 2, 0, 0], [0, (b.y1 - b.y0) / 2, 0], [0, 0, (b.z1 - b.z0) / 2]), O);
+          const ph = R.photoBox(b); if (ph) { O.tint = ph.tint; O.tex = ph.tex; }
+          R.mesh(ph ? ph.id : CUBE, M4.basis(R.mat(), (b.x0 + b.x1) / 2 + o[0], (b.y0 + b.y1) / 2 + o[1], (b.z0 + b.z1) / 2 + o[2], [(b.x1 - b.x0) / 2, 0, 0], [0, (b.y1 - b.y0) / 2, 0], [0, 0, (b.z1 - b.z0) / 2]), O);
         }
       }
     }

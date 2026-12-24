@@ -587,10 +587,11 @@
       for (const b of t.boxes) {
         if (hid.has(b)) continue;
         O.tint = b.color; O.lit = lit; O.glow = b.pat === 4; O.tex = WOODEN.has(b.pat) ? R.TEX_WOOD : R.TEX_PLAIN;
+        const ph = R.photoBox(b); if (ph) { O.tint = ph.tint; O.tex = ph.tex; }
         const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, cz = (b.z0 + b.z1) / 2, X = [(b.x1 - b.x0) / 2, 0, 0], Y = [0, (b.y1 - b.y0) / 2, 0], Z = [0, 0, (b.z1 - b.z0) / 2];
         let my = cy;
         if (b.planes) { const e = 0.01, a = topAt(b, b.x0 + e, cz), c = topAt(b, b.x1 - e, cz), g = topAt(b, cx, b.z0 + e), k = topAt(b, cx, b.z1 - e); X[1] = (c - a) / 2; Z[1] = (k - g) / 2; Y[1] = 1.5; my = (a + c) / 2 - 1.5; }
-        R.mesh(CUBE, M4.basis(R.mat(), cx + o[0], my + o[1], cz + o[2], X, Y, Z), O);
+        R.mesh(ph ? ph.id : CUBE, M4.basis(R.mat(), cx + o[0], my + o[1], cz + o[2], X, Y, Z), O);
       }
     }
     for (const n of shotsOut) {
