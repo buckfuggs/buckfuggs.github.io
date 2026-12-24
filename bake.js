@@ -654,7 +654,7 @@ async function main() {
         val[k * 6 + 3] = 127.5 + X * on; val[k * 6 + 4] = 127.5 + Y * on; val[k * 6 + 5] = 127.5 + Z * on;
       }
     }
-    const ok = VALID.slice(); borrow(val, 6, 4);
+    const ok = VALID.slice(); borrow(val, 6, Math.max(4, Math.round(4 * (bake.lm || 4) / LM)));      // (as far in cm as the plain lightmap's: what stood there may be moved or cut away)
     const kept = []; let n1 = 0;
     for (let n = 0; n < NC; n++) {
       if (!nu[n]) { kept.push(null); continue; }

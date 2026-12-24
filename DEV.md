@@ -348,12 +348,13 @@ A bug is a plain object in `enemies`:
   eye is in; `Env`: one small picture of each, taken once, a room a frame). Buck, his guns and the bugs keep their painted skins, with relief worked
   out from the paint. Off, and all as before: Low graphics, a phone on Auto, `?painted`, a card that lacks the two extensions or cannot build
   the shaders, and the test harness. The setting counts from the next load. Until the photos arrive, or if one does not, the painted textures
-  are drawn; putting them in is one stall of 0.3 to 0.9 s (HD 4600). Fetched: 1 MB (garage) to 2.8 MB (farmhouse), gzipped.
+  are drawn; putting them in is one stall of 0.3 to 0.9 s (HD 4600). Fetched, gzipped: 2 MB (garage, den) to 3.9 MB (house), the finer light 0.2 to 1.2 MB of it.
   The light: the room is drawn with a lightmap of its own (`Fine`, `DMAP` in render.js), lumels 1.3 to 2 cm in place of 4 to 6, and a second
   picture of the way the light comes from at each spot. The relief is lit from there, not from the room's one lamp, and only what
   stands in one lamp's light gets that lamp's highlight (`lean`, `one` in `realRoomFS`). It is fetched and put in with the photos. Everything else goes
   by the plain lightmap (`LMAP`, `lightAt`): the bugs' eyes, the bots, what moves, and the corners of bevels, models and cuts, so nothing in the
-  game changes with it. Missing, or of another version of the level: a line in the console, and the plain one stays.
+  game changes with it. Missing, or of a level with another number of boxes, slopes or charts: a line in the console, and the plain one
+  stays. A box only moved or a lamp only changed the game does not notice (nor does it with the plain one): `tools/test-real.js` does.
   A card is tried first (`realFits`: both shaders must build). A box on the move takes its photo and its own spots of it along (`R.photoBox`).
   Speed: each pixel's shading costs about three times the painted look's, so the room's depth is drawn first (`Depth`) and no pixel is shaded
   twice, and the edges are smoothed by a last pass (`Post`) in place of the card's antialiasing. HD 4600, 1920x993, GPU ms a frame, painted then

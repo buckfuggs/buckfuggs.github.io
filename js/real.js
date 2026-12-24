@@ -64,7 +64,7 @@ void main(){
  c*=1.06-0.12*dt.b;
  vec3 n=roomRelief((t.xy*2.0-1.0)*rl+(dt.xy*2.0-1.0)*0.22*ro,g),V=uEye-vPos,Ld=normalize(uRLamp-vPos),wy=texture2D(uWay,vLm.xy).rgb*2.0-1.0;
  float lean=clamp(1.0+(dot(n,Ld)-dot(g,Ld))*0.9,0.35,1.7),one=1.0,wl=length(wy),dist=length(V);
- if(vPat<9.5&&wl>0.1){vec3 w=normalize(wy+Ld*0.25);Ld=wy/wl;lean=sqrt(clamp((dot(n,w)+0.1)/(max(dot(g,w),0.0)+0.1),0.1,3.0));one=smoothstep(0.55,0.95,wl)*smoothstep(0.1,0.35,ro);}
+ if(vPat<9.5&&uBaked>0.5&&wl>0.1){vec3 w=normalize(wy+Ld*0.25);Ld=wy/wl;lean=sqrt(clamp((dot(n,w)+0.1)/(max(dot(g,w),0.0)+0.1),0.1,3.0));one=smoothstep(0.55,0.95,wl)*smoothstep(0.1,0.35,ro);}
  V/=dist;ro=clamp(ro+dirt*0.4,0.04,1.0);
  if(vPat>9.5)l=vLm*(0.55+0.6*max(dot(g,normalize(vec3(0.3,0.85,0.35))),0.0));
  else l=uBaked>0.5?texture2D(uLM,vLm.xy).rgb*2.0:vec3(0.62+0.38*max(dot(g,normalize(vec3(0.35,0.85,0.4))),0.0));
@@ -165,8 +165,8 @@ const Post = {
 };
 
 // ---- the finer light: the room's baked light on small spots, and the way it comes from at each (lightmaps/<level>-fine.js: bake.js --fine) ----
-// Fetched with the photos and put in with them, in place of the plain lightmap (js/render.js, DMAP). Not there, or not of this level as it
-// is now: the plain one stays, and the relief is lit from the room's lamp.
+// Fetched with the photos and put in with them, in place of the plain lightmap (js/render.js, DMAP). Not there, or of a level with other
+// boxes than this one (their number, as for the plain one; tools/test-real.js looks closer): the plain one stays, and the relief is lit from the room's lamp.
 const Fine = {
   init() { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 255])); gl.activeTexture(gl.TEXTURE0); },
   async get(script, pic) {
